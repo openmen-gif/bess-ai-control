@@ -1,0 +1,1746 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>🛡️ 비율차동 계전기(87T / 87B) 동작 원리 체험실</title>
+  <style>
+    /* =====================================================================
+     * 1. 기본 리셋 및 디자인 토큰 (네이비 헤더 + 라이트 엔지니어링 대시보드)
+     * ===================================================================== */
+    :root {
+      --bg-page: #f1f5f9;
+      --bg-card: #ffffff;
+      --bg-soft: #f8fafc;
+      --bg-navy: #0f172a;
+      --border-soft: #cbd5e1;
+      --border-light: #e2e8f0;
+      --text-main: #0f172a;
+      --text-sub: #475569;
+      --text-muted: #64748b;
+
+      --blue: #2563eb;
+      --sky: #0284c7;
+      --emerald: #10b981;
+      --amber: #d97706;
+      --orange: #ea580c;
+      --red: #dc2626;
+      --violet: #7c3aed;
+
+      --shadow-card: 0 8px 24px -6px rgba(15, 23, 42, 0.08);
+      --radius-lg: 18px;
+      --radius-md: 12px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Pretendard', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      line-height: 1.55;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .container {
+      max-width: 1380px;
+      margin: 0 auto;
+      padding: 16px 16px 56px;
+    }
+
+    /* =====================================================================
+     * 2. 상단 네이비 헤더 & 글로벌 유틸리티 바
+     * ===================================================================== */
+    .hero-header {
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 58%, #312e81 100%);
+      color: #f8fafc;
+      border: 1.5px solid #334155;
+      border-radius: 20px;
+      padding: 18px 22px;
+      box-shadow: 0 12px 28px -8px rgba(15, 23, 42, 0.28);
+      margin-bottom: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .hero-left { display: flex; align-items: center; gap: 14px; }
+
+    .hero-icon {
+      width: 52px; height: 52px; border-radius: 15px;
+      background: linear-gradient(135deg, #2563eb, #7c3aed);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 26px; box-shadow: 0 6px 16px rgba(37, 99, 235, 0.35);
+      flex-shrink: 0;
+    }
+
+    .hero-title {
+      font-size: clamp(1.12rem, 2.2vw, 1.48rem);
+      font-weight: 900; letter-spacing: -0.02em; color: #ffffff;
+    }
+
+    .hero-sub { font-size: 0.84rem; color: #cbd5e1; margin-top: 2px; }
+
+    .global-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+    .util-btn {
+      appearance: none; border: 1.5px solid #475569;
+      background: rgba(255, 255, 255, 0.08); color: #f8fafc;
+      font-family: inherit; font-size: 0.8rem; font-weight: 800;
+      padding: 8px 13px; border-radius: 11px; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px;
+      transition: all 0.16s ease;
+    }
+    .util-btn:hover { border-color: #60a5fa; background: rgba(59, 130, 246, 0.24); }
+    .util-btn.is-paused { background: #dc2626; border-color: #ef4444; color: #ffffff; }
+    .util-btn.is-slow   { background: #d97706; border-color: #f59e0b; color: #ffffff; }
+
+    /* =====================================================================
+     * 3. 4개 메인 탭 네비게이션
+     * ===================================================================== */
+    .tab-bar {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .tab-btn {
+      appearance: none; background: #ffffff;
+      border: 2px solid #cbd5e1; border-radius: 14px;
+      padding: 12px 10px; font-family: inherit;
+      font-size: 0.84rem; font-weight: 800; color: var(--text-sub);
+      cursor: pointer; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 3px;
+      text-align: center; line-height: 1.3;
+      box-shadow: 0 3px 10px rgba(15, 23, 42, 0.04);
+      transition: all 0.16s ease;
+    }
+    .tab-btn:hover { border-color: #93c5fd; color: var(--text-main); transform: translateY(-1px); }
+    .tab-btn .tab-sub { font-size: 0.7rem; font-weight: 700; opacity: 0.86; }
+
+    .tab-btn.active-tab1 { background: linear-gradient(135deg, #1d4ed8, #2563eb); border-color: #1e40af; color: #ffffff; }
+    .tab-btn.active-tab2 { background: linear-gradient(135deg, #6d28d9, #7c3aed); border-color: #5b21b6; color: #ffffff; }
+    .tab-btn.active-tab3 { background: linear-gradient(135deg, #d97706, #ea580c); border-color: #b45309; color: #ffffff; }
+    .tab-btn.active-tab4 { background: linear-gradient(135deg, #059669, #10b981); border-color: #047857; color: #ffffff; }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* =====================================================================
+     * 4. 공통 카드, 컨트롤, 배지, 슬라이더
+     * ===================================================================== */
+    .card {
+      background: var(--bg-card);
+      border: 1.5px solid var(--border-soft);
+      border-radius: var(--radius-lg);
+      padding: 18px 20px;
+      box-shadow: var(--shadow-card);
+      margin-bottom: 16px;
+    }
+
+    .card-head {
+      display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 10px; margin-bottom: 14px;
+    }
+
+    .card-title {
+      font-size: 1.03rem; font-weight: 900; color: var(--text-main);
+      display: flex; align-items: center; gap: 8px;
+    }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 0.75rem; font-weight: 800; padding: 4px 12px;
+      border-radius: 999px; background: #eff6ff; color: #1d4ed8;
+      border: 1.5px solid #bfdbfe;
+    }
+    .badge-ok     { background: #dcfce7; color: #047857; border-color: #a7f3d0; }
+    .badge-warn   { background: #fef3c7; color: #b45309; border-color: #fcd34d; }
+    .badge-err    { background: #fee2e2; color: #dc2626; border-color: #fca5a5; }
+    .badge-violet { background: #f3e8ff; color: #6d28d9; border-color: #d8b4fe; }
+
+    .ctrl-bar {
+      display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 10px;
+      padding: 12px 14px; background: var(--bg-soft);
+      border: 1.5px solid var(--border-light); border-radius: 14px;
+      margin-bottom: 14px;
+    }
+
+    .ctrl-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+    .btn-pill {
+      appearance: none; border: 1.8px solid #cbd5e1;
+      background: #ffffff; color: #334155;
+      font-family: inherit; font-size: 0.8rem; font-weight: 800;
+      padding: 8px 13px; border-radius: 11px; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px;
+      transition: all 0.15s ease;
+    }
+    .btn-pill:hover { border-color: #93c5fd; background: #eff6ff; transform: translateY(-1px); }
+    .btn-pill.active-ok     { background: #dcfce7; border-color: #10b981; color: #065f46; }
+    .btn-pill.active-err    { background: #fee2e2; border-color: #dc2626; color: #991b1b; }
+    .btn-pill.active-blue   { background: #dbeafe; border-color: #2563eb; color: #1e40af; }
+    .btn-pill.active-violet { background: #f3e8ff; border-color: #7c3aed; color: #5b21b6; }
+    .btn-pill.active-amber  { background: #fef3c7; border-color: #d97706; color: #92400e; }
+
+    .slider-inline {
+      display: flex; align-items: center; gap: 10px;
+      flex: 1 1 240px; font-size: 0.8rem; font-weight: 800; color: var(--text-sub);
+    }
+    .slider-inline input[type="range"] { flex: 1; height: 7px; cursor: pointer; accent-color: var(--blue); }
+
+    .slider-card {
+      background: var(--bg-soft); border: 1.5px solid var(--border-light);
+      border-radius: 13px; padding: 10px 13px;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .slider-head {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 0.78rem; font-weight: 800; color: var(--text-sub);
+    }
+    .slider-head strong { color: var(--blue); font-size: 0.86rem; }
+    .slider-card input[type="range"] { width: 100%; height: 7px; cursor: pointer; accent-color: var(--blue); }
+
+    /* =====================================================================
+     * 5. 무대, 캔버스, KPI, 수식 로그 레이아웃
+     * ===================================================================== */
+    .grid-2-main {
+      display: grid; grid-template-columns: 1.06fr 0.94fr;
+      gap: 16px; align-items: stretch;
+    }
+
+    .grid-2-equal {
+      display: grid; grid-template-columns: 1fr 1fr;
+      gap: 16px; align-items: start;
+    }
+
+    .grid-2-lab {
+      display: grid; grid-template-columns: 1.2fr 0.8fr;
+      gap: 16px; align-items: start;
+    }
+
+    .svg-stage {
+      width: 100%; border-radius: 16px;
+      border: 2px solid #cbd5e1;
+      background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+      overflow: hidden; padding: 6px;
+      display: flex; flex-direction: column; justify-content: center;
+    }
+    .svg-stage svg { width: 100%; height: auto; display: block; user-select: none; }
+
+    .canvas-card {
+      background: #ffffff; border: 1.8px solid #cbd5e1;
+      border-radius: 16px; padding: 12px 14px;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .canvas-head {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 8px; font-size: 0.83rem; font-weight: 900; color: var(--text-main);
+    }
+    .canvas-wrap {
+      width: 100%; height: 370px;
+      background: #0f172a; border-radius: 12px; overflow: hidden;
+    }
+    .canvas-wrap.light { background: #ffffff; border: 1.5px solid #e2e8f0; }
+    .canvas-wrap canvas { width: 100%; height: 100%; display: block; }
+
+    .kpi-6-grid {
+      display: grid; grid-template-columns: repeat(6, 1fr);
+      gap: 9px; margin-top: 14px; margin-bottom: 14px;
+    }
+    .kpi-card {
+      background: var(--bg-soft); border: 1.5px solid #cbd5e1;
+      border-radius: 13px; padding: 10px 11px;
+      display: flex; flex-direction: column; gap: 2px;
+    }
+    .kpi-lbl { font-size: 0.69rem; font-weight: 800; color: var(--text-muted); }
+    .kpi-val { font-size: 1.0rem; font-weight: 900; color: var(--text-main); }
+    .kpi-sub { font-size: 0.69rem; font-weight: 700; color: var(--text-sub); }
+
+    .log-box {
+      background: #0f172a; color: #e2e8f0;
+      border: 1.8px solid #334155; border-radius: 16px;
+      padding: 14px 16px; font-size: 0.78rem; line-height: 1.6;
+    }
+    .log-title {
+      color: #38bdf8; font-size: 0.85rem; font-weight: 900;
+      margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center;
+    }
+    .log-row {
+      padding: 6px 10px; border-radius: 8px;
+      background: rgba(255, 255, 255, 0.05);
+      border-left: 3px solid #38bdf8;
+      margin-bottom: 6px;
+    }
+    .log-row:last-child { margin-bottom: 0; }
+    .log-row strong { color: #fde047; }
+    .log-row.ok     { border-left-color: #10b981; background: rgba(16, 185, 129, 0.14); }
+    .log-row.warn   { border-left-color: #f59e0b; background: rgba(245, 158, 11, 0.14); }
+    .log-row.err    { border-left-color: #ef4444; background: rgba(239, 68, 68, 0.16); }
+    .log-row.violet { border-left-color: #a855f7; background: rgba(168, 85, 247, 0.16); }
+
+    /* =====================================================================
+     * 6. TAB 4: 비교 테이블 & 5문제 퀴즈
+     * ===================================================================== */
+    .table-wrap { width: 100%; overflow-x: auto; border-radius: 14px; border: 1.8px solid #cbd5e1; }
+    .comp-table { width: 100%; border-collapse: collapse; min-width: 760px; font-size: 0.82rem; }
+    .comp-table th, .comp-table td { padding: 11px 13px; border-bottom: 1px solid #e2e8f0; text-align: left; vertical-align: top; }
+    .comp-table th { background: var(--bg-soft); font-weight: 900; }
+    .comp-table tr:last-child td { border-bottom: none; }
+
+    .quiz-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+    .quiz-card {
+      background: var(--bg-soft); border: 1.8px solid #e2e8f0;
+      border-radius: 16px; padding: 15px;
+      display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+    }
+    .quiz-card.span-2 { grid-column: span 2; }
+    .quiz-q { font-size: 0.9rem; font-weight: 800; line-height: 1.48; }
+    .quiz-opts { display: flex; flex-direction: column; gap: 7px; }
+    .quiz-opt {
+      appearance: none; width: 100%; text-align: left;
+      padding: 9px 12px; border-radius: 10px;
+      border: 1.8px solid #cbd5e1; background: #ffffff;
+      color: #1e293b; font-family: inherit; font-size: 0.81rem; font-weight: 700;
+      cursor: pointer; transition: all 0.15s ease;
+    }
+    .quiz-opt:hover:not(:disabled) { border-color: var(--blue); background: #eff6ff; }
+    .quiz-opt.correct { background: #dcfce7; border-color: #10b981; color: #065f46; }
+    .quiz-opt.wrong   { background: #fee2e2; border-color: #dc2626; color: #991b1b; }
+
+    .quiz-fb {
+      display: none; font-size: 0.79rem; font-weight: 600;
+      line-height: 1.48; padding: 9px 12px; border-radius: 10px;
+    }
+    .quiz-fb.show { display: block; }
+    .quiz-fb.ok   { background: #ecfdf5; color: #065f46; border: 1.5px solid #a7f3d0; }
+    .quiz-fb.no   { background: #fff1f2; color: #9f1239; border: 1.5px solid #fecdd3; }
+
+    .quiz-footer {
+      margin-top: 14px; padding: 14px 18px; border-radius: 14px;
+      background: linear-gradient(135deg, #eff6ff, #ecfdf5);
+      border: 1.8px solid #bfdbfe;
+      display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 10px;
+      font-size: 0.92rem; font-weight: 900;
+    }
+
+    @media (max-width: 1160px) {
+      .grid-2-main, .grid-2-equal, .grid-2-lab { grid-template-columns: 1fr; }
+      .kpi-6-grid { grid-template-columns: repeat(3, 1fr); }
+    }
+    @media (max-width: 780px) {
+      .tab-bar, .quiz-grid { grid-template-columns: 1fr; }
+      .quiz-card.span-2 { grid-column: span 1; }
+      .kpi-6-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    /* =====================================================================
+     * 모바일(360~640px) 반응형 최적화
+     * ===================================================================== */
+    html, body {
+      max-width: 100%;
+      overflow-x: hidden;
+    }
+
+    svg, canvas {
+      max-width: 100%;
+    }
+
+    .table-wrap {
+      max-width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .grid-2-main > *,
+    .grid-2-equal > *,
+    .grid-2-lab > *,
+    .kpi-6-grid > *,
+    .quiz-grid > *,
+    .hero-left > div,
+    .svg-stage,
+    .canvas-card,
+    .canvas-wrap,
+    .log-box,
+    .slider-inline,
+    .slider-card,
+    .card {
+      min-width: 0;
+    }
+
+    .badge {
+      max-width: 100%;
+      white-space: normal;
+      line-height: 1.35;
+    }
+
+    .log-box,
+    .log-row,
+    .quiz-footer {
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    @media (max-width: 640px) {
+      .container {
+        padding: 10px 10px 36px;
+      }
+      .hero-header {
+        padding: 14px 12px;
+        border-radius: 16px;
+        gap: 10px;
+        margin-bottom: 12px;
+      }
+      .hero-left {
+        align-items: flex-start;
+        gap: 10px;
+      }
+      .hero-icon {
+        width: 42px;
+        height: 42px;
+        border-radius: 13px;
+        font-size: 22px;
+      }
+      .hero-title {
+        font-size: clamp(1rem, 4.4vw, 1.22rem);
+        line-height: 1.3;
+      }
+      .hero-sub {
+        font-size: 0.79rem;
+      }
+      .global-controls {
+        width: 100%;
+        gap: 7px;
+      }
+      .util-btn,
+      .btn-pill,
+      .quiz-opt {
+        min-height: 40px;
+      }
+      .util-btn {
+        flex: 1 1 auto;
+        justify-content: center;
+        padding: 8px 10px;
+        font-size: 0.78rem;
+      }
+      .tab-bar {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 7px;
+        margin-bottom: 12px;
+      }
+      .tab-btn {
+        min-height: 44px;
+        padding: 9px 8px;
+        font-size: 0.78rem;
+        border-radius: 13px;
+      }
+      .card {
+        padding: 13px 12px;
+        border-radius: 16px;
+        margin-bottom: 12px;
+      }
+      .card-title {
+        font-size: 0.94rem;
+      }
+      .ctrl-bar {
+        padding: 10px;
+        gap: 8px;
+      }
+      .ctrl-group {
+        width: 100%;
+        gap: 6px;
+      }
+      .btn-pill {
+        padding: 8px 10px;
+        font-size: 0.77rem;
+      }
+      .slider-inline {
+        width: 100%;
+        max-width: 100% !important;
+        flex: 1 1 100%;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .slider-inline input[type="range"] {
+        min-width: 140px;
+        min-height: 36px;
+      }
+      .slider-head {
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+      .slider-card input[type="range"] {
+        min-height: 36px;
+      }
+      .svg-stage {
+        padding: 4px;
+        border-radius: 14px;
+      }
+      .canvas-card {
+        padding: 10px;
+        border-radius: 14px;
+      }
+      .canvas-wrap {
+        height: 280px !important;
+      }
+      #tab2 .canvas-wrap {
+        height: 195px !important;
+      }
+      .log-box {
+        padding: 11px 12px;
+        font-size: 0.76rem;
+      }
+      .comp-table th,
+      .comp-table td {
+        padding: 9px 10px;
+        font-size: 0.78rem;
+      }
+    }
+
+    @media (max-width: 480px) {
+      .container {
+        padding: 8px 8px 32px;
+      }
+      .card {
+        padding: 12px 10px;
+      }
+      .tab-bar {
+        grid-template-columns: 1fr;
+      }
+      .kpi-6-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      .kpi-val {
+        font-size: 0.9rem;
+      }
+      .canvas-wrap {
+        height: 255px !important;
+      }
+      #tab2 .canvas-wrap {
+        height: 185px !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- ================================================================= -->
+    <!-- 상단 네이비 헤더 & 글로벌 유틸리티 -->
+    <!-- ================================================================= -->
+    <header class="hero-header">
+      <div class="hero-left">
+        <div class="hero-icon" aria-hidden="true">🛡️</div>
+        <div>
+          <h1 class="hero-title">🛡️ 비율차동 계전기(87T / 87B) 동작 원리 체험실</h1>
+          <p class="hero-sub">이중 기울기(Dual Slope) 특성곡선 · 제2/5고조파 억제(FFT) · Dyn11 위상 보정 &amp; CT 비오차 매칭</p>
+        </div>
+      </div>
+      <div class="global-controls">
+        <button id="btnGlobalPause" type="button" class="util-btn">⏯ 일시정지</button>
+        <button id="btnGlobalSlow" type="button" class="util-btn">🐢 슬로우모션 (0.35x)</button>
+      </div>
+    </header>
+
+    <!-- 4개 독립 메인 탭 -->
+    <nav class="tab-bar" role="tablist" aria-label="비율차동 계전기 학습 탭">
+      <button type="button" class="tab-btn active-tab1" role="tab" aria-selected="true" data-tab="tab1">
+        <span>⚡ 1. 87T 실시간 동작 &amp; 이중 기울기</span>
+        <span class="tab-sub">정상 · 외부관통 · 내부고장 · 돌입전류</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab2">
+        <span>🌊 2. 제2·5고조파 억제 파형 실험실</span>
+        <span class="tab-sub">여자돌입 · 과여자 · 실시간 FFT</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab3">
+        <span>🔧 3. Dyn11 위상 보정 &amp; CT 매칭</span>
+        <span class="tab-sub">30° 벡터 보정 · CT 비오차 계산기</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab4">
+        <span>📊 4. 87T·87B·50/51 비교 &amp; 5문제 퀴즈</span>
+        <span class="tab-sub">설비·인명 병행 안전 &amp; 즉시 채점</span>
+      </button>
+    </nav>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 1] ⚡ 1. 87T 실시간 동작 & 이중 기울기(Dual Slope) 시뮬레이터 -->
+    <!-- ================================================================= -->
+    <section id="tab1" class="tab-panel active">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">⚡ 1. 87T 변압기 비율차동 계전기 &amp; 이중 기울기(Dual Slope) 시뮬레이터</h2>
+          <span id="t1TopBadge" class="badge badge-ok">✅ 정상 부하 운전 — 억제 영역 (Restraint)</span>
+        </div>
+
+        <!-- 4가지 시나리오 버튼 -->
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <button type="button" class="btn-pill active-ok" data-t1-sc="normal">✅ 정상 부하</button>
+            <button type="button" class="btn-pill" data-t1-sc="external">🌐 외부 관통 사고</button>
+            <button type="button" class="btn-pill" data-t1-sc="internal">🔥 변압기 내부 고장</button>
+            <button type="button" class="btn-pill" data-t1-sc="inrush">⚡ 투입 여자돌입전류</button>
+          </div>
+          <!-- 시나리오별 추가 옵션 (외부 사고: CT 포화 / 돌입: 2고조파 억제) -->
+          <div id="t1SubCtrlExt" class="slider-inline" style="display:none; max-width:340px;">
+            <label for="t1CtSat">🧲 CT 포화 오차율:</label>
+            <input id="t1CtSat" type="range" min="0" max="35" step="1" value="18" />
+            <strong id="t1CtSatVal" class="mono" style="min-width:44px; text-align:right; color:#d97706;">18 %</strong>
+          </div>
+          <div id="t1SubCtrlInrush" class="ctrl-group" style="display:none;">
+            <button id="t1BtnHarmOn" type="button" class="btn-pill active-violet">✅ 제2고조파 억제 ON</button>
+            <button id="t1BtnHarmOff" type="button" class="btn-pill">❌ 억제 OFF (오동작 트립)</button>
+          </div>
+        </div>
+
+        <!-- 좌측: 154/22.9kV 변압기 보호구간 SVG + 우측: Dual Slope Canvas -->
+        <div class="grid-2-main">
+          <!-- 좌측 SVG (완전 독립 defs: t1*) -->
+          <div class="svg-stage">
+            <svg id="svgTab1Zone" viewBox="0 0 600 390" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <radialGradient id="t1ArcGrad" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stop-color="#fef08a" stop-opacity="1" />
+                  <stop offset="60%" stop-color="#ef4444" stop-opacity="0.72" />
+                  <stop offset="100%" stop-color="#ef4444" stop-opacity="0" />
+                </radialGradient>
+              </defs>
+
+              <!-- 87T 보호 구간 점선 박스 (CT1 ~ CT2) -->
+              <rect id="t1ZoneBox" x="148" y="34" width="304" height="158" rx="16"
+                    fill="rgba(37, 99, 235, 0.05)" stroke="#2563eb" stroke-width="2.2" stroke-dasharray="7 5" />
+              <text x="300" y="54" text-anchor="middle" fill="#1d4ed8" font-size="10.5" font-weight="900">🛡️ 87T 비율차동 보호 구간 (CT1 ~ CT2)</text>
+
+              <!-- 주전력 선로 (좌 154kV -> CB1 -> CT1 -> 변압기 -> CT2 -> CB2 -> 우 22.9kV) -->
+              <line x1="20" y1="118" x2="580" y2="118" stroke="#334155" stroke-width="5.5" stroke-linecap="round" />
+              <text x="44" y="102" text-anchor="middle" fill="#1e293b" font-size="10" font-weight="900">154 kV</text>
+              <text x="556" y="102" text-anchor="middle" fill="#1e293b" font-size="10" font-weight="900">22.9 kV</text>
+
+              <!-- HV 차단기 CB1 -->
+              <g transform="translate(92, 118)">
+                <rect id="t1Cb1Box" x="-20" y="-18" width="40" height="36" rx="7" fill="#dcfce7" stroke="#10b981" stroke-width="2.8" />
+                <text x="0" y="4" text-anchor="middle" fill="#065f46" font-size="10.5" font-weight="900">CB1</text>
+                <text id="t1Cb1Txt" x="0" y="33" text-anchor="middle" fill="#047857" font-size="8.8" font-weight="900" class="mono">CLOSED</text>
+              </g>
+
+              <!-- HV 변류기 CT1 -->
+              <g transform="translate(174, 118)">
+                <circle cx="0" cy="0" r="14" fill="#ffffff" stroke="#2563eb" stroke-width="3.2" />
+                <text x="0" y="-21" text-anchor="middle" fill="#1e40af" font-size="9.5" font-weight="900">CT1 (I₁)</text>
+              </g>
+
+              <!-- 154/22.9kV Dyn11 변압기 -->
+              <g transform="translate(300, 118)">
+                <circle cx="-18" cy="0" r="24" fill="#eff6ff" stroke="#2563eb" stroke-width="3.2" />
+                <circle cx="18" cy="0" r="24" fill="#ecfdf5" stroke="#10b981" stroke-width="3.2" />
+                <text x="-20" y="4" text-anchor="middle" fill="#1e40af" font-size="11" font-weight="900">Δ</text>
+                <text x="20" y="4" text-anchor="middle" fill="#065f46" font-size="11" font-weight="900">Yn</text>
+                <text x="0" y="42" text-anchor="middle" fill="#0f172a" font-size="10" font-weight="900">154/22.9kV Dyn11</text>
+              </g>
+
+              <!-- LV 변류기 CT2 -->
+              <g transform="translate(426, 118)">
+                <circle cx="0" cy="0" r="14" fill="#ffffff" stroke="#10b981" stroke-width="3.2" />
+                <text x="0" y="-21" text-anchor="middle" fill="#065f46" font-size="9.5" font-weight="900">CT2 (I₂)</text>
+              </g>
+
+              <!-- LV 차단기 CB2 -->
+              <g transform="translate(508, 118)">
+                <rect id="t1Cb2Box" x="-20" y="-18" width="40" height="36" rx="7" fill="#dcfce7" stroke="#10b981" stroke-width="2.8" />
+                <text x="0" y="4" text-anchor="middle" fill="#065f46" font-size="10.5" font-weight="900">CB2</text>
+                <text id="t1Cb2Txt" x="0" y="33" text-anchor="middle" fill="#047857" font-size="8.8" font-weight="900" class="mono">CLOSED</text>
+              </g>
+
+              <!-- CT1, CT2 -> 87T 계전기 2차 전류 배선 -->
+              <path d="M 174 132 L 174 268 L 210 268" fill="none" stroke="#2563eb" stroke-width="2.8" />
+              <path d="M 426 132 L 426 268 L 390 268" fill="none" stroke="#10b981" stroke-width="2.8" />
+
+              <!-- 87T -> CB1, CB2 트립 신호 점선 -->
+              <path id="t1TripWire1" d="M 210 296 L 92 296 L 92 156" fill="none" stroke="#94a3b8" stroke-width="2.2" stroke-dasharray="5 4" />
+              <path id="t1TripWire2" d="M 390 296 L 508 296 L 508 156" fill="none" stroke="#94a3b8" stroke-width="2.2" stroke-dasharray="5 4" />
+              <text x="148" y="314" text-anchor="middle" fill="#64748b" font-size="8.8" font-weight="800">Trip 신호 (20ms)</text>
+              <text x="452" y="314" text-anchor="middle" fill="#64748b" font-size="8.8" font-weight="800">Trip 신호 (20ms)</text>
+
+              <!-- 중앙 하단: 디지털 87T 비율차동 계전기 유닛 -->
+              <g transform="translate(210, 218)">
+                <rect id="t1RelayBox" x="0" y="0" width="180" height="148" rx="14" fill="#0f172a" stroke="#38bdf8" stroke-width="2.8" />
+                <text x="90" y="23" text-anchor="middle" fill="#38bdf8" font-size="11.5" font-weight="900">🛡️ 87T 비율차동 계전기</text>
+                <line x1="14" y1="32" x2="166" y2="32" stroke="#334155" stroke-width="1.5" />
+                <text id="t1RelI1I2" x="90" y="52" text-anchor="middle" fill="#e2e8f0" font-size="9.8" font-weight="800" class="mono">I₁=1.00 | I₂=-1.00 pu</text>
+                <text id="t1RelId" x="90" y="74" text-anchor="middle" fill="#fde047" font-size="11" font-weight="900" class="mono">I_d = 0.00 pu</text>
+                <text id="t1RelIr" x="90" y="94" text-anchor="middle" fill="#38bdf8" font-size="10.2" font-weight="800" class="mono">I_r = 1.00 pu</text>
+                <rect id="t1RelStatBg" x="16" y="108" width="148" height="28" rx="8" fill="#064e3b" />
+                <text id="t1RelStatTxt" x="90" y="126" text-anchor="middle" fill="#34d399" font-size="10.2" font-weight="900">🟢 RESTRAINT (정상)</text>
+              </g>
+
+              <!-- 전류 흐름 입자 레이어 -->
+              <g id="t1CurrDots"></g>
+
+              <!-- 고장 아크 (내부 고장: x=300, 외부 고장: x=558) -->
+              <g id="t1FaultArc" opacity="0" transform="translate(300, 118)">
+                <circle cx="0" cy="0" r="28" fill="url(#t1ArcGrad)" />
+                <polygon points="-18,-8 -4,-2 -8,-22 6,-4 20,-14 8,6 18,18 -2,8 -16,20 -6,2" fill="#fef08a" stroke="#dc2626" stroke-width="2.2" />
+                <text id="t1FaultLbl" x="0" y="-32" text-anchor="middle" fill="#dc2626" font-size="10.5" font-weight="900">🔥 내부 권선 고장!</text>
+              </g>
+            </svg>
+          </div>
+
+          <!-- 우측: 실시간 Dual-Slope 동작 특성곡선 Canvas -->
+          <div class="canvas-card">
+            <div class="canvas-head">
+              <span>📈 87T 이중 기울기(Dual Slope) 특성곡선 (I_r vs I_d)</span>
+              <span id="t1SlopeBadge" class="badge badge-ok mono">Slope1: 25% | Slope2: 60%</span>
+            </div>
+            <div class="canvas-wrap light">
+              <canvas id="canvasTab1Slope"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- 6종 실시간 KPI 카드 -->
+        <div class="kpi-6-grid mono">
+          <div class="kpi-card">
+            <span class="kpi-lbl">1차 CT 전류 (I₁)</span>
+            <span id="t1KpiI1" class="kpi-val" style="color:#2563eb;">1.00 pu</span>
+            <span class="kpi-sub">HV 유입 방향 (+)</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">2차 CT 전류 (I₂)</span>
+            <span id="t1KpiI2" class="kpi-val" style="color:#059669;">-1.00 pu</span>
+            <span class="kpi-sub">LV 유출 방향 (−)</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">차동전류 (I_d)</span>
+            <span id="t1KpiId" class="kpi-val" style="color:#d97706;">0.00 pu</span>
+            <span class="kpi-sub">|I₁ + I₂|</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">억제전류 (I_r)</span>
+            <span id="t1KpiIr" class="kpi-val" style="color:#0284c7;">1.00 pu</span>
+            <span class="kpi-sub">(|I₁| + |I₂|) / 2</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">제2고조파 비율</span>
+            <span id="t1KpiH2" class="kpi-val" style="color:#7c3aed;">1.5 %</span>
+            <span class="kpi-sub">억제 기준 &gt; 15%</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">87T 최종 판정</span>
+            <span id="t1KpiVerdict" class="kpi-val" style="color:#059669; font-size:0.88rem;">🟢 억제 (정상)</span>
+            <span id="t1KpiVerdictSub" class="kpi-sub">CB1·CB2 유지</span>
+          </div>
+        </div>
+
+        <!-- 단계별 투명 수식 계산 로그 -->
+        <div class="log-box mono">
+          <div class="log-title">
+            <span>🧮 87T 비율차동 실시간 판정 수식 로그</span>
+            <span style="font-size:0.74rem; color:#94a3b8;">I_pickup=0.3pu · S1=25% · BP=2.0pu · S2=60% · 87H=8.0pu</span>
+          </div>
+          <div id="t1MathLog"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 2] 🌊 2. 제2고조파 억제 & 과여자(5th Harmonic) 파형 실험실 -->
+    <!-- ================================================================= -->
+    <section id="tab2" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🌊 2. 제2고조파 억제(여자돌입) &amp; 제5고조파(과여자) 파형 · FFT 실험실</h2>
+          <span id="t2VerdictBadge" class="badge badge-violet">🔒 BLOCKED (제2고조파 28% &gt; 15% — 여자돌입 억제!)</span>
+        </div>
+
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <button type="button" class="btn-pill" data-t2-wave="fault">🔥 내부 고장 (순수 정현파)</button>
+            <button type="button" class="btn-pill active-violet" data-t2-wave="inrush">⚡ 여자돌입전류 (비대칭 + 제2고조파)</button>
+            <button type="button" class="btn-pill" data-t2-wave="overex">📈 과여자 (Overexcitation + 제5고조파)</button>
+          </div>
+        </div>
+
+        <div class="grid-2-lab">
+          <!-- 좌측: 2단 스택 Canvas (상단 파형 i_d(t) / 하단 FFT 스펙트럼) -->
+          <div style="display:flex; flex-direction:column; gap:12px;">
+            <div class="canvas-card">
+              <div class="canvas-head">
+                <span>📈 차동전류 실시간 파형 i_d(t) (60Hz 기본파 + 고조파 합성)</span>
+                <span id="t2WaveTag" class="badge badge-violet mono">비대칭 돌입 파형</span>
+              </div>
+              <div class="canvas-wrap" style="height:210px;">
+                <canvas id="canvasTab2Wave"></canvas>
+              </div>
+            </div>
+
+            <div class="canvas-card">
+              <div class="canvas-head">
+                <span>📊 실시간 FFT 고조파 스펙트럼 (1st 60Hz · 2nd 120Hz · 3rd 180Hz · 5th 300Hz)</span>
+                <span class="badge mono">2차 기준 15% | 5차 기준 35%</span>
+              </div>
+              <div class="canvas-wrap light" style="height:205px;">
+                <canvas id="canvasTab2Fft"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <!-- 우측: 4개 슬라이더 + 판정 설명 -->
+          <div style="display:flex; flex-direction:column; gap:10px;">
+            <div class="slider-card">
+              <div class="slider-head"><span>⚡ 차동전류 피크 (1.0~8.0 pu)</span><strong id="t2PeakVal" class="mono">4.2 pu</strong></div>
+              <input id="t2Peak" type="range" min="1.0" max="8.0" step="0.2" value="4.2" />
+            </div>
+            <div class="slider-card">
+              <div class="slider-head"><span>🟣 제2고조파 비율 I₂/I₁ (0~40%)</span><strong id="t2H2Val" class="mono" style="color:#7c3aed;">28 %</strong></div>
+              <input id="t2H2" type="range" min="0" max="40" step="1" value="28" style="accent-color:#7c3aed;" />
+            </div>
+            <div class="slider-card">
+              <div class="slider-head"><span>🟠 제5고조파 비율 I₅/I₁ (0~50%)</span><strong id="t2H5Val" class="mono" style="color:#ea580c;">5 %</strong></div>
+              <input id="t2H5" type="range" min="0" max="50" step="1" value="5" style="accent-color:#ea580c;" />
+            </div>
+            <div class="slider-card">
+              <div class="slider-head"><span>🔒 제2고조파 억제 설정치 (10~25%)</span><strong id="t2ThrVal" class="mono">15 %</strong></div>
+              <input id="t2Thr" type="range" min="10" max="25" step="1" value="15" />
+            </div>
+
+            <div class="log-box mono">
+              <div class="log-title"><span>📋 고조파 억제 논리 판정</span></div>
+              <div id="t2LogicLog"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 3] 🔧 3. Dyn11 위상 보정 & CT 비오차 매칭 계산기 -->
+    <!-- ================================================================= -->
+    <section id="tab3" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🔧 3. Dyn11 30° 위상 보정 벡터도 &amp; CT 비오차 매칭 계산기</h2>
+          <span id="t3CompBadge" class="badge badge-ok">✅ 디지털 Dyn11 위상 보정 ON (I_d = 0.00 pu 정상)</span>
+        </div>
+
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <button id="t3BtnCompOff" type="button" class="btn-pill">❌ 위상 보정 OFF (30° 오차 → I_d = 0.518 pu 오동작!)</button>
+            <button id="t3BtnCompOn" type="button" class="btn-pill active-ok">✅ 디지털 Dyn11 보정 ON (0° 정렬 → I_d = 0.00 pu 정상)</button>
+          </div>
+          <span class="badge mono">2 · sin(30°/2) = 0.5176 pu</span>
+        </div>
+
+        <div class="grid-2-equal">
+          <!-- 좌측: 인터랙티브 위상 벡터 페이저 Canvas -->
+          <div class="canvas-card">
+            <div class="canvas-head">
+              <span>🧭 1차(I₁) vs 2차(I₂) 전류 벡터 &amp; 차동전류(I_d = I₁ + I₂)</span>
+              <span id="t3VecIdBadge" class="badge badge-ok mono">I_d = 0.000 pu</span>
+            </div>
+            <div class="canvas-wrap light" style="height:350px;">
+              <canvas id="canvasTab3Vec"></canvas>
+            </div>
+          </div>
+
+          <!-- 우측: CT 비오차 & 디지털 스케일링 계산기 -->
+          <div style="display:flex; flex-direction:column; gap:10px;">
+            <div class="slider-card">
+              <div class="slider-head"><span>⚡ 변압기 정격 용량 S (10~100 MVA · 154/22.9kV)</span><strong id="t3MvaVal" class="mono">45 MVA</strong></div>
+              <input id="t3Mva" type="range" min="10" max="100" step="5" value="45" />
+            </div>
+            <div class="slider-card">
+              <div class="slider-head"><span>🔵 1차(154kV) CT1 변류비 (100/5 ~ 600/5 A)</span><strong id="t3Ct1Val" class="mono">200 / 5 A</strong></div>
+              <input id="t3Ct1" type="range" min="100" max="600" step="50" value="200" />
+            </div>
+            <div class="slider-card">
+              <div class="slider-head"><span>🟢 2차(22.9kV) CT2 변류비 (500/5 ~ 3000/5 A)</span><strong id="t3Ct2Val" class="mono">1500 / 5 A</strong></div>
+              <input id="t3Ct2" type="range" min="500" max="3000" step="100" value="1500" />
+            </div>
+
+            <div class="log-box mono">
+              <div class="log-title">
+                <span>🧮 CT 정격전류 · 비오차 &amp; 디지털 보정계수 로그</span>
+              </div>
+              <div id="t3CtLog"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 4] 📊 4. 87T vs 87B vs 87L vs 50/51 비교 & 5문제 퀴즈 -->
+    <!-- ================================================================= -->
+    <section id="tab4" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">📊 비율차동(87T · 87B · 87L) vs 과전류(50/51) 비교표 (설비·인명 병행 안전)</h2>
+          <span class="badge badge-ok">주보호(87) + 후비보호(50/51) 다중 방어</span>
+        </div>
+
+        <div class="table-wrap">
+          <table class="comp-table">
+            <thead>
+              <tr>
+                <th>계전기</th>
+                <th>보호 구간</th>
+                <th>동작 속도</th>
+                <th>고조파 억제</th>
+                <th>설비 보호 &amp; 인명 안전 병행 효과</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr style="background:#eff6ff;">
+                <td class="mono"><strong>87T</strong><br>(변압기)</td>
+                <td>변압기 1·2차 CT 사이</td>
+                <td><strong>초고속 (&lt; 25ms)</strong></td>
+                <td>✅ <strong>필수</strong> (2차 돌입, 5차 과여자)</td>
+                <td>내부 아크 에너지를 밀리초 내 차단해 변압기 탱크 폭발 및 작업자 화상 예방</td>
+              </tr>
+              <tr>
+                <td class="mono"><strong>87B</strong><br>(모선)</td>
+                <td>변전소 메인 모선 전체</td>
+                <td><strong>초고속 (&lt; 20ms)</strong></td>
+                <td>❌ 불필요 (외부 CT 포화 억제 핵심)</td>
+                <td>모선 단락 시 대용량 아크 플래시 폭발 차단 및 전 계통 파급 정전 방지</td>
+              </tr>
+              <tr>
+                <td class="mono"><strong>87L</strong><br>(송전선로)</td>
+                <td>양단 변전소 사이 선로</td>
+                <td><strong>초고속 (&lt; 30ms)</strong></td>
+                <td>❌ 불필요 (광통신 시각동기 필수)</td>
+                <td>장거리 선로 고장 시 양단 동시 차단으로 지락 지속시간 단축(감전 예방)</td>
+              </tr>
+              <tr>
+                <td class="mono"><strong>50 / 51</strong><br>(과전류)</td>
+                <td>피더 및 변압기 후비</td>
+                <td>순시 30ms / 한시 0.2~2s</td>
+                <td>❌ 불필요</td>
+                <td>87 주보호 고장 시 후비 차단 및 상·하위 선택 차단으로 중요부하 정전 방지</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🎯 비율차동 계전기(87T / 87B) 5문제 종합 퀴즈</h2>
+          <span class="badge">선택 즉시 채점 · 등급 배지 제공</span>
+        </div>
+        <div id="quizGrid" class="quiz-grid"></div>
+        <div class="quiz-footer">
+          <span id="quizScoreTxt">📝 5문제를 모두 풀어 보세요! (0 / 5 완료)</span>
+          <button id="btnQuizReset" type="button" class="btn-pill">🔄 퀴즈 다시 풀기</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ================================================================= -->
+  <!-- 단일 DOMContentLoaded & try/catch 보호 60fps 통합 엔진 -->
+  <!-- ================================================================= -->
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      'use strict';
+
+      const SVG_NS = 'http://www.w3.org/2000/svg';
+      const SQRT3 = Math.sqrt(3);
+      function $(id) { return document.getElementById(id); }
+
+      /* -----------------------------------------------------------------
+       * 1. 퀴즈 데이터 & Dual-Slope 임계 함수
+       * ----------------------------------------------------------------- */
+      const QUIZ_DATA = [
+        {
+          q: 'Q1. 변압기 외부 관통 사고 시 큰 고장전류가 흐르는데도 87T 비율차동 계전기가 오동작하지 않도록 "이중 기울기(Slope 2 = 60%)"를 두는 이유는?',
+          opts: [
+            '① 대전류 관통 사고 시 CT 포화(Saturation)로 생기는 오차 차동전류를 억제 영역 안에 가두기 위해',
+            '② 내부 고장 시 계전기가 천천히 동작하게 만들기 위해',
+            '③ 정상 부하 전류를 0A로 만들기 위해'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 외부 대전류 사고에서 CT 포화로 발생하는 가짜 차동전류를 Slope 2의 높은 기울기로 안전하게 억제합니다.',
+          no: '❌ 오답입니다. 탭 1에서 [🌐 외부 관통 사고]를 선택하고 CT 포화 오차율 슬라이더를 움직여 Slope 2의 역할을 확인해 보세요!'
+        },
+        {
+          q: 'Q2. 무부하 변압기를 처음 투입할 때 발생하는 "여자돌입전류(Magnetizing Inrush)"로 인한 87T 오동작을 막는 핵심 기술은?',
+          opts: [
+            '① 제2고조파(120Hz) 비율이 기준치(보통 15%)를 초과하면 87T 트립을 억제(Block)한다',
+            '② 변압기 투입 시 87T 계전기 전원을 수동으로 꺼둔다',
+            '③ 2차측에 큰 부하를 강제로 연결한다'
+          ],
+          ans: 0,
+          ok: '✅ 정확합니다! 여자돌입전류는 비대칭 파형으로 제2고조파(120Hz) 성분이 풍부하므로 이를 검출해 내부 고장과 구분합니다.',
+          no: '❌ 오답입니다. 탭 1의 [⚡ 투입 여자돌입전류]와 탭 2의 FFT 스펙트럼을 확인해 보세요.'
+        },
+        {
+          q: 'Q3. 154/22.9kV Dyn11 변압기에서 디지털 87T 계전기의 30° 위상 보정을 끄고(OFF) 정상 부하(1.0 pu)를 흘리면 발생하는 현상은?',
+          opts: [
+            '① 위상차가 없으므로 I_d = 0.00 pu로 정상 운전된다',
+            '② 30° 위상차 때문에 정상 부하인데도 I_d = 2·sin(15°) ≈ 0.518 pu의 큰 차동전류가 계산되어 오동작 트립된다',
+            '③ 억제전류 I_r이 0 pu가 된다'
+          ],
+          ans: 1,
+          ok: '✅ 완벽합니다! Dyn11의 30° 위상차를 보정하지 않으면 정상 운전 중에도 51.8%의 거대한 차동전류가 발생해 즉시 오동작합니다.',
+          no: '❌ 오답입니다. 탭 3에서 [❌ 위상 보정 OFF] 버튼을 눌러 0.518 pu 차동전류 벡터를 직접 확인해 보세요!'
+        },
+        {
+          q: 'Q4. 변압기 과전압/저주파수로 인한 과여자(Overexcitation) 상태에서 두드러지게 증가하여 87T 억제에 활용되는 고조파 차수는?',
+          opts: [
+            '① 제2고조파 (120Hz)',
+            '② 제4고조파 (240Hz)',
+            '③ 제5고조파 (300Hz)'
+          ],
+          ans: 2,
+          ok: '✅ 정답입니다! 과여자 시 철심 대칭 포화로 인해 제5고조파(300Hz)가 급증하며, 보통 35% 이상일 때 87T 억제에 활용합니다.',
+          no: '❌ 오답입니다. 탭 2에서 [📈 과여자 + 제5고조파] 버튼을 눌러 FFT 스펙트럼의 5th(300Hz) 막대를 확인해 보세요.'
+        },
+        {
+          q: 'Q5. 변압기 내부 단락 고장 시 87T(비율차동)가 51(한시 과전류)보다 설비 보호 및 인명 안전 면에서 압도적으로 유리한 이유는?',
+          opts: [
+            '① 보호 구간 내부 고장을 20~25ms 초고속으로 판별·차단해 탱크 폭발 및 아크 플래시 화상 위험을 최소화하기 때문에',
+            '② 고장 후 5초 이상 기다렸다가 천천히 차단하기 때문에',
+            '③ CT 없이 전압만으로 동작하기 때문에'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 87T는 타 보호장치와의 시간 협조(CTI)가 필요 없어 즉각(약 20ms) 차단하므로 아크 에너지를 극소화합니다.',
+          no: '❌ 오답입니다. 탭 4의 비교표에서 87T의 초고속(<25ms) 동작과 설비·인명 병행 안전 효과를 확인해 보세요!'
+        }
+      ];
+
+      function getDualSlopeThreshold(ir) {
+        // I_pickup = 0.3 pu, Slope 1 = 25% (0 ~ 2.0 pu), Slope 2 = 60% (> 2.0 pu), 87H = 8.0 pu
+        const bp = 2.0;
+        const s1 = 0.25, s2 = 0.60, ip = 0.30;
+        let thr;
+        if (ir <= bp) {
+          thr = Math.max(ip, s1 * ir);
+        } else {
+          const idAtBp = Math.max(ip, s1 * bp); // 0.50 pu
+          thr = idAtBp + s2 * (ir - bp);
+        }
+        return Math.min(8.0, thr);
+      }
+
+      /* -----------------------------------------------------------------
+       * 2. 전역 상태 변수
+       * ----------------------------------------------------------------- */
+      const state = {
+        activeTab: 'tab1',
+        paused: false,
+        slowMo: false,
+        simTime: 0,
+        lastTs: 0,
+
+        // Tab 1
+        t1Sc: 'normal', // 'normal' | 'external' | 'internal' | 'inrush'
+        t1CtSat: 18,    // 0..35 %
+        t1HarmOn: true,
+        t1Trail: [],
+
+        // Tab 2
+        t2Wave: 'inrush', // 'fault' | 'inrush' | 'overex'
+        t2Peak: 4.2,
+        t2H2: 28,
+        t2H5: 5,
+        t2Thr: 15,
+
+        // Tab 3
+        t3CompOn: true,
+        t3Mva: 45,
+        t3Ct1: 200,
+        t3Ct2: 1500,
+
+        // Tab 4
+        quizAns: [null, null, null, null, null]
+      };
+
+      /* -----------------------------------------------------------------
+       * 3. Canvas & DOM 참조
+       * ----------------------------------------------------------------- */
+      function getCanvas(id, w, h) {
+        const el = $(id);
+        return { el: el, ctx: el ? el.getContext('2d') : null, w: w, h: h };
+      }
+
+      const canvases = {
+        t1Slope: getCanvas('canvasTab1Slope', 540, 370),
+        t2Wave:  getCanvas('canvasTab2Wave', 620, 210),
+        t2Fft:   getCanvas('canvasTab2Fft', 620, 205),
+        t3Vec:   getCanvas('canvasTab3Vec', 540, 350)
+      };
+
+      const ui = {
+        btnGlobalPause: $('btnGlobalPause'),
+        btnGlobalSlow: $('btnGlobalSlow'),
+        tabBtns: document.querySelectorAll('.tab-btn'),
+        tabPanels: document.querySelectorAll('.tab-panel'),
+
+        // Tab 1
+        t1TopBadge: $('t1TopBadge'),
+        t1ScBtns: document.querySelectorAll('[data-t1-sc]'),
+        t1SubCtrlExt: $('t1SubCtrlExt'), t1CtSat: $('t1CtSat'), t1CtSatVal: $('t1CtSatVal'),
+        t1SubCtrlInrush: $('t1SubCtrlInrush'), t1BtnHarmOn: $('t1BtnHarmOn'), t1BtnHarmOff: $('t1BtnHarmOff'),
+        t1SlopeBadge: $('t1SlopeBadge'),
+        t1KpiI1: $('t1KpiI1'), t1KpiI2: $('t1KpiI2'), t1KpiId: $('t1KpiId'), t1KpiIr: $('t1KpiIr'),
+        t1KpiH2: $('t1KpiH2'), t1KpiVerdict: $('t1KpiVerdict'), t1KpiVerdictSub: $('t1KpiVerdictSub'),
+        t1MathLog: $('t1MathLog'),
+
+        // Tab 1 SVG
+        t1ZoneBox: $('t1ZoneBox'),
+        t1Cb1Box: $('t1Cb1Box'), t1Cb1Txt: $('t1Cb1Txt'),
+        t1Cb2Box: $('t1Cb2Box'), t1Cb2Txt: $('t1Cb2Txt'),
+        t1TripWire1: $('t1TripWire1'), t1TripWire2: $('t1TripWire2'),
+        t1RelayBox: $('t1RelayBox'), t1RelI1I2: $('t1RelI1I2'), t1RelId: $('t1RelId'), t1RelIr: $('t1RelIr'),
+        t1RelStatBg: $('t1RelStatBg'), t1RelStatTxt: $('t1RelStatTxt'),
+        t1CurrDots: $('t1CurrDots'), t1FaultArc: $('t1FaultArc'), t1FaultLbl: $('t1FaultLbl'),
+
+        // Tab 2
+        t2VerdictBadge: $('t2VerdictBadge'), t2WaveTag: $('t2WaveTag'),
+        t2WaveBtns: document.querySelectorAll('[data-t2-wave]'),
+        t2Peak: $('t2Peak'), t2PeakVal: $('t2PeakVal'),
+        t2H2: $('t2H2'), t2H2Val: $('t2H2Val'),
+        t2H5: $('t2H5'), t2H5Val: $('t2H5Val'),
+        t2Thr: $('t2Thr'), t2ThrVal: $('t2ThrVal'),
+        t2LogicLog: $('t2LogicLog'),
+
+        // Tab 3
+        t3CompBadge: $('t3CompBadge'), t3VecIdBadge: $('t3VecIdBadge'),
+        t3BtnCompOff: $('t3BtnCompOff'), t3BtnCompOn: $('t3BtnCompOn'),
+        t3Mva: $('t3Mva'), t3MvaVal: $('t3MvaVal'),
+        t3Ct1: $('t3Ct1'), t3Ct1Val: $('t3Ct1Val'),
+        t3Ct2: $('t3Ct2'), t3Ct2Val: $('t3Ct2Val'),
+        t3CtLog: $('t3CtLog'),
+
+        // Tab 4
+        quizGrid: $('quizGrid'), quizScoreTxt: $('quizScoreTxt'), btnQuizReset: $('btnQuizReset')
+      };
+
+      /* -----------------------------------------------------------------
+       * 4. 안전한 Canvas 리사이즈 (Hidden Tab width===0 가드)
+       * ----------------------------------------------------------------- */
+      function resizeActiveCanvases() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const list = state.activeTab === 'tab1' ? [canvases.t1Slope]
+          : (state.activeTab === 'tab2' ? [canvases.t2Wave, canvases.t2Fft]
+          : (state.activeTab === 'tab3' ? [canvases.t3Vec] : []));
+        list.forEach(function (cv) {
+          if (!cv.el || !cv.ctx || !cv.el.parentElement) return;
+          const rect = cv.el.parentElement.getBoundingClientRect();
+          if (rect.width < 15 || rect.height < 15) return;
+          cv.w = Math.max(10, rect.width);
+          cv.h = Math.max(10, rect.height);
+          cv.el.width = Math.floor(cv.w * dpr);
+          cv.el.height = Math.floor(cv.h * dpr);
+          cv.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        });
+      }
+
+      /* -----------------------------------------------------------------
+       * 5. Tab 1 전류 입자 풀 & Dual Slope 시뮬레이션
+       * ----------------------------------------------------------------- */
+      const t1Dots = [];
+      (function initT1Dots() {
+        ui.t1CurrDots.innerHTML = '';
+        for (let i = 0; i < 16; i++) {
+          const c = document.createElementNS(SVG_NS, 'circle');
+          c.setAttribute('r', '4.6');
+          c.setAttribute('stroke', '#ffffff');
+          c.setAttribute('stroke-width', '1.2');
+          c.setAttribute('opacity', '0');
+          ui.t1CurrDots.appendChild(c);
+          t1Dots.push({ el: c, off: i / 16 });
+        }
+      })();
+
+      function updateTab1() {
+        const t = state.simTime;
+        const sc = state.t1Sc;
+        const wob = Math.sin(t * 4.5) * 0.04;
+
+        let i1 = 1.0, i2 = -1.0, h2Pct = 1.5;
+        if (sc === 'normal') {
+          i1 = 1.0 + wob * 0.5;
+          i2 = -(1.0 + wob * 0.5);
+          h2Pct = 1.5;
+        } else if (sc === 'external') {
+          const sat = state.t1CtSat / 100;
+          i1 = 5.2 + wob;
+          i2 = -i1 * (1 - sat); // CT2 포화로 인한 오차
+          h2Pct = 4.0;
+        } else if (sc === 'internal') {
+          i1 = 4.6 + wob;
+          i2 = 1.4 + wob * 0.5; // 양측 유입 내부 고장!
+          h2Pct = 2.0;
+        } else if (sc === 'inrush') {
+          i1 = 3.2 + Math.sin(t * 3.5) * 0.25;
+          i2 = 0.0; // 무부하 투입
+          h2Pct = 28.0;
+        }
+
+        const id = Math.abs(i1 + i2);
+        const ir = (Math.abs(i1) + Math.abs(i2)) / 2;
+        const thr = getDualSlopeThreshold(ir);
+        const aboveCurve = (id > thr) || (id >= 8.0);
+        const blockedByH2 = (sc === 'inrush') && state.t1HarmOn && (h2Pct > 15.0);
+        const tripped = aboveCurve && !blockedByH2;
+
+        // 궤적 포인트 저장
+        state.t1Trail.push({ ir: ir, id: id });
+        if (state.t1Trail.length > 22) state.t1Trail.shift();
+
+        // KPI & 배지 갱신
+        ui.t1CtSatVal.textContent = state.t1CtSat + ' %';
+        ui.t1KpiI1.textContent = (i1 >= 0 ? '+' : '') + i1.toFixed(2) + ' pu';
+        ui.t1KpiI2.textContent = (i2 >= 0 ? '+' : '') + i2.toFixed(2) + ' pu';
+        ui.t1KpiId.textContent = id.toFixed(2) + ' pu';
+        ui.t1KpiId.style.color = aboveCurve ? '#dc2626' : '#059669';
+        ui.t1KpiIr.textContent = ir.toFixed(2) + ' pu';
+        ui.t1KpiH2.textContent = h2Pct.toFixed(1) + ' %';
+
+        if (tripped) {
+          ui.t1KpiVerdict.textContent = '🚨 87T TRIP!';
+          ui.t1KpiVerdict.style.color = '#dc2626';
+          ui.t1KpiVerdictSub.textContent = sc === 'inrush' ? '❌ 오동작 트립!' : 'CB1·CB2 20ms 개방';
+          ui.t1TopBadge.textContent = sc === 'inrush'
+            ? '❌ 제2고조파 억제 OFF — 여자돌입전류에 의한 87T 오동작 트립!'
+            : '🚨 변압기 내부 고장 감지 — 87T 초고속 트립 (CB1·CB2 개방)!';
+          ui.t1TopBadge.className = 'badge badge-err';
+        } else if (blockedByH2) {
+          ui.t1KpiVerdict.textContent = '🔒 고조파 억제';
+          ui.t1KpiVerdict.style.color = '#7c3aed';
+          ui.t1KpiVerdictSub.textContent = 'I₂/I₁=28% > 15%';
+          ui.t1TopBadge.textContent = '🔒 여자돌입전류(2고조파 28% > 15%) — 87T 트립 안전 억제!';
+          ui.t1TopBadge.className = 'badge badge-violet';
+        } else {
+          ui.t1KpiVerdict.textContent = '🟢 억제 (정상)';
+          ui.t1KpiVerdict.style.color = '#059669';
+          ui.t1KpiVerdictSub.textContent = 'CB1·CB2 유지';
+          ui.t1TopBadge.textContent = sc === 'external'
+            ? '✅ 외부 관통 사고 — Slope 2(60%) 억제 영역 유지 (오동작 방지!)'
+            : '✅ 정상 부하 운전 — 차동전류 I_d ≈ 0.00 pu (억제 영역)';
+          ui.t1TopBadge.className = 'badge badge-ok';
+        }
+
+        // SVG 갱신
+        ui.t1RelI1I2.textContent = 'I₁=' + i1.toFixed(2) + ' | I₂=' + i2.toFixed(2) + ' pu';
+        ui.t1RelId.textContent = 'I_d = ' + id.toFixed(2) + ' pu';
+        ui.t1RelIr.textContent = 'I_r = ' + ir.toFixed(2) + ' pu';
+
+        const blink = Math.sin(t * 14) > 0;
+        ui.t1ZoneBox.setAttribute('stroke', tripped ? '#dc2626' : (blockedByH2 ? '#7c3aed' : '#2563eb'));
+        ui.t1RelayBox.setAttribute('stroke', tripped ? '#ef4444' : (blockedByH2 ? '#a855f7' : '#38bdf8'));
+        ui.t1RelStatBg.setAttribute('fill', tripped ? '#991b1b' : (blockedByH2 ? '#581c87' : '#064e3b'));
+        ui.t1RelStatTxt.setAttribute('fill', tripped ? '#fecaca' : (blockedByH2 ? '#e9d5ff' : '#34d399'));
+        ui.t1RelStatTxt.textContent = tripped ? '🚨 87T TRIP!' : (blockedByH2 ? '🔒 2nd HARM BLOCK' : '🟢 RESTRAINT (정상)');
+
+        [ui.t1Cb1Box, ui.t1Cb2Box].forEach(function (box) {
+          box.setAttribute('fill', tripped ? '#fee2e2' : '#dcfce7');
+          box.setAttribute('stroke', tripped ? '#dc2626' : '#10b981');
+        });
+        [ui.t1Cb1Txt, ui.t1Cb2Txt].forEach(function (txt) {
+          txt.textContent = tripped ? 'TRIPPED' : 'CLOSED';
+          txt.setAttribute('fill', tripped ? '#dc2626' : '#047857');
+        });
+        [ui.t1TripWire1, ui.t1TripWire2].forEach(function (wEl) {
+          wEl.setAttribute('stroke', tripped ? (blink ? '#ef4444' : '#f97316') : '#94a3b8');
+        });
+
+        // 고장 아크 표시
+        if (sc === 'internal') {
+          ui.t1FaultArc.setAttribute('transform', 'translate(300, 118)');
+          ui.t1FaultLbl.textContent = '🔥 내부 권선 고장!';
+          ui.t1FaultArc.setAttribute('opacity', blink ? '1' : '0.45');
+        } else if (sc === 'external') {
+          ui.t1FaultArc.setAttribute('transform', 'translate(556, 118)');
+          ui.t1FaultLbl.textContent = '🌐 외부 관통 사고';
+          ui.t1FaultArc.setAttribute('opacity', blink ? '1' : '0.45');
+        } else {
+          ui.t1FaultArc.setAttribute('opacity', '0');
+        }
+
+        // 전류 입자 애니메이션
+        t1Dots.forEach(function (d, idx) {
+          if (tripped) { d.el.setAttribute('opacity', '0'); return; }
+          const u = (t * (sc === 'normal' ? 0.5 : 1.15) + d.off) % 1;
+          let x = 24 + u * 548;
+          let col = '#2563eb';
+          if (sc === 'inrush') {
+            x = 24 + u * 276; // 1차 -> 변압기까지만 유입
+            col = '#7c3aed';
+          } else if (sc === 'internal') {
+            if (idx % 2 === 0) { x = 24 + u * 276; col = '#dc2626'; }
+            else { x = 576 - u * 276; col = '#ea580c'; }
+          } else if (sc === 'external') {
+            col = '#d97706';
+          }
+          d.el.setAttribute('opacity', '0.92');
+          d.el.setAttribute('cx', x.toFixed(1));
+          d.el.setAttribute('cy', '118');
+          d.el.setAttribute('fill', col);
+        });
+
+        // 투명 수식 로그
+        ui.t1MathLog.innerHTML =
+          '<div class="log-row"><strong>① 차동전류 I_d:</strong> |I₁ + I₂| = |' + i1.toFixed(2) + ' + (' + i2.toFixed(2) + ')| = <strong>' + id.toFixed(2) + ' pu</strong></div>' +
+          '<div class="log-row"><strong>② 억제전류 I_r:</strong> (|I₁| + |I₂|) / 2 = (' + Math.abs(i1).toFixed(2) + ' + ' + Math.abs(i2).toFixed(2) + ') / 2 = <strong>' + ir.toFixed(2) + ' pu</strong></div>' +
+          '<div class="log-row"><strong>③ 이중 기울기 동작 임계치 I_op(I_r):</strong> ' +
+            (ir <= 2.0 ? 'Slope 1 구간(25%) → max(0.30, 0.25×' + ir.toFixed(2) + ')' : 'Slope 2 구간(60%) → 0.50 + 0.60×(' + ir.toFixed(2) + '−2.00)') +
+            ' = <strong>' + thr.toFixed(2) + ' pu</strong></div>' +
+          '<div class="log-row ' + (tripped ? 'err' : (blockedByH2 ? 'violet' : 'ok')) + '"><strong>④ 최종 판정:</strong> I_d(' + id.toFixed(2) + ') ' + (aboveCurve ? '>' : '≤') + ' I_op(' + thr.toFixed(2) + ') &amp; 제2고조파 ' + h2Pct.toFixed(1) + '% → <strong>' +
+            (tripped ? '🚨 87T TRIP (CB1·CB2 개방)' : (blockedByH2 ? '🔒 2고조파 억제 BLOCK' : '🟢 RESTRAINT (정상 유지)')) + '</strong></div>';
+
+        // Dual-Slope Canvas 차트
+        const cv = canvases.t1Slope;
+        if (!cv.ctx || cv.w < 20) return;
+        const ctx = cv.ctx, w = cv.w, h = cv.h;
+        ctx.clearRect(0, 0, w, h);
+
+        const pad = { l: 48, r: 20, t: 22, b: 36 };
+        const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+        const maxIr = 8.0, maxId = 9.0;
+        const xOf = function (v) { return pad.l + (Math.min(maxIr, Math.max(0, v)) / maxIr) * pw; };
+        const yOf = function (v) { return pad.t + (1 - Math.min(maxId, Math.max(0, v)) / maxId) * ph; };
+
+        // 동작 영역 (상단 연한 빨강) & 억제 영역 (하단 연한 파랑/초록)
+        ctx.beginPath();
+        ctx.moveTo(xOf(0), yOf(maxId));
+        ctx.lineTo(xOf(maxIr), yOf(maxId));
+        for (let i = 80; i >= 0; i--) {
+          const rVal = (i / 80) * maxIr;
+          ctx.lineTo(xOf(rVal), yOf(getDualSlopeThreshold(rVal)));
+        }
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(220, 38, 38, 0.11)';
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(xOf(0), yOf(0));
+        for (let i = 0; i <= 80; i++) {
+          const rVal = (i / 80) * maxIr;
+          ctx.lineTo(xOf(rVal), yOf(getDualSlopeThreshold(rVal)));
+        }
+        ctx.lineTo(xOf(maxIr), yOf(0));
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(16, 185, 129, 0.12)';
+        ctx.fill();
+
+        // 격자
+        ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let g = 0; g <= 8; g++) {
+          ctx.moveTo(xOf(g), pad.t); ctx.lineTo(xOf(g), h - pad.b);
+          ctx.moveTo(pad.l, yOf(g)); ctx.lineTo(w - pad.r, yOf(g));
+        }
+        ctx.stroke();
+
+        // 87H 무억제 순시선 (8.0 pu)
+        ctx.strokeStyle = '#dc2626'; ctx.lineWidth = 1.6; ctx.setLineDash([5, 4]);
+        ctx.beginPath(); ctx.moveTo(pad.l, yOf(8.0)); ctx.lineTo(w - pad.r, yOf(8.0)); ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Dual Slope 경계선
+        ctx.strokeStyle = '#1d4ed8'; ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        for (let i = 0; i <= 80; i++) {
+          const rVal = (i / 80) * maxIr;
+          const x = xOf(rVal), y = yOf(getDualSlopeThreshold(rVal));
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+
+        // 영역 & 기울기 라벨
+        ctx.font = '800 10px Pretendard, sans-serif';
+        ctx.fillStyle = '#b91c1c'; ctx.textAlign = 'left';
+        ctx.fillText('🔥 동작 영역 (Operate / Trip)', pad.l + 10, pad.t + 16);
+        ctx.fillText('87H 무억제 순시 (8.0 pu)', pad.l + 10, yOf(8.0) - 5);
+        ctx.fillStyle = '#047857'; ctx.textAlign = 'right';
+        ctx.fillText('🛡️ 억제 영역 (Restraint / Block)', w - pad.r - 8, h - pad.b - 10);
+        ctx.fillStyle = '#1d4ed8'; ctx.textAlign = 'left';
+        ctx.fillText('Slope 1 (25%)', xOf(0.5), yOf(0.85));
+        ctx.fillText('Slope 2 (60%)', xOf(3.8), yOf(2.2));
+
+        // 축 눈금
+        ctx.fillStyle = '#64748b'; ctx.font = '700 9px ui-monospace, monospace';
+        ctx.textAlign = 'center';
+        for (let g = 0; g <= 8; g += 2) ctx.fillText(g + ' pu', xOf(g), h - pad.b + 14);
+        ctx.fillText('억제전류 I_r (pu)', pad.l + pw / 2, h - 6);
+        ctx.textAlign = 'right';
+        for (let g = 0; g <= 8; g += 2) ctx.fillText(g + '', pad.l - 6, yOf(g) + 3);
+
+        // 실시간 동작점 (Ir, Id) & 트레일
+        if (state.t1Trail.length > 1) {
+          ctx.strokeStyle = tripped ? 'rgba(220,38,38,0.45)' : 'rgba(37,99,235,0.45)';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          state.t1Trail.forEach(function (pt, idx) {
+            if (idx === 0) ctx.moveTo(xOf(pt.ir), yOf(pt.id));
+            else ctx.lineTo(xOf(pt.ir), yOf(pt.id));
+          });
+          ctx.stroke();
+        }
+
+        const px = xOf(ir), py = yOf(id);
+        ctx.fillStyle = tripped ? '#dc2626' : (blockedByH2 ? '#7c3aed' : '#10b981');
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.6;
+        ctx.beginPath(); ctx.arc(px, py, 7.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+        ctx.fillStyle = '#0f172a'; ctx.font = '900 9.8px ui-monospace, monospace';
+        ctx.textAlign = px > w - 130 ? 'right' : 'left';
+        ctx.fillText('(' + ir.toFixed(2) + ', ' + id.toFixed(2) + ')', px + (px > w - 130 ? -12 : 12), Math.max(pad.t + 14, py - 8));
+      }
+
+      /* -----------------------------------------------------------------
+       * 6. [TAB 2] 제2·5고조파 억제 파형 & FFT 스펙트럼
+       * ----------------------------------------------------------------- */
+      function updateTab2() {
+        const t = state.simTime;
+        const peak = state.t2Peak, h2 = state.t2H2, h5 = state.t2H5, thr = state.t2Thr;
+        const h3 = state.t2Wave === 'inrush' ? 8 : (state.t2Wave === 'overex' ? 12 : 1);
+
+        ui.t2PeakVal.textContent = peak.toFixed(1) + ' pu';
+        ui.t2H2Val.textContent = h2 + ' %';
+        ui.t2H5Val.textContent = h5 + ' %';
+        ui.t2ThrVal.textContent = thr + ' %';
+
+        const blockH2 = h2 > thr;
+        const blockH5 = h5 > 35;
+        const blocked = blockH2 || blockH5;
+
+        if (blockH2) {
+          ui.t2VerdictBadge.textContent = '🔒 BLOCKED (제2고조파 ' + h2 + '% > ' + thr + '% — 여자돌입 억제!)';
+          ui.t2VerdictBadge.className = 'badge badge-violet';
+        } else if (blockH5) {
+          ui.t2VerdictBadge.textContent = '🔒 BLOCKED (제5고조파 ' + h5 + '% > 35% — 과여자 억제!)';
+          ui.t2VerdictBadge.className = 'badge badge-warn';
+        } else {
+          ui.t2VerdictBadge.textContent = '🚨 TRIP (내부 고장 판정! 고조파 비율 정상 → 87T 즉시 차단)';
+          ui.t2VerdictBadge.className = 'badge badge-err';
+        }
+
+        ui.t2LogicLog.innerHTML =
+          '<div class="log-row ' + (blockH2 ? 'violet' : 'ok') + '"><strong>① 제2고조파 판정 (여자돌입):</strong> ' + h2 + '% ' + (blockH2 ? '>' : '≤') + ' ' + thr + '% → <strong>' + (blockH2 ? '🔒 BLOCK' : '통과') + '</strong></div>' +
+          '<div class="log-row ' + (blockH5 ? 'warn' : 'ok') + '"><strong>② 제5고조파 판정 (과여자):</strong> ' + h5 + '% ' + (blockH5 ? '>' : '≤') + ' 35% → <strong>' + (blockH5 ? '🔒 BLOCK' : '통과') + '</strong></div>' +
+          '<div class="log-row ' + (blocked ? 'violet' : 'err') + '"><strong>③ 최종 87T 출력:</strong> <strong>' + (blocked ? '🔒 트립 억제 (정상 투입/과여자 보호)' : '🚨 내부 고장 즉시 트립!') + '</strong></div>';
+
+        // 상단 파형 Canvas
+        const cw = canvases.t2Wave;
+        if (cw.ctx && cw.w > 20) {
+          const ctx = cw.ctx, w = cw.w, h = cw.h;
+          ctx.clearRect(0, 0, w, h);
+          const padL = 36, padR = 14, padT = 18, padB = 18;
+          const pw = w - padL - padR, ph = h - padT - padB;
+          const mid = padT + ph * 0.56;
+
+          ctx.strokeStyle = 'rgba(148,163,184,0.22)';
+          ctx.beginPath(); ctx.moveTo(padL, mid); ctx.lineTo(w - padR, mid); ctx.stroke();
+
+          ctx.strokeStyle = blocked ? '#c084fc' : '#f87171';
+          ctx.lineWidth = 2.8;
+          ctx.beginPath();
+          for (let x = 0; x <= pw; x += 2) {
+            const ang = (x / pw) * Math.PI * 6 - t * 2.4;
+            let val;
+            if (state.t2Wave === 'inrush') {
+              // 비대칭 반파 정류형 돌입 파형
+              const raw = Math.sin(ang) + (h2 / 100) * Math.cos(2 * ang) + 0.42;
+              val = Math.max(-0.08, raw) * (peak / 4.5);
+            } else {
+              val = (Math.sin(ang) + (h2 / 100) * Math.sin(2 * ang) + (h5 / 100) * Math.sin(5 * ang)) * (peak / 6.0);
+            }
+            const y = mid - val * (ph * 0.36);
+            if (x === 0) ctx.moveTo(padL + x, y); else ctx.lineTo(padL + x, y);
+          }
+          ctx.stroke();
+
+          ctx.fillStyle = '#e2e8f0'; ctx.font = '800 10px ui-monospace, monospace';
+          ctx.fillText('i_d(t) 피크=' + peak.toFixed(1) + 'pu | 2차=' + h2 + '% | 5차=' + h5 + '%', padL + 6, 14);
+        }
+
+        // 하단 FFT 막대 차트
+        const cf = canvases.t2Fft;
+        if (cf.ctx && cf.w > 20) {
+          const ctx = cf.ctx, w = cf.w, h = cf.h;
+          ctx.clearRect(0, 0, w, h);
+          const pad = { l: 42, r: 16, t: 20, b: 30 };
+          const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+          const yOf = function (pct) { return pad.t + (1 - Math.min(100, pct) / 100) * ph; };
+
+          // 15% & 35% 임계선
+          ctx.strokeStyle = '#7c3aed'; ctx.setLineDash([5, 4]); ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.moveTo(pad.l, yOf(thr)); ctx.lineTo(w - pad.r, yOf(thr)); ctx.stroke();
+          ctx.strokeStyle = '#ea580c';
+          ctx.beginPath(); ctx.moveTo(pad.l, yOf(35)); ctx.lineTo(w - pad.r, yOf(35)); ctx.stroke();
+          ctx.setLineDash([]);
+
+          const bars = [
+            { lbl: '1st (60Hz)',  val: 100, col: '#2563eb' },
+            { lbl: '2nd (120Hz)', val: h2,  col: blockH2 ? '#7c3aed' : '#94a3b8' },
+            { lbl: '3rd (180Hz)', val: h3,  col: '#64748b' },
+            { lbl: '5th (300Hz)', val: h5,  col: blockH5 ? '#ea580c' : '#94a3b8' }
+          ];
+          const bw = pw / (bars.length * 1.8);
+          bars.forEach(function (b, idx) {
+            const cx = pad.l + (pw / bars.length) * (idx + 0.5);
+            const topY = yOf(b.val);
+            ctx.fillStyle = b.col;
+            ctx.fillRect(cx - bw / 2, topY, bw, h - pad.b - topY);
+            ctx.fillStyle = '#0f172a'; ctx.font = '900 10px ui-monospace, monospace'; ctx.textAlign = 'center';
+            ctx.fillText(b.val + '%', cx, topY - 5);
+            ctx.fillStyle = '#475569'; ctx.font = '800 9.5px Pretendard, sans-serif';
+            ctx.fillText(b.lbl, cx, h - 10);
+          });
+
+          ctx.fillStyle = '#64748b'; ctx.font = '700 9px ui-monospace, monospace'; ctx.textAlign = 'right';
+          ctx.fillText('100%', pad.l - 5, yOf(100) + 3);
+          ctx.fillText('35%', pad.l - 5, yOf(35) + 3);
+          ctx.fillText(thr + '%', pad.l - 5, yOf(thr) + 3);
+        }
+      }
+
+      /* -----------------------------------------------------------------
+       * 7. [TAB 3] Dyn11 위상 보정 & CT 비오차 매칭 계산기
+       * ----------------------------------------------------------------- */
+      function updateTab3() {
+        const comp = state.t3CompOn;
+        const mva = state.t3Mva, ct1 = state.t3Ct1, ct2 = state.t3Ct2;
+
+        // 정격전류 & CT 2차전류 계산 (154kV / 22.9kV)
+        const in1 = (mva * 1000) / (SQRT3 * 154);
+        const in2 = (mva * 1000) / (SQRT3 * 22.9);
+        const isec1 = (in1 / ct1) * 5;
+        const isec2 = (in2 / ct2) * 5;
+        const mismatchPct = (Math.abs(isec1 - isec2) / Math.max(0.01, Math.max(isec1, isec2))) * 100;
+        const scale1 = 5 / isec1;
+        const scale2 = 5 / isec2;
+
+        ui.t3MvaVal.textContent = mva + ' MVA';
+        ui.t3Ct1Val.textContent = ct1 + ' / 5 A';
+        ui.t3Ct2Val.textContent = ct2 + ' / 5 A';
+
+        const idPu = comp ? 0.0 : (2 * Math.sin(15 * Math.PI / 180));
+        ui.t3VecIdBadge.textContent = 'I_d = ' + idPu.toFixed(3) + ' pu';
+        ui.t3VecIdBadge.className = 'badge mono ' + (comp ? 'badge-ok' : 'badge-err');
+        ui.t3CompBadge.textContent = comp
+          ? '✅ 디지털 Dyn11 위상 보정 ON (0° 정렬 → I_d = 0.00 pu 정상)'
+          : '❌ 위상 보정 OFF (30° 오차 → 정상 부하에서도 I_d = 0.518 pu 오동작!)';
+        ui.t3CompBadge.className = 'badge ' + (comp ? 'badge-ok' : 'badge-err');
+
+        ui.t3CtLog.innerHTML =
+          '<div class="log-row"><strong>① 변압기 정격전류:</strong> I_n1(154kV) = <strong>' + in1.toFixed(1) + ' A</strong> | I_n2(22.9kV) = <strong>' + in2.toFixed(1) + ' A</strong></div>' +
+          '<div class="log-row"><strong>② CT 2차 전류 (5A 정격):</strong> I_sec1 = <strong>' + isec1.toFixed(2) + ' A</strong> | I_sec2 = <strong>' + isec2.toFixed(2) + ' A</strong></div>' +
+          '<div class="log-row ' + (mismatchPct > 10 ? 'warn' : 'ok') + '"><strong>③ CT 비오차 (Mismatch):</strong> <strong>' + mismatchPct.toFixed(1) + ' %</strong> (디지털 계전기 내부 스케일링으로 자동 보정)</div>' +
+          '<div class="log-row ok"><strong>④ 디지털 매칭 계수 (Tap):</strong> k₁ = <strong>' + scale1.toFixed(2) + 'x</strong> | k₂ = <strong>' + scale2.toFixed(2) + 'x</strong> → 1.00 pu 완벽 정렬!</div>';
+
+        // 벡터 페이저 Canvas
+        const cv = canvases.t3Vec;
+        if (!cv.ctx || cv.w < 20) return;
+        const ctx = cv.ctx, w = cv.w, h = cv.h;
+        ctx.clearRect(0, 0, w, h);
+
+        const cx = w * 0.5, cy = h * 0.54, R = Math.min(w, h) * 0.36;
+
+        // 기준 원 & 축
+        ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(cx - R - 18, cy); ctx.lineTo(cx + R + 18, cy);
+        ctx.moveTo(cx, cy - R - 18); ctx.lineTo(cx, cy + R + 18); ctx.stroke();
+
+        function drawVec(angDeg, len, col, lw, lbl) {
+          const rad = (angDeg * Math.PI) / 180;
+          const ex = cx + Math.cos(rad) * len, ey = cy - Math.sin(rad) * len;
+          ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = lw;
+          ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(ex, ey); ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(ex, ey);
+          ctx.lineTo(ex - 9 * Math.cos(rad - 0.35), ey + 9 * Math.sin(rad - 0.35));
+          ctx.lineTo(ex - 9 * Math.cos(rad + 0.35), ey + 9 * Math.sin(rad + 0.35));
+          ctx.closePath(); ctx.fill();
+          ctx.font = '900 10.5px Pretendard, sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(lbl, cx + Math.cos(rad) * (len + 20), cy - Math.sin(rad) * (len + 20));
+        }
+
+        // I1 = 0° (우측 1.0 pu)
+        drawVec(0, R, '#2563eb', 4, 'I₁ (1.0 pu, 0°)');
+        // I2 = 보정 ON이면 180° (-1.0 pu), 보정 OFF이면 150° (30° 오차!)
+        const ang2 = comp ? 180 : 150;
+        drawVec(ang2, R, '#10b981', 4, comp ? 'I₂ 보정 (180°)' : 'I₂ 미보정 (150°)');
+
+        // 차동전류 벡터 I_d = I1 + I2
+        if (!comp) {
+          const idAng = 75; // 0°와 150°의 합벡터 각도 = 75°
+          drawVec(idAng, R * 0.518, '#dc2626', 4.2, 'I_d = 0.518 pu (오동작!)');
+        } else {
+          ctx.fillStyle = '#059669'; ctx.font = '900 11.5px Pretendard, sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText('✅ I₁ + I₂ = 0.000 pu (완벽 상쇄!)', cx, 24);
+        }
+      }
+
+      /* -----------------------------------------------------------------
+       * 8. [TAB 4] 5문제 종합 퀴즈 렌더링
+       * ----------------------------------------------------------------- */
+      function renderQuiz() {
+        ui.quizGrid.innerHTML = QUIZ_DATA.map(function (item, qi) {
+          const picked = state.quizAns[qi];
+          const done = picked !== null;
+          const isOk = picked === item.ans;
+          const opts = item.opts.map(function (txt, oi) {
+            let cls = 'quiz-opt';
+            if (done) {
+              if (oi === item.ans) cls += ' correct';
+              else if (oi === picked) cls += ' wrong';
+            }
+            return '<button type="button" class="' + cls + '" data-q="' + qi + '" data-o="' + oi + '"' + (done ? ' disabled' : '') + '>' + txt + '</button>';
+          }).join('');
+          return (
+            '<div class="quiz-card ' + (qi === 4 ? 'span-2' : '') + '">' +
+              '<div class="quiz-q">' + item.q + '</div>' +
+              '<div class="quiz-opts">' + opts + '</div>' +
+              '<div class="quiz-fb ' + (done ? (isOk ? 'show ok' : 'show no') : '') + '">' + (done ? (isOk ? item.ok : item.no) : '') + '</div>' +
+            '</div>'
+          );
+        }).join('');
+
+        ui.quizGrid.querySelectorAll('.quiz-opt').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            const qi = Number(btn.dataset.q), oi = Number(btn.dataset.o);
+            if (state.quizAns[qi] !== null) return;
+            state.quizAns[qi] = oi;
+            renderQuiz();
+          });
+        });
+
+        const doneCnt = state.quizAns.filter(function (v) { return v !== null; }).length;
+        const score = state.quizAns.reduce(function (acc, v, i) { return acc + (v === QUIZ_DATA[i].ans ? 1 : 0); }, 0);
+        if (doneCnt < 5) ui.quizScoreTxt.textContent = '📝 5문제를 모두 풀어 보세요! (' + doneCnt + ' / 5 완료 · 현재 ' + score + '점)';
+        else {
+          const rank = score === 5 ? '🏆 [S등급] 87T/87B 비율차동 계전기 마스터!' : (score >= 4 ? '🥇 [A등급] 변전소 보호계전 전문가!' : '📘 [B등급] 탭 1~3을 다시 체험해 보세요!');
+          ui.quizScoreTxt.textContent = rank + ' (최종 점수: ' + score + ' / 5점)';
+        }
+      }
+
+      /* -----------------------------------------------------------------
+       * 9. try/catch 보호 60fps 메인 루프
+       * ----------------------------------------------------------------- */
+      function mainLoop(ts) {
+        try {
+          if (!state.lastTs) state.lastTs = ts;
+          const rawDt = Math.min((ts - state.lastTs) / 1000, 0.05);
+          state.lastTs = ts;
+          const dt = state.paused ? 0 : (state.slowMo ? rawDt * 0.35 : rawDt);
+          state.simTime += dt;
+
+          if (state.activeTab === 'tab1') updateTab1();
+          else if (state.activeTab === 'tab2') updateTab2();
+          else if (state.activeTab === 'tab3') updateTab3();
+        } catch (err) {
+          console.error('87T Simulator Error:', err);
+        }
+        requestAnimationFrame(mainLoop);
+      }
+
+      /* -----------------------------------------------------------------
+       * 10. 이벤트 리스너 바인딩 & 초기화
+       * ----------------------------------------------------------------- */
+      ui.btnGlobalPause.addEventListener('click', function () {
+        state.paused = !state.paused;
+        ui.btnGlobalPause.classList.toggle('is-paused', state.paused);
+        ui.btnGlobalPause.textContent = state.paused ? '▶ 재생' : '⏯ 일시정지';
+      });
+      ui.btnGlobalSlow.addEventListener('click', function () {
+        state.slowMo = !state.slowMo;
+        ui.btnGlobalSlow.classList.toggle('is-slow', state.slowMo);
+        ui.btnGlobalSlow.textContent = state.slowMo ? '⚡ 원래 속도 (1.0x)' : '🐢 슬로우모션 (0.35x)';
+      });
+
+      ui.tabBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const target = btn.dataset.tab;
+          state.activeTab = target;
+          ui.tabBtns.forEach(function (b) {
+            const on = b.dataset.tab === target;
+            b.classList.remove('active-tab1', 'active-tab2', 'active-tab3', 'active-tab4');
+            if (on) b.classList.add('active-' + target);
+            b.setAttribute('aria-selected', String(on));
+          });
+          ui.tabPanels.forEach(function (p) { p.classList.toggle('active', p.id === target); });
+          resizeActiveCanvases();
+        });
+      });
+
+      // Tab 1
+      ui.t1ScBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          state.t1Sc = btn.dataset.t1Sc;
+          state.t1Trail = [];
+          ui.t1ScBtns.forEach(function (b) { b.classList.remove('active-ok', 'active-amber', 'active-err', 'active-violet'); });
+          btn.classList.add(state.t1Sc === 'normal' ? 'active-ok' : (state.t1Sc === 'external' ? 'active-amber' : (state.t1Sc === 'internal' ? 'active-err' : 'active-violet')));
+          ui.t1SubCtrlExt.style.display = state.t1Sc === 'external' ? 'flex' : 'none';
+          ui.t1SubCtrlInrush.style.display = state.t1Sc === 'inrush' ? 'flex' : 'none';
+        });
+      });
+      ui.t1CtSat.addEventListener('input', function () { state.t1CtSat = Number(ui.t1CtSat.value); });
+      ui.t1BtnHarmOn.addEventListener('click', function () {
+        state.t1HarmOn = true;
+        ui.t1BtnHarmOn.classList.add('active-violet'); ui.t1BtnHarmOff.classList.remove('active-err');
+      });
+      ui.t1BtnHarmOff.addEventListener('click', function () {
+        state.t1HarmOn = false;
+        ui.t1BtnHarmOff.classList.add('active-err'); ui.t1BtnHarmOn.classList.remove('active-violet');
+      });
+
+      // Tab 2
+      ui.t2WaveBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          state.t2Wave = btn.dataset.t2Wave;
+          ui.t2WaveBtns.forEach(function (b) { b.classList.remove('active-err', 'active-violet', 'active-amber'); });
+          if (state.t2Wave === 'fault') { state.t2Peak = 5.0; state.t2H2 = 2; state.t2H5 = 1; btn.classList.add('active-err'); ui.t2WaveTag.textContent = '내부 고장 정현파'; }
+          else if (state.t2Wave === 'inrush') { state.t2Peak = 4.2; state.t2H2 = 28; state.t2H5 = 5; btn.classList.add('active-violet'); ui.t2WaveTag.textContent = '비대칭 돌입 파형'; }
+          else { state.t2Peak = 2.6; state.t2H2 = 4; state.t2H5 = 42; btn.classList.add('active-amber'); ui.t2WaveTag.textContent = '과여자 5고조파 파형'; }
+          ui.t2Peak.value = String(state.t2Peak); ui.t2H2.value = String(state.t2H2); ui.t2H5.value = String(state.t2H5);
+        });
+      });
+      ui.t2Peak.addEventListener('input', function () { state.t2Peak = Number(ui.t2Peak.value); });
+      ui.t2H2.addEventListener('input', function () { state.t2H2 = Number(ui.t2H2.value); });
+      ui.t2H5.addEventListener('input', function () { state.t2H5 = Number(ui.t2H5.value); });
+      ui.t2Thr.addEventListener('input', function () { state.t2Thr = Number(ui.t2Thr.value); });
+
+      // Tab 3
+      ui.t3BtnCompOff.addEventListener('click', function () {
+        state.t3CompOn = false;
+        ui.t3BtnCompOff.classList.add('active-err'); ui.t3BtnCompOn.classList.remove('active-ok');
+      });
+      ui.t3BtnCompOn.addEventListener('click', function () {
+        state.t3CompOn = true;
+        ui.t3BtnCompOn.classList.add('active-ok'); ui.t3BtnCompOff.classList.remove('active-err');
+      });
+      ui.t3Mva.addEventListener('input', function () { state.t3Mva = Number(ui.t3Mva.value); });
+      ui.t3Ct1.addEventListener('input', function () { state.t3Ct1 = Number(ui.t3Ct1.value); });
+      ui.t3Ct2.addEventListener('input', function () { state.t3Ct2 = Number(ui.t3Ct2.value); });
+
+      // Tab 4
+      ui.btnQuizReset.addEventListener('click', function () {
+        state.quizAns = [null, null, null, null, null];
+        renderQuiz();
+      });
+
+      window.addEventListener('resize', resizeActiveCanvases);
+
+      // 초기 실행
+      renderQuiz();
+      resizeActiveCanvases();
+      requestAnimationFrame(mainLoop);
+    });
+  </script>
+</body>
+</html>
