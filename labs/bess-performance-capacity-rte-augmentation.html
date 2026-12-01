@@ -1,0 +1,1914 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>📊 [고급 심화 12] BESS 성능시험(Capacity · RTE Test) · 가용률(Availability) &amp; 용량보강(Augmentation) 전략 체험실</title>
+  <style>
+    /* =====================================================================
+     * 1. 다크 엔지니어링 실험실 테마 디자인 토큰 및 리셋 (외부 의존성 0%)
+     * ===================================================================== */
+    :root {
+      --bg-page: #0b1120;
+      --bg-card: #111827;
+      --bg-panel: #1e293b;
+      --bg-soft: #0f172a;
+      --border: #334155;
+      --border-light: #1e293b;
+
+      --text-main: #f8fafc;
+      --text-sub: #cbd5e1;
+      --text-muted: #94a3b8;
+
+      --cyan: #38bdf8;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --rose: #f43f5e;
+      --violet: #a78bfa;
+
+      --radius-lg: 18px;
+      --radius-md: 12px;
+      --shadow-card: 0 12px 30px -8px rgba(0, 0, 0, 0.55);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Pretendard', 'Inter', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, -apple-system, sans-serif;
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      line-height: 1.55;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .container {
+      max-width: 1420px;
+      margin: 0 auto;
+      padding: 16px 16px 56px;
+    }
+
+    /* =====================================================================
+     * 2. 상단 다크 히어로 헤더 & 글로벌 유틸리티 바
+     * ===================================================================== */
+    .hero-header {
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 55%, #0c4a6e 100%);
+      border: 1.5px solid #334155;
+      border-radius: 20px;
+      padding: 18px 22px;
+      box-shadow: var(--shadow-card);
+      margin-bottom: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .hero-left { display: flex; align-items: center; gap: 14px; }
+
+    .hero-icon {
+      width: 56px; height: 56px; border-radius: 16px;
+      background: linear-gradient(135deg, #0284c7, #10b981);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 28px; box-shadow: 0 6px 18px rgba(56, 189, 248, 0.35);
+      flex-shrink: 0;
+    }
+
+    .module-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 0.72rem; font-weight: 900;
+      padding: 3px 10px; border-radius: 999px;
+      background: rgba(56, 189, 248, 0.16);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: var(--cyan);
+      margin-bottom: 5px;
+    }
+
+    .hero-title {
+      font-size: clamp(1.04rem, 2.0vw, 1.42rem);
+      font-weight: 900; letter-spacing: -0.02em; color: #ffffff;
+    }
+
+    .hero-sub { font-size: 0.81rem; color: var(--text-sub); margin-top: 3px; }
+
+    .global-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+    .safety-pill {
+      background: rgba(16, 185, 129, 0.15);
+      border: 1.5px solid rgba(16, 185, 129, 0.48);
+      color: #6ee7b7;
+      padding: 7px 12px; border-radius: 11px;
+      font-size: 0.74rem; font-weight: 800;
+      display: inline-flex; align-items: center; gap: 5px;
+    }
+
+    .util-btn {
+      appearance: none; border: 1.5px solid #475569;
+      background: rgba(15, 23, 42, 0.75); color: #f8fafc;
+      font-family: inherit; font-size: 0.8rem; font-weight: 800;
+      padding: 8px 13px; border-radius: 11px; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px;
+      transition: all 0.15s ease;
+    }
+    .util-btn:hover { border-color: var(--cyan); background: rgba(56, 189, 248, 0.18); }
+    .util-btn.btn-csv {
+      background: rgba(16, 185, 129, 0.22);
+      border-color: rgba(16, 185, 129, 0.65);
+      color: #a7f3d0;
+    }
+    .util-btn.btn-csv:hover { background: rgba(16, 185, 129, 0.36); }
+    .util-btn.is-paused { background: var(--rose); border-color: #fb7185; color: #ffffff; }
+
+    .toast-bar {
+      display: none;
+      margin-bottom: 12px;
+      padding: 10px 16px;
+      border-radius: 12px;
+      background: rgba(16, 185, 129, 0.16);
+      color: #6ee7b7;
+      border: 1.5px solid var(--emerald);
+      font-size: 0.82rem;
+      font-weight: 800;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .toast-bar.show { display: flex; }
+
+    /* =====================================================================
+     * 3. 4개 메인 탭 네비게이션
+     * ===================================================================== */
+    .tab-bar {
+      display: grid; grid-template-columns: repeat(4, 1fr);
+      gap: 10px; margin-bottom: 16px;
+    }
+
+    .tab-btn {
+      appearance: none; background: var(--bg-card);
+      border: 1.8px solid var(--border); border-radius: 14px;
+      padding: 12px 10px; font-family: inherit;
+      font-size: 0.83rem; font-weight: 800; color: var(--text-sub);
+      cursor: pointer; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 3px;
+      text-align: center; line-height: 1.3;
+      transition: all 0.15s ease;
+    }
+    .tab-btn:hover { border-color: var(--cyan); color: #ffffff; transform: translateY(-1px); }
+    .tab-btn .tab-sub { font-size: 0.69rem; font-weight: 700; opacity: 0.82; }
+
+    .tab-btn.active-tab1 { background: linear-gradient(135deg, #0369a1, #0284c7); border-color: var(--cyan); color: #ffffff; }
+    .tab-btn.active-tab2 { background: linear-gradient(135deg, #b45309, #d97706); border-color: var(--amber); color: #ffffff; }
+    .tab-btn.active-tab3 { background: linear-gradient(135deg, #047857, #059669); border-color: var(--emerald); color: #ffffff; }
+    .tab-btn.active-tab4 { background: linear-gradient(135deg, #be123c, #e11d48); border-color: var(--rose); color: #ffffff; }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* =====================================================================
+     * 4. 공통 카드, 컨트롤 바, 버튼, 배지, 슬라이더
+     * ===================================================================== */
+    .card {
+      background: var(--bg-card); border: 1.5px solid var(--border);
+      border-radius: var(--radius-lg); padding: 18px 20px;
+      box-shadow: var(--shadow-card); margin-bottom: 16px;
+    }
+
+    .card-head {
+      display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 10px; margin-bottom: 14px;
+    }
+
+    .card-title {
+      font-size: 1.03rem; font-weight: 900; color: #ffffff;
+      display: flex; align-items: center; gap: 8px;
+    }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 0.74rem; font-weight: 800; padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.14); color: var(--cyan);
+      border: 1.5px solid rgba(56, 189, 248, 0.45);
+    }
+    .badge-ok   { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.5); }
+    .badge-warn { background: rgba(245, 158, 11, 0.16); color: #fcd34d; border-color: rgba(245, 158, 11, 0.5); }
+    .badge-err  { background: rgba(244, 63, 94, 0.18);  color: #fda4af; border-color: rgba(244, 63, 94, 0.55); }
+
+    .ctrl-bar {
+      display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 10px;
+      padding: 11px 14px; background: var(--bg-panel);
+      border: 1.5px solid var(--border); border-radius: 14px;
+      margin-bottom: 12px;
+    }
+
+    .ctrl-group { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+    .ctrl-label { font-size: 0.76rem; font-weight: 900; color: var(--text-muted); margin-right: 2px; }
+
+    .btn-pill {
+      appearance: none; border: 1.5px solid #475569;
+      background: var(--bg-soft); color: var(--text-sub);
+      font-family: inherit; font-size: 0.78rem; font-weight: 800;
+      padding: 8px 12px; border-radius: 10px; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px;
+      transition: all 0.14s ease;
+    }
+    .btn-pill:hover { border-color: var(--cyan); color: #ffffff; transform: translateY(-1px); }
+    .btn-pill.active-cyan  { background: rgba(56, 189, 248, 0.22); border-color: var(--cyan);    color: #e0f2fe; }
+    .btn-pill.active-amber { background: rgba(245, 158, 11, 0.22); border-color: var(--amber);   color: #fef3c7; }
+    .btn-pill.active-ok    { background: rgba(16, 185, 129, 0.22); border-color: var(--emerald); color: #d1fae5; }
+    .btn-pill.active-err   { background: rgba(244, 63, 94, 0.24);  border-color: var(--rose);    color: #ffe4e6; }
+
+    .sliders-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 12px; }
+    .sliders-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px; }
+
+    .slider-card {
+      background: var(--bg-panel); border: 1.5px solid var(--border);
+      border-radius: 13px; padding: 10px 12px;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .slider-head {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 0.74rem; font-weight: 800; color: var(--text-sub); gap: 4px;
+    }
+    .slider-head strong { color: var(--cyan); font-size: 0.84rem; white-space: nowrap; }
+    .slider-card input[type="range"] { width: 100%; height: 7px; cursor: pointer; accent-color: var(--cyan); }
+
+    /* =====================================================================
+     * 5. SVG 무대, KPI, 캔버스, 투명 수식 로그
+     * ===================================================================== */
+    .svg-stage {
+      width: 100%; border-radius: 16px; border: 1.8px solid var(--border);
+      background: #0f172a; overflow: hidden; padding: 6px; margin-bottom: 12px;
+    }
+    .svg-stage svg { width: 100%; height: auto; display: block; user-select: none; }
+
+    .kpi-5-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 12px; margin-bottom: 14px; }
+    .kpi-4-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 12px; margin-bottom: 14px; }
+    .kpi-card {
+      background: var(--bg-panel); border: 1.5px solid var(--border);
+      border-radius: 13px; padding: 11px 13px;
+      display: flex; flex-direction: column; gap: 3px;
+    }
+    .kpi-lbl { font-size: 0.7rem; font-weight: 800; color: var(--text-muted); }
+    .kpi-val { font-size: 0.98rem; font-weight: 900; color: #ffffff; }
+    .kpi-sub { font-size: 0.69rem; font-weight: 700; color: var(--text-sub); }
+
+    .grid-2-equal { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+
+    .canvas-card {
+      background: var(--bg-panel); border: 1.5px solid var(--border);
+      border-radius: 15px; padding: 12px 14px;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .canvas-head {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 8px; font-size: 0.83rem; font-weight: 900; color: #ffffff;
+    }
+    .canvas-wrap {
+      width: 100%; height: 275px;
+      background: #0b1120; border-radius: 11px; overflow: hidden;
+      border: 1px solid #334155;
+    }
+    .canvas-wrap canvas { width: 100%; height: 100%; display: block; }
+
+    .log-box {
+      background: #0b1120; color: #e2e8f0;
+      border: 1.5px solid var(--border); border-radius: 15px;
+      padding: 14px 16px; font-size: 0.78rem; line-height: 1.62;
+      margin-top: 12px;
+    }
+    .log-title {
+      color: var(--cyan); font-size: 0.86rem; font-weight: 900;
+      margin-bottom: 8px; display: flex; flex-wrap: wrap;
+      justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .log-row {
+      padding: 7px 11px; border-radius: 8px;
+      background: rgba(255, 255, 255, 0.04);
+      border-left: 3.5px solid var(--cyan); margin-bottom: 6px;
+    }
+    .log-row:last-child { margin-bottom: 0; }
+    .log-row strong { color: #fde047; }
+    .log-row.ok   { border-left-color: var(--emerald); background: rgba(16, 185, 129, 0.12); }
+    .log-row.warn { border-left-color: var(--amber);   background: rgba(245, 158, 11, 0.12); }
+    .log-row.err  { border-left-color: var(--rose);    background: rgba(244, 63, 94, 0.14); }
+
+    /* =====================================================================
+     * 6. TAB 3: 전략 선택 카드, 병행 안전 카드 & SOE 로그
+     * ===================================================================== */
+    .strat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+    .strat-card {
+      appearance: none; text-align: left; cursor: pointer;
+      background: var(--bg-panel); border: 1.8px solid var(--border);
+      border-radius: 13px; padding: 12px 14px; font-family: inherit;
+      display: flex; flex-direction: column; gap: 5px;
+      transition: all 0.15s ease;
+    }
+    .strat-card:hover { border-color: var(--cyan); transform: translateY(-1px); }
+    .strat-card.active {
+      background: rgba(56, 189, 248, 0.15);
+      border-color: var(--cyan);
+      box-shadow: 0 4px 16px rgba(56, 189, 248, 0.22);
+    }
+    .strat-top { display: flex; justify-content: space-between; align-items: center; font-size: 0.74rem; font-weight: 900; color: var(--cyan); }
+    .strat-title { font-size: 0.88rem; font-weight: 900; color: #ffffff; }
+    .strat-desc { font-size: 0.74rem; color: var(--text-sub); line-height: 1.42; }
+
+    .safety-split { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; margin-bottom: 16px; }
+    .safety-card {
+      border-radius: 14px; padding: 15px 17px;
+      border: 1.8px solid var(--border); font-size: 0.81rem; line-height: 1.58;
+    }
+    .safety-card.equip { border-color: rgba(56, 189, 248, 0.5); background: rgba(56, 189, 248, 0.08); color: #e0f2fe; }
+    .safety-card.human { border-color: rgba(16, 185, 129, 0.5); background: rgba(16, 185, 129, 0.08); color: #d1fae5; }
+    .safety-card h4 { font-size: 0.94rem; font-weight: 900; margin-bottom: 8px; }
+    .safety-card ul { padding-left: 17px; display: flex; flex-direction: column; gap: 6px; }
+
+    .soe-card {
+      background: #0b1120; color: #e2e8f0;
+      border: 1.6px solid var(--border); border-radius: 15px; overflow: hidden;
+    }
+    .soe-head {
+      padding: 10px 14px; background: var(--bg-panel); border-bottom: 1px solid var(--border);
+      font-size: 0.82rem; font-weight: 900; color: var(--cyan);
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .soe-wrap { max-height: 230px; overflow: auto; }
+    .soe-table { width: 100%; border-collapse: collapse; min-width: 560px; font-size: 0.74rem; }
+    .soe-table th, .soe-table td { padding: 7px 11px; border-bottom: 1px solid rgba(51, 65, 85, 0.7); text-align: left; }
+    .soe-table th { background: #0f172a; color: #94a3b8; position: sticky; top: 0; font-weight: 800; }
+    .sev-pill { display: inline-block; padding: 2px 7px; border-radius: 6px; font-weight: 900; font-size: 0.67rem; color: #fff; }
+    .sev-ok   { background: #059669; }
+    .sev-info { background: #0284c7; }
+    .sev-warn { background: #d97706; }
+    .sev-err  { background: #e11d48; }
+
+    /* =====================================================================
+     * 7. TAB 4: 비교표, 체크리스트, 5문제 퀴즈
+     * ===================================================================== */
+    .table-wrap { width: 100%; overflow-x: auto; border-radius: 14px; border: 1.5px solid var(--border); margin-bottom: 14px; }
+    .table-wrap:last-child { margin-bottom: 0; }
+    .comp-table { width: 100%; border-collapse: collapse; min-width: 820px; font-size: 0.81rem; }
+    .comp-table th, .comp-table td { padding: 11px 13px; border-bottom: 1px solid #1e293b; text-align: left; vertical-align: top; }
+    .comp-table th { background: var(--bg-panel); font-weight: 900; color: var(--cyan); }
+    .comp-table tr:nth-child(even) td { background: rgba(255, 255, 255, 0.02); }
+    .comp-table tr:last-child td { border-bottom: none; }
+
+    .prog-track { width: 100%; height: 14px; border-radius: 999px; background: #1e293b; overflow: hidden; margin-bottom: 14px; }
+    .prog-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, var(--cyan), var(--emerald)); transition: width 0.25s ease; }
+
+    .chk-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; }
+    .chk-item {
+      display: flex; align-items: flex-start; gap: 9px;
+      padding: 10px 12px; border-radius: 12px;
+      background: var(--bg-panel); border: 1.5px solid var(--border);
+      font-size: 0.8rem; color: var(--text-sub); cursor: pointer;
+    }
+    .chk-item input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--emerald); flex-shrink: 0; }
+    .chk-item.done { background: rgba(16, 185, 129, 0.14); border-color: var(--emerald); color: #a7f3d0; font-weight: 700; }
+
+    .quiz-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+    .quiz-card {
+      background: var(--bg-panel); border: 1.5px solid var(--border);
+      border-radius: 16px; padding: 15px;
+      display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+    }
+    .quiz-card.span-2 { grid-column: span 2; }
+    .quiz-q { font-size: 0.9rem; font-weight: 800; line-height: 1.48; color: #ffffff; }
+    .quiz-opts { display: flex; flex-direction: column; gap: 7px; }
+    .quiz-opt {
+      appearance: none; width: 100%; text-align: left;
+      padding: 9px 12px; border-radius: 10px;
+      border: 1.5px solid #475569; background: #0f172a;
+      color: #e2e8f0; font-family: inherit; font-size: 0.81rem; font-weight: 700; cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .quiz-opt:hover:not(:disabled) { border-color: var(--cyan); background: rgba(56, 189, 248, 0.15); }
+    .quiz-opt.correct { background: rgba(16, 185, 129, 0.22); border-color: var(--emerald); color: #a7f3d0; }
+    .quiz-opt.wrong   { background: rgba(244, 63, 94, 0.22);  border-color: var(--rose);    color: #fecaca; }
+    .quiz-fb { display: none; font-size: 0.79rem; font-weight: 600; padding: 9px 12px; border-radius: 10px; }
+    .quiz-fb.show { display: block; }
+    .quiz-fb.ok { background: rgba(16, 185, 129, 0.15); color: #6ee7b7; border: 1.5px solid rgba(16, 185, 129, 0.45); }
+    .quiz-fb.no { background: rgba(244, 63, 94, 0.15);  color: #fda4af; border: 1.5px solid rgba(244, 63, 94, 0.45); }
+    .quiz-footer {
+      margin-top: 14px; padding: 14px 18px; border-radius: 14px;
+      background: var(--bg-panel); border: 1.5px solid var(--border);
+      display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 10px; font-size: 0.92rem; font-weight: 900; color: #fde047;
+    }
+
+    @media (max-width: 1160px) {
+      .kpi-5-grid { grid-template-columns: repeat(3, 1fr); }
+      .sliders-4 { grid-template-columns: repeat(2, 1fr); }
+      .grid-2-equal, .sliders-3, .strat-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 780px) {
+      .tab-bar, .kpi-4-grid, .sliders-4, .safety-split, .chk-grid, .quiz-grid { grid-template-columns: 1fr; }
+      .quiz-card.span-2 { grid-column: span 1; }
+      .kpi-5-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    /* 공통 모바일 방어 블록 */
+    html, body { max-width: 100%; overflow-x: hidden; }
+    *, *::before, *::after { box-sizing: border-box; }
+    .container, .card, .tab-panel, .slider-card, .kpi-card { min-width: 0; }
+    svg, canvas { max-width: 100%; }
+    .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .education-note { padding: 12px; margin: 12px 0; border: 1px solid #f59e0b; border-radius: 10px; background: #fffbeb; color: #78350f; font-size: .85rem; line-height: 1.6; overflow-wrap: anywhere; }
+    @media (max-width: 640px) { .container { padding: 10px 10px 36px; } .slider-head { flex-wrap: wrap; } }
+    @media (max-width: 480px) { .hero-title { font-size: 1rem; } }
+  </style>
+</head>
+<body>
+<!-- 기준일자: 2026-12-01 · 기준 커밋: acdf369b -->
+<aside class="education-note">교육용 단순화: 온도·C-rate·휴지시간·열화·비용·LD·가용률 제외시간은 가상의 계약·설비 예시입니다. 용량 및 RTE는 동일한 계측 경계·SOC·온도·충방전 조건을 정하고 보조전력 및 휴지 중 소비량 포함 여부를 합의해야 합니다(Sandia/PNNL SAND2016-3078R §5.2.1–5.2.2). 본 모델의 휴지 중 소비량은 0으로 가정하며 보편적 보증치가 아닙니다.</aside>
+  <div class="container">
+    <!-- ================================================================= -->
+    <!-- 상단 다크 히어로 헤더 & 글로벌 컨트롤 -->
+    <!-- ================================================================= -->
+    <header class="hero-header">
+      <div class="hero-left">
+        <div class="hero-icon" aria-hidden="true">📊</div>
+        <div>
+          <span class="module-pill">고급 심화 12 · BESS O&amp;M · 계약·성능보증 실무</span>
+          <h1 class="hero-title">📊 [고급 심화 12] BESS 성능시험(Capacity · RTE Test) · 가용률(Availability) &amp; 용량보강(Augmentation) 전략 체험실</h1>
+          <p class="hero-sub">IEC 62933-2-1 COD 성능시험(계측점·휴지시간·온도보정) · 에너지(EBA) vs 시간(TBA) 가용률 &amp; LD · 15년 용량보강(Overbuild vs DC/AC 증설)</p>
+        </div>
+      </div>
+      <div class="global-controls">
+        <span class="safety-pill">🛡️ 설비 보호 + 👷 인명 안전 병행 보호</span>
+        <button id="btnExportCsv" type="button" class="util-btn btn-csv">📥 리포트 CSV 내보내기</button>
+        <button id="btnGlobalPause" type="button" class="util-btn">⏸ 일시정지</button>
+        <button id="btnResetAll" type="button" class="util-btn">🔄 초기화</button>
+      </div>
+    </header>
+
+    <!-- 인라인 CSV 다운로드 알림 바 -->
+    <div id="toastBar" class="toast-bar" role="status" aria-live="polite">
+      <span id="toastMsg">📥 시뮬레이션 결과 리포트 CSV 파일(bess_performance_augmentation_report.csv)을 다운로드했습니다.</span>
+      <button id="btnCloseToast" type="button" class="util-btn" style="padding:4px 10px; font-size:0.74rem;">닫기</button>
+    </div>
+
+    <!-- 4개 메인 탭 네비게이션 -->
+    <nav class="tab-bar" role="tablist" aria-label="BESS 성능시험 가용률 용량보강 탭">
+      <button type="button" class="tab-btn active-tab1" role="tab" aria-selected="true" data-tab="tab1">
+        <span>⚡ 1. COD 성능시험 (Capacity &amp; RTE)</span>
+        <span class="tab-sub">IEC 62933-2-1 · PoC vs PCS · 온도보정</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab2">
+        <span>📈 2. 연간 가용률(Availability) &amp; LD 시뮬레이터</span>
+        <span class="tab-sub">EBA(에너지) vs TBA(시간) · 월별 추이</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab3">
+        <span>🔄 3. 15년 용량보강(Augmentation) &amp; 병행 안전 / SOE</span>
+        <span class="tab-sub">Overbuild vs DC/AC 증설 · 1ms 로그</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab4">
+        <span>📋 4. 계약·시험 기준표 · 체크 &amp; 5문제 퀴즈</span>
+        <span class="tab-sub">분쟁 쟁점표 · 8항목 체크 · 5문제</span>
+      </button>
+    </nav>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 1] ⚡ 1. COD 성능시험 (Capacity & RTE) -->
+    <!-- ================================================================= -->
+    <section id="tab1" class="tab-panel active">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">⚡ 1. COD 인수 성능시험 (Capacity &amp; Round-Trip Efficiency · IEC 62933-2-1)</h2>
+          <span id="t1TopBadge" class="badge badge-ok mono">✅ COD 인수 합격 (보정 용량 99.2% · RTE 86.4%)</span>
+        </div>
+
+        <!-- 4종 프리셋 -->
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <button type="button" class="btn-pill active-ok" data-t1-pre="std">표준 SAT 성능시험 (0.5C, 25°C, PoC 계측)</button>
+            <button type="button" class="btn-pill" data-t1-pre="winter">동절기 저온 시험 (5°C, 온도보정 ON)</button>
+            <button type="button" class="btn-pill" data-t1-pre="highc">고C-rate &amp; HVAC 과부하 (RTE 보증 미달)</button>
+            <button type="button" class="btn-pill" data-t1-pre="shortrest">휴지시간 부족 (OCV 미안정 오차 발생)</button>
+          </div>
+        </div>
+
+        <!-- 계측점 & 온도보정 토글 바 -->
+        <div class="ctrl-bar" style="background:var(--bg-soft);">
+          <div class="ctrl-group">
+            <span class="ctrl-label">계측점 (Metering Point):</span>
+            <button type="button" class="btn-pill active-cyan" data-t1-mp="poc">PoC 수전단 (Aux 포함 · 상업정산 기준)</button>
+            <button type="button" class="btn-pill" data-t1-mp="pcs">PCS AC단 (Aux 제외 · 설비단독)</button>
+          </div>
+          <div class="ctrl-group">
+            <span class="ctrl-label">25°C 온도보정:</span>
+            <button type="button" class="btn-pill active-ok" data-t1-tc="on">보정 적용 ON</button>
+            <button type="button" class="btn-pill" data-t1-tc="off">미적용 OFF</button>
+          </div>
+        </div>
+
+        <!-- 4 + 3 슬라이더 -->
+        <div class="sliders-4">
+          <div class="slider-card">
+            <div class="slider-head"><span>🔋 정격 용량 E_nom (20~200MWh)</span><strong id="t1ValEnom" class="mono">100 MWh</strong></div>
+            <input id="t1SlEnom" type="range" min="20" max="200" step="5" value="100" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>⚡ 시험 C-rate (0.25~1.00C)</span><strong id="t1ValCr" class="mono">0.50 C (50MW)</strong></div>
+            <input id="t1SlCr" type="range" min="25" max="100" step="5" value="50" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>🌡️ 평균 셀 온도 T_cell (0~45°C)</span><strong id="t1ValTemp" class="mono">25 °C</strong></div>
+            <input id="t1SlTemp" type="range" min="0" max="45" step="1" value="25" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>❄️ 보조전력 P_aux (0.5~5.0%)</span><strong id="t1ValAux" class="mono">1.8 % (0.90MW)</strong></div>
+            <input id="t1SlAux" type="range" min="5" max="50" step="1" value="18" />
+          </div>
+        </div>
+
+        <div class="sliders-3">
+          <div class="slider-card">
+            <div class="slider-head"><span>⏱️ 충·방전 사이 휴지시간 (0~120분)</span><strong id="t1ValRest" class="mono">60 분 (OCV 안정)</strong></div>
+            <input id="t1SlRest" type="range" min="0" max="120" step="5" value="60" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>🎯 보증 용량 기준 (95~100%)</span><strong id="t1ValGcap" class="mono">98.0 %</strong></div>
+            <input id="t1SlGcap" type="range" min="950" max="1000" step="5" value="980" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>🎯 보증 RTE 효율 기준 (82~90%)</span><strong id="t1ValGrte" class="mono">86.0 %</strong></div>
+            <input id="t1SlGrte" type="range" min="820" max="900" step="5" value="860" />
+          </div>
+        </div>
+
+        <!-- 60fps Animated SVG Stage -->
+        <div class="svg-stage">
+          <svg id="svgTab1Test" viewBox="0 0 980 265" xmlns="http://www.w3.org/2000/svg">
+            <rect x="10" y="10" width="960" height="212" rx="12" fill="#0b1120" stroke="#334155" stroke-width="1.6" />
+
+            <!-- 1. 상용 계통 (Grid) -->
+            <rect x="24" y="42" width="124" height="108" rx="10" fill="#1e293b" stroke="#38bdf8" stroke-width="2.2" />
+            <text x="86" y="72" text-anchor="middle" fill="#38bdf8" font-size="10.2" font-weight="900">🌐 전력계통</text>
+            <text id="t1SvgPhase" x="86" y="98" text-anchor="middle" fill="#fde047" font-size="10.5" font-weight="900" class="mono">방전 시험 중</text>
+            <text x="86" y="122" text-anchor="middle" fill="#94a3b8" font-size="8.2" font-weight="800">154kV / 22.9kV</text>
+
+            <line x1="148" y1="96" x2="188" y2="96" stroke="#38bdf8" stroke-width="4.5" />
+
+            <!-- 2. PoC Revenue Meter (Class 0.2S) -->
+            <rect id="boxMeterPoc" x="188" y="38" width="142" height="116" rx="10" fill="#1e293b" stroke="#10b981" stroke-width="2.6" />
+            <text x="259" y="62" text-anchor="middle" fill="#6ee7b7" font-size="9.5" font-weight="900">📟 PoC 계량기</text>
+            <text x="259" y="80" text-anchor="middle" fill="#ffffff" font-size="8.8" font-weight="900" class="mono">Class 0.2S (±0.2%)</text>
+            <text id="t1SvgPocKw" x="259" y="106" text-anchor="middle" fill="#fde047" font-size="10.5" font-weight="900" class="mono">+49.10 MW</text>
+            <text id="t1SvgMpTag" x="259" y="132" text-anchor="middle" fill="#10b981" font-size="8.2" font-weight="900">★ 현재 정산 계측점</text>
+
+            <line x1="330" y1="96" x2="366" y2="96" stroke="#38bdf8" stroke-width="4.5" />
+
+            <!-- 3. 주변압기 -->
+            <rect x="366" y="48" width="110" height="96" rx="10" fill="#1e293b" stroke="#64748b" stroke-width="2" />
+            <circle cx="408" cy="90" r="16" fill="none" stroke="#38bdf8" stroke-width="2.6" />
+            <circle cx="434" cy="90" r="16" fill="none" stroke="#10b981" stroke-width="2.6" />
+            <text x="421" y="128" text-anchor="middle" fill="#cbd5e1" font-size="8.8" font-weight="900">주변압기 (99.3%)</text>
+
+            <!-- 변압기 2차 분기: 상단(PCS/배터리) & 하단(Aux HVAC) -->
+            <line x1="476" y1="96" x2="536" y2="96" stroke="#10b981" stroke-width="4.5" />
+            <path d="M 504 96 L 504 182 L 536 182" fill="none" stroke="#f59e0b" stroke-width="3.5" />
+
+            <!-- 4. PCS (인버터) -->
+            <rect id="boxMeterPcs" x="536" y="42" width="144" height="108" rx="10" fill="#1e293b" stroke="#64748b" stroke-width="2" />
+            <text x="608" y="66" text-anchor="middle" fill="#a78bfa" font-size="9.8" font-weight="900">⚡ BESS PCS</text>
+            <text id="t1SvgPcsKw" x="608" y="92" text-anchor="middle" fill="#ffffff" font-size="10.5" font-weight="900" class="mono">50.00 MW AC</text>
+            <text x="608" y="114" text-anchor="middle" fill="#94a3b8" font-size="8.2" font-weight="800" class="mono">η_pcs = 98.2%</text>
+            <text id="t1SvgPcsTag" x="608" y="134" text-anchor="middle" fill="#64748b" font-size="8" font-weight="900">PCS AC단 계측</text>
+
+            <line x1="680" y1="96" x2="736" y2="96" stroke="#10b981" stroke-width="4.5" />
+
+            <!-- 5. 배터리 랙 (DC) -->
+            <rect x="736" y="38" width="218" height="116" rx="11" fill="#1e293b" stroke="#10b981" stroke-width="2.4" />
+            <text x="845" y="64" text-anchor="middle" fill="#6ee7b7" font-size="10.2" font-weight="900">🔋 LFP 배터리 랙 (DC)</text>
+            <text id="t1SvgBatInfo" x="845" y="92" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="900" class="mono">100 MWh · 25°C</text>
+            <text id="t1SvgRestInfo" x="845" y="116" text-anchor="middle" fill="#38bdf8" font-size="8.8" font-weight="900" class="mono">휴지 60분 · OCV 안정</text>
+            <text id="t1SvgKtInfo" x="845" y="138" text-anchor="middle" fill="#fde047" font-size="8.5" font-weight="800" class="mono">온도보정 k_T = 1.000</text>
+
+            <!-- 하단 보조전력 분기: Aux HVAC / 칠러 -->
+            <rect x="536" y="162" width="418" height="42" rx="9" fill="#1e293b" stroke="#f59e0b" stroke-width="1.8" />
+            <text id="t1SvgAuxTxt" x="745" y="187" text-anchor="middle" fill="#fcd34d" font-size="9.5" font-weight="900" class="mono">❄️ 소내 보조전력 (HVAC · 칠러 · BMS · 조명) = 0.90 MW 상시 소비 (충·방전 양방향 차감)</text>
+
+            <!-- 60fps 에너지 흐름 입자 레이어 -->
+            <g id="t1FlowDots"></g>
+
+            <!-- 하단 요약 배너 -->
+            <rect id="t1BannerBg" x="10" y="228" width="960" height="30" rx="9" fill="#0f172a" stroke="#10b981" stroke-width="1.8" />
+            <text id="t1BannerTxt" x="490" y="247" text-anchor="middle" fill="#6ee7b7" font-size="9.8" font-weight="900">
+              ✅ [COD 성능시험 합격] 온도보정 용량(99.2%) 및 왕복효율 RTE(86.4%)가 모두 계약 보증 기준을 충족했습니다.
+            </text>
+          </svg>
+        </div>
+
+        <!-- 5종 KPI 카드 -->
+        <div class="kpi-5-grid mono">
+          <div class="kpi-card">
+            <span class="kpi-lbl">실측 방전용량 E_dis</span>
+            <span id="t1KpiEdis" class="kpi-val" style="color:var(--cyan);">99.20 MWh</span>
+            <span id="t1KpiEdisSub" class="kpi-sub">정격 대비 99.20%</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">25°C 보정 용량률</span>
+            <span id="t1KpiCapPct" class="kpi-val" style="color:var(--emerald);">99.20 %</span>
+            <span id="t1KpiCapSub" class="kpi-sub">보증 기준 ≥ 98.0%</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">왕복효율 RTE (E_dis/E_chg)</span>
+            <span id="t1KpiRte" class="kpi-val" style="color:var(--emerald);">86.42 %</span>
+            <span id="t1KpiRteSub" class="kpi-sub">보증 기준 ≥ 86.0%</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">계량 불확도 &amp; 휴지오차</span>
+            <span id="t1KpiErr" class="kpi-val" style="color:var(--emerald);">±0.20% / 0.0%</span>
+            <span id="t1KpiErrSub" class="kpi-sub">Class 0.2S · 휴지 60분</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">COD 판정 &amp; 성능상금(LD)</span>
+            <span id="t1KpiLd" class="kpi-val" style="color:var(--emerald); font-size:0.9rem;">✅ PASS (LD 0원)</span>
+            <span id="t1KpiLdSub" class="kpi-sub">인수성능 보증 충족</span>
+          </div>
+        </div>
+
+        <!-- Full Test Cycle Curve Canvas -->
+        <div class="canvas-card">
+          <div class="canvas-head">
+            <span>📈 COD 인수 시험 전체 사이클 프로파일 — 출력 P(t) [MW] · SOC(t) [%] · 셀온도 T(t) [°C] (예비충전→휴지1→방전→휴지2→재충전)</span>
+            <span id="t1CycleTag" class="badge badge-ok mono">E_dis 99.2 MWh / E_chg 114.8 MWh</span>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="cvTab1Cycle"></canvas>
+          </div>
+        </div>
+
+        <!-- 투명 수식 로그 -->
+        <div class="log-box mono">
+          <div class="log-title">
+            <span>🧮 IEC 62933-2-1 용량(Capacity) · 25°C 온도보정(k_T) · RTE · 성능상금(LD) 투명 수식 로그</span>
+            <span style="font-size:0.72rem; color:#94a3b8;">용량 0.1%p 부족당 0.6억원 · RTE 0.1%p 부족당 0.8억원 LD 가정</span>
+          </div>
+          <div id="t1MathLog"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 2] 📈 2. 연간 가용률(Availability) & LD 시뮬레이터 -->
+    <!-- ================================================================= -->
+    <section id="tab2" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">📈 2. 연간 가용률(EBA 에너지 기반 vs TBA 시간 기반) &amp; 계약 LD 시뮬레이터</h2>
+          <span id="t2TopBadge" class="badge badge-ok mono">✅ 보증 가용률 충족 (EBA 97.62% ≥ 97.00% · LD 0원)</span>
+        </div>
+
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <span class="ctrl-label">가용률 산정 방식:</span>
+            <button type="button" class="btn-pill active-cyan" data-t2-mode="EBA">에너지 기반 가용률 (EBA · 유틸리티 표준)</button>
+            <button type="button" class="btn-pill" data-t2-mode="TBA">시간 기반 가용률 (TBA · 단순 운전시간)</button>
+          </div>
+        </div>
+
+        <div class="sliders-3">
+          <div class="slider-card">
+            <div class="slider-head"><span>🛠️ 계획 예방정비 (면책 · 0~120h)</span><strong id="t2ValSched" class="mono">48 h (면책)</strong></div>
+            <input id="t2SlSched" type="range" min="0" max="120" step="4" value="48" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>🌐 계통 정전·출력제어 (면책 · 0~100h)</span><strong id="t2ValGrid" class="mono">24 h (면책)</strong></div>
+            <input id="t2SlGrid" type="range" min="0" max="100" step="4" value="24" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>🚨 비계획 고장정지 (비면책 · 0~200h)</span><strong id="t2ValForce" class="mono">60 h (비면책)</strong></div>
+            <input id="t2SlForce" type="range" min="0" max="200" step="5" value="60" />
+          </div>
+        </div>
+
+        <div class="sliders-3">
+          <div class="slider-card">
+            <div class="slider-head"><span>🔋 운전 중 랙 부분 탈락/디레이팅 (0~40%)</span><strong id="t2ValDerate" class="mono">15 % (예: 10랙 중 1.5랙)</strong></div>
+            <input id="t2SlDerate" type="range" min="0" max="40" step="1" value="15" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>🎯 계약 보증 가용률 (95.0~99.0%)</span><strong id="t2ValGuar" class="mono">97.0 %</strong></div>
+            <input id="t2SlGuar" type="range" min="950" max="990" step="2" value="970" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>💸 LD 요율 (만원 / 0.1%p 부족)</span><strong id="t2ValLdRate" class="mono">1,500 만원</strong></div>
+            <input id="t2SlLdRate" type="range" min="500" max="5000" step="100" value="1500" />
+          </div>
+        </div>
+
+        <!-- HTML5 Canvas Chart: 12-Month Bars + EBA vs TBA Side-by-Side Comparison -->
+        <div class="canvas-card">
+          <div class="canvas-head">
+            <span>📊 월별(1~12월) 가용률 추이 &amp; EBA(에너지 기반) vs TBA(시간 기반) 결정적 차이 비교</span>
+            <span id="t2ChartTag" class="badge badge-warn mono">부분 디레이팅(15%) 시 EBA는 하락 · TBA는 100% 유지!</span>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="cvTab2Avail"></canvas>
+          </div>
+        </div>
+
+        <!-- 4 KPI Cards -->
+        <div class="kpi-4-grid mono">
+          <div class="kpi-card">
+            <span class="kpi-lbl">에너지 기반 가용률 (EBA)</span>
+            <span id="t2KpiEba" class="kpi-val" style="color:var(--cyan);">97.62 %</span>
+            <span class="kpi-sub">부분 출력 디레이팅 반영</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">시간 기반 가용률 (TBA)</span>
+            <span id="t2KpiTba" class="kpi-val" style="color:var(--violet);">99.31 %</span>
+            <span class="kpi-sub">단순 연결 시간만 반영</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">적용 기준 대비 편차</span>
+            <span id="t2KpiDiff" class="kpi-val" style="color:var(--emerald);">+0.62 %p</span>
+            <span id="t2KpiModeSub" class="kpi-sub">EBA 기준 (보증 97.0%)</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">연간 가용률 손해배상(LD)</span>
+            <span id="t2KpiLd" class="kpi-val" style="color:var(--emerald);">0 원 (PASS)</span>
+            <span id="t2KpiLdSub" class="kpi-sub">LTSA 가용률 보증 충족</span>
+          </div>
+        </div>
+
+        <!-- Transparent Math Log -->
+        <div class="log-box mono">
+          <div class="log-title">
+            <span>🧮 연간 가용률 (EBA vs TBA · 면책시간 제외 · 부분 디레이팅 반영) 및 LD 계산 로그</span>
+            <span style="font-size:0.72rem; color:#94a3b8;">연간 총 시간 = 8,760 h</span>
+          </div>
+          <div id="t2MathLog"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 3] 🔄 3. 15년 용량보강(Augmentation) & 병행 안전 / SOE -->
+    <!-- ================================================================= -->
+    <section id="tab3" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🔄 3. 15년 용량보강(Augmentation) 전략 비교 · 설비/인명 병행 안전 &amp; 1ms SOE</h2>
+          <span id="t3TopBadge" class="badge badge-ok mono">🏆 최적 NPV 전략: Strategy B (DC-Coupled 7·12년 증설)</span>
+        </div>
+
+        <!-- 3종 전략 선택 카드 -->
+        <div class="strat-grid">
+          <button type="button" class="strat-card" data-t3-strat="A">
+            <div class="strat-top"><span>STRATEGY A</span><span id="stTagA">총 125.0 MWh</span></div>
+            <div class="strat-title">초기 과설계 (Initial Overbuild 125%)</div>
+            <div class="strat-desc">초기부터 125% 용량을 일괄 설치해 15년간 추가 증설 없이 운전. 시공은 단순하나 초기 CAPEX 부담과 초기 달력 열화가 큼.</div>
+          </button>
+          <button type="button" class="strat-card active" data-t3-strat="B">
+            <div class="strat-top"><span>STRATEGY B (권장)</span><span id="stTagB">7년·12년 증설</span></div>
+            <div class="strat-title">DC-Coupled 용량보강 (7년 &amp; 12년차 랙 추가)</div>
+            <div class="strat-desc">초기 102% 설치 후 7년·12년차에 신규 DC 랙 증설. 배터리 단가 하락 효과를 극대화하나 신·구 랙 병렬 미스매치 제어 필요.</div>
+          </button>
+          <button type="button" class="strat-card" data-t3-strat="C">
+            <div class="strat-top"><span>STRATEGY C</span><span id="stTagC">8년차 AC 증설</span></div>
+            <div class="strat-title">AC-Coupled 용량보강 (8년차 독립 AC 컨테이너)</div>
+            <div class="strat-desc">8년차에 독립 PCS+배터리 컨테이너를 AC 모선에 병렬 추가. 신·구 배터리 간 DC 병렬 간섭이 전혀 없으나 PCS 추가 비용 발생.</div>
+          </button>
+        </div>
+
+        <!-- 4개 슬라이더 -->
+        <div class="sliders-4">
+          <div class="slider-card">
+            <div class="slider-head"><span>📉 계약 최소 보증용량 (60~100MWh)</span><strong id="t3ValFloor" class="mono">80 MWh</strong></div>
+            <input id="t3SlFloor" type="range" min="60" max="100" step="2" value="80" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>🔄 연간 사이클 수 (250~500회/yr)</span><strong id="t3ValCyc" class="mono">365 회/yr</strong></div>
+            <input id="t3SlCyc" type="range" min="250" max="500" step="5" value="365" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>💲 배터리 연 단가 하락률 (2~10%)</span><strong id="t3ValDecl" class="mono">5.0 %/yr</strong></div>
+            <input id="t3SlDecl" type="range" min="2" max="10" step="1" value="5" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>⚡ DC 병렬 미스매치 손실 (1~8%)</span><strong id="t3ValMis" class="mono">3.5 %</strong></div>
+            <input id="t3SlMis" type="range" min="10" max="80" step="5" value="35" />
+          </div>
+        </div>
+
+        <!-- Dual HTML5 Canvas Charts -->
+        <div class="grid-2-equal">
+          <div class="canvas-card">
+            <div class="canvas-head">
+              <span>📈 15년 가용 에너지 궤적 (Strategy A 파랑 · B 초록 · C 보라 vs 계약 하한선 빨강)</span>
+              <span id="t3TrajTag" class="badge badge-ok mono">전 기간 계약 하한 충족</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="cvTab3Traj"></canvas>
+            </div>
+          </div>
+
+          <div class="canvas-card">
+            <div class="canvas-head">
+              <span>💰 15년 총 생애주기 CAPEX + 증설비 (NPV 기준, 억원) 비교</span>
+              <span id="t3CostTag" class="badge badge-ok mono">Strategy B 최저 비용</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="cvTab3Cost"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Parallel Safety Principle Section ("설비 보호 + 인명 안전 병행 원칙") -->
+        <div class="safety-split">
+          <div class="safety-card equip">
+            <h4>🛡️ 설비 보호 (Equipment Protection)</h4>
+            <ul>
+              <li><strong>신·구 배터리 랙 병렬 연결 시 횡류(Cross-Current) 서지 방지:</strong> 노후 랙(내부저항 R_int 증가)과 신규 랙(낮은 R_int)을 단순 병렬 연결하면 충·방전 시 신규 랙에 과전류가 집중되고 휴지 중 횡류가 흐릅니다. 반드시 양방향 DC-DC 컨버터로 분리하거나 독립 스트링 제어·OCV 정밀 매칭 후 투입합니다.</li>
+              <li><strong>보증 조건(DoD · C-rate · 온도) BMS 인터록:</strong> 성능시험 및 일상 운전에서 계약 보증 범위(예: 0.5C, 15~30°C)를 초과하지 않도록 BMS 자동 출력 제한 인터록을 유지합니다.</li>
+            </ul>
+          </div>
+          <div class="safety-card human">
+            <h4>👷 인명 안전 (Human Safety)</h4>
+            <ul>
+              <li><strong>연속 100% DoD 성능시험 중 고온·오프가스 구역 접근 통제:</strong> COD 성능시험은 최대 출력·완전 충방전을 연속 수행하므로 컨테이너 내부 온도와 셀 스트레스가 최고조에 달합니다. 시험 중 컨테이너 내부 출입을 엄격히 통제하고 원격 SCADA로 감시합니다.</li>
+              <li><strong>7·8년차 용량보강(Augmentation) 증설 시 활선 DC 모선 이중 LOTO:</strong> 기존 랙이 운전 중인 상태에서 신규 랙을 DC 모선에 연결할 때, 증설 분기 차단기 개방 + 물리적 절연 격리 + 이중 LOTO 및 무전압 검전 후 결선 작업을 수행합니다.</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- 1ms SOE Event Log Table -->
+        <div class="soe-card mono">
+          <div class="soe-head">
+            <span>📋 COD 성능시험 · 가용률 · 용량보강 전략 실시간 1ms SOE 로그</span>
+            <button id="t3BtnClearSoe" type="button" class="util-btn" style="padding:4px 10px; font-size:0.74rem;">🗑️ 로그 초기화</button>
+          </div>
+          <div class="soe-wrap">
+            <table class="soe-table">
+              <thead>
+                <tr><th>Time</th><th>Module</th><th>Level</th><th>Event Detail</th></tr>
+              </thead>
+              <tbody id="t3SoeBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 4] 📋 4. 계약·시험 기준표 · 체크리스트 & 5문제 퀴즈 -->
+    <!-- ================================================================= -->
+    <section id="tab4" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">📋 4. COD 성능시험 · 가용률(IEC 62933-2-1) 핵심 분쟁 쟁점 &amp; 용량보강 전략 비교표</h2>
+          <span class="badge">EPC · LTSA 성능보증 계약 실무 표준</span>
+        </div>
+
+        <!-- Comparison Table 1 -->
+        <div class="table-wrap">
+          <table class="comp-table">
+            <thead>
+              <tr>
+                <th>시험 / 보증 항목</th>
+                <th>표준 기준 (IEC 62933-2-1)</th>
+                <th>EPC · LTSA 계약 핵심 분쟁 쟁점</th>
+                <th>계약서 명확화 필수 사항</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>방전 용량 시험<br>(Capacity Test)</strong></td>
+                <td>정격 출력(C-rate)으로 만충→종지전압 방전 시 실측 MWh</td>
+                <td><strong>계측점(PoC vs PCS)</strong> 및 <strong>25°C 온도보정(k_T)</strong> 적용 여부</td>
+                <td>PoC 상업용 계량기(Class 0.2S) 기준 및 온도보정 곡선(k_T) 별첨 합의</td>
+              </tr>
+              <tr>
+                <td><strong>왕복효율 시험<br>(RTE Test)</strong></td>
+                <td>E_discharge / E_charge × 100% (동일 SOC 복귀 기준)</td>
+                <td><strong>보조전력(HVAC·칠러·BMS)</strong>의 충전/방전 에너지 포함 여부</td>
+                <td>Aux 소비전력을 충전 입력에 가산·방전 출력에서 차감하는 순(Net) RTE 명시</td>
+              </tr>
+              <tr>
+                <td><strong>충·방전 휴지시간<br>(Rest Period)</strong></td>
+                <td>충전 완료 후 방전 전, 방전 후 재충전 전 일정 시간 휴지</td>
+                <td>휴지시간 단축(&lt;30분) 시 분극·셀 온도 상승으로 용량/RTE 왜곡</td>
+                <td>최소 <strong>30~60분 이상 휴지시간</strong> 및 초기/종료 OCV 안정 조건 규정</td>
+              </tr>
+              <tr>
+                <td><strong>연간 가용률<br>(Availability)</strong></td>
+                <td>에너지 기반(EBA) vs 시간 기반(TBA) 산식</td>
+                <td><strong>부분 랙 탈락(디레이팅)</strong> 반영 여부 및 계획정비·계통정전 면책 범위</td>
+                <td>유틸리티 표준 <strong>EBA 채택</strong> 및 면책사유(Excused Events) 목록 명시</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Comparison Table 2 -->
+        <div class="table-wrap">
+          <table class="comp-table">
+            <thead>
+              <tr>
+                <th>용량보강 전략</th>
+                <th>초기 CAPEX</th>
+                <th>15년 생애주기 NPV</th>
+                <th>기술적 · 운전 장단점</th>
+                <th>적합한 프로젝트 유형</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Strategy A<br>초기 과설계 (Overbuild)</strong></td>
+                <td>높음 (125% 선투자)</td>
+                <td>중간 (초기 단가 부담)</td>
+                <td>추가 공사 불필요 · 초기 고SOC/달력 열화 다소 큼</td>
+                <td>부지 확장 불가, 단기(10년) 계약 사업</td>
+              </tr>
+              <tr>
+                <td><strong>Strategy B<br>DC-Coupled 증설</strong></td>
+                <td>낮음 (102% 시작)</td>
+                <td><strong>최적 (단가 하락 수혜)</strong></td>
+                <td>기존 PCS 활용 · 신·구 랙 <strong>병렬 미스매치(횡류)</strong> 제어 필수</td>
+                <td><strong>대규모 15~20년 장기 유틸리티 BESS</strong></td>
+              </tr>
+              <tr>
+                <td><strong>Strategy C<br>AC-Coupled 증설</strong></td>
+                <td>낮음 (102% 시작)</td>
+                <td>중상 (PCS 추가 투자)</td>
+                <td>신·구 배터리 완전 독립 운전(미스매치 0%) · AC 연계 여유 필요</td>
+                <td>기존 설비 정지 없이 증설해야 하는 현장</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 8항목 체크리스트 -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🛠️ COD 성능시험 &amp; LTSA 용량보증 실무 체크리스트 (8항목)</h2>
+          <span id="t4ChkBadge" class="badge badge-ok mono">점검 완료: 0 / 8 (0%)</span>
+        </div>
+        <div class="prog-track"><div id="t4ChkBar" class="prog-fill"></div></div>
+        <div id="t4ChkGrid" class="chk-grid"></div>
+      </div>
+
+      <!-- 5문제 퀴즈 -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🎯 BESS 성능시험(Capacity·RTE) · 가용률 &amp; 용량보강 5문제 퀴즈</h2>
+          <span class="badge">즉시 채점 · 상세 해설</span>
+        </div>
+        <div id="t4QuizGrid" class="quiz-grid"></div>
+        <div class="quiz-footer">
+          <span id="t4QuizScore">📝 5문제를 모두 풀어 보세요! (0 / 5 완료)</span>
+          <button id="t4BtnQuizReset" type="button" class="btn-pill">🔄 퀴즈 다시 풀기</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- 단일 DOMContentLoaded & try/catch 보호 60fps 통합 시뮬레이션 엔진 -->
+  <!-- =================================================================== -->
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      'use strict';
+
+      function $(id) {
+        return document.getElementById(id);
+      }
+
+      /* -----------------------------------------------------------------
+       * 1. 정적 데이터 (8항목 체크리스트 & 5문제 퀴즈)
+       * ----------------------------------------------------------------- */
+      const CHK_ITEMS = [
+        'COD 성능시험 계측점을 PoC 상업용 계량기(Class 0.2S)로 지정하고 보조전력(HVAC/칠러) 포함 기준을 합의했다',
+        '충전과 방전 사이 최소 30~60분 이상의 휴지시간(Rest Period)을 확보해 분극 및 OCV 오차를 방지했다',
+        '현장 셀 온도 편차를 반영하기 위한 25°C 기준 온도보정계수(k_T) 산식을 EPC 계약서에 명시했다',
+        '연간 가용률 보증 산식을 시간 기반(TBA)이 아닌 부분 랙 탈락이 반영되는 에너지 기반(EBA)으로 확정했다',
+        '계획 예방정비 및 계통 정전·출력제어 등 면책사유(Excused Events)와 연간 상한 시간을 명확히 구분했다',
+        '15년 용량보강(Augmentation) 전략(Overbuild vs DC/AC 증설)과 신·구 랙 미스매치 대책을 반영했다',
+        '🛡️ [설비 보호] DC 병렬 증설 시 신·구 랙 간 횡류(Cross-Current) 서지 방지용 DC-DC 분리·OCV 매칭을 적용했다',
+        '👷 [인명 안전] 연속 100% DoD 시험 중 컨테이너 출입 통제 및 증설 결선 시 활선 DC 모선 이중 LOTO를 이행한다'
+      ];
+
+      const QUIZ_DATA = [
+        {
+          q: 'Q1. COD 인수 성능시험에서 계측점을 PCS AC단이 아닌 "PoC 수전단"으로 설정할 때 실측 용량과 RTE가 낮아지는 주된 이유는?',
+          opts: [
+            '① 주변압기 손실과 HVAC·칠러·BMS 등 소내 보조전력(Aux) 소비량이 충전 입력에 더해지고 방전 출력에서 차감되기 때문',
+            '② PoC 계량기가 실제 전력의 절반만 측정하기 때문',
+            '③ 변압기를 통과하면 주파수가 120Hz로 바뀌기 때문'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 상업 정산 기준인 PoC 수전단 계측은 변압기 손실과 보조전력(Aux)을 모두 포함하므로 순(Net) 성능이 엄격하게 평가됩니다.',
+          no: '❌ 오답입니다. 탭 1에서 [PoC 수전단]과 [PCS AC단] 토글을 전환하며 RTE와 실측 용량 차이를 확인해 보세요!'
+        },
+        {
+          q: 'Q2. BESS 성능시험 시 충전 완료 후 방전 전까지 충분한 휴지시간(Rest Time, 보통 30~60분 이상)을 두어야 하는 이유는?',
+          opts: [
+            '① 셀 내부 전기화학적 분극(Polarization)과 온도를 안정시켜 OCV 기준점 왜곡 및 측정 오차를 방지하기 위해',
+            '② 배터리를 자연 방전시켜 용량을 0으로 만들기 위해',
+            '③ 계량기 전원을 껐다 켜기 위해'
+          ],
+          ans: 0,
+          ok: '✅ 정확합니다! 휴지시간이 부족하면 분극 전압과 잔열 때문에 조기에 종지전압에 도달해 실측 용량이 실제보다 적게 측정됩니다.',
+          no: '❌ 오답입니다. 탭 1에서 [휴지시간 부족 (OCV 미안정 오차 발생)] 프리셋을 눌러 휴지 오차를 확인해 보세요!'
+        },
+        {
+          q: 'Q3. 총 10개 배터리 랙 중 2개 랙이 고장으로 정지해 80% 출력으로 1년 내내 운전했을 때, 시간 기반 가용률(TBA)과 에너지 기반 가용률(EBA)의 차이는?',
+          opts: [
+            '① TBA는 계통에 연결되어 있으므로 100%로 계산되지만, EBA는 가용 용량 감소를 반영해 80%로 정확히 하락한다',
+            '② TBA와 EBA 모두 100%로 동일하다',
+            '③ TBA가 20%로 하락하고 EBA는 100%가 된다'
+          ],
+          ans: 0,
+          ok: '✅ 완벽합니다! 시간 기반(TBA)은 부분 탈락을 잡아내지 못하는 맹점이 있어 유틸리티 BESS 계약에서는 에너지 기반(EBA)을 표준으로 사용합니다.',
+          no: '❌ 오답입니다. 탭 2에서 부분 디레이팅 슬라이더를 20%로 올리고 EBA vs TBA 비교 막대를 확인해 보세요!'
+        },
+        {
+          q: 'Q4. 노후화된 기존 배터리 랙에 신규 배터리 랙을 DC-Coupled 방식으로 직접 병렬 연결(Augmentation)할 때 가장 주의해야 할 설비 보호 위험은?',
+          opts: [
+            '① 신·구 랙 간 내부저항(R_int) 및 개방전압(OCV) 차이로 인해 신규 랙에 과전류가 집중되고 횡류(Cross-Current) 서지가 발생하는 것',
+            '② 신규 랙이 기존 랙의 전력을 100% 흡수해 계통 주파수가 100Hz가 되는 것',
+            '③ 직류에서는 병렬 연결 시 전류가 전혀 흐르지 않는 것'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 내부저항이 낮은 신규 랙으로 전류가 쏠리는 미스매치 현상을 막기 위해 DC-DC 디커플링 또는 독립 스트링 제어가 필수입니다.',
+          no: '❌ 오답입니다. 탭 3의 [🛡️ 설비 보호] 가이드와 DC 병렬 미스매치 손실 슬라이더를 확인해 보세요!'
+        },
+        {
+          q: 'Q5. COD 연속 100% DoD 성능시험 및 7~8년차 용량보강(Augmentation) 현장 작업 시 작업자 인명 안전을 지키기 위한 올바른 조치는?',
+          opts: [
+            '① 연속 최대부하 시험 중에는 고온·오프가스 위험으로 컨테이너 내부 출입을 통제하고, 증설 결선 시에는 활선 DC 모선 이중 LOTO 및 무전압 검전을 이행한다',
+            '② 시험 중 셀 온도를 직접 손으로 만져보기 위해 컨테이너 문을 열고 내부에서 대기한다',
+            '③ 기존 랙이 운전 중인 활선 DC 모선에 LOTO 없이 바로 케이블을 체결한다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 시험 중 출입 통제와 증설 시 물리적 격리·이중 LOTO는 BESS O&M 현장의 생명선입니다.',
+          no: '❌ 오답입니다. 탭 3의 [👷 인명 안전] 가이드 항목을 다시 확인해 보세요!'
+        }
+      ];
+
+      /* -----------------------------------------------------------------
+       * 2. 전역 시뮬레이션 상태
+       * ----------------------------------------------------------------- */
+      // Fisher–Yates: 정답의 원래 인덱스를 보기와 함께 이동합니다.
+      function shuffleQuizOptions(items) {
+        items.forEach(function (item) {
+          const order = item.opts.map(function (text, index) {
+            return { text: text.replace(/^[①②③④⑤⑥⑦⑧⑨⑩]\s*/, ''), correct: index === item.ans };
+          });
+          for (let i = order.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            const temp = order[i]; order[i] = order[j]; order[j] = temp;
+          }
+          item.opts = order.map(function (entry, i) { return '①②③④⑤⑥⑦⑧⑨⑩'[i] + ' ' + entry.text; });
+          item.ans = order.findIndex(function (entry) { return entry.correct; });
+        });
+      }
+
+      shuffleQuizOptions(QUIZ_DATA);
+
+      const state = {
+        activeTab: 'tab1',
+        paused: false,
+        lastTs: 0,
+        simTime: 0,
+
+        // Tab 1: COD Capacity & RTE Test
+        t1Enom: 100,       // MWh
+        t1Cr: 0.50,        // C-rate
+        t1Temp: 25,        // °C
+        t1AuxPct: 1.8,     // % of rated MW
+        t1RestMin: 60,     // min
+        t1Mp: 'poc',       // 'poc' | 'pcs'
+        t1TempCorr: true,  // true | false
+        t1GuarCap: 98.0,   // %
+        t1GuarRte: 86.0,   // %
+
+        // Tab 2: Availability & LD
+        t2Mode: 'EBA',     // 'EBA' | 'TBA'
+        t2Sched: 48,       // h (excused)
+        t2Grid: 24,        // h (excused)
+        t2Force: 60,       // h (unexcused)
+        t2Derate: 15,      // %
+        t2Guar: 97.0,      // %
+        t2LdRate: 1500,    // 만원 per 0.1%p
+
+        // Tab 3: 15-Year Augmentation & SOE
+        t3Strat: 'B',      // 'A' | 'B' | 'C'
+        t3Floor: 80,       // MWh
+        t3Cyc: 365,        // cycles/yr
+        t3Decl: 5,         // %/yr battery price decline
+        t3Mis: 3.5,        // % DC parallel mismatch loss
+        soe: [],
+
+        // Tab 4: Checklist & Quiz
+        chk: new Array(8).fill(false),
+        quiz: [null, null, null, null, null]
+      };
+
+      /* -----------------------------------------------------------------
+       * 3. Canvas 참조 & HiDPI 리사이즈 (Hidden Tab width===0 방어)
+       * ----------------------------------------------------------------- */
+      function getCv(id, w, h) {
+        const el = $(id);
+        return { el: el, ctx: el ? el.getContext('2d') : null, w: w, h: h };
+      }
+      const cvs = {
+        t1Cycle: getCv('cvTab1Cycle', 920, 275),
+        t2Avail: getCv('cvTab2Avail', 920, 275),
+        t3Traj:  getCv('cvTab3Traj',  580, 275),
+        t3Cost:  getCv('cvTab3Cost',  580, 275)
+      };
+
+      function resizeActiveCanvases() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const list = state.activeTab === 'tab1' ? [cvs.t1Cycle]
+          : (state.activeTab === 'tab2' ? [cvs.t2Avail]
+          : (state.activeTab === 'tab3' ? [cvs.t3Traj, cvs.t3Cost] : []));
+        list.forEach(function (c) {
+          if (!c.el || !c.ctx || !c.el.parentElement) return;
+          const r = c.el.parentElement.getBoundingClientRect();
+          if (r.width < 15 || r.height < 15) return;
+          c.w = Math.max(10, r.width);
+          c.h = Math.max(10, r.height);
+          c.el.width = Math.floor(c.w * dpr);
+          c.el.height = Math.floor(c.h * dpr);
+          c.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        });
+      }
+
+      /* -----------------------------------------------------------------
+       * 4. 실시간 1ms SOE 로그 & CSV 리포트 내보내기
+       * ----------------------------------------------------------------- */
+      function pushSoe(mod, sevCls, sevTxt, detail) {
+        const now = new Date();
+        const ts = now.toTimeString().slice(0, 8) + '.' + String(now.getMilliseconds()).padStart(3, '0');
+        state.soe.unshift({ ts: ts, mod: mod, sevCls: sevCls, sevTxt: sevTxt, detail: detail });
+        if (state.soe.length > 25) state.soe.pop();
+        $('t3SoeBody').innerHTML = state.soe.map(function (r) {
+          return '<tr><td>' + r.ts + '</td><td><strong>' + r.mod + '</strong></td><td><span class="sev-pill sev-' + r.sevCls + '">' + r.sevTxt + '</span></td><td>' + r.detail + '</td></tr>';
+        }).join('');
+      }
+
+      function showToast(msg) {
+        $('toastMsg').textContent = msg;
+        $('toastBar').classList.add('show');
+      }
+
+      /* -----------------------------------------------------------------
+       * 5. [TAB 1] COD 성능시험 (Capacity & RTE) 계산 및 렌더링
+       * ----------------------------------------------------------------- */
+      function calcTab1Model() {
+        const Enom = state.t1Enom;
+        const Cr = state.t1Cr;
+        const T = state.t1Temp;
+        const auxPct = state.t1AuxPct;
+        const restMin = state.t1RestMin;
+        const isPoc = state.t1Mp === 'poc';
+        const corrOn = state.t1TempCorr;
+
+        const pRatedMw = Enom * Cr;
+        const tHour = 1 / Cr;
+        const pAuxMw = pRatedMw * (auxPct / 100);
+
+        // 저온/고온 용량 계수 (25°C 기준 1.00)
+        const tempFactor = T < 25 ? (1 - (25 - T) * 0.0055) : (1 - (T - 25) * 0.0012);
+        // 휴지시간 부족(<30분) 시 분극 오차 손실
+        const restErrPct = restMin < 30 ? ((30 - restMin) / 30) * 2.8 : 0.0;
+
+        // 배터리 DC 가용 에너지 (초기 신품 101.2% 기준)
+        const eBatDc = Enom * 1.012 * tempFactor * (1 - restErrPct / 100);
+
+        // 단방향 변환 효율 (PCS 98.2%, 변압기 99.3%, 배터리 쿨롱/내부저항 95.8% - C-rate 반영)
+        const etaBatOneWay = Math.max(0.91, 0.966 - (Cr - 0.25) * 0.022);
+        const etaPcs = 0.982;
+        const etaTr = isPoc ? 0.993 : 1.000;
+
+        // 방전 실측 에너지 (MWh)
+        const eAuxOneWay = isPoc ? (pAuxMw * tHour) : 0;
+        const eDisMeas = Math.max(1, eBatDc * etaBatOneWay * etaPcs * etaTr - eAuxOneWay);
+
+        // 충전 실측 에너지 (MWh)
+        const eChgMeas = (eBatDc / (etaBatOneWay * etaPcs * etaTr)) + eAuxOneWay;
+
+        // 25°C 온도보정계수 k_T
+        const kT = corrOn ? (1 / Math.max(0.75, tempFactor)) : 1.0;
+        const eDisCorr = eDisMeas * kT;
+        const capPct = (eDisCorr / Enom) * 100;
+        const rtePct = (eDisMeas / eChgMeas) * 100;
+
+        // LD 계산 (용량 0.1%p 부족당 0.6억원, RTE 0.1%p 부족당 0.8억원)
+        const capShort = Math.max(0, state.t1GuarCap - capPct);
+        const rteShort = Math.max(0, state.t1GuarRte - rtePct);
+        const ldEok = (capShort * 10) * 0.6 + (rteShort * 10) * 0.8;
+        const pass = capShort <= 0.001 && rteShort <= 0.001;
+
+        return {
+          Enom: Enom, Cr: Cr, T: T, pRatedMw: pRatedMw, tHour: tHour, pAuxMw: pAuxMw,
+          tempFactor: tempFactor, restErrPct: restErrPct, isPoc: isPoc, corrOn: corrOn,
+          eDisMeas: eDisMeas, eChgMeas: eChgMeas, kT: kT, eDisCorr: eDisCorr,
+          capPct: capPct, rtePct: rtePct, ldEok: ldEok, pass: pass
+        };
+      }
+
+      function updateTab1() {
+        const m = calcTab1Model();
+
+        // 슬라이더 라벨
+        $('t1ValEnom').textContent = m.Enom + ' MWh';
+        $('t1ValCr').textContent = m.Cr.toFixed(2) + ' C (' + m.pRatedMw.toFixed(1) + 'MW)';
+        $('t1ValTemp').textContent = m.T + ' °C';
+        $('t1ValAux').textContent = state.t1AuxPct.toFixed(1) + ' % (' + m.pAuxMw.toFixed(2) + 'MW)';
+        $('t1ValRest').textContent = state.t1RestMin + ' 분 (' + (state.t1RestMin >= 30 ? 'OCV 안정' : '⚠️ 미안정!') + ')';
+        $('t1ValGcap').textContent = state.t1GuarCap.toFixed(1) + ' %';
+        $('t1ValGrte').textContent = state.t1GuarRte.toFixed(1) + ' %';
+
+        // SVG 무대 동기화
+        const cycPos = (state.simTime * 0.25) % 1; // 0..0.4 방전, 0.4..0.5 휴지, 0.5..0.9 충전, 0.9..1 휴지
+        const isDis = cycPos < 0.40;
+        const isChg = cycPos >= 0.50 && cycPos < 0.90;
+
+        $('t1SvgPhase').textContent = isDis ? '🔋 방전 시험 중' : (isChg ? '⚡ 재충전 시험 중' : '⏸ 휴지 (OCV 안정)');
+        $('t1SvgPhase').setAttribute('fill', isDis ? '#38bdf8' : (isChg ? '#10b981' : '#fde047'));
+
+        const activeMw = isDis ? (m.pRatedMw - (m.isPoc ? m.pAuxMw : 0)) : (isChg ? (m.pRatedMw + (m.isPoc ? m.pAuxMw : 0)) : (m.isPoc ? m.pAuxMw : 0));
+        $('t1SvgPocKw').textContent = (isDis ? '-' : '+') + activeMw.toFixed(2) + ' MW';
+        $('t1SvgPcsKw').textContent = m.pRatedMw.toFixed(2) + ' MW AC';
+
+        $('boxMeterPoc').setAttribute('stroke', m.isPoc ? '#10b981' : '#475569');
+        $('boxMeterPoc').setAttribute('stroke-width', m.isPoc ? '2.8' : '1.8');
+        $('t1SvgMpTag').textContent = m.isPoc ? '★ 현재 정산 계측점' : '참고용 계량기';
+        $('t1SvgMpTag').setAttribute('fill', m.isPoc ? '#10b981' : '#64748b');
+
+        $('boxMeterPcs').setAttribute('stroke', !m.isPoc ? '#38bdf8' : '#64748b');
+        $('boxMeterPcs').setAttribute('stroke-width', !m.isPoc ? '2.8' : '1.8');
+        $('t1SvgPcsTag').textContent = !m.isPoc ? '★ 현재 정산 계측점' : 'PCS AC단 계측';
+        $('t1SvgPcsTag').setAttribute('fill', !m.isPoc ? '#38bdf8' : '#64748b');
+
+        $('t1SvgBatInfo').textContent = m.Enom + ' MWh · ' + m.T + '°C';
+        $('t1SvgRestInfo').textContent = '휴지 ' + state.t1RestMin + '분 · ' + (state.t1RestMin >= 30 ? 'OCV 안정' : '⚠️ 오차 ' + m.restErrPct.toFixed(1) + '%');
+        $('t1SvgRestInfo').setAttribute('fill', state.t1RestMin >= 30 ? '#38bdf8' : '#f43f5e');
+        $('t1SvgKtInfo').textContent = m.corrOn ? ('온도보정 k_T = ' + m.kT.toFixed(3)) : '온도보정 미적용 (1.000)';
+        $('t1SvgAuxTxt').textContent = '❄️ 소내 보조전력 (HVAC · 칠러 · BMS · 조명) = ' + m.pAuxMw.toFixed(2) + ' MW 상시 소비 (' + (m.isPoc ? 'PoC 계량 포함' : 'PCS 계측 제외') + ')';
+
+        // 5종 KPI & 배너
+        $('t1KpiEdis').textContent = m.eDisMeas.toFixed(2) + ' MWh';
+        $('t1KpiEdisSub').textContent = '충전 ' + m.eChgMeas.toFixed(2) + ' MWh';
+        $('t1KpiCapPct').textContent = m.capPct.toFixed(2) + ' %';
+        $('t1KpiCapPct').style.color = m.capPct >= state.t1GuarCap ? 'var(--emerald)' : 'var(--rose)';
+        $('t1KpiCapSub').textContent = '보증 기준 ≥ ' + state.t1GuarCap.toFixed(1) + '%';
+        $('t1KpiRte').textContent = m.rtePct.toFixed(2) + ' %';
+        $('t1KpiRte').style.color = m.rtePct >= state.t1GuarRte ? 'var(--emerald)' : 'var(--rose)';
+        $('t1KpiRteSub').textContent = '보증 기준 ≥ ' + state.t1GuarRte.toFixed(1) + '%';
+
+        const meterErr = m.isPoc ? 0.20 : 0.50;
+        $('t1KpiErr').textContent = '±' + meterErr.toFixed(2) + '% / ' + m.restErrPct.toFixed(1) + '%';
+        $('t1KpiErr').style.color = m.restErrPct > 0 ? 'var(--amber)' : 'var(--emerald)';
+        $('t1KpiErrSub').textContent = (m.isPoc ? 'Class 0.2S' : 'PCS 센서') + ' · 휴지 ' + state.t1RestMin + '분';
+
+        $('t1KpiLd').textContent = m.pass ? '✅ PASS (LD 0원)' : ('🚨 FAIL (LD ' + m.ldEok.toFixed(1) + '억)');
+        $('t1KpiLd').style.color = m.pass ? 'var(--emerald)' : 'var(--rose)';
+        $('t1KpiLdSub').textContent = m.pass ? 'COD 인수 보증 충족' : '성능상금(LD) 부과 대상';
+
+        $('t1TopBadge').textContent = (m.pass ? '✅ COD 인수 합격 ' : '🚨 COD 보증 미달 ') + '(보정 용량 ' + m.capPct.toFixed(1) + '% · RTE ' + m.rtePct.toFixed(1) + '%)';
+        $('t1TopBadge').className = 'badge mono ' + (m.pass ? 'badge-ok' : 'badge-err');
+        $('t1CycleTag').textContent = 'E_dis ' + m.eDisMeas.toFixed(1) + ' MWh / E_chg ' + m.eChgMeas.toFixed(1) + ' MWh';
+
+        $('t1BannerBg').setAttribute('stroke', m.pass ? '#10b981' : '#f43f5e');
+        $('t1BannerTxt').setAttribute('fill', m.pass ? '#6ee7b7' : '#fda4af');
+        $('t1BannerTxt').textContent = m.pass
+          ? '✅ [COD 성능시험 합격] 보정 용량률(' + m.capPct.toFixed(2) + '%) 및 왕복효율 RTE(' + m.rtePct.toFixed(2) + '%)가 계약 보증 기준을 모두 충족했습니다.'
+          : '🚨 [COD 보증 미달!] ' + (m.capPct < state.t1GuarCap ? '용량 부족 ' : '') + (m.rtePct < state.t1GuarRte ? 'RTE 효율 미달 ' : '') + '→ 예상 성능상금(LD) = ' + m.ldEok.toFixed(1) + ' 억원!';
+
+        $('t1MathLog').innerHTML =
+          '<div class="log-row"><strong>① 실측 에너지 (계측점: ' + (m.isPoc ? 'PoC 수전단' : 'PCS AC단') + '):</strong> E_dis = <strong>' + m.eDisMeas.toFixed(2) + ' MWh</strong> | E_chg = <strong>' + m.eChgMeas.toFixed(2) + ' MWh</strong> (보조전력 편도 ' + (m.isPoc ? (m.pAuxMw * m.tHour).toFixed(2) : '0.00') + ' MWh 반영)</div>' +
+          '<div class="log-row"><strong>② 25°C 온도보정 &amp; 용량률:</strong> k_T = <strong>' + m.kT.toFixed(3) + '</strong> → 보정 용량 = ' + m.eDisCorr.toFixed(2) + ' MWh (<strong>' + m.capPct.toFixed(2) + '%</strong> vs 보증 ' + state.t1GuarCap.toFixed(1) + '%)</div>' +
+          '<div class="log-row ' + (m.pass ? 'ok' : 'err') + '"><strong>③ 왕복효율 RTE &amp; LD 산정:</strong> RTE = (' + m.eDisMeas.toFixed(2) + ' / ' + m.eChgMeas.toFixed(2) + ') × 100 = <strong>' + m.rtePct.toFixed(2) + '%</strong> (보증 ' + state.t1GuarRte.toFixed(1) + '%) → <strong>' + (m.pass ? 'PASS (LD 0원)' : 'FAIL · LD = ' + m.ldEok.toFixed(2) + ' 억원') + '</strong></div>';
+
+        drawTab1CycleCanvas(m);
+      }
+
+      function animateTab1Dots() {
+        const cycPos = (state.simTime * 0.25) % 1;
+        const isDis = cycPos < 0.40;
+        const isChg = cycPos >= 0.50 && cycPos < 0.90;
+        const u = (state.simTime * 0.85) % 1;
+        let html = '';
+
+        if (isDis || isChg) {
+          const segs = [[150, 186], [332, 364], [478, 534], [682, 734]];
+          const col = isDis ? '#38bdf8' : '#10b981';
+          segs.forEach(function (s) {
+            const x = isDis ? (s[1] - u * (s[1] - s[0])) : (s[0] + u * (s[1] - s[0]));
+            html += '<circle cx="' + x.toFixed(1) + '" cy="96" r="4.6" fill="' + col + '" stroke="#fff" stroke-width="1.2"/>';
+          });
+        }
+        // Aux HVAC 상시 소비 입자
+        const xAux = 504 + u * 30;
+        html += '<circle cx="' + xAux.toFixed(1) + '" cy="182" r="4" fill="#f59e0b" stroke="#0f172a" stroke-width="1.1"/>';
+        $('t1FlowDots').innerHTML = html;
+      }
+
+      function drawTab1CycleCanvas(m) {
+        const cv = cvs.t1Cycle;
+        if (!cv.ctx || cv.w < 20) return;
+        const ctx = cv.ctx, w = cv.w, h = cv.h;
+        ctx.clearRect(0, 0, w, h);
+
+        const pad = { l: 48, r: 44, t: 26, b: 32 };
+        const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+        const midP = pad.t + ph * 0.48;
+
+        // 5단계 구간 배경 (Pre-chg 0..0.12, Rest1 0.12..0.22, Discharge 0.22..0.54, Rest2 0.54..0.64, Charge 0.64..1.0)
+        const stages = [
+          { x1: 0.00, x2: 0.12, lbl: '예비만충', bg: 'rgba(16,185,129,0.06)' },
+          { x1: 0.12, x2: 0.22, lbl: '휴지1', bg: 'rgba(148,163,184,0.08)' },
+          { x1: 0.22, x2: 0.54, lbl: '방전 (E_dis)', bg: 'rgba(56,189,248,0.10)' },
+          { x1: 0.54, x2: 0.64, lbl: '휴지2', bg: 'rgba(148,163,184,0.08)' },
+          { x1: 0.64, x2: 1.00, lbl: '재충전 (E_chg)', bg: 'rgba(16,185,129,0.09)' }
+        ];
+        stages.forEach(function (st) {
+          const sx = pad.l + st.x1 * pw, sw = (st.x2 - st.x1) * pw;
+          ctx.fillStyle = st.bg; ctx.fillRect(sx, pad.t, sw, ph);
+          ctx.fillStyle = '#94a3b8'; ctx.font = '800 8.5px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(st.lbl, sx + sw / 2, h - 10);
+        });
+
+        ctx.strokeStyle = 'rgba(148,163,184,0.25)'; ctx.beginPath(); ctx.moveTo(pad.l, midP); ctx.lineTo(w - pad.r, midP); ctx.stroke();
+
+        // Power P(t) 파랑 실선, SOC(t) 초록 실선, Temp T(t) 주황 점선
+        const nPts = 120;
+        const drawLine = function (fn, col, lw, dash) {
+          ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = lw;
+          if (dash) ctx.setLineDash([4, 3]);
+          ctx.beginPath();
+          for (let i = 0; i <= nPts; i++) {
+            const u = i / nPts;
+            const x = pad.l + u * pw;
+            const y = fn(u);
+            if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          }
+          ctx.stroke(); ctx.restore();
+        };
+
+        // Power P(t) (+charge, -discharge)
+        drawLine(function (u) {
+          let pNorm = 0;
+          if (u < 0.12) pNorm = 0.45 * (1 - u / 0.12);
+          else if (u < 0.22) pNorm = 0;
+          else if (u < 0.54) pNorm = -0.82;
+          else if (u < 0.64) pNorm = 0;
+          else pNorm = u < 0.90 ? 0.85 : 0.85 * (1 - (u - 0.90) / 0.10);
+          return midP - pNorm * (ph * 0.42);
+        }, '#38bdf8', 2.6, false);
+
+        // SOC(t) (0..100% -> bottom..top)
+        drawLine(function (u) {
+          let soc = 100;
+          if (u < 0.12) soc = 92 + 8 * (u / 0.12);
+          else if (u < 0.22) soc = 100;
+          else if (u < 0.54) soc = 100 - 95 * ((u - 0.22) / 0.32);
+          else if (u < 0.64) soc = 5;
+          else soc = 5 + 95 * ((u - 0.64) / 0.36);
+          return pad.t + (1 - soc / 105) * ph;
+        }, '#10b981', 2.6, false);
+
+        // Cell Temp T(t) (주황 점선)
+        drawLine(function (u) {
+          const rise = (u > 0.22 && u < 0.54) ? ((u - 0.22) / 0.32) * 5.5 : (u >= 0.64 ? ((u - 0.64) / 0.36) * 5.0 : 1.5);
+          const tNow = Math.min(50, m.T + rise * (m.Cr / 0.5));
+          return pad.t + (1 - tNow / 55) * ph;
+        }, '#f59e0b', 1.8, true);
+
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 9.5px ui-monospace, monospace'; ctx.textAlign = 'left';
+        ctx.fillText('파랑: 출력 P(MW) | 초록: SOC(%) | 주황점선: 셀온도 T(°C)', pad.l + 4, 15);
+      }
+
+      /* -----------------------------------------------------------------
+       * 6. [TAB 2] 연간 가용률(EBA vs TBA) & LD 시뮬레이터
+       * ----------------------------------------------------------------- */
+      function updateTab2() {
+        const H_year = 8760;
+        const hSched = state.t2Sched;
+        const hGrid = state.t2Grid;
+        const hForce = state.t2Force;
+        const derate = state.t2Derate / 100;
+        const guar = state.t2Guar;
+        const ldRate = state.t2LdRate;
+
+        const hBase = Math.max(100, H_year - hSched - hGrid);
+        const hRun = Math.max(0, hBase - hForce);
+        const tba = (hRun / hBase) * 100;
+
+        // 전체 운전 시간 중 15% 구간에서 랙 부분 디레이팅 발생 가정 모델
+        const partialHrs = hRun * 0.15;
+        const eAvail = (hRun - partialHrs) * 1.0 + partialHrs * (1 - derate);
+        const eba = (eAvail / hBase) * 100;
+
+        const activeVal = state.t2Mode === 'EBA' ? eba : tba;
+        const diff = activeVal - guar;
+        const shortPct = Math.max(0, guar - activeVal);
+        const ldManwon = Math.round((shortPct * 10) * ldRate);
+        const pass = shortPct <= 0.0001;
+
+        $('t2ValSched').textContent = hSched + ' h (면책)';
+        $('t2ValGrid').textContent = hGrid + ' h (면책)';
+        $('t2ValForce').textContent = hForce + ' h (비면책)';
+        $('t2ValDerate').textContent = state.t2Derate + ' % (예: 10랙 중 ' + (state.t2Derate / 10).toFixed(1) + '랙)';
+        $('t2ValGuar').textContent = guar.toFixed(1) + ' %';
+        $('t2ValLdRate').textContent = ldRate.toLocaleString() + ' 만원';
+
+        $('t2KpiEba').textContent = eba.toFixed(2) + ' %';
+        $('t2KpiEba').style.color = eba >= guar ? 'var(--cyan)' : 'var(--rose)';
+        $('t2KpiTba').textContent = tba.toFixed(2) + ' %';
+        $('t2KpiDiff').textContent = (diff >= 0 ? '+' : '') + diff.toFixed(2) + ' %p';
+        $('t2KpiDiff').style.color = pass ? 'var(--emerald)' : 'var(--rose)';
+        $('t2KpiModeSub').textContent = state.t2Mode + ' 기준 (보증 ' + guar.toFixed(1) + '%)';
+        $('t2KpiLd').textContent = pass ? '0 원 (PASS)' : (ldManwon.toLocaleString() + ' 만원');
+        $('t2KpiLd').style.color = pass ? 'var(--emerald)' : 'var(--rose)';
+
+        $('t2TopBadge').textContent = (pass ? '✅ 보증 가용률 충족 ' : '🚨 가용률 미달 LD 발생 ') + '(' + state.t2Mode + ' ' + activeVal.toFixed(2) + '% vs ' + guar.toFixed(1) + '%)';
+        $('t2TopBadge').className = 'badge mono ' + (pass ? 'badge-ok' : 'badge-err');
+
+        $('t2MathLog').innerHTML =
+          '<div class="log-row"><strong>① 분모 유효 평가시간 (면책 제외):</strong> 8,760h − 계획정비(' + hSched + 'h) − 계통면책(' + hGrid + 'h) = <strong>' + hBase + ' h</strong></div>' +
+          '<div class="log-row"><strong>② 시간 기반(TBA) vs 에너지 기반(EBA):</strong> TBA = ' + hRun + ' / ' + hBase + ' = <strong>' + tba.toFixed(2) + '%</strong> | 부분 디레이팅(' + state.t2Derate + '%) 반영 EBA = <strong>' + eba.toFixed(2) + '%</strong></div>' +
+          '<div class="log-row ' + (pass ? 'ok' : 'err') + '"><strong>③ 계약 가용률 &amp; LD 판정 (' + state.t2Mode + '):</strong> ' + activeVal.toFixed(2) + '% vs 보증 ' + guar.toFixed(1) + '% → <strong>' + (pass ? 'PASS (LD 0원)' : '부족 ' + shortPct.toFixed(2) + '%p × ' + ldRate + '만원/0.1%p = ' + ldManwon.toLocaleString() + ' 만원') + '</strong></div>';
+
+        drawTab2AvailCanvas(eba, tba, guar);
+      }
+
+      function drawTab2AvailCanvas(eba, tba, guar) {
+        const cv = cvs.t2Avail;
+        if (!cv.ctx || cv.w < 20) return;
+        const ctx = cv.ctx, w = cv.w, h = cv.h;
+        ctx.clearRect(0, 0, w, h);
+
+        const pad = { l: 46, r: 22, t: 26, b: 34 };
+        const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+        const leftW = pw * 0.68;
+        const minP = 90, maxP = 100.5;
+        const yOf = function (p) { return pad.t + (1 - (Math.max(minP, Math.min(maxP, p)) - minP) / (maxP - minP)) * ph; };
+
+        // 좌측 12개월 EBA 막대 그래프
+        const offsets = [0.6, 0.5, -0.3, 0.4, 0.2, -0.8, -0.4, 0.3, 0.5, -0.5, 0.1, -0.4];
+        const bw = Math.min(24, (leftW / 12) * 0.62);
+        for (let m = 0; m < 12; m++) {
+          const val = Math.min(100, Math.max(91, eba + offsets[m]));
+          const cx = pad.l + (leftW / 12) * (m + 0.5);
+          const topY = yOf(val);
+          const bh = Math.max(4, h - pad.b - topY);
+          ctx.fillStyle = val >= guar ? '#38bdf8' : '#f43f5e';
+          ctx.fillRect(cx - bw / 2, topY, bw, bh);
+          ctx.fillStyle = '#94a3b8'; ctx.font = '800 8.5px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText((m + 1) + '월', cx, h - 10);
+        }
+
+        // 계약 보증선 (노랑 점선)
+        const yG = yOf(guar);
+        ctx.save(); ctx.strokeStyle = '#fde047'; ctx.lineWidth = 1.8; ctx.setLineDash([5, 4]);
+        ctx.beginPath(); ctx.moveTo(pad.l, yG); ctx.lineTo(w - pad.r, yG); ctx.stroke(); ctx.restore();
+        ctx.fillStyle = '#fde047'; ctx.font = '800 9px ui-monospace, monospace'; ctx.textAlign = 'left';
+        ctx.fillText('계약 보증 ' + guar.toFixed(1) + '%', pad.l + 4, yG - 4);
+
+        // 우측 EBA vs TBA 나란히 비교 막대
+        const rx = pad.l + leftW + 26;
+        const rw = pw - leftW - 26;
+        const rBw = Math.min(44, rw / 3.2);
+        [
+          { lbl: 'EBA(에너지)', val: eba, col: eba >= guar ? '#10b981' : '#f43f5e' },
+          { lbl: 'TBA(시간)', val: tba, col: '#a78bfa' }
+        ].forEach(function (b, idx) {
+          const cx = rx + (rw / 2) * (idx + 0.5);
+          const topY = yOf(b.val);
+          const bh = Math.max(4, h - pad.b - topY);
+          ctx.fillStyle = b.col; ctx.fillRect(cx - rBw / 2, topY, rBw, bh);
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 9.5px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText(b.val.toFixed(1) + '%', cx, topY - 6);
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '800 8.8px sans-serif';
+          ctx.fillText(b.lbl, cx, h - 10);
+        });
+
+        ctx.fillStyle = '#94a3b8'; ctx.font = '800 9px ui-monospace, monospace'; ctx.textAlign = 'right';
+        [90, 95, 100].forEach(function (pv) { ctx.fillText(pv + '%', pad.l - 5, yOf(pv) + 3); });
+      }
+
+      /* -----------------------------------------------------------------
+       * 7. [TAB 3] 15년 용량보강(Augmentation) 전략 비교
+       * ----------------------------------------------------------------- */
+      function updateTab3() {
+        const floor = state.t3Floor; // MWh
+        const cyc = state.t3Cyc;
+        const decl = state.t3Decl / 100;
+        const mis = state.t3Mis / 100;
+
+        $('t3ValFloor').textContent = floor + ' MWh';
+        $('t3ValCyc').textContent = cyc + ' 회/yr';
+        $('t3ValDecl').textContent = state.t3Decl.toFixed(1) + ' %/yr';
+        $('t3ValMis').textContent = state.t3Mis.toFixed(1) + ' %';
+
+        const annFade = 0.015 + (cyc / 365) * 0.011; // ~2.6% per year at 365 cycles
+        const unitCapex0 = 4.2; // 억원/MWh at Year 0
+        const disc = 0.065;     // 6.5% discount rate
+
+        // Strategy A: Initial Overbuild (125 MWh upfront, no augmentation)
+        const initA = Math.round(floor * 1.56); // ~125 MWh for 80 MWh floor
+        const trajA = [];
+        for (let y = 0; y <= 15; y++) {
+          trajA.push(initA * Math.max(0.60, 1 - annFade * y));
+        }
+        const npvCostA = initA * unitCapex0;
+
+        // Strategy B: DC-Coupled Augmentation (102 MWh initial + 24 MWh at Yr 7 + 22 MWh at Yr 12)
+        const initB = Math.round(floor * 1.275); // ~102 MWh
+        const augB7 = Math.round(floor * 0.30);
+        const augB12 = Math.round(floor * 0.275);
+        const trajB = [];
+        for (let y = 0; y <= 15; y++) {
+          let cap = initB * Math.max(0.60, 1 - annFade * y);
+          if (y >= 7) cap += augB7 * Math.max(0.70, 1 - annFade * (y - 7)) * (1 - mis);
+          if (y >= 12) cap += augB12 * Math.max(0.75, 1 - annFade * (y - 12)) * (1 - mis * 0.8);
+          trajB.push(cap);
+        }
+        const npvCostB = initB * unitCapex0
+          + (augB7 * unitCapex0 * Math.pow(1 - decl, 7) * 1.06) / Math.pow(1 + disc, 7)
+          + (augB12 * unitCapex0 * Math.pow(1 - decl, 12) * 1.06) / Math.pow(1 + disc, 12);
+
+        // Strategy C: AC-Coupled Augmentation (102 MWh initial + 42 MWh standalone AC container at Yr 8)
+        const initC = initB;
+        const augC8 = Math.round(floor * 0.52);
+        const trajC = [];
+        for (let y = 0; y <= 15; y++) {
+          let cap = initC * Math.max(0.60, 1 - annFade * y);
+          if (y >= 8) cap += augC8 * Math.max(0.72, 1 - annFade * (y - 8)); // 0% DC mismatch!
+          trajC.push(cap);
+        }
+        const npvCostC = initC * unitCapex0
+          + (augC8 * unitCapex0 * Math.pow(1 - decl, 8) * 1.18) / Math.pow(1 + disc, 8); // +18% PCS/AC BoP
+
+        $('stTagA').textContent = '초기 ' + initA + ' MWh';
+        $('stTagB').textContent = '초기 ' + initB + ' + 7·12년 증설';
+        $('stTagC').textContent = '초기 ' + initC + ' + 8년 AC증설';
+
+        const best = npvCostB <= npvCostA && npvCostB <= npvCostC ? 'Strategy B (DC-Coupled 7·12년 증설)'
+          : (npvCostC <= npvCostA ? 'Strategy C (AC-Coupled 8년 증설)' : 'Strategy A (초기 Overbuild)');
+        $('t3TopBadge').textContent = '🏆 최저 생애주기 NPV: ' + best;
+        $('t3CostTag').textContent = 'A: ' + npvCostA.toFixed(0) + '억 · B: ' + npvCostB.toFixed(0) + '억 · C: ' + npvCostC.toFixed(0) + '억';
+
+        drawTab3TrajCanvas(trajA, trajB, trajC, floor);
+        drawTab3CostCanvas(npvCostA, npvCostB, npvCostC);
+      }
+
+      function drawTab3TrajCanvas(trajA, trajB, trajC, floor) {
+        const cv = cvs.t3Traj;
+        if (!cv.ctx || cv.w < 20) return;
+        const ctx = cv.ctx, w = cv.w, h = cv.h;
+        ctx.clearRect(0, 0, w, h);
+
+        const pad = { l: 46, r: 18, t: 24, b: 32 };
+        const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+        const maxMwh = Math.max(140, trajA[0] * 1.12);
+        const xOf = function (y) { return pad.l + (y / 15) * pw; };
+        const yOf = function (v) { return pad.t + (1 - v / maxMwh) * ph; };
+
+        // 계약 최소 보증선 (빨강 점선)
+        const yFl = yOf(floor);
+        ctx.save(); ctx.strokeStyle = '#f43f5e'; ctx.lineWidth = 1.8; ctx.setLineDash([5, 4]);
+        ctx.beginPath(); ctx.moveTo(pad.l, yFl); ctx.lineTo(w - pad.r, yFl); ctx.stroke(); ctx.restore();
+        ctx.fillStyle = '#fda4af'; ctx.font = '800 9px ui-monospace, monospace'; ctx.textAlign = 'right';
+        ctx.fillText('계약 최소 하한 ' + floor + ' MWh', w - pad.r - 4, yFl - 4);
+
+        const plot = function (arr, col, active) {
+          ctx.strokeStyle = col; ctx.lineWidth = active ? 3.2 : 1.7; ctx.beginPath();
+          arr.forEach(function (v, y) {
+            const px = xOf(y), py = yOf(v);
+            if (y === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          });
+          ctx.stroke();
+        };
+
+        plot(trajA, '#38bdf8', state.t3Strat === 'A');
+        plot(trajB, '#10b981', state.t3Strat === 'B');
+        plot(trajC, '#a78bfa', state.t3Strat === 'C');
+
+        ctx.fillStyle = '#94a3b8'; ctx.font = '800 9px ui-monospace, monospace'; ctx.textAlign = 'center';
+        [0, 3, 6, 9, 12, 15].forEach(function (y) { ctx.fillText(y + '년', xOf(y), h - 10); });
+        ctx.textAlign = 'left'; ctx.fillStyle = '#e2e8f0';
+        ctx.fillText('파랑: A(과설계) | 초록: B(DC증설) | 보라: C(AC증설)', pad.l + 4, 15);
+      }
+
+      function drawTab3CostCanvas(cA, cB, cC) {
+        const cv = cvs.t3Cost;
+        if (!cv.ctx || cv.w < 20) return;
+        const ctx = cv.ctx, w = cv.w, h = cv.h;
+        ctx.clearRect(0, 0, w, h);
+
+        const pad = { l: 46, r: 20, t: 28, b: 36 };
+        const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+        const maxC = Math.max(cA, cB, cC) * 1.18;
+        const bars = [
+          { lbl: 'A. 초기 과설계', val: cA, col: '#38bdf8' },
+          { lbl: 'B. DC 용량보강', val: cB, col: '#10b981' },
+          { lbl: 'C. AC 용량보강', val: cC, col: '#a78bfa' }
+        ];
+        const bw = Math.min(82, pw / 4.5);
+        bars.forEach(function (b, idx) {
+          const cx = pad.l + (pw / 3) * (idx + 0.5);
+          const bh = Math.max(5, (b.val / maxC) * ph * 0.9);
+          const y = h - pad.b - bh;
+          ctx.fillStyle = b.col; ctx.fillRect(cx - bw / 2, y, bw, bh);
+          ctx.fillStyle = '#f8fafc'; ctx.font = '900 10.5px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText(b.val.toFixed(1) + ' 억원', cx, y - 6);
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '800 9.5px sans-serif';
+          ctx.fillText(b.lbl, cx, h - 12);
+        });
+      }
+
+      /* -----------------------------------------------------------------
+       * 8. [TAB 4] 체크리스트 & 5문제 퀴즈 + CSV 내보내기
+       * ----------------------------------------------------------------- */
+      function renderChecklist() {
+        $('t4ChkGrid').innerHTML = CHK_ITEMS.map(function (t, i) {
+          const on = state.chk[i];
+          return '<label class="chk-item ' + (on ? 'done' : '') + '"><input type="checkbox" data-chk="' + i + '"' + (on ? ' checked' : '') + ' /><span>' + t + '</span></label>';
+        }).join('');
+        $('t4ChkGrid').querySelectorAll('input').forEach(function (cb) {
+          cb.addEventListener('change', function () {
+            state.chk[Number(cb.dataset.chk)] = cb.checked;
+            renderChecklist();
+          });
+        });
+        const done = state.chk.filter(Boolean).length;
+        const pct = Math.round((done / CHK_ITEMS.length) * 100);
+        $('t4ChkBadge').textContent = '점검 완료: ' + done + ' / ' + CHK_ITEMS.length + ' (' + pct + '%)';
+        $('t4ChkBar').style.width = pct + '%';
+      }
+
+      function renderQuiz() {
+        $('t4QuizGrid').innerHTML = QUIZ_DATA.map(function (item, qi) {
+          const picked = state.quiz[qi];
+          const done = picked !== null;
+          const isOk = picked === item.ans;
+          const opts = item.opts.map(function (txt, oi) {
+            let cls = 'quiz-opt';
+            if (done) {
+              if (oi === item.ans) cls += ' correct';
+              else if (oi === picked) cls += ' wrong';
+            }
+            return '<button type="button" class="' + cls + '" data-q="' + qi + '" data-o="' + oi + '"' + (done ? ' disabled' : '') + '>' + txt + '</button>';
+          }).join('');
+          return '<div class="quiz-card ' + (qi === 4 ? 'span-2' : '') + '"><div class="quiz-q">' + item.q + '</div><div class="quiz-opts">' + opts + '</div><div class="quiz-fb ' + (done ? (isOk ? 'show ok' : 'show no') : '') + '">' + (done ? (isOk ? item.ok : item.no) : '') + '</div></div>';
+        }).join('');
+
+        $('t4QuizGrid').querySelectorAll('.quiz-opt').forEach(function (b) {
+          b.addEventListener('click', function () {
+            const qi = Number(b.dataset.q), oi = Number(b.dataset.o);
+            if (state.quiz[qi] !== null) return;
+            state.quiz[qi] = oi;
+            renderQuiz();
+          });
+        });
+
+        const doneCnt = state.quiz.filter(function (v) { return v !== null; }).length;
+        const score = state.quiz.reduce(function (a, v, i) { return a + (v === QUIZ_DATA[i].ans ? 1 : 0); }, 0);
+        $('t4QuizScore').textContent = doneCnt < 5
+          ? '📝 5문제를 모두 풀어 보세요! (' + doneCnt + ' / 5 완료 · 현재 ' + score + '점)'
+          : (score === 5 ? '🏆 5 / 5점 만점! [S등급] BESS 성능시험·가용률·용량보강 마스터! 🎉' : '🥇 최종 점수: ' + score + ' / 5점!');
+      }
+
+      function exportCsvReport() {
+        try {
+          const m = calcTab1Model();
+          const esc = function (s) { return '"' + String(s).replace(/"/g, '""') + '"'; };
+          const rows = [
+            ['항목', '설정 / 결과값', '비고'],
+            ['정격 용량 E_nom (MWh)', state.t1Enom, 'C-rate ' + state.t1Cr.toFixed(2) + 'C'],
+            ['계측점 (Metering Point)', state.t1Mp === 'poc' ? 'PoC 수전단 (Aux 포함)' : 'PCS AC단 (Aux 제외)', '보조전력 ' + state.t1AuxPct.toFixed(1) + '%'],
+            ['평균 셀 온도 / 보정', state.t1Temp + ' °C', state.t1TempCorr ? ('25°C 보정 ON (k_T=' + m.kT.toFixed(3) + ')') : '보정 미적용'],
+            ['실측 방전용량 / 보정 용량률', m.eDisMeas.toFixed(2) + ' MWh / ' + m.capPct.toFixed(2) + '%', '보증 >= ' + state.t1GuarCap.toFixed(1) + '%'],
+            ['왕복효율 RTE (%)', m.rtePct.toFixed(2) + '%', '보증 >= ' + state.t1GuarRte.toFixed(1) + '%'],
+            ['COD 판정 / 예상 LD', m.pass ? 'PASS (0원)' : ('FAIL (' + m.ldEok.toFixed(2) + '억원)'), '휴지시간 ' + state.t1RestMin + '분'],
+            ['가용률 산정 방식 / 비면책 고장', state.t2Mode, '비면책 ' + state.t2Force + 'h · 부분 디레이팅 ' + state.t2Derate + '%'],
+            ['선택 용량보강 전략', 'Strategy ' + state.t3Strat, '계약 하한 ' + state.t3Floor + ' MWh · 연간 ' + state.t3Cyc + '사이클']
+          ];
+          const csv = '\uFEFF' + rows.map(function (r) { return r.map(esc).join(','); }).join('\r\n');
+          const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url; a.download = 'bess_performance_augmentation_report.csv';
+          document.body.appendChild(a); a.click(); document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast('📥 시뮬레이션 결과 리포트 CSV 파일(bess_performance_augmentation_report.csv)을 다운로드했습니다.');
+          pushSoe('REPORT', 'ok', 'EXPORT', '성능시험·가용률·용량보강 요약 CSV 내보내기 완료');
+        } catch (err) {
+          console.error('CSV Export Error:', err);
+        }
+      }
+
+      /* -----------------------------------------------------------------
+       * 9. try/catch 보호 60fps 메인 루프 & 이벤트 바인딩
+       * ----------------------------------------------------------------- */
+      function mainLoop(ts) {
+        try {
+          if (!state.lastTs) state.lastTs = ts;
+          const rawDt = Math.min((ts - state.lastTs) / 1000, 0.05);
+          state.lastTs = ts;
+          const dt = state.paused ? 0 : rawDt;
+          state.simTime += dt;
+
+          if (state.activeTab === 'tab1') {
+            animateTab1Dots();
+            updateTab1();
+          }
+        } catch (err) {
+          console.error('BESS Performance Loop Error:', err);
+        }
+        requestAnimationFrame(mainLoop);
+      }
+
+      $('btnGlobalPause').addEventListener('click', function () {
+        state.paused = !state.paused;
+        this.classList.toggle('is-paused', state.paused);
+        this.textContent = state.paused ? '▶ 재생' : '⏸ 일시정지';
+      });
+
+      $('btnResetAll').addEventListener('click', function () {
+        state.t1Enom = 100; state.t1Cr = 0.50; state.t1Temp = 25; state.t1AuxPct = 1.8; state.t1RestMin = 60;
+        state.t1Mp = 'poc'; state.t1TempCorr = true; state.t1GuarCap = 98.0; state.t1GuarRte = 86.0;
+        state.t2Mode = 'EBA'; state.t2Sched = 48; state.t2Grid = 24; state.t2Force = 60; state.t2Derate = 15; state.t2Guar = 97.0; state.t2LdRate = 1500;
+        state.t3Strat = 'B'; state.t3Floor = 80; state.t3Cyc = 365; state.t3Decl = 5; state.t3Mis = 3.5;
+
+        $('t1SlEnom').value = 100; $('t1SlCr').value = 50; $('t1SlTemp').value = 25; $('t1SlAux').value = 18;
+        $('t1SlRest').value = 60; $('t1SlGcap').value = 980; $('t1SlGrte').value = 860;
+        $('t2SlSched').value = 48; $('t2SlGrid').value = 24; $('t2SlForce').value = 60;
+        $('t2SlDerate').value = 15; $('t2SlGuar').value = 970; $('t2SlLdRate').value = 1500;
+        $('t3SlFloor').value = 80; $('t3SlCyc').value = 365; $('t3SlDecl').value = 5; $('t3SlMis').value = 35;
+
+        syncTab1Toggles();
+        pushSoe('SYSTEM', 'info', 'RESET', '전 탭 성능시험·가용률·용량보강 파라미터 초기화 완료');
+        updateTab1(); updateTab2(); updateTab3();
+      });
+
+      $('btnExportCsv').addEventListener('click', exportCsvReport);
+      $('btnCloseToast').addEventListener('click', function () {
+        $('toastBar').classList.remove('show');
+      });
+
+      document.querySelectorAll('.tab-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const target = btn.dataset.tab;
+          state.activeTab = target;
+          document.querySelectorAll('.tab-btn').forEach(function (b) {
+            const on = b.dataset.tab === target;
+            b.classList.remove('active-tab1', 'active-tab2', 'active-tab3', 'active-tab4');
+            if (on) b.classList.add('active-' + target);
+            b.setAttribute('aria-selected', String(on));
+          });
+          document.querySelectorAll('.tab-panel').forEach(function (p) {
+            p.classList.toggle('active', p.id === target);
+          });
+          resizeActiveCanvases();
+          if (target === 'tab1') updateTab1();
+          else if (target === 'tab2') updateTab2();
+          else if (target === 'tab3') updateTab3();
+        });
+      });
+
+      // Tab 1 Controls
+      function syncTab1Toggles() {
+        document.querySelectorAll('[data-t1-mp]').forEach(function (b) {
+          b.classList.toggle('active-cyan', b.dataset.t1Mp === state.t1Mp);
+        });
+        document.querySelectorAll('[data-t1-tc]').forEach(function (b) {
+          b.classList.toggle('active-ok', (b.dataset.t1Tc === 'on') === state.t1TempCorr);
+        });
+      }
+
+      document.querySelectorAll('[data-t1-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const p = btn.dataset.t1Pre;
+          document.querySelectorAll('[data-t1-pre]').forEach(function (b) {
+            b.classList.remove('active-ok', 'active-cyan', 'active-amber', 'active-err');
+          });
+          if (p === 'std') {
+            state.t1Cr = 0.50; state.t1Temp = 25; state.t1AuxPct = 1.8; state.t1RestMin = 60; state.t1Mp = 'poc'; state.t1TempCorr = true;
+            btn.classList.add('active-ok');
+          } else if (p === 'winter') {
+            state.t1Cr = 0.50; state.t1Temp = 5; state.t1AuxPct = 2.6; state.t1RestMin = 60; state.t1Mp = 'poc'; state.t1TempCorr = true;
+            btn.classList.add('active-cyan');
+          } else if (p === 'highc') {
+            state.t1Cr = 0.90; state.t1Temp = 34; state.t1AuxPct = 3.8; state.t1RestMin = 45; state.t1Mp = 'poc'; state.t1TempCorr = true;
+            btn.classList.add('active-err');
+          } else {
+            state.t1Cr = 0.50; state.t1Temp = 25; state.t1AuxPct = 1.8; state.t1RestMin = 5; state.t1Mp = 'poc'; state.t1TempCorr = true;
+            btn.classList.add('active-amber');
+          }
+          $('t1SlCr').value = Math.round(state.t1Cr * 100); $('t1SlTemp').value = state.t1Temp;
+          $('t1SlAux').value = Math.round(state.t1AuxPct * 10); $('t1SlRest').value = state.t1RestMin;
+          syncTab1Toggles();
+          pushSoe('COD-TEST', p === 'highc' ? 'err' : 'info', p.toUpperCase(), 'COD 시험 프리셋 적용: ' + p.toUpperCase());
+          updateTab1();
+        });
+      });
+
+      document.querySelectorAll('[data-t1-mp]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          state.t1Mp = btn.dataset.t1Mp;
+          syncTab1Toggles();
+          pushSoe('METER', 'info', state.t1Mp.toUpperCase(), '계측점 변경: ' + (state.t1Mp === 'poc' ? 'PoC 수전단(Aux 포함)' : 'PCS AC단(Aux 제외)'));
+          updateTab1();
+        });
+      });
+
+      document.querySelectorAll('[data-t1-tc]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          state.t1TempCorr = btn.dataset.t1Tc === 'on';
+          syncTab1Toggles();
+          updateTab1();
+        });
+      });
+
+      $('t1SlEnom').addEventListener('input', function () { state.t1Enom = Number(this.value); });
+      $('t1SlCr').addEventListener('input', function () { state.t1Cr = Number(this.value) / 100; });
+      $('t1SlTemp').addEventListener('input', function () { state.t1Temp = Number(this.value); });
+      $('t1SlAux').addEventListener('input', function () { state.t1AuxPct = Number(this.value) / 10; });
+      $('t1SlRest').addEventListener('input', function () { state.t1RestMin = Number(this.value); });
+      $('t1SlGcap').addEventListener('input', function () { state.t1GuarCap = Number(this.value) / 10; });
+      $('t1SlGrte').addEventListener('input', function () { state.t1GuarRte = Number(this.value) / 10; });
+
+      // Tab 2 Controls
+      document.querySelectorAll('[data-t2-mode]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          state.t2Mode = btn.dataset.t2Mode;
+          document.querySelectorAll('[data-t2-mode]').forEach(function (b) { b.classList.toggle('active-cyan', b === btn); });
+          pushSoe('AVAIL', 'info', state.t2Mode, '가용률 산정 방식 전환: ' + state.t2Mode);
+          updateTab2();
+        });
+      });
+
+      $('t2SlSched').addEventListener('input', function () { state.t2Sched = Number(this.value); updateTab2(); });
+      $('t2SlGrid').addEventListener('input', function () { state.t2Grid = Number(this.value); updateTab2(); });
+      $('t2SlForce').addEventListener('input', function () { state.t2Force = Number(this.value); updateTab2(); });
+      $('t2SlDerate').addEventListener('input', function () { state.t2Derate = Number(this.value); updateTab2(); });
+      $('t2SlGuar').addEventListener('input', function () { state.t2Guar = Number(this.value) / 10; updateTab2(); });
+      $('t2SlLdRate').addEventListener('input', function () { state.t2LdRate = Number(this.value); updateTab2(); });
+
+      // Tab 3 Controls
+      document.querySelectorAll('[data-t3-strat]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          state.t3Strat = btn.dataset.t3Strat;
+          document.querySelectorAll('[data-t3-strat]').forEach(function (b) { b.classList.toggle('active', b === btn); });
+          pushSoe('AUGMENT', 'info', 'STRAT-' + state.t3Strat, '용량보강 전략 선택: Strategy ' + state.t3Strat);
+          updateTab3();
+        });
+      });
+
+      $('t3SlFloor').addEventListener('input', function () { state.t3Floor = Number(this.value); updateTab3(); });
+      $('t3SlCyc').addEventListener('input', function () { state.t3Cyc = Number(this.value); updateTab3(); });
+      $('t3SlDecl').addEventListener('input', function () { state.t3Decl = Number(this.value); updateTab3(); });
+      $('t3SlMis').addEventListener('input', function () { state.t3Mis = Number(this.value) / 10; updateTab3(); });
+
+      $('t3BtnClearSoe').addEventListener('click', function () {
+        state.soe = [];
+        $('t3SoeBody').innerHTML = '';
+        pushSoe('SOE', 'info', 'CLEAR', 'SOE 이벤트 로그 초기화');
+      });
+
+      // Tab 4 Quiz Reset
+      $('t4BtnQuizReset').addEventListener('click', function () {
+        shuffleQuizOptions(QUIZ_DATA);
+        state.quiz = [null, null, null, null, null];
+        renderQuiz();
+      });
+
+      window.addEventListener('resize', function () {
+        resizeActiveCanvases();
+        if (state.activeTab === 'tab1') updateTab1();
+        else if (state.activeTab === 'tab2') updateTab2();
+        else if (state.activeTab === 'tab3') updateTab3();
+      });
+
+      // 초기 실행
+      pushSoe('SYSTEM', 'ok', 'READY', 'BESS 성능시험(Capacity·RTE) · 가용률 & 용량보강 체험실 가동');
+      renderChecklist();
+      renderQuiz();
+      resizeActiveCanvases();
+      updateTab1();
+      updateTab2();
+      updateTab3();
+      requestAnimationFrame(mainLoop);
+    });
+  </script>
+</body>
+</html>

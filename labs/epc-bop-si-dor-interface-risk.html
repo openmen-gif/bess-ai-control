@@ -1,0 +1,1841 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>📋 [고급 심화 14] EPC · BOP · SI 책임분계(DOR) &amp; 인터페이스 리스크 관리 체험실</title>
+  <style>
+    /* =====================================================================
+     * 1. 다크 엔지니어링 대시보드 디자인 토큰 (외부 의존성 0% · 오프라인)
+     * ===================================================================== */
+    :root {
+      --bg-page: #0b1120;
+      --bg-card: #111827;
+      --bg-panel: #1e293b;
+      --bg-soft: #0f172a;
+      --border: #334155;
+      --border-light: #1e293b;
+
+      --text-main: #f8fafc;
+      --text-sub: #cbd5e1;
+      --text-muted: #94a3b8;
+
+      --cyan: #38bdf8;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --rose: #f43f5e;
+      --violet: #a78bfa;
+
+      --radius-lg: 18px;
+      --radius-md: 12px;
+      --shadow-card: 0 12px 30px -8px rgba(0, 0, 0, 0.58);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Pretendard', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, -apple-system, sans-serif;
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      line-height: 1.55;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .container {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 16px 16px 56px;
+    }
+
+    /* =====================================================================
+     * 2. 상단 다크 히어로 헤더 & 글로벌 컨트롤 바
+     * ===================================================================== */
+    .hero-header {
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 55%, #0c4a6e 100%);
+      border: 1.5px solid #334155;
+      border-radius: 20px;
+      padding: 18px 22px;
+      box-shadow: var(--shadow-card);
+      margin-bottom: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .hero-left { display: flex; align-items: center; gap: 14px; }
+
+    .hero-icon {
+      width: 56px; height: 56px; border-radius: 16px;
+      background: linear-gradient(135deg, #0284c7, #a78bfa);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 28px; box-shadow: 0 6px 18px rgba(56, 189, 248, 0.35);
+      flex-shrink: 0;
+    }
+
+    .module-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 0.72rem; font-weight: 900;
+      padding: 3px 10px; border-radius: 999px;
+      background: rgba(56, 189, 248, 0.16);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: var(--cyan);
+      margin-bottom: 5px;
+    }
+
+    .hero-title {
+      font-size: clamp(1.04rem, 2.0vw, 1.42rem);
+      font-weight: 900; letter-spacing: -0.02em; color: #ffffff;
+    }
+
+    .hero-sub { font-size: 0.81rem; color: var(--text-sub); margin-top: 3px; }
+
+    .global-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+    .safety-pill {
+      background: rgba(16, 185, 129, 0.15);
+      border: 1.5px solid rgba(16, 185, 129, 0.48);
+      color: #6ee7b7;
+      padding: 7px 12px; border-radius: 11px;
+      font-size: 0.74rem; font-weight: 800;
+      display: inline-flex; align-items: center; gap: 5px;
+    }
+
+    .util-btn {
+      appearance: none; border: 1.5px solid #475569;
+      background: rgba(15, 23, 42, 0.78); color: #f8fafc;
+      font-family: inherit; font-size: 0.8rem; font-weight: 800;
+      padding: 8px 13px; border-radius: 11px; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px;
+      transition: all 0.15s ease;
+    }
+    .util-btn:hover { border-color: var(--cyan); background: rgba(56, 189, 248, 0.18); }
+    .util-btn.btn-csv {
+      background: rgba(16, 185, 129, 0.22);
+      border-color: rgba(16, 185, 129, 0.65);
+      color: #a7f3d0;
+    }
+    .util-btn.btn-csv:hover { background: rgba(16, 185, 129, 0.36); }
+    .util-btn.is-paused { background: var(--rose); border-color: #fb7185; color: #ffffff; }
+
+    .toast-bar {
+      display: none;
+      margin-bottom: 12px;
+      padding: 10px 16px;
+      border-radius: 12px;
+      background: rgba(16, 185, 129, 0.16);
+      color: #6ee7b7;
+      border: 1.5px solid var(--emerald);
+      font-size: 0.82rem;
+      font-weight: 800;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .toast-bar.show { display: flex; }
+
+    /* =====================================================================
+     * 3. 4개 메인 탭 네비게이션
+     * ===================================================================== */
+    .tab-bar {
+      display: grid; grid-template-columns: repeat(4, 1fr);
+      gap: 10px; margin-bottom: 16px;
+    }
+
+    .tab-btn {
+      appearance: none; background: var(--bg-card);
+      border: 1.8px solid var(--border); border-radius: 14px;
+      padding: 12px 10px; font-family: inherit;
+      font-size: 0.83rem; font-weight: 800; color: var(--text-sub);
+      cursor: pointer; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 3px;
+      text-align: center; line-height: 1.3;
+      transition: all 0.15s ease;
+    }
+    .tab-btn:hover { border-color: var(--cyan); color: #ffffff; transform: translateY(-1px); }
+    .tab-btn .tab-sub { font-size: 0.69rem; font-weight: 700; opacity: 0.82; }
+
+    .tab-btn.active-tab1 { background: linear-gradient(135deg, #0369a1, #0284c7); border-color: var(--cyan); color: #ffffff; }
+    .tab-btn.active-tab2 { background: linear-gradient(135deg, #b45309, #d97706); border-color: var(--amber); color: #ffffff; }
+    .tab-btn.active-tab3 { background: linear-gradient(135deg, #047857, #059669); border-color: var(--emerald); color: #ffffff; }
+    .tab-btn.active-tab4 { background: linear-gradient(135deg, #6d28d9, #7c3aed); border-color: var(--violet); color: #ffffff; }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* =====================================================================
+     * 4. 공통 카드, 컨트롤 바, 버튼, 배지, 슬라이더
+     * ===================================================================== */
+    .card {
+      background: var(--bg-card); border: 1.5px solid var(--border);
+      border-radius: var(--radius-lg); padding: 18px 20px;
+      box-shadow: var(--shadow-card); margin-bottom: 16px;
+    }
+
+    .card-head {
+      display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 10px; margin-bottom: 14px;
+    }
+
+    .card-title {
+      font-size: 1.03rem; font-weight: 900; color: #ffffff;
+      display: flex; align-items: center; gap: 8px;
+    }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 0.74rem; font-weight: 800; padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.14); color: var(--cyan);
+      border: 1.5px solid rgba(56, 189, 248, 0.45);
+    }
+    .badge-ok   { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.5); }
+    .badge-warn { background: rgba(245, 158, 11, 0.16); color: #fcd34d; border-color: rgba(245, 158, 11, 0.5); }
+    .badge-err  { background: rgba(244, 63, 94, 0.18);  color: #fda4af; border-color: rgba(244, 63, 94, 0.55); }
+
+    .ctrl-bar {
+      display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 10px;
+      padding: 11px 14px; background: var(--bg-panel);
+      border: 1.5px solid var(--border); border-radius: 14px;
+      margin-bottom: 12px;
+    }
+
+    .ctrl-group { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+
+    .btn-pill {
+      appearance: none; border: 1.5px solid #475569;
+      background: var(--bg-soft); color: var(--text-sub);
+      font-family: inherit; font-size: 0.78rem; font-weight: 800;
+      padding: 8px 12px; border-radius: 10px; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px;
+      transition: all 0.14s ease;
+    }
+    .btn-pill:hover { border-color: var(--cyan); color: #ffffff; transform: translateY(-1px); }
+    .btn-pill.active-cyan  { background: rgba(56, 189, 248, 0.22); border-color: var(--cyan);    color: #e0f2fe; }
+    .btn-pill.active-amber { background: rgba(245, 158, 11, 0.22); border-color: var(--amber);   color: #fef3c7; }
+    .btn-pill.active-ok    { background: rgba(16, 185, 129, 0.22); border-color: var(--emerald); color: #d1fae5; }
+    .btn-pill.active-err   { background: rgba(244, 63, 94, 0.24);  border-color: var(--rose);    color: #ffe4e6; }
+    .btn-pill.btn-fix {
+      background: linear-gradient(135deg, #059669, #10b981);
+      border-color: #34d399; color: #ffffff;
+    }
+    .btn-pill.btn-danger {
+      background: linear-gradient(135deg, #dc2626, #e11d48);
+      border-color: #fb7185; color: #ffffff;
+    }
+
+    .sliders-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 12px; }
+    .slider-card {
+      background: var(--bg-panel); border: 1.5px solid var(--border);
+      border-radius: 13px; padding: 10px 12px;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .slider-head {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 0.76rem; font-weight: 800; color: var(--text-sub); gap: 4px;
+    }
+    .slider-head strong { color: var(--cyan); font-size: 0.86rem; white-space: nowrap; }
+    .slider-card input[type="range"] { width: 100%; height: 7px; cursor: pointer; accent-color: var(--cyan); }
+
+    /* =====================================================================
+     * 5. KPI, SVG 무대, DOR 매트릭스 테이블, 수식 로그
+     * ===================================================================== */
+    .kpi-5-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 14px; }
+    .kpi-card {
+      background: var(--bg-panel); border: 1.5px solid var(--border);
+      border-radius: 13px; padding: 11px 13px;
+      display: flex; flex-direction: column; gap: 3px;
+    }
+    .kpi-lbl { font-size: 0.7rem; font-weight: 800; color: var(--text-muted); }
+    .kpi-val { font-size: 1.0rem; font-weight: 900; color: #ffffff; }
+    .kpi-sub { font-size: 0.69rem; font-weight: 700; color: var(--text-sub); }
+
+    .svg-stage {
+      width: 100%; border-radius: 16px; border: 1.8px solid var(--border);
+      background: #0f172a; overflow: hidden; padding: 6px; margin-bottom: 14px;
+    }
+    .svg-stage svg { width: 100%; height: auto; display: block; user-select: none; }
+
+    .table-wrap { width: 100%; overflow-x: auto; border-radius: 14px; border: 1.5px solid var(--border); }
+    .dor-table { width: 100%; border-collapse: collapse; min-width: 920px; font-size: 0.79rem; }
+    .dor-table th, .dor-table td {
+      padding: 9px 10px; border-bottom: 1px solid #1e293b; text-align: center; vertical-align: middle;
+    }
+    .dor-table th { background: var(--bg-panel); font-weight: 900; color: var(--cyan); }
+    .dor-table td:first-child { text-align: left; font-weight: 800; color: #f8fafc; min-width: 240px; }
+    .dor-table tr:nth-child(even) td { background: rgba(255, 255, 255, 0.018); }
+    .dor-table tr.row-gap td:first-child { border-left: 4px solid var(--rose); }
+    .dor-table tr.row-dup td:first-child { border-left: 4px solid var(--amber); }
+    .dor-table tr.row-ok  td:first-child { border-left: 4px solid var(--emerald); }
+
+    .dor-cell-btn {
+      appearance: none; width: 76px; padding: 6px 4px; border-radius: 8px;
+      border: 1.5px solid #334155; background: #0f172a; color: #64748b;
+      font-family: inherit; font-size: 0.75rem; font-weight: 900; cursor: pointer;
+      transition: all 0.12s ease;
+    }
+    .dor-cell-btn:hover { border-color: var(--cyan); transform: scale(1.03); }
+    .dor-cell-btn.r-S   { background: rgba(56, 189, 248, 0.2);  border-color: var(--cyan);    color: #e0f2fe; }
+    .dor-cell-btn.r-I   { background: rgba(167, 139, 250, 0.2); border-color: var(--violet);  color: #ede9fe; }
+    .dor-cell-btn.r-T   { background: rgba(245, 158, 11, 0.2);  border-color: var(--amber);   color: #fef3c7; }
+    .dor-cell-btn.r-SI  { background: rgba(16, 185, 129, 0.24); border-color: var(--emerald); color: #d1fae5; }
+    .dor-cell-btn.r-R   { background: rgba(148, 163, 184, 0.18);border-color: #64748b;        color: #cbd5e1; }
+
+    .row-fix-btn {
+      appearance: none; border: 1px solid var(--emerald); background: rgba(16, 185, 129, 0.18);
+      color: #6ee7b7; font-family: inherit; font-size: 0.7rem; font-weight: 800;
+      padding: 3px 8px; border-radius: 6px; cursor: pointer; margin-left: 6px;
+    }
+    .row-fix-btn:hover { background: var(--emerald); color: #052e16; }
+
+    .log-box {
+      background: #0b1120; color: #e2e8f0;
+      border: 1.5px solid var(--border); border-radius: 15px;
+      padding: 14px 16px; font-size: 0.78rem; line-height: 1.62;
+      margin-top: 12px;
+    }
+    .log-title {
+      color: var(--cyan); font-size: 0.86rem; font-weight: 900;
+      margin-bottom: 8px; display: flex; flex-wrap: wrap;
+      justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .log-row {
+      padding: 7px 11px; border-radius: 8px;
+      background: rgba(255, 255, 255, 0.04);
+      border-left: 3.5px solid var(--cyan); margin-bottom: 6px;
+    }
+    .log-row:last-child { margin-bottom: 0; }
+    .log-row strong { color: #fde047; }
+    .log-row.ok   { border-left-color: var(--emerald); background: rgba(16, 185, 129, 0.12); }
+    .log-row.warn { border-left-color: var(--amber);   background: rgba(245, 158, 11, 0.12); }
+    .log-row.err  { border-left-color: var(--rose);    background: rgba(244, 63, 94, 0.14); }
+
+    /* =====================================================================
+     * 6. TAB 2: 5대 현장 인터페이스 누락 사고 토글 카드 & Canvas
+     * ===================================================================== */
+    .fault-5-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 14px; }
+    .fault-card {
+      appearance: none; text-align: left; cursor: pointer;
+      background: var(--bg-panel); border: 1.8px solid var(--border);
+      border-radius: 13px; padding: 11px 12px; font-family: inherit;
+      display: flex; flex-direction: column; gap: 5px;
+      transition: all 0.15s ease;
+    }
+    .fault-card:hover { border-color: var(--cyan); transform: translateY(-1px); }
+    .fault-card.active {
+      background: rgba(244, 63, 94, 0.16);
+      border-color: var(--rose);
+      box-shadow: 0 4px 14px rgba(244, 63, 94, 0.22);
+    }
+    .fault-top { display: flex; justify-content: space-between; align-items: center; font-size: 0.7rem; font-weight: 900; color: var(--text-muted); }
+    .fault-pill { padding: 2px 7px; border-radius: 999px; font-size: 0.66rem; font-weight: 900; }
+    .fault-pill.ok  { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; }
+    .fault-pill.err { background: var(--rose); color: #ffffff; }
+    .fault-title { font-size: 0.81rem; font-weight: 900; color: #ffffff; line-height: 1.35; }
+    .fault-desc { font-size: 0.71rem; color: var(--text-sub); line-height: 1.4; }
+
+    .canvas-card {
+      background: var(--bg-panel); border: 1.5px solid var(--border);
+      border-radius: 15px; padding: 12px 14px;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .canvas-head {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 8px; font-size: 0.83rem; font-weight: 900; color: #ffffff;
+    }
+    .canvas-wrap {
+      width: 100%; height: 290px;
+      background: #0b1120; border-radius: 11px; overflow: hidden;
+      border: 1px solid #334155;
+    }
+    .canvas-wrap canvas { width: 100%; height: 100%; display: block; }
+
+    /* =====================================================================
+     * 7. TAB 3: ICD 4단계 파이프라인, 병행 안전, 5-Gate LOTO & 1ms SOE
+     * ===================================================================== */
+    .pipe-4-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 12px; }
+    .pipe-step {
+      appearance: none; text-align: left; cursor: pointer;
+      background: var(--bg-panel); border: 1.8px solid var(--border);
+      border-radius: 13px; padding: 12px 13px; font-family: inherit;
+      display: flex; flex-direction: column; gap: 4px;
+      transition: all 0.15s ease;
+    }
+    .pipe-step:hover { border-color: var(--cyan); }
+    .pipe-step.active { background: rgba(56, 189, 248, 0.16); border-color: var(--cyan); box-shadow: 0 4px 14px rgba(56, 189, 248, 0.2); }
+    .pipe-num { font-size: 0.7rem; font-weight: 900; color: var(--cyan); }
+    .pipe-title { font-size: 0.85rem; font-weight: 900; color: #ffffff; }
+    .pipe-sub { font-size: 0.72rem; color: var(--text-sub); }
+
+    .pipe-detail {
+      background: #0b1120; border: 1.5px solid var(--border);
+      border-radius: 13px; padding: 12px 15px; margin-bottom: 14px;
+      font-size: 0.8rem; color: var(--text-sub);
+    }
+
+    .safety-split { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+    .safety-card {
+      border-radius: 14px; padding: 15px 17px;
+      border: 1.8px solid var(--border); font-size: 0.81rem; line-height: 1.58;
+    }
+    .safety-card.equip { border-color: rgba(56, 189, 248, 0.5); background: rgba(56, 189, 248, 0.08); color: #e0f2fe; }
+    .safety-card.human { border-color: rgba(16, 185, 129, 0.5); background: rgba(16, 185, 129, 0.08); color: #d1fae5; }
+    .safety-card h4 { font-size: 0.94rem; font-weight: 900; margin-bottom: 8px; }
+    .safety-card ul { padding-left: 17px; display: flex; flex-direction: column; gap: 6px; }
+
+    .loto-box {
+      background: #0b1120; border: 1.6px solid var(--border);
+      border-radius: 15px; padding: 14px 16px; margin-bottom: 14px;
+    }
+    .loto-5-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 9px; margin-top: 10px; margin-bottom: 12px; }
+    .loto-gate {
+      appearance: none; text-align: left; cursor: pointer;
+      background: var(--bg-panel); border: 1.8px solid var(--border);
+      border-radius: 11px; padding: 10px 11px; font-family: inherit;
+      display: flex; flex-direction: column; gap: 4px;
+      transition: all 0.14s ease;
+    }
+    .loto-gate:hover { border-color: var(--cyan); }
+    .loto-gate.ready { background: rgba(16, 185, 129, 0.16); border-color: var(--emerald); }
+    .loto-gate-num { font-size: 0.68rem; font-weight: 900; color: var(--text-muted); }
+    .loto-gate.ready .loto-gate-num { color: #6ee7b7; }
+    .loto-gate-title { font-size: 0.79rem; font-weight: 900; color: #ffffff; line-height: 1.3; }
+    .loto-gate-stat { font-size: 0.7rem; font-weight: 900; color: var(--amber); }
+    .loto-gate.ready .loto-gate-stat { color: var(--emerald); }
+
+    .energize-banner {
+      padding: 11px 14px; border-radius: 11px; font-size: 0.84rem; font-weight: 900;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+      background: rgba(245, 158, 11, 0.14); border: 1.6px solid var(--amber); color: #fde047;
+    }
+    .energize-banner.ok  { background: rgba(16, 185, 129, 0.18); border-color: var(--emerald); color: #6ee7b7; }
+    .energize-banner.err { background: rgba(244, 63, 94, 0.2);   border-color: var(--rose);    color: #ffe4e6; }
+
+    .soe-card {
+      background: #0b1120; color: #e2e8f0;
+      border: 1.6px solid var(--border); border-radius: 15px; overflow: hidden;
+    }
+    .soe-head {
+      padding: 10px 14px; background: var(--bg-panel); border-bottom: 1px solid var(--border);
+      font-size: 0.82rem; font-weight: 900; color: var(--cyan);
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .soe-wrap { max-height: 230px; overflow: auto; }
+    .soe-table { width: 100%; border-collapse: collapse; min-width: 600px; font-size: 0.74rem; }
+    .soe-table th, .soe-table td { padding: 7px 11px; border-bottom: 1px solid rgba(51, 65, 85, 0.7); text-align: left; }
+    .soe-table th { background: #0f172a; color: #94a3b8; position: sticky; top: 0; font-weight: 800; }
+    .sev-pill { display: inline-block; padding: 2px 7px; border-radius: 6px; font-weight: 900; font-size: 0.67rem; color: #fff; }
+    .sev-ok   { background: #059669; }
+    .sev-info { background: #0284c7; }
+    .sev-warn { background: #d97706; }
+    .sev-err  { background: #e11d48; }
+
+    /* =====================================================================
+     * 8. TAB 4: 계약 비교표, 8항목 체크리스트 & 5문제 퀴즈
+     * ===================================================================== */
+    .comp-table { width: 100%; border-collapse: collapse; min-width: 820px; font-size: 0.81rem; }
+    .comp-table th, .comp-table td { padding: 11px 13px; border-bottom: 1px solid #1e293b; text-align: left; vertical-align: top; }
+    .comp-table th { background: var(--bg-panel); font-weight: 900; color: var(--cyan); }
+    .comp-table tr:nth-child(even) td { background: rgba(255, 255, 255, 0.02); }
+    .comp-table tr:last-child td { border-bottom: none; }
+
+    .prog-track { width: 100%; height: 14px; border-radius: 999px; background: #1e293b; overflow: hidden; margin-bottom: 14px; }
+    .prog-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, var(--cyan), var(--emerald)); transition: width 0.25s ease; }
+
+    .chk-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; }
+    .chk-item {
+      display: flex; align-items: flex-start; gap: 9px;
+      padding: 10px 12px; border-radius: 12px;
+      background: var(--bg-panel); border: 1.5px solid var(--border);
+      font-size: 0.8rem; color: var(--text-sub); cursor: pointer;
+    }
+    .chk-item input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--emerald); flex-shrink: 0; }
+    .chk-item.done { background: rgba(16, 185, 129, 0.14); border-color: var(--emerald); color: #a7f3d0; font-weight: 700; }
+
+    .quiz-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+    .quiz-card {
+      background: var(--bg-panel); border: 1.5px solid var(--border);
+      border-radius: 16px; padding: 15px;
+      display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+    }
+    .quiz-card.span-2 { grid-column: span 2; }
+    .quiz-q { font-size: 0.9rem; font-weight: 800; line-height: 1.48; color: #ffffff; }
+    .quiz-opts { display: flex; flex-direction: column; gap: 7px; }
+    .quiz-opt {
+      appearance: none; width: 100%; text-align: left;
+      padding: 9px 12px; border-radius: 10px;
+      border: 1.5px solid #475569; background: #0f172a;
+      color: #e2e8f0; font-family: inherit; font-size: 0.81rem; font-weight: 700; cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .quiz-opt:hover:not(:disabled) { border-color: var(--cyan); background: rgba(56, 189, 248, 0.15); }
+    .quiz-opt.correct { background: rgba(16, 185, 129, 0.22); border-color: var(--emerald); color: #a7f3d0; }
+    .quiz-opt.wrong   { background: rgba(244, 63, 94, 0.22);  border-color: var(--rose);    color: #fecaca; }
+    .quiz-fb { display: none; font-size: 0.79rem; font-weight: 600; padding: 9px 12px; border-radius: 10px; }
+    .quiz-fb.show { display: block; }
+    .quiz-fb.ok { background: rgba(16, 185, 129, 0.15); color: #6ee7b7; border: 1.5px solid rgba(16, 185, 129, 0.45); }
+    .quiz-fb.no { background: rgba(244, 63, 94, 0.15);  color: #fda4af; border: 1.5px solid rgba(244, 63, 94, 0.45); }
+    .quiz-footer {
+      margin-top: 14px; padding: 14px 18px; border-radius: 14px;
+      background: var(--bg-panel); border: 1.5px solid var(--border);
+      display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 10px; font-size: 0.92rem; font-weight: 900; color: #fde047;
+    }
+
+    @media (max-width: 1180px) {
+      .kpi-5-grid, .fault-5-grid, .loto-5-grid { grid-template-columns: repeat(3, 1fr); }
+      .pipe-4-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 780px) {
+      .tab-bar, .sliders-2, .pipe-4-grid, .safety-split, .chk-grid, .quiz-grid { grid-template-columns: 1fr; }
+      .quiz-card.span-2 { grid-column: span 1; }
+      .kpi-5-grid, .fault-5-grid, .loto-5-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+      /* 공통 모바일 방어 블록 */
+    html, body { max-width: 100%; overflow-x: hidden; }
+    *, *::before, *::after { box-sizing: border-box; }
+    .container, .card, .tab-panel, .slider-card, .kpi-card { min-width: 0; }
+    svg, canvas { max-width: 100%; }
+    .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .education-note { padding: 12px; margin: 12px 0; border: 1px solid #f59e0b; border-radius: 10px; background: #fffbeb; color: #78350f; font-size: .85rem; line-height: 1.6; overflow-wrap: anywhere; }
+    @media (max-width: 640px) { .container { padding: 10px 10px 36px; } .slider-head { flex-wrap: wrap; } }
+    @media (max-width: 480px) { .hero-title { font-size: 1rem; } }
+  </style>
+</head>
+<body>
+<!-- 기준일자: 2026-12-01 · 기준 커밋: acdf369b -->
+<aside class="education-note">교육용 단순화: DOR 점수(-14/-8점), 공백·중복당 클레임(15/6.5억원)·지연(4/1.5주), CAPEX·LD·24주 일정은 교육용 가정입니다. 실제 책임·손해배상·금융기관 수용성은 개별 계약과 프로젝트에 따라 달라집니다. ICD의 경계면 정의·변경 통제 원칙은 NASA Systems Engineering Handbook §6.3을 참고했으며 BESS 보편적 의무 규격은 아닙니다. 4자 서명·95% 사전결함 제거·NC 단일접점의 완전한 Fail-Safe 보장은 확정하지 못한 원문 항목입니다. 실제 E-Stop은 위험성평가·이중화·회로 감시·재기동 방지 등 전체 안전회로 설계를 검증해야 합니다.</aside>
+  <div class="container">
+    <!-- ================================================================= -->
+    <!-- 상단 다크 히어로 헤더 & 글로벌 컨트롤 -->
+    <!-- ================================================================= -->
+    <header class="hero-header">
+      <div class="hero-left">
+        <div class="hero-icon" aria-hidden="true">📋</div>
+        <div>
+          <span class="module-pill">고급 심화 14 · EPC / BOP / SI 인터페이스</span>
+          <h1 class="hero-title">📋 [고급 심화 14] EPC · BOP · SI 책임분계(DOR) &amp; 인터페이스 리스크 관리 체험실</h1>
+          <p class="hero-sub">계약 모델별 DOR 매트릭스 · 책임 공백(Gap)/중복(Conflict) 탐지 · 5대 현장 인터페이스 사고 시뮬레이터 · ICD &amp; 다자간 합동 LOTO</p>
+        </div>
+      </div>
+      <div class="global-controls">
+        <span class="safety-pill">🛡️ 설비 보호 + 🦺 인명 안전 병행 보호</span>
+        <button id="btnExportCsv" type="button" class="util-btn btn-csv">📥 DOR 리스크 리포트 CSV 내보내기</button>
+        <button id="btnGlobalPause" type="button" class="util-btn">⏸ 일시정지</button>
+        <button id="btnResetAll" type="button" class="util-btn">🔄 초기화</button>
+      </div>
+    </header>
+
+    <!-- 인라인 CSV 토스트 바 -->
+    <div id="toastBar" class="toast-bar" role="status" aria-live="polite">
+      <span id="toastMsg">📥 DOR 리스크 리포트 CSV 파일(bess_dor_interface_risk_report.csv)을 다운로드했습니다.</span>
+      <button id="btnCloseToast" type="button" class="util-btn" style="padding:4px 10px; font-size:0.74rem;">닫기</button>
+    </div>
+
+    <!-- 4개 메인 탭 네비게이션 -->
+    <nav class="tab-bar" role="tablist" aria-label="EPC BOP SI 책임분계 DOR 학습 탭">
+      <button type="button" class="tab-btn active-tab1" role="tab" aria-selected="true" data-tab="tab1">
+        <span>📋 1. 계약 모델별 DOR 매트릭스 &amp; 공백 탐지</span>
+        <span class="tab-sub">Turnkey vs Split · 10대 공종 · 자동 보정</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab2">
+        <span>⚡ 2. 5대 현장 인터페이스 누락 사고 시뮬레이터</span>
+        <span class="tab-sub">E-Stop · Aux · 통신 · CT극성 · Gantt/LD</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab3">
+        <span>🛡️ 3. ICD 관리 · 다자간 병행 안전 &amp; 감사 로그</span>
+        <span class="tab-sub">ICD→IDC→FAT→SAT · 5-Gate LOTO · 1ms SOE</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab4">
+        <span>📊 4. 계약 비교표 · 체크리스트 &amp; 5문제 퀴즈</span>
+        <span class="tab-sub">3대 계약 모델 · 8항목 체크 · 5문제</span>
+      </button>
+    </nav>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 1] 📋 1. 계약 모델별 DOR 매트릭스 & 공백 탐지 -->
+    <!-- ================================================================= -->
+    <section id="tab1" class="tab-panel active">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">📋 1. 계약 모델별 책임분계(DOR) 매트릭스 &amp; 책임 공백(Gap) 실시간 탐지</h2>
+          <span id="t1TopBadge" class="badge badge-warn mono">⚠️ Split-Scope · 공백 1건 · 중복 1건 (점수 78점 · B등급)</span>
+        </div>
+
+        <!-- 4종 계약 모델 프리셋 & 전체 자동 해결 -->
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <button type="button" class="btn-pill" data-t1-pre="turnkey">🏢 Full Turnkey EPC (단일 책임)</button>
+            <button type="button" class="btn-pill active-cyan" data-t1-pre="split">🔀 Split-Scope (BESS + BOP + SI)</button>
+            <button type="button" class="btn-pill" data-t1-pre="owner">⚠️ 발주처 직접 분할 (공백 다수 발생)</button>
+            <button type="button" class="btn-pill" data-t1-pre="hybrid154">⚡ 154kV 변전소 연계 Hybrid</button>
+          </div>
+          <div class="ctrl-group">
+            <button id="t1BtnAutoFixAll" type="button" class="btn-pill btn-fix">✨ 모든 공백·중복 자동 해결</button>
+          </div>
+        </div>
+
+        <!-- 5종 KPI 카드 -->
+        <div class="kpi-5-grid mono">
+          <div class="kpi-card">
+            <span class="kpi-lbl">책임 공백 (Unassigned Gaps)</span>
+            <span id="t1KpiGaps" class="kpi-val" style="color:var(--rose);">1 건</span>
+            <span id="t1KpiGapSub" class="kpi-sub">주관사(S/I/S+I) 누락</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">책임 중복 (Overlap Conflicts)</span>
+            <span id="t1KpiDups" class="kpi-val" style="color:var(--amber);">1 건</span>
+            <span class="kpi-sub">복수 주관사 충돌</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">예상 클레임 비용 (VO)</span>
+            <span id="t1KpiCost" class="kpi-val" style="color:var(--amber);">21.5 억원</span>
+            <span class="kpi-sub">공백 15억/건 · 중복 6.5억/건</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">예상 공기 지연 (Delay)</span>
+            <span id="t1KpiDelay" class="kpi-val" style="color:var(--amber);">5.5 주</span>
+            <span class="kpi-sub">인터페이스 재협의·재시공</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">DOR 완성도 점수 &amp; 등급</span>
+            <span id="t1KpiScore" class="kpi-val" style="color:var(--cyan);">78 점 (B등급)</span>
+            <span id="t1KpiScoreSub" class="kpi-sub">목표 ≥ 90점 (A/S등급)</span>
+          </div>
+        </div>
+
+        <!-- 60fps Animated SVG System Architecture & Boundary Diagram -->
+        <div class="svg-stage">
+          <svg id="svgTab1Arch" viewBox="0 0 980 265" xmlns="http://www.w3.org/2000/svg">
+            <rect x="10" y="10" width="960" height="245" rx="12" fill="#0b1120" stroke="#334155" stroke-width="1.6" />
+
+            <!-- 5개 인터페이스 경계선 (동적 색상/경고 배지) -->
+            <!-- L1: Grid Compliance (Owner <-> BOP) -->
+            <line id="bndGrid" x1="174" y1="88" x2="246" y2="88" stroke="#10b981" stroke-width="4" />
+            <!-- L2: Civil & Cable Termination (BOP <-> BESS & PCS) -->
+            <line id="bndCable" x1="406" y1="78" x2="516" y2="78" stroke="#10b981" stroke-width="4" />
+            <!-- L3: Power Bus / DC-AC Link (BESS <-> PCS) -->
+            <line id="bndPower" x1="596" y1="116" x2="596" y2="152" stroke="#10b981" stroke-width="4" />
+            <!-- L4: Hardwired E-Stop & Fire (BESS/PCS <-> BOP/SI) -->
+            <line id="bndEstop" x1="406" y1="184" x2="516" y2="184" stroke="#f43f5e" stroke-width="4.5" stroke-dasharray="6 4" />
+            <!-- L5: Modbus / IEC 61850 Comm (BESS/PCS <-> SI/EMS) -->
+            <line id="bndComm" x1="676" y1="132" x2="778" y2="132" stroke="#f59e0b" stroke-width="4.5" stroke-dasharray="6 4" />
+
+            <!-- 5대 참여 주체 블록 -->
+            <!-- 1. Owner / Grid -->
+            <rect x="24" y="42" width="150" height="178" rx="11" fill="#1e293b" stroke="#38bdf8" stroke-width="2.2" />
+            <text x="99" y="72" text-anchor="middle" fill="#38bdf8" font-size="10.2" font-weight="900">🏛️ Owner / Grid</text>
+            <text x="99" y="94" text-anchor="middle" fill="#cbd5e1" font-size="8.6" font-weight="800">발주처 · 한전/계통</text>
+            <text x="99" y="128" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="700">• 인허가 · 계통승인</text>
+            <text x="99" y="146" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="700">• PTW 최종 승인</text>
+            <text x="99" y="164" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="700">• COD 인수 · 정산</text>
+
+            <!-- 2. BOP EPC -->
+            <rect x="246" y="42" width="160" height="178" rx="11" fill="#1e293b" stroke="#a78bfa" stroke-width="2.2" />
+            <text x="326" y="72" text-anchor="middle" fill="#a78bfa" font-size="10.2" font-weight="900">🏗️ BOP EPC</text>
+            <text x="326" y="94" text-anchor="middle" fill="#cbd5e1" font-size="8.6" font-weight="800">토목 · 변전소 · 케이블</text>
+            <text x="326" y="128" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="700">• 기초 · 앵커 · 접지</text>
+            <text x="326" y="146" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="700">• MV/HV 포설·단말</text>
+            <text x="326" y="164" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="700">• 보조전원(Aux) · 87T</text>
+
+            <!-- 3. BESS OEM (상단) -->
+            <rect x="516" y="34" width="160" height="82" rx="11" fill="#1e293b" stroke="#10b981" stroke-width="2.2" />
+            <text x="596" y="60" text-anchor="middle" fill="#6ee7b7" font-size="10.2" font-weight="900">🔋 BESS OEM</text>
+            <text x="596" y="80" text-anchor="middle" fill="#cbd5e1" font-size="8.4" font-weight="800">배터리 랙 · BMS · HVAC</text>
+            <text x="596" y="99" text-anchor="middle" fill="#94a3b8" font-size="7.8" font-weight="700">DC 1500V · 소방·가스감지</text>
+
+            <!-- 4. PCS OEM (하단) -->
+            <rect x="516" y="152" width="160" height="76" rx="11" fill="#1e293b" stroke="#f59e0b" stroke-width="2.2" />
+            <text x="596" y="178" text-anchor="middle" fill="#fcd34d" font-size="10.2" font-weight="900">⚡ PCS OEM</text>
+            <text x="596" y="198" text-anchor="middle" fill="#cbd5e1" font-size="8.4" font-weight="800">양방향 인버터 · 필터</text>
+            <text x="596" y="216" text-anchor="middle" fill="#94a3b8" font-size="7.8" font-weight="700">DC/AC 변환 · 그리드코드</text>
+
+            <!-- 5. SI / EMS -->
+            <rect x="778" y="42" width="176" height="178" rx="11" fill="#1e293b" stroke="#38bdf8" stroke-width="2.2" />
+            <text x="866" y="72" text-anchor="middle" fill="#38bdf8" font-size="10.2" font-weight="900">📡 SI / EMS</text>
+            <text x="866" y="94" text-anchor="middle" fill="#cbd5e1" font-size="8.6" font-weight="800">SCADA · PPC · 통신</text>
+            <text x="866" y="128" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="700">• Modbus / IEC 61850</text>
+            <text x="866" y="146" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="700">• PPC 유·무효전력 제어</text>
+            <text x="866" y="164" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="700">• 통합 SAT / R2 검증</text>
+
+            <!-- 60fps 인터페이스 경계 입자 & GAP/CONFLICT 배지 레이어 -->
+            <g id="t1ArchParticles"></g>
+            <g id="t1ArchBadges"></g>
+          </svg>
+        </div>
+
+        <!-- 인터랙티브 DOR 매트릭스 테이블 (10대 공종 × 5대 주체) -->
+        <div style="font-size:0.78rem; color:var(--text-muted); margin-bottom:8px;">
+          💡 각 셀을 클릭하면 역할이 순환 변경됩니다: <strong style="color:#fff;">- (미배정) → S (공급) → I (시공) → T (시험) → S+I (주관) → R (검토) → -</strong>
+        </div>
+        <div class="table-wrap">
+          <table class="dor-table">
+            <thead>
+              <tr>
+                <th>10대 핵심 공종 (Work Package)</th>
+                <th>발주처 (Owner)</th>
+                <th>BESS OEM</th>
+                <th>PCS OEM</th>
+                <th>BOP EPC</th>
+                <th>SI / EMS</th>
+                <th style="min-width:175px;">경계면 판정 &amp; 보정</th>
+              </tr>
+            </thead>
+            <tbody id="t1DorBody"></tbody>
+          </table>
+        </div>
+
+        <!-- 투명 수식 로그 -->
+        <div class="log-box mono">
+          <div class="log-title">
+            <span>🧮 DOR 완성도 점수 · 예상 클레임 비용(VO) &amp; 공기 지연(주) 투명 계산 로그</span>
+            <span style="font-size:0.72rem; color:#94a3b8;">100점 만점 기준 (공백 -14점/건 · 중복 -8점/건)</span>
+          </div>
+          <div id="t1MathLog"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 2] ⚡ 2. 5대 현장 인터페이스 누락 사고 시뮬레이터 -->
+    <!-- ================================================================= -->
+    <section id="tab2" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">⚡ 2. 5대 현장 인터페이스 누락 사고 시뮬레이터 (재시공 VO · 공기 지연 · 지체상금 LD)</h2>
+          <span id="t2TopBadge" class="badge badge-ok mono">✅ 인터페이스 정상 (지연 0주 · 손실 0.0억원)</span>
+        </div>
+
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <button id="t2BtnWorst" type="button" class="btn-pill btn-danger">💥 복합 최악 시나리오 (5대 사고 동시 주입)</button>
+            <button id="t2BtnClear" type="button" class="btn-pill btn-fix">✅ 전체 정상 복구</button>
+          </div>
+          <span style="font-size:0.77rem; color:var(--text-muted); font-weight:800;">아래 5개 사고 카드를 개별 클릭해 현장 파급효과를 시뮬레이션하세요.</span>
+        </div>
+
+        <!-- 5대 사고 토글 카드 -->
+        <div id="t2FaultGrid" class="fault-5-grid"></div>
+
+        <!-- 프로젝트 규모 & 일일 LD 요율 슬라이더 -->
+        <div class="sliders-2">
+          <div class="slider-card">
+            <div class="slider-head"><span>💰 프로젝트 총 CAPEX (200 ~ 2,000 억원)</span><strong id="t2ValCapex" class="mono">800 억원</strong></div>
+            <input id="t2SlCapex" type="range" min="200" max="2000" step="50" value="800" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>💸 일일 지체상금 LD 요율 (0.05 ~ 0.15 %/day)</span><strong id="t2ValLd" class="mono">0.10 %/day (0.80억/일)</strong></div>
+            <input id="t2SlLd" type="range" min="5" max="15" step="1" value="10" />
+          </div>
+        </div>
+
+        <!-- 60fps Animated SVG Interface Boundary Cross-Section -->
+        <div class="svg-stage">
+          <svg id="svgTab2Cross" viewBox="0 0 980 230" xmlns="http://www.w3.org/2000/svg">
+            <rect x="10" y="10" width="960" height="210" rx="12" fill="#0b1120" stroke="#334155" stroke-width="1.6" />
+            <text x="490" y="30" text-anchor="middle" fill="#94a3b8" font-size="9.5" font-weight="900">🔌 현장 인터페이스 경계면 단면 (단자대 · 마샬링반 · 기초 앵커 실시간 감시)</text>
+
+            <!-- 5개 경계면 단자 블록 -->
+            <g id="t2CrossNodes"></g>
+            <!-- 60fps 신호 입자 및 고장 스파크 레이어 -->
+            <g id="t2CrossFx"></g>
+          </svg>
+        </div>
+
+        <!-- HTML5 Canvas Chart: Gantt Critical Path & Stacked Cost Breakdown -->
+        <div class="canvas-card">
+          <div class="canvas-head">
+            <span>📊 일정 지연 (24주 기준 Gantt Critical Path) &amp; 누적 손실 비용 (재시공 VO + 대기비 + 지체상금 LD)</span>
+            <span id="t2ChartTag" class="badge badge-ok mono">총 지연 0주 · 총 손실 0.0억원</span>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="cvTab2Gantt"></canvas>
+          </div>
+        </div>
+
+        <!-- Detailed Formula & Impact Log -->
+        <div class="log-box mono">
+          <div class="log-title">
+            <span>🧮 활성 인터페이스 사고별 원인 · 재시공(VO) · 공기 지연 · 지체상금(LD) &amp; 해결책 로그</span>
+            <span style="font-size:0.72rem; color:#94a3b8;">지연일수 = 지연주 × 7일 · LD = CAPEX × LD요율 × 지연일수</span>
+          </div>
+          <div id="t2ImpactLog"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 3] 🛡️ 3. ICD 관리 · 다자간 병행 안전 & 감사 로그 -->
+    <!-- ================================================================= -->
+    <section id="tab3" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🛡️ 3. 4단계 인터페이스 관리(ICD→SAT) · 다자간 병행 안전(LOTO) &amp; 1ms 감사 로그</h2>
+          <span id="t3TopBadge" class="badge badge-warn mono">⚠️ 최초 가압 대기 (5대 안전 게이트 중 0 / 5 확인)</span>
+        </div>
+
+        <!-- 4-Stage Interface Control Pipeline -->
+        <div id="t3PipeGrid" class="pipe-4-grid"></div>
+        <div id="t3PipeDetail" class="pipe-detail"></div>
+
+        <!-- 설비 보호 + 인명 안전 병행 보호 원칙 (동등 강조) -->
+        <div class="safety-split">
+          <div class="safety-card equip">
+            <h4>🛡️ 설비 보호 (Equipment Protection)</h4>
+            <ul>
+              <li><strong>Fail-Safe NC 접점 하드와이어드 E-Stop:</strong> BESS–PCS–BOP 간 비상정지 회로는 단선·전원 상실 시 즉시 안전 정지되도록 <strong>NC(Normal Close) 접점</strong>과 통일된 제어전압(24V/110V)으로 하드와이어드 결선합니다.</li>
+              <li><strong>CT 개방 방지 단자대(Shorting Block) &amp; 극성 교차 검증:</strong> 변전소 BOP와 PCS/보호반 간 CT 결선 시 2차 개방 방지 단자대를 적용하고 P1-P2/S1-S2 극성을 합동 검증합니다.</li>
+              <li><strong>보조전원 위상·전압 검측 &amp; 통신 Watchdog:</strong> HVAC 기동전류와 400V/480V 정격을 사전 검측하고, EMS–PCS 통신 두절 시 Watchdog 타임아웃 안전 정지 로직을 검증합니다.</li>
+            </ul>
+          </div>
+          <div class="safety-card human">
+            <h4>🦺 인명 안전 (Human Safety)</h4>
+            <ul>
+              <li><strong>다자간 합동 LOTO (Multi-Party Lockout/Tagout) &amp; PTW:</strong> Owner·BESS OEM·PCS OEM·BOP EPC·SI가 각자 개인 자물쇠를 경계면 차단기에 체결하고, 전원의 PTW 서명 해제 전에는 절대 가압하지 않습니다.</li>
+              <li><strong>이종 전압 혼재 단자함 물리적 격벽·경고 표지:</strong> DC 1500V, AC 22.9kV, 제어 110V가 공존하는 마샬링반/단자함에는 물리적 절연 격벽과 고압 경고 표지를 부착합니다.</li>
+              <li><strong>다중 계통 동시 무전압 검전 (Test-Before-Touch):</strong> 한쪽 사업자 측만 차단해도 타 사업자 측에서 역송전될 수 있으므로 모든 경계면 양단에서 무전압 검전을 완료 후 접촉합니다.</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- Interactive Multi-Party LOTO & Energization Readiness Simulator -->
+        <div class="loto-box">
+          <div class="card-head" style="margin-bottom:6px;">
+            <h3 style="font-size:0.94rem; font-weight:900; color:#ffffff;">🔒 다자간 합동 LOTO &amp; 경계면 최초 가압(Energization) 준비도 시뮬레이터</h3>
+            <div class="ctrl-group">
+              <button id="t3BtnEnergize" type="button" class="btn-pill btn-fix">⚡ 경계면 최초 가압(Energization) 실행</button>
+              <button id="t3BtnLotoReset" type="button" class="btn-pill">🔄 게이트 초기화</button>
+            </div>
+          </div>
+          <div id="t3LotoGrid" class="loto-5-grid"></div>
+          <div id="t3EnergizeBanner" class="energize-banner">
+            <span>⚠️ 5개 다자간 안전 게이트를 모두 확인하고 탭 2의 치명적 인터페이스 결함이 없어야 최초 가압이 승인됩니다.</span>
+          </div>
+        </div>
+
+        <!-- Real-Time 1ms Resolution SOE / Interface Audit Log Table -->
+        <div class="soe-card mono">
+          <div class="soe-head">
+            <span>📋 통합 DOR · 인터페이스 사고 · 다자간 LOTO &amp; 최초 가압 1ms 감사 로그 (SOE)</span>
+            <button id="t3BtnClearSoe" type="button" class="util-btn" style="padding:4px 10px; font-size:0.74rem;">🗑️ 로그 초기화</button>
+          </div>
+          <div class="soe-wrap">
+            <table class="soe-table">
+              <thead>
+                <tr><th>Time (1ms)</th><th>Tab</th><th>Category</th><th>Level</th><th>Audit Message</th></tr>
+              </thead>
+              <tbody id="t3SoeBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 4] 📊 4. 계약 비교표 · 체크리스트 & 5문제 퀴즈 -->
+    <!-- ================================================================= -->
+    <section id="tab4" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">📊 4. BESS 계약 모델별 7대 핵심 비교표 (Full Turnkey vs Split-Scope vs 발주처 분할)</h2>
+          <span class="badge">PF Bankability · Wrap 리스크 · 인터페이스 관리 기준</span>
+        </div>
+        <div class="table-wrap">
+          <table class="comp-table">
+            <thead>
+              <tr>
+                <th>비교 기준</th>
+                <th>🏢 Full Turnkey EPC (단일 책임)</th>
+                <th>🔀 Split-Scope (BESS + BOP + SI)</th>
+                <th>⚠️ Owner-Led Multi-Package (발주처 직접 분할)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>1. 책임 창구 (Wrap)</strong></td>
+                <td>단일 EPC사가 전체 성능·공기 일괄 보증 (Full Wrap)</td>
+                <td>BESS/PCS OEM + BOP EPC + SI 간 2~3개 계약 분할</td>
+                <td>발주처가 5개 이상 공종을 직접 계약·관리 (No Wrap)</td>
+              </tr>
+              <tr>
+                <td><strong>2. 초기 CAPEX 수준</strong></td>
+                <td>가장 높음 (EPC 리스크 마진 8~15% 포함)</td>
+                <td><strong>중간 (최적화 가능 · 글로벌 유틸리티 표준)</strong></td>
+                <td>명목상 최저 (단, 클레임·VO 발생 시 역전 위험)</td>
+              </tr>
+              <tr>
+                <td><strong>3. 책임 공백(Gap) 리스크</strong></td>
+                <td>매우 낮음 (내부 인터페이스 EPC 자체 흡수)</td>
+                <td>중간 (ICD·Terminal Point 도면으로 통제 필수)</td>
+                <td><strong>매우 높음</strong> (단말처리·Aux·E-Stop 공백 빈발)</td>
+              </tr>
+              <tr>
+                <td><strong>4. PF 대주단 선호도</strong></td>
+                <td>최상 (대주단 심사 가장 빠름)</td>
+                <td>양호 (명확한 DOR + 독립 기술자문 TA 검증 시 승인)</td>
+                <td>낮음 (발주처 기술 역량·예비비 대규모 요구)</td>
+              </tr>
+              <tr>
+                <td><strong>5. 통합 시운전(SAT/R2)</strong></td>
+                <td>EPC 단독 책임 하에 일괄 수행</td>
+                <td>Joint FAT/SAT 합동 수행 및 책임 분담 명시 필요</td>
+                <td>결함 원인 규명 시 <strong>책임 전가(Finger-Pointing)</strong> 심화</td>
+              </tr>
+              <tr>
+                <td><strong>6. 설계 변경(VO) 빈도</strong></td>
+                <td>낮음</td>
+                <td>보통 (사전 IDC 교차 검토로 최소화 가능)</td>
+                <td>매우 높음 (공기 지연 및 지체상금 LD 분쟁 다발)</td>
+              </tr>
+              <tr>
+                <td><strong>7. 적합 프로젝트 유형</strong></td>
+                <td>첫 BESS 도입 발주처, 엄격한 PF 조건 사업</td>
+                <td><strong>경험 있는 개발사 · 50MW+ 대규모 유틸리티 BESS</strong></td>
+                <td>자체 엔지니어링·시공 관리 조직을 보유한 대형 전력사</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 8-Item DOR & Interface Management Practical Checklist -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🛠️ EPC · BOP · SI 인터페이스 &amp; DOR 실무 점검 체크리스트 (8항목)</h2>
+          <span id="t4ChkBadge" class="badge badge-ok mono">점검 완료: 0 / 8 (0%)</span>
+        </div>
+        <div class="prog-track"><div id="t4ChkBar" class="prog-fill"></div></div>
+        <div id="t4ChkGrid" class="chk-grid"></div>
+      </div>
+
+      <!-- 5-Question Multiple-Choice Quiz -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🎯 EPC · BOP · SI 책임분계(DOR) &amp; 인터페이스 리스크 관리 5문제 퀴즈</h2>
+          <span class="badge">즉시 채점 · 상세 해설</span>
+        </div>
+        <div id="t4QuizGrid" class="quiz-grid"></div>
+        <div class="quiz-footer">
+          <span id="t4QuizScore">📝 5문제를 모두 풀어 보세요! (0 / 5 완료)</span>
+          <button id="t4BtnQuizReset" type="button" class="btn-pill">🔄 퀴즈 다시 풀기</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- 단일 DOMContentLoaded & try/catch 보호 60fps 통합 시뮬레이션 엔진 -->
+  <!-- =================================================================== -->
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      'use strict';
+
+      function $(id) {
+        return document.getElementById(id);
+      }
+
+      /* -----------------------------------------------------------------
+       * 1. 정적 데이터 (10대 공종, 5대 사고, ICD 4단계, LOTO 5게이트, 체크/퀴즈)
+       * ----------------------------------------------------------------- */
+      const ROLES = ['-', 'S', 'I', 'T', 'S+I', 'R'];
+      const ROLE_LBL = { '-': '-', 'S': 'S(공급)', 'I': 'I(시공)', 'T': 'T(시험)', 'S+I': 'S+I(주관)', 'R': 'R(검토)' };
+
+      const WORK_ITEMS = [
+        { id: 0, name: '1. 인허가 · 계통연계 승인 (Grid & Permitting)', bnd: 'grid',  fix: ['S+I', '-', '-', 'R', '-'] },
+        { id: 1, name: '2. 기초 토목 · 앵커볼트 시공 (Civil & Foundation)', bnd: 'cable', fix: ['R', 'R', 'R', 'S+I', '-'] },
+        { id: 2, name: '3. BESS 컨테이너 공급 · 거치 (BESS Supply & Setting)', bnd: 'power', fix: ['R', 'S', '-', 'I', '-'] },
+        { id: 3, name: '4. PCS 공급 · DC/AC 연결 (PCS & DC Link)', bnd: 'power', fix: ['R', '-', 'S', 'I', '-'] },
+        { id: 4, name: '5. MV/HV 케이블 포설 및 단말처리 (Cable & Termination)', bnd: 'cable', fix: ['R', 'R', 'R', 'S+I', '-'] },
+        { id: 5, name: '6. 소내 보조전원(Aux) 공급 · 분전반 (Aux Power)', bnd: 'cable', fix: ['R', 'R', '-', 'S+I', '-'] },
+        { id: 6, name: '7. 하드와이어드 E-Stop · 소방 연동 (E-Stop & Fire)', bnd: 'estop', fix: ['R', 'S', 'T', 'I', 'T'] },
+        { id: 7, name: '8. EMS / PPC / SCADA 통신 맵핑 (Modbus · 61850)', bnd: 'comm',  fix: ['R', 'R', 'R', '-', 'S+I'] },
+        { id: 8, name: '9. 보호계전기 정정 · CT/PT 극성 검증 (Protection)', bnd: 'grid',  fix: ['R', '-', 'R', 'S+I', 'T'] },
+        { id: 9, name: '10. 통합 시운전(FAT/SAT) · 그리드 코드(R2)', bnd: 'comm',  fix: ['R', 'T', 'T', 'T', 'S+I'] }
+      ];
+
+      const PRESETS = {
+        turnkey: [
+          ['S+I', '-', '-', 'R', '-'],
+          ['R', '-', '-', 'S+I', '-'],
+          ['R', 'R', '-', 'S+I', '-'],
+          ['R', '-', 'R', 'S+I', '-'],
+          ['R', '-', '-', 'S+I', '-'],
+          ['R', '-', '-', 'S+I', '-'],
+          ['R', 'R', 'R', 'S+I', 'T'],
+          ['R', 'R', 'R', 'S+I', 'T'],
+          ['R', '-', 'R', 'S+I', 'T'],
+          ['R', 'T', 'T', 'S+I', 'T']
+        ],
+        split: [
+          ['S+I', '-', '-', 'R', '-'],
+          ['R', 'R', 'R', 'S+I', '-'],
+          ['R', 'S', '-', 'I', '-'],
+          ['R', '-', 'S', 'I', '-'],
+          ['R', 'R', 'R', 'S+I', '-'],
+          ['R', 'R', '-', 'S+I', '-'],
+          ['R', 'R', '-', '-', 'R'],       // GAP! E-Stop 주관 누락
+          ['R', 'R', 'R', 'S+I', 'S+I'],   // CONFLICT! BOP & SI 중복 주관
+          ['R', '-', 'R', 'S+I', 'T'],
+          ['R', 'T', 'T', 'T', 'S+I']
+        ],
+        owner: [
+          ['S+I', '-', '-', '-', '-'],
+          ['R', '-', '-', 'S+I', '-'],
+          ['R', 'S', '-', '-', '-'],       // GAP! 거치 시공 누락 (S만 있고 I 없음 -> OK로 볼지 체크, 여기선 완전 공백 유도)
+          ['R', '-', 'S', 'I', '-'],
+          ['R', 'R', 'R', '-', '-'],       // GAP! 단말처리 공백
+          ['R', '-', '-', '-', '-'],       // GAP! Aux 공백
+          ['R', '-', '-', '-', '-'],       // GAP! E-Stop 공백
+          ['R', 'S+I', 'S+I', '-', 'S+I'], // CONFLICT! 3중 중복
+          ['R', '-', '-', 'S+I', '-'],
+          ['R', 'T', 'T', '-', '-']        // GAP! 통합 SAT 주관 누락
+        ],
+        hybrid154: [
+          ['S+I', '-', '-', 'R', '-'],
+          ['R', 'R', 'R', 'S+I', '-'],
+          ['R', 'S', '-', 'I', '-'],
+          ['R', '-', 'S', 'I', '-'],
+          ['R', 'R', 'R', 'S+I', '-'],
+          ['R', 'R', '-', 'S+I', '-'],
+          ['R', 'S', 'T', 'I', 'T'],
+          ['R', 'R', 'R', '-', 'S+I'],
+          ['R', '-', 'S+I', 'S+I', 'T'],   // CONFLICT! 154kV 보호정정 PCS vs BOP 충돌
+          ['R', 'T', 'T', 'T', 'S+I']
+        ]
+      };
+
+      const FAULTS = [
+        {
+          id: 'estop', short: 'E-Stop 불일치', title: '🚨 E-Stop 접점·전압 불일치 (NO vs NC / 24V vs 110V)',
+          desc: 'BESS OEM과 PCS/BOP 간 비상정지 회로 극성 및 제어전압 누락',
+          voBase: 6.5, delayWk: 2.5, crit: true,
+          mismatch: '24VDC(NO) vs 110VDC(NC) ARC!',
+          fixTxt: '중간 절연 릴레이반 추가 및 Fail-Safe NC 접점 단일화 재결선'
+        },
+        {
+          id: 'aux', short: 'Aux 용량 누락', title: '❄️ 소내 보조전원(Aux) 용량·전압 누락 (HVAC 트립)',
+          desc: 'BESS 냉각기 기동전류 미반영 및 400V/480V 미스매치',
+          voBase: 14.0, delayWk: 4.0, crit: true,
+          mismatch: '400V vs 480V · HVAC TRIP!',
+          fixTxt: '소내 변압기(Aux TR) 용량 증설 또는 승압/강압 변압기 긴급 발주'
+        },
+        {
+          id: 'comm', short: '통신 미매핑', title: '📡 통신 레지스터·엔디안(Endianness) 미매핑',
+          desc: 'BMS-PCS-EMS 간 Modbus/IEC 61850 스케일/부호 불일치',
+          voBase: 4.5, delayWk: 2.0, crit: false,
+          mismatch: 'Big vs Little Endian ERR!',
+          fixTxt: 'ICD 통신 레지스터 맵 동결 및 Joint FAT 프로토콜 통합 패치'
+        },
+        {
+          id: 'ct', short: 'CT 극성 반전', title: '⚡ CT 극성 반전 & 보호계전 경계 불일치',
+          desc: 'BOP 변전소 87T/51 계전기와 PCS 간 정정치·CT 극성 미공유',
+          voBase: 8.0, delayWk: 3.0, crit: true,
+          mismatch: 'CT Polarity Reversed (87T)!',
+          fixTxt: 'CT 2차 단락(CTT) 후 극성 재결선 및 87T/51 보호협조 재시험'
+        },
+        {
+          id: 'term', short: '단말·앵커 오차', title: '🔌 케이블 단말(Termination) & 앵커 위치 오차',
+          desc: '케이블 포설(BOP)과 러그 단말처리(OEM) 공백 + 기초 앵커 간섭',
+          voBase: 11.5, delayWk: 3.5, crit: false,
+          mismatch: 'Lug Scope Gap & Anchor Clash!',
+          fixTxt: '러그/글랜드 시공 책임 확정, 기초 앵커 케미컬 재시공 및 크레인 재동원'
+        }
+      ];
+
+      const PIPE_STAGES = [
+        {
+          num: 'STAGE 1', title: 'ICD (Interface Control Document)',
+          sub: '경계면 사양·단말점 문서화',
+          detail: '<strong>📌 핵심 산출물:</strong> 물리적 경계점(Terminal Point) 도면, 케이블 단말 러그·글랜드 규격, Aux 전압/피크부하표, 하드와이어드 E-Stop(NC) 결선도, Modbus/IEC 61850 레지스터 맵.<br><strong>✅ Gate 기준:</strong> Owner·OEM·BOP·SI 4자 서명 동결(Freeze) 완료.'
+        },
+        {
+          num: 'STAGE 2', title: 'IDC (Inter-Discipline Check)',
+          sub: '공종 간 도면 교차 검토',
+          detail: '<strong>📌 핵심 산출물:</strong> 기초 앵커볼트 vs 컨테이너 베이스 플레이트 중첩(Overlay) 검토서, 보호계전기 정정치·CT 극성 교차 확인서, 케이블 트렌치 간섭 체크리스트.<br><strong>✅ Gate 기준:</strong> 모든 공종 간 Clash 0건 및 설계 변경(VO) 사전 차단.'
+        },
+        {
+          num: 'STAGE 3', title: 'Joint FAT (다자간 통합 공장시험)',
+          sub: '출하 전 통신·E-Stop 합동 검증',
+          detail: '<strong>📌 핵심 산출물:</strong> BMS–PCS–EMS 실시간 통신·엔디안·스케일 검증 리포트, 하드와이어드 E-Stop Fail-Safe 트립 시험서, 그리드 코드(LVRT/Volt-Var) HILS 시험 성적서.<br><strong>✅ Gate 기준:</strong> 현장 반입 전 소프트웨어·제어 인터페이스 결함 95% 이상 사전 제거.'
+        },
+        {
+          num: 'STAGE 4', title: 'Joint SAT & Handover (인수인계)',
+          sub: '현장 경계면 가압 및 R2 실증',
+          detail: '<strong>📌 핵심 산출물:</strong> 다자간 합동 LOTO 및 PTW 가압 승인서, 87T/51 실측 극성 시험서, COD 성능시험(Capacity/RTE) 및 그리드 코드(R2) 최종 합격서.<br><strong>✅ Gate 기준:</strong> 책임분계 완결 및 O&amp;M 운영팀 공식 인수인계 완료.'
+        }
+      ];
+
+      const LOTO_GATES = [
+        { id: 0, num: 'GATE 1', title: 'Owner PTW 최종 승인' },
+        { id: 1, num: 'GATE 2', title: 'BESS OEM DC LOTO 해제 확인' },
+        { id: 2, num: 'GATE 3', title: 'PCS OEM AC/DC 절연 확인' },
+        { id: 3, num: 'GATE 4', title: 'BOP EPC 접지개폐기(ES) 개방' },
+        { id: 4, num: 'GATE 5', title: 'SI/EMS E-Stop Fail-Safe 시험' }
+      ];
+
+      const CHK_ITEMS = [
+        '모든 경계면의 물리적 단말점(Terminal Point) 도면과 책임분계(DOR) 매트릭스를 4자 서명 동결했다',
+        'BESS–PCS–BOP 간 하드와이어드 비상정지(E-Stop)를 Fail-Safe NC 접점 및 단일 제어전압으로 통일했다',
+        '소내 보조전원(Aux Power) 설계 시 HVAC/칠러 최대 기동전류와 400V/480V 정격 전압을 교차 검증했다',
+        'BMS–PCS–EMS 간 Modbus/IEC 61850 레지스터 맵, 엔디안(Endianness) 및 부호(±) 기준을 동결했다',
+        '변전소 BOP와 PCS 간 CT/PT 극성·부담 및 87T/51 보호계전기 정정치를 합동 검증했다',
+        'MV/HV 케이블 포설(BOP)과 러그·글랜드 단말처리(Termination) 및 기초 앵커 시공 책임을 명확히 했다',
+        '현장 반입 전 다자간 통합 공장시험(Joint FAT)으로 통신·E-Stop·PPC 제어 연동을 사전 검증했다',
+        '🦺 [병행 안전] 다자간 합동 LOTO(개인 자물쇠) 및 PTW 가압 승인 절차서를 전 참여사가 합의했다'
+      ];
+
+      const QUIZ_DATA = [
+        {
+          q: 'Q1. Split-Scope(분할 발주) BESS 프로젝트에서 Full Turnkey 대비 가장 빈번하게 발생하는 "책임 공백(Gap) 및 Wrap 리스크"로 옳은 것은?',
+          opts: [
+            '① 케이블 포설과 단말 러그 처리, 보조전원(Aux) 용량, E-Stop 결선 등 공종 경계면 누락으로 재시공(VO)·공기 지연 및 책임 전가가 발생한다',
+            '② Split-Scope는 단일 EPC사가 모든 책임을 지므로 인터페이스 관리가 전혀 필요 없다',
+            '③ 분할 발주 시 지체상금(LD)과 공기 지연은 절대 발생하지 않는다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! Split-Scope는 초기 CAPEX를 최적화할 수 있지만, 명확한 DOR과 ICD가 없으면 경계면 공백으로 큰 VO와 공기 지연이 발생합니다.',
+          no: '❌ 오답입니다. 탭 1의 DOR 매트릭스와 탭 4의 계약 모델 비교표를 확인해 보세요!'
+        },
+        {
+          q: 'Q2. BESS–PCS–BOP 간 하드와이어드 비상정지(E-Stop) 회로에서 NO(Normal Open) 대신 NC(Normal Close) 접점을 사용하는 핵심 이유는?',
+          opts: [
+            '① 케이블 단선이나 제어전원 상실이 발생했을 때도 즉시 회선 개방을 감지해 설비를 안전 정지시키는 Fail-Safe 동작을 보장하기 위해',
+            '② NC 접점이 NO 접점보다 배선 길이를 절반으로 줄여주기 때문',
+            '③ 단선이 발생해도 설비가 멈추지 않고 계속 운전되도록 하기 위해'
+          ],
+          ans: 0,
+          ok: '✅ 정확합니다! NC 접점은 평상시 닫혀 있어 단선·전원 이상 시 자동으로 열리며 즉시 안전 정지(Fail-Safe)를 수행합니다.',
+          no: '❌ 오답입니다. 탭 2의 [E-Stop 접점·전압 불일치]와 탭 3의 [🛡️ 설비 보호] 항목을 확인해 보세요!'
+        },
+        {
+          q: 'Q3. 다자간 BESS 프로젝트에서 착공 전 반드시 작성·동결해야 하는 ICD(Interface Control Document)와 Terminal Point 도면의 역할은?',
+          opts: [
+            '① 각 참여사 간 물리적·전기적·통신 경계점의 전압, 접점, 단말 규격, 프로토콜 맵을 명문화해 설계 공백과 현장 충돌을 원천 차단한다',
+            '② 준공(COD) 이후에 사후 참고용으로만 작성하는 선택 문서이다',
+            '③ 재무제표와 세금계산서만 기록하는 회계 문서이다'
+          ],
+          ans: 0,
+          ok: '✅ 완벽합니다! ICD와 Terminal Point 도면은 Split-Scope 프로젝트에서 클레임과 재시공을 막는 가장 강력한 기술 방패입니다.',
+          no: '❌ 오답입니다. 탭 3의 4단계 인터페이스 관리 파이프라인 중 STAGE 1(ICD)을 확인해 보세요!'
+        },
+        {
+          q: 'Q4. BMS–PCS–EMS 간 Modbus/IEC 61850 통신 맵핑에서 엔디안(Big vs Little Endian)이나 출력 부호(±)가 불일치할 때 발생할 수 있는 위험은?',
+          opts: [
+            '① 방전 지령이 충전으로 역동작하거나 10배 과출력·오계측으로 계통 그리드 코드 위반 및 보호 트립이 발생할 수 있다',
+            '② 통신 속도만 1% 느려질 뿐 전력 제어에는 전혀 영향이 없다',
+            '③ 변압기 권선비가 자동으로 변경된다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 엔디안·스케일·부호 불일치는 현장 SAT에서 가장 흔하면서도 치명적인 제어 오동작 원인입니다.',
+          no: '❌ 오답입니다. 탭 2의 [📡 통신 레지스터·엔디안 미매핑] 사고 카드를 확인해 보세요!'
+        },
+        {
+          q: 'Q5. 다자간(Owner·OEM·BOP·SI) 경계면 최초 가압(Energization) 시 설비 보호와 인명 안전을 병행하기 위한 올바른 절차는?',
+          opts: [
+            '① 전 참여사가 합동 LOTO·PTW 승인을 완료하고, 이종 전압 격벽 확인·양단 무전압 검전 및 E-Stop Fail-Safe 최종 시험을 통과한 뒤 가압한다',
+            '② BOP 시공사가 단독으로 판단해 다른 OEM 동의 없이 즉시 가압한다',
+            '③ 설비 보호 시험만 끝나면 인명 안전 LOTO 확인은 생략할 수 있다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 설비 보호와 인명 안전은 어느 하나를 우선시하는 것이 아니라 다자간 합동 LOTO·PTW·E-Stop 검증으로 반드시 병행되어야 합니다.',
+          no: '❌ 오답입니다. 탭 3의 다자간 합동 LOTO 5대 게이트 시뮬레이터를 확인해 보세요!'
+        }
+      ];
+
+      /* -----------------------------------------------------------------
+       * 2. 전역 시뮬레이션 상태
+       * ----------------------------------------------------------------- */
+      // Fisher–Yates: 정답의 원래 인덱스를 보기와 함께 이동합니다.
+      function shuffleQuizOptions(items) {
+        items.forEach(function (item) {
+          const order = item.opts.map(function (text, index) {
+            return { text: text.replace(/^[①②③④⑤⑥⑦⑧⑨⑩]\s*/, ''), correct: index === item.ans };
+          });
+          for (let i = order.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            const temp = order[i]; order[i] = order[j]; order[j] = temp;
+          }
+          item.opts = order.map(function (entry, i) { return '①②③④⑤⑥⑦⑧⑨⑩'[i] + ' ' + entry.text; });
+          item.ans = order.findIndex(function (entry) { return entry.correct; });
+        });
+      }
+
+      shuffleQuizOptions(QUIZ_DATA);
+
+      const state = {
+        activeTab: 'tab1',
+        paused: false,
+        lastTs: 0,
+        simTime: 0,
+
+        // Tab 1: DOR Matrix (10 x 5)
+        preset: 'split',
+        dor: PRESETS.split.map(function (r) { return r.slice(); }),
+
+        // Tab 2: 5 Interface Failures
+        faults: { estop: false, aux: false, comm: false, ct: false, term: false },
+        capex: 800,       // 억원
+        ldRate: 0.10,     // %/day
+
+        // Tab 3: ICD Pipeline, 5-Gate LOTO & 1ms SOE
+        pipeIdx: 0,
+        loto: [false, false, false, false, false],
+        energized: false,
+        soe: [],
+
+        // Tab 4: Checklist & Quiz
+        chk: new Array(8).fill(false),
+        quiz: [null, null, null, null, null]
+      };
+
+      /* -----------------------------------------------------------------
+       * 3. Canvas 참조 & HiDPI 리사이즈 (Hidden Tab width===0 방어)
+       * ----------------------------------------------------------------- */
+      const cvGantt = {
+        el: $('cvTab2Gantt'),
+        ctx: $('cvTab2Gantt') ? $('cvTab2Gantt').getContext('2d') : null,
+        w: 920,
+        h: 290
+      };
+
+      function resizeActiveCanvases() {
+        if (state.activeTab !== 'tab2' || !cvGantt.el || !cvGantt.ctx || !cvGantt.el.parentElement) return;
+        const r = cvGantt.el.parentElement.getBoundingClientRect();
+        if (r.width < 15 || r.height < 15) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        cvGantt.w = Math.max(10, r.width);
+        cvGantt.h = Math.max(10, r.height);
+        cvGantt.el.width = Math.floor(cvGantt.w * dpr);
+        cvGantt.el.height = Math.floor(cvGantt.h * dpr);
+        cvGantt.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      /* -----------------------------------------------------------------
+       * 4. 실시간 1ms SOE 감사 로그 & 토스트
+       * ----------------------------------------------------------------- */
+      function pushSoe(tabLbl, cat, sevCls, sevTxt, msg) {
+        const now = new Date();
+        const ts = now.toTimeString().slice(0, 8) + '.' + String(now.getMilliseconds()).padStart(3, '0');
+        state.soe.unshift({ ts: ts, tab: tabLbl, cat: cat, sevCls: sevCls, sevTxt: sevTxt, msg: msg });
+        if (state.soe.length > 30) state.soe.pop();
+        $('t3SoeBody').innerHTML = state.soe.map(function (r) {
+          return '<tr><td>' + r.ts + '</td><td>' + r.tab + '</td><td><strong>' + r.cat + '</strong></td><td><span class="sev-pill sev-' + r.sevCls + '">' + r.sevTxt + '</span></td><td>' + r.msg + '</td></tr>';
+        }).join('');
+      }
+
+      function showToast(msg) {
+        $('toastMsg').textContent = msg;
+        $('toastBar').classList.add('show');
+      }
+
+      /* -----------------------------------------------------------------
+       * 5. [TAB 1] DOR 매트릭스 평가, KPI, SVG 경계선 및 수식 로그
+       * ----------------------------------------------------------------- */
+      function evalDorRow(row) {
+        const owners = row.filter(function (v) { return v === 'S+I'; }).length;
+        const hasS = row.some(function (v) { return v === 'S' || v === 'S+I'; });
+        const hasI = row.some(function (v) { return v === 'I' || v === 'S+I'; });
+        const hasT = row.some(function (v) { return v === 'T' || v === 'S+I'; });
+        const activeCnt = row.filter(function (v) { return v !== '-' && v !== 'R'; }).length;
+
+        if (owners > 1) return 'dup';
+        if (activeCnt === 0 || (!hasS && !hasI && !hasT)) return 'gap';
+        return 'ok';
+      }
+
+      function calcDorSummary() {
+        let gaps = 0, dups = 0;
+        const bndState = { grid: 'ok', cable: 'ok', power: 'ok', estop: 'ok', comm: 'ok' };
+        const rowStats = state.dor.map(function (row, idx) {
+          const st = evalDorRow(row);
+          if (st === 'gap') gaps += 1;
+          else if (st === 'dup') dups += 1;
+          const b = WORK_ITEMS[idx].bnd;
+          if (st === 'gap') bndState[b] = 'gap';
+          else if (st === 'dup' && bndState[b] !== 'gap') bndState[b] = 'dup';
+          return st;
+        });
+
+        const claimEok = gaps * 15.0 + dups * 6.5;
+        const delayWk = gaps * 4.0 + dups * 1.5;
+        const score = Math.max(0, 100 - gaps * 14 - dups * 8);
+        const grade = score >= 95 ? 'S' : (score >= 85 ? 'A' : (score >= 70 ? 'B' : (score >= 55 ? 'C' : 'F')));
+        return { gaps: gaps, dups: dups, claimEok: claimEok, delayWk: delayWk, score: score, grade: grade, rowStats: rowStats, bndState: bndState };
+      }
+
+      function renderTab1() {
+        const s = calcDorSummary();
+
+        // 5 KPI Cards
+        $('t1KpiGaps').textContent = s.gaps + ' 건';
+        $('t1KpiGaps').style.color = s.gaps > 0 ? 'var(--rose)' : 'var(--emerald)';
+        $('t1KpiGapSub').textContent = s.gaps > 0 ? '🚨 주관사 누락 (클레임 위험)' : '✅ 공백 0건 (완벽)';
+
+        $('t1KpiDups').textContent = s.dups + ' 건';
+        $('t1KpiDups').style.color = s.dups > 0 ? 'var(--amber)' : 'var(--emerald)';
+
+        $('t1KpiCost').textContent = s.claimEok.toFixed(1) + ' 억원';
+        $('t1KpiCost').style.color = s.claimEok > 0 ? 'var(--amber)' : 'var(--emerald)';
+
+        $('t1KpiDelay').textContent = s.delayWk.toFixed(1) + ' 주';
+        $('t1KpiDelay').style.color = s.delayWk > 0 ? 'var(--amber)' : 'var(--emerald)';
+
+        $('t1KpiScore').textContent = s.score + ' 점 (' + s.grade + '등급)';
+        $('t1KpiScore').style.color = s.score >= 85 ? 'var(--emerald)' : (s.score >= 70 ? 'var(--cyan)' : 'var(--rose)');
+
+        $('t1TopBadge').textContent = (s.gaps === 0 && s.dups === 0 ? '✅ DOR 완결 ' : '⚠️ 인터페이스 리스크 ') + '· 공백 ' + s.gaps + '건 · 중복 ' + s.dups + '건 (점수 ' + s.score + '점 · ' + s.grade + '등급)';
+        $('t1TopBadge').className = 'badge mono ' + (s.gaps > 0 ? 'badge-err' : (s.dups > 0 ? 'badge-warn' : 'badge-ok'));
+
+        // DOR Table Render
+        $('t1DorBody').innerHTML = WORK_ITEMS.map(function (item, rIdx) {
+          const st = s.rowStats[rIdx];
+          const trCls = st === 'gap' ? 'row-gap' : (st === 'dup' ? 'row-dup' : 'row-ok');
+          const cells = state.dor[rIdx].map(function (val, cIdx) {
+            const cls = val === '-' ? '' : (val === 'S+I' ? 'r-SI' : 'r-' + val);
+            return '<td><button type="button" class="dor-cell-btn ' + cls + '" data-r="' + rIdx + '" data-c="' + cIdx + '">' + ROLE_LBL[val] + '</button></td>';
+          }).join('');
+          const statHtml = st === 'ok'
+            ? '<span class="badge badge-ok" style="padding:2px 8px; font-size:0.7rem;">✅ 정상 (명확)</span>'
+            : (st === 'gap'
+              ? '<span class="badge badge-err" style="padding:2px 8px; font-size:0.7rem;">🚨 공백</span><button type="button" class="row-fix-btn" data-fix-r="' + rIdx + '">자동 보정</button>'
+              : '<span class="badge badge-warn" style="padding:2px 8px; font-size:0.7rem;">⚠️ 중복</span><button type="button" class="row-fix-btn" data-fix-r="' + rIdx + '">자동 보정</button>');
+          return '<tr class="' + trCls + '"><td>' + item.name + '</td>' + cells + '<td>' + statHtml + '</td></tr>';
+        }).join('');
+
+        $('t1DorBody').querySelectorAll('.dor-cell-btn').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            const r = Number(btn.dataset.r), c = Number(btn.dataset.c);
+            const cur = state.dor[r][c];
+            const nxt = ROLES[(ROLES.indexOf(cur) + 1) % ROLES.length];
+            state.dor[r][c] = nxt;
+            pushSoe('TAB 1', 'DOR-EDIT', 'info', 'UPDATE', WORK_ITEMS[r].name.split('(')[0] + ' → 역할 변경(' + nxt + ')');
+            renderTab1();
+          });
+        });
+
+        $('t1DorBody').querySelectorAll('[data-fix-r]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            const r = Number(btn.dataset.fixR);
+            state.dor[r] = WORK_ITEMS[r].fix.slice();
+            pushSoe('TAB 1', 'DOR-FIX', 'ok', 'FIXED', WORK_ITEMS[r].name.split('(')[0] + ' 책임 공백/중복 자동 보정 완료');
+            renderTab1();
+          });
+        });
+
+        // Math Log
+        $('t1MathLog').innerHTML =
+          '<div class="log-row"><strong>① DOR 완성도 점수:</strong> 100 − (공백 ' + s.gaps + '건 × 14점) − (중복 ' + s.dups + '건 × 8점) = <strong>' + s.score + '점 (' + s.grade + '등급)</strong></div>' +
+          '<div class="log-row ' + (s.gaps > 0 ? 'err' : (s.dups > 0 ? 'warn' : 'ok')) + '"><strong>② 예상 클레임(VO) &amp; 공기 지연:</strong> 클레임 = ' + s.gaps + '×15.0억 + ' + s.dups + '×6.5억 = <strong>' + s.claimEok.toFixed(1) + ' 억원</strong> | 지연 = ' + s.gaps + '×4.0주 + ' + s.dups + '×1.5주 = <strong>' + s.delayWk.toFixed(1) + ' 주</strong></div>';
+
+        updateTab1Svg(s.bndState);
+      }
+
+      function updateTab1Svg(bndState) {
+        const map = [
+          { id: 'bndGrid',  key: 'grid',  x1: 174, y1: 88,  x2: 246, y2: 88,  lbl: 'Grid' },
+          { id: 'bndCable', key: 'cable', x1: 406, y1: 78,  x2: 516, y2: 78,  lbl: 'Cable/Aux' },
+          { id: 'bndPower', key: 'power', x1: 596, y1: 116, x2: 596, y2: 152, lbl: 'DC/AC' },
+          { id: 'bndEstop', key: 'estop', x1: 406, y1: 184, x2: 516, y2: 184, lbl: 'E-Stop' },
+          { id: 'bndComm',  key: 'comm',  x1: 676, y1: 132, x2: 778, y2: 132, lbl: '61850/Comm' }
+        ];
+        const pulse = Math.sin(state.simTime * 14) > 0;
+        const u = (state.simTime * 0.75) % 1;
+        let dotsHtml = '', badgeHtml = '';
+
+        map.forEach(function (b) {
+          const st = bndState[b.key];
+          const col = st === 'gap' ? '#f43f5e' : (st === 'dup' ? '#f59e0b' : '#10b981');
+          const el = $(b.id);
+          if (el) {
+            el.setAttribute('stroke', col);
+            el.setAttribute('stroke-width', st === 'ok' ? '4' : (pulse ? '5.5' : '3.5'));
+            el.setAttribute('stroke-dasharray', st === 'ok' ? 'none' : '6 4');
+          }
+          const px = b.x1 + (b.x2 - b.x1) * u;
+          const py = b.y1 + (b.y2 - b.y1) * u;
+          dotsHtml += '<circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="4.5" fill="' + col + '" stroke="#ffffff" stroke-width="1.2"/>';
+
+          const mx = (b.x1 + b.x2) / 2, my = (b.y1 + b.y2) / 2;
+          if (st !== 'ok') {
+            const tag = st === 'gap' ? 'GAP!' : 'CONFLICT!';
+            badgeHtml += '<rect x="' + (mx - 32).toFixed(1) + '" y="' + (my - 19).toFixed(1) + '" width="64" height="16" rx="5" fill="' + col + '"/>';
+            badgeHtml += '<text x="' + mx.toFixed(1) + '" y="' + (my - 8).toFixed(1) + '" text-anchor="middle" fill="#0f172a" font-size="8" font-weight="900" class="mono">' + tag + '</text>';
+          }
+        });
+        $('t1ArchParticles').innerHTML = dotsHtml;
+        $('t1ArchBadges').innerHTML = badgeHtml;
+      }
+
+      /* -----------------------------------------------------------------
+       * 6. [TAB 2] 5대 현장 인터페이스 누락 사고 시뮬레이터 & Gantt/Cost Canvas
+       * ----------------------------------------------------------------- */
+      function calcTab2Summary() {
+        const active = FAULTS.filter(function (f) { return !!state.faults[f.id]; });
+        const scale = state.capex / 800; // CAPEX proportional factor
+        let voCost = 0, standByCost = 0, delayWk = 0;
+
+        active.forEach(function (f) {
+          voCost += f.voBase * (0.65 + 0.35 * scale);
+          standByCost += f.delayWk * 1.4; // 크레인/인력 대기비
+          delayWk += f.delayWk;
+        });
+
+        // 복합 사고 시 일부 병렬 지연 흡수 (0.85배)
+        if (active.length >= 3) delayWk *= 0.85;
+        const delayDays = Math.round(delayWk * 7);
+        const dailyLd = state.capex * (state.ldRate / 100);
+        const totalLd = dailyLd * delayDays;
+        const totalLoss = voCost + standByCost + totalLd;
+
+        return { active: active, voCost: voCost, standByCost: standByCost, delayWk: delayWk, delayDays: delayDays, dailyLd: dailyLd, totalLd: totalLd, totalLoss: totalLoss };
+      }
+
+      function renderTab2() {
+        const s = calcTab2Summary();
+
+        $('t2ValCapex').textContent = state.capex.toLocaleString() + ' 억원';
+        $('t2ValLd').textContent = state.ldRate.toFixed(2) + ' %/day (' + s.dailyLd.toFixed(2) + '억/일)';
+
+        $('t2FaultGrid').innerHTML = FAULTS.map(function (f) {
+          const on = !!state.faults[f.id];
+          return '<button type="button" class="fault-card ' + (on ? 'active' : '') + '" data-fid="' + f.id + '">' +
+            '<div class="fault-top"><span>+' + f.delayWk + '주 · VO ' + f.voBase + '억</span><span class="fault-pill ' + (on ? 'err' : 'ok') + '">' + (on ? 'FAULT ON' : '정상') + '</span></div>' +
+            '<div class="fault-title">' + f.title + '</div>' +
+            '<div class="fault-desc">' + f.desc + '</div>' +
+          '</button>';
+        }).join('');
+
+        $('t2FaultGrid').querySelectorAll('[data-fid]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            const id = btn.dataset.fid;
+            state.faults[id] = !state.faults[id];
+            const f = FAULTS.find(function (x) { return x.id === id; });
+            pushSoe('TAB 2', 'FAULT-INJ', state.faults[id] ? 'err' : 'ok', state.faults[id] ? 'INJECT' : 'FIX',
+              f.short + (state.faults[id] ? ' 사고 주입!' : ' 정상 복구'));
+            renderTab2();
+            renderTab3Loto();
+          });
+        });
+
+        const hasFault = s.active.length > 0;
+        $('t2TopBadge').textContent = hasFault
+          ? ('🚨 인터페이스 사고 ' + s.active.length + '건 활성 (지연 +' + s.delayWk.toFixed(1) + '주 · 총 손실 ' + s.totalLoss.toFixed(1) + '억원)')
+          : '✅ 인터페이스 정상 (지연 0주 · 손실 0.0억원)';
+        $('t2TopBadge').className = 'badge mono ' + (hasFault ? 'badge-err' : 'badge-ok');
+        $('t2ChartTag').textContent = '총 지연 +' + s.delayWk.toFixed(1) + '주 (' + s.delayDays + '일) · 총 손실 ' + s.totalLoss.toFixed(1) + '억원';
+        $('t2ChartTag').className = 'badge mono ' + (hasFault ? 'badge-err' : 'badge-ok');
+
+        // Impact Log
+        if (!hasFault) {
+          $('t2ImpactLog').innerHTML = '<div class="log-row ok"><strong>✅ 정상 상태:</strong> 현재 활성화된 인터페이스 누락 사고가 없습니다. 상단 5대 사고 카드를 클릭해 파급 리스크를 확인해 보세요.</div>';
+        } else {
+          $('t2ImpactLog').innerHTML = s.active.map(function (f) {
+            return '<div class="log-row err"><strong>[' + f.short + ']</strong> ' + f.mismatch + ' → <strong>해결책:</strong> ' + f.fixTxt + '</div>';
+          }).join('') +
+          '<div class="log-row warn"><strong>💰 누적 손실 합계:</strong> 재시공 VO(' + s.voCost.toFixed(1) + '억) + 대기비(' + s.standByCost.toFixed(1) + '억) + 지체상금 LD(' + s.delayDays + '일 × ' + s.dailyLd.toFixed(2) + '억 = ' + s.totalLd.toFixed(1) + '억) = <strong>총 ' + s.totalLoss.toFixed(1) + ' 억원</strong></div>';
+        }
+
+        drawTab2CrossSvg();
+        drawTab2GanttCanvas(s);
+      }
+
+      function drawTab2CrossSvg() {
+        const xs = [110, 300, 490, 680, 870];
+        let nodes = '', fx = '';
+        const u = (state.simTime * 1.1) % 1;
+        const spark = Math.sin(state.simTime * 32) > 0;
+
+        FAULTS.forEach(function (f, idx) {
+          const cx = xs[idx];
+          const on = !!state.faults[f.id];
+          const col = on ? '#f43f5e' : '#10b981';
+
+          nodes += '<rect x="' + (cx - 76) + '" y="48" width="152" height="148" rx="10" fill="#1e293b" stroke="' + col + '" stroke-width="' + (on ? '2.6' : '1.8') + '"/>';
+          nodes += '<text x="' + cx + '" y="72" text-anchor="middle" fill="' + (on ? '#fda4af' : '#6ee7b7') + '" font-size="9.5" font-weight="900">' + f.short + '</text>';
+          nodes += '<line x1="' + (cx - 56) + '" y1="114" x2="' + (cx + 56) + '" y2="114" stroke="' + col + '" stroke-width="3.5" ' + (on ? 'stroke-dasharray="5 3"' : '') + '/>';
+          nodes += '<text x="' + cx + '" y="146" text-anchor="middle" fill="' + (on ? '#fde047' : '#94a3b8') + '" font-size="8" font-weight="900" class="mono">' + (on ? f.mismatch : 'INTERFACE OK') + '</text>';
+          nodes += '<text x="' + cx + '" y="176" text-anchor="middle" fill="#cbd5e1" font-size="8" font-weight="800">' + (on ? ('+' + f.delayWk + '주 지연') : '정상 신호 통과') + '</text>';
+
+          if (on) {
+            if (spark) {
+              fx += '<circle cx="' + cx + '" cy="114" r="14" fill="rgba(244,63,94,0.45)" stroke="#fde047" stroke-width="2"/>';
+              fx += '<text x="' + cx + '" y="119" text-anchor="middle" font-size="14">⚡</text>';
+            }
+          } else {
+            const px = (cx - 54) + u * 108;
+            fx += '<circle cx="' + px.toFixed(1) + '" cy="114" r="4" fill="#38bdf8" stroke="#fff" stroke-width="1"/>';
+          }
+        });
+        $('t2CrossNodes').innerHTML = nodes;
+        $('t2CrossFx').innerHTML = fx;
+      }
+
+      function drawTab2GanttCanvas(s) {
+        if (!cvGantt.ctx || cvGantt.w < 20) return;
+        const ctx = cvGantt.ctx, w = cvGantt.w, h = cvGantt.h;
+        ctx.clearRect(0, 0, w, h);
+
+        const padL = 115, padR = 26, padT = 22;
+        const pw = w - padL - padR;
+
+        // Top Half: 24-week Gantt + Delay
+        const maxWk = Math.max(28, Math.ceil(24 + s.delayWk + 2));
+        const xOfW = function (wk) { return padL + (wk / maxWk) * pw; };
+        const phases = [
+          { lbl: '1. 기본/상세설계', s: 0,  e: 6,  col: '#38bdf8' },
+          { lbl: '2. 기자재 조달',   s: 4,  e: 14, col: '#a78bfa' },
+          { lbl: '3. 토목/설치',     s: 11, e: 19, col: '#10b981' },
+          { lbl: '4. Cold/Hot SAT',  s: 18, e: 24, col: '#f59e0b' }
+        ];
+
+        // 24주 목표 COD 선
+        const x24 = xOfW(24);
+        ctx.save(); ctx.strokeStyle = '#fde047'; ctx.lineWidth = 1.6; ctx.setLineDash([4, 4]);
+        ctx.beginPath(); ctx.moveTo(x24, padT); ctx.lineTo(x24, 152); ctx.stroke(); ctx.restore();
+        ctx.fillStyle = '#fde047'; ctx.font = '800 9px ui-monospace, monospace'; ctx.textAlign = 'center';
+        ctx.fillText('목표 COD (24주)', x24, 15);
+
+        phases.forEach(function (ph, idx) {
+          const y = padT + 8 + idx * 30;
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '800 9.5px sans-serif'; ctx.textAlign = 'right';
+          ctx.fillText(ph.lbl, padL - 10, y + 13);
+
+          const x1 = xOfW(ph.s), x2 = xOfW(ph.e);
+          ctx.fillStyle = ph.col;
+          ctx.fillRect(x1, y, Math.max(4, x2 - x1), 18);
+
+          if (idx === 3 && s.delayWk > 0) {
+            const xd = xOfW(24 + s.delayWk);
+            ctx.fillStyle = '#f43f5e';
+            ctx.fillRect(x2, y, Math.max(4, xd - x2), 18);
+            ctx.fillStyle = '#fda4af'; ctx.font = '900 9.5px ui-monospace, monospace'; ctx.textAlign = 'left';
+            ctx.fillText('+' + s.delayWk.toFixed(1) + '주 지연!', xd + 6, y + 13);
+          }
+        });
+
+        // Divider
+        ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.moveTo(16, 166); ctx.lineTo(w - 16, 166); ctx.stroke();
+
+        // Bottom Half: Stacked Cost Breakdown Bar
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '900 10px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('💰 누적 손실 비용 구성 (재시공 VO · 크레인/인력 대기비 · 지체상금 LD)', 20, 188);
+
+        const barY = 204, barH = 38;
+        const maxCost = Math.max(80, s.totalLoss * 1.15);
+        if (s.totalLoss <= 0.01) {
+          ctx.fillStyle = 'rgba(16,185,129,0.22)'; ctx.fillRect(padL, barY, pw, barH);
+          ctx.fillStyle = '#6ee7b7'; ctx.font = '900 11px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText('✅ 누적 인터페이스 손실 0.0 억원 (정상)', padL + pw / 2, barY + 23);
+        } else {
+          const wVo = (s.voCost / maxCost) * pw;
+          const wSt = (s.standByCost / maxCost) * pw;
+          const wLd = (s.totalLd / maxCost) * pw;
+          ctx.fillStyle = '#38bdf8'; ctx.fillRect(padL, barY, wVo, barH);
+          ctx.fillStyle = '#f59e0b'; ctx.fillRect(padL + wVo, barY, wSt, barH);
+          ctx.fillStyle = '#f43f5e'; ctx.fillRect(padL + wVo + wSt, barY, wLd, barH);
+
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 10px ui-monospace, monospace'; ctx.textAlign = 'left';
+          ctx.fillText('VO ' + s.voCost.toFixed(1) + '억 + 대기 ' + s.standByCost.toFixed(1) + '억 + LD ' + s.totalLd.toFixed(1) + '억 = 총 ' + s.totalLoss.toFixed(1) + '억원', padL, barY + barH + 18);
+        }
+      }
+
+      /* -----------------------------------------------------------------
+       * 7. [TAB 3] ICD 4단계 파이프라인 & 다자간 5-Gate LOTO 시뮬레이터
+       * ----------------------------------------------------------------- */
+      function renderTab3Pipe() {
+        $('t3PipeGrid').innerHTML = PIPE_STAGES.map(function (st, idx) {
+          const on = idx === state.pipeIdx;
+          return '<button type="button" class="pipe-step ' + (on ? 'active' : '') + '" data-pidx="' + idx + '">' +
+            '<span class="pipe-num mono">' + st.num + '</span>' +
+            '<span class="pipe-title">' + st.title + '</span>' +
+            '<span class="pipe-sub">' + st.sub + '</span></button>';
+        }).join('');
+
+        $('t3PipeGrid').querySelectorAll('[data-pidx]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            state.pipeIdx = Number(btn.dataset.pidx);
+            renderTab3Pipe();
+          });
+        });
+        $('t3PipeDetail').innerHTML = PIPE_STAGES[state.pipeIdx].detail;
+      }
+
+      function renderTab3Loto() {
+        const doneCnt = state.loto.filter(Boolean).length;
+        $('t3LotoGrid').innerHTML = LOTO_GATES.map(function (g, idx) {
+          const on = state.loto[idx];
+          return '<button type="button" class="loto-gate ' + (on ? 'ready' : '') + '" data-gidx="' + idx + '">' +
+            '<span class="loto-gate-num mono">' + g.num + '</span>' +
+            '<span class="loto-gate-title">' + g.title + '</span>' +
+            '<span class="loto-gate-stat mono">' + (on ? '✅ 확인 완료' : '⬜ 미확인') + '</span></button>';
+        }).join('');
+
+        $('t3LotoGrid').querySelectorAll('[data-gidx]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            const idx = Number(btn.dataset.gidx);
+            state.loto[idx] = !state.loto[idx];
+            state.energized = false;
+            pushSoe('TAB 3', 'LOTO-GATE', state.loto[idx] ? 'ok' : 'warn', state.loto[idx] ? 'READY' : 'OPEN',
+              LOTO_GATES[idx].title + (state.loto[idx] ? ' 확인 완료' : ' 확인 취소'));
+            renderTab3Loto();
+          });
+        });
+
+        $('t3TopBadge').textContent = state.energized
+          ? '✅ 경계면 최초 가압(Energization) 안전 완료!'
+          : ('⚠️ 최초 가압 대기 (5대 안전 게이트 중 ' + doneCnt + ' / 5 확인)');
+        $('t3TopBadge').className = 'badge mono ' + (state.energized ? 'badge-ok' : 'badge-warn');
+      }
+
+      /* -----------------------------------------------------------------
+       * 8. [TAB 4] 체크리스트 & 5문제 퀴즈 + CSV 내보내기
+       * ----------------------------------------------------------------- */
+      function renderChecklist() {
+        $('t4ChkGrid').innerHTML = CHK_ITEMS.map(function (t, i) {
+          const on = state.chk[i];
+          return '<label class="chk-item ' + (on ? 'done' : '') + '"><input type="checkbox" data-chk="' + i + '"' + (on ? ' checked' : '') + ' /><span>' + t + '</span></label>';
+        }).join('');
+        $('t4ChkGrid').querySelectorAll('input').forEach(function (cb) {
+          cb.addEventListener('change', function () {
+            state.chk[Number(cb.dataset.chk)] = cb.checked;
+            renderChecklist();
+          });
+        });
+        const done = state.chk.filter(Boolean).length;
+        const pct = Math.round((done / CHK_ITEMS.length) * 100);
+        $('t4ChkBadge').textContent = '점검 완료: ' + done + ' / ' + CHK_ITEMS.length + ' (' + pct + '%)';
+        $('t4ChkBar').style.width = pct + '%';
+      }
+
+      function renderQuiz() {
+        $('t4QuizGrid').innerHTML = QUIZ_DATA.map(function (item, qi) {
+          const picked = state.quiz[qi];
+          const done = picked !== null;
+          const isOk = picked === item.ans;
+          const opts = item.opts.map(function (txt, oi) {
+            let cls = 'quiz-opt';
+            if (done) {
+              if (oi === item.ans) cls += ' correct';
+              else if (oi === picked) cls += ' wrong';
+            }
+            return '<button type="button" class="' + cls + '" data-q="' + qi + '" data-o="' + oi + '"' + (done ? ' disabled' : '') + '>' + txt + '</button>';
+          }).join('');
+          return '<div class="quiz-card ' + (qi === 4 ? 'span-2' : '') + '"><div class="quiz-q">' + item.q + '</div><div class="quiz-opts">' + opts + '</div><div class="quiz-fb ' + (done ? (isOk ? 'show ok' : 'show no') : '') + '">' + (done ? (isOk ? item.ok : item.no) : '') + '</div></div>';
+        }).join('');
+
+        $('t4QuizGrid').querySelectorAll('.quiz-opt').forEach(function (b) {
+          b.addEventListener('click', function () {
+            const qi = Number(b.dataset.q), oi = Number(b.dataset.o);
+            if (state.quiz[qi] !== null) return;
+            state.quiz[qi] = oi;
+            renderQuiz();
+          });
+        });
+
+        const doneCnt = state.quiz.filter(function (v) { return v !== null; }).length;
+        const score = state.quiz.reduce(function (a, v, i) { return a + (v === QUIZ_DATA[i].ans ? 1 : 0); }, 0);
+        $('t4QuizScore').textContent = doneCnt < 5
+          ? '📝 5문제를 모두 풀어 보세요! (' + doneCnt + ' / 5 완료 · 현재 ' + score + '점)'
+          : (score === 5 ? '🏆 5 / 5점 만점! [S등급] EPC·BOP·SI DOR & 인터페이스 관리 마스터! 🎉' : '🥇 최종 점수: ' + score + ' / 5점!');
+      }
+
+      function exportCsvReport() {
+        try {
+          const s1 = calcDorSummary();
+          const s2 = calcTab2Summary();
+          const esc = function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; };
+          const rows = [
+            ['구분', '항목', '결과 / 상태', '비고'],
+            ['DOR 요약', '책임 공백 / 중복', s1.gaps + '건 / ' + s1.dups + '건', '완성도 ' + s1.score + '점 (' + s1.grade + '등급)'],
+            ['DOR 리스크', '예상 클레임 / 공기 지연', s1.claimEok.toFixed(1) + '억원 / ' + s1.delayWk.toFixed(1) + '주', '프리셋: ' + state.preset],
+            ['현장 사고', '활성 인터페이스 사고', s2.active.length + '건', '총 손실 ' + s2.totalLoss.toFixed(1) + '억원 (LD ' + s2.totalLd.toFixed(1) + '억)'],
+            ['다자간 안전', '5-Gate LOTO 확인', state.loto.filter(Boolean).length + ' / 5 완료', state.energized ? '최초 가압 승인 완료' : '가압 대기']
+          ];
+          const csv = '\uFEFF' + rows.map(function (r) { return r.map(esc).join(','); }).join('\r\n');
+          const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url; a.download = 'bess_dor_interface_risk_report.csv';
+          document.body.appendChild(a); a.click(); document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast('📥 DOR 리스크 리포트 CSV 파일(bess_dor_interface_risk_report.csv)을 다운로드했습니다.');
+          pushSoe('GLOBAL', 'REPORT', 'ok', 'EXPORT', 'DOR & 인터페이스 리스크 CSV 리포트 내보내기 완료');
+        } catch (err) {
+          console.error('CSV Export Error:', err);
+        }
+      }
+
+      /* -----------------------------------------------------------------
+       * 9. try/catch 보호 60fps 메인 루프 & 이벤트 바인딩
+       * ----------------------------------------------------------------- */
+      function mainLoop(ts) {
+        try {
+          if (!state.lastTs) state.lastTs = ts;
+          const rawDt = Math.min((ts - state.lastTs) / 1000, 0.05);
+          state.lastTs = ts;
+          const dt = state.paused ? 0 : rawDt;
+          state.simTime += dt;
+
+          if (state.activeTab === 'tab1') updateTab1Svg(calcDorSummary().bndState);
+          else if (state.activeTab === 'tab2') drawTab2CrossSvg();
+        } catch (err) {
+          console.error('DOR Simulator Loop Error:', err);
+        }
+        requestAnimationFrame(mainLoop);
+      }
+
+      $('btnGlobalPause').addEventListener('click', function () {
+        state.paused = !state.paused;
+        this.classList.toggle('is-paused', state.paused);
+        this.textContent = state.paused ? '▶ 재생' : '⏸ 일시정지';
+      });
+
+      $('btnResetAll').addEventListener('click', function () {
+        state.preset = 'split';
+        state.dor = PRESETS.split.map(function (r) { return r.slice(); });
+        state.faults = { estop: false, aux: false, comm: false, ct: false, term: false };
+        state.capex = 800; state.ldRate = 0.10;
+        state.loto = [false, false, false, false, false]; state.energized = false;
+        $('t2SlCapex').value = 800; $('t2SlLd').value = 10;
+        $('t3EnergizeBanner').className = 'energize-banner';
+        $('t3EnergizeBanner').innerHTML = '<span>⚠️ 5개 다자간 안전 게이트를 모두 확인하고 탭 2의 치명적 인터페이스 결함이 없어야 최초 가압이 승인됩니다.</span>';
+        pushSoe('GLOBAL', 'SYSTEM', 'info', 'RESET', '전 탭 DOR 매트릭스·사고·LOTO 초기화 완료');
+        renderTab1(); renderTab2(); renderTab3Loto();
+      });
+
+      $('btnExportCsv').addEventListener('click', exportCsvReport);
+      $('btnCloseToast').addEventListener('click', function () {
+        $('toastBar').classList.remove('show');
+      });
+
+      document.querySelectorAll('.tab-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const target = btn.dataset.tab;
+          state.activeTab = target;
+          document.querySelectorAll('.tab-btn').forEach(function (b) {
+            const on = b.dataset.tab === target;
+            b.classList.remove('active-tab1', 'active-tab2', 'active-tab3', 'active-tab4');
+            if (on) b.classList.add('active-' + target);
+            b.setAttribute('aria-selected', String(on));
+          });
+          document.querySelectorAll('.tab-panel').forEach(function (p) {
+            p.classList.toggle('active', p.id === target);
+          });
+          resizeActiveCanvases();
+          if (target === 'tab1') renderTab1();
+          else if (target === 'tab2') renderTab2();
+        });
+      });
+
+      // Tab 1 Presets & Auto-fix
+      document.querySelectorAll('[data-t1-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const p = btn.dataset.t1Pre;
+          state.preset = p;
+          state.dor = PRESETS[p].map(function (r) { return r.slice(); });
+          document.querySelectorAll('[data-t1-pre]').forEach(function (b) {
+            b.classList.toggle('active-cyan', b === btn);
+          });
+          pushSoe('TAB 1', 'PRESET', 'info', p.toUpperCase(), '계약 모델 프리셋 적용: ' + btn.textContent.trim());
+          renderTab1();
+        });
+      });
+
+      $('t1BtnAutoFixAll').addEventListener('click', function () {
+        WORK_ITEMS.forEach(function (item, idx) {
+          state.dor[idx] = item.fix.slice();
+        });
+        pushSoe('TAB 1', 'AUTO-FIX', 'ok', '100-PTS', '전체 10대 공종 책임 공백·중복 자동 보정 완료 (100점)');
+        renderTab1();
+      });
+
+      // Tab 2 Controls
+      $('t2BtnWorst').addEventListener('click', function () {
+        FAULTS.forEach(function (f) { state.faults[f.id] = true; });
+        pushSoe('TAB 2', 'WORST-CASE', 'err', '5-FAULTS', '💥 5대 현장 인터페이스 누락 사고 동시 주입!');
+        renderTab2(); renderTab3Loto();
+      });
+
+      $('t2BtnClear').addEventListener('click', function () {
+        FAULTS.forEach(function (f) { state.faults[f.id] = false; });
+        pushSoe('TAB 2', 'RECOVERY', 'ok', 'CLEAR', '전체 현장 인터페이스 사고 정상 복구');
+        renderTab2(); renderTab3Loto();
+      });
+
+      $('t2SlCapex').addEventListener('input', function () { state.capex = Number(this.value); renderTab2(); });
+      $('t2SlLd').addEventListener('input', function () { state.ldRate = Number(this.value) / 100; renderTab2(); });
+
+      // Tab 3 Energization & LOTO
+      $('t3BtnEnergize').addEventListener('click', function () {
+        const allLoto = state.loto.every(Boolean);
+        const critFaults = FAULTS.filter(function (f) { return f.crit && state.faults[f.id]; });
+
+        if (!allLoto) {
+          state.energized = false;
+          $('t3EnergizeBanner').className = 'energize-banner err';
+          $('t3EnergizeBanner').innerHTML = '<span>🚨 [SAFETY INTERLOCK BLOCK!] 5대 다자간 LOTO/PTW 게이트 중 미확인 항목이 있어 최초 가압이 차단되었습니다!</span>';
+          pushSoe('TAB 3', 'ENERGIZE', 'err', 'BLOCKED', '다자간 LOTO 미완료로 최초 가압 인터록 차단');
+        } else if (critFaults.length > 0) {
+          state.energized = false;
+          $('t3EnergizeBanner').className = 'energize-banner err';
+          $('t3EnergizeBanner').innerHTML = '<span>🚨 [SAFETY INTERLOCK BLOCK!] 탭 2에 치명적 인터페이스 결함(' + critFaults.map(function (x) { return x.short; }).join(', ') + ')이 남아 있어 가압이 차단되었습니다!</span>';
+          pushSoe('TAB 3', 'ENERGIZE', 'err', 'BLOCKED', '치명적 인터페이스 결함 미해소로 최초 가압 차단');
+        } else {
+          state.energized = true;
+          $('t3EnergizeBanner').className = 'energize-banner ok';
+          $('t3EnergizeBanner').innerHTML = '<span>✅ [최초 가압 성공!] 5대 다자간 합동 LOTO·PTW 및 인터페이스 무결성 검증을 모두 통과해 안전하게 최초 가압을 완료했습니다!</span>';
+          pushSoe('TAB 3', 'ENERGIZE', 'ok', 'SUCCESS', '다자간 경계면 최초 가압(Energization) 안전 완료!');
+        }
+        renderTab3Loto();
+      });
+
+      $('t3BtnLotoReset').addEventListener('click', function () {
+        state.loto = [false, false, false, false, false];
+        state.energized = false;
+        $('t3EnergizeBanner').className = 'energize-banner';
+        $('t3EnergizeBanner').innerHTML = '<span>⚠️ 5개 다자간 안전 게이트를 모두 확인하고 탭 2의 치명적 인터페이스 결함이 없어야 최초 가압이 승인됩니다.</span>';
+        pushSoe('TAB 3', 'LOTO', 'info', 'RESET', '5대 LOTO 게이트 초기화');
+        renderTab3Loto();
+      });
+
+      $('t3BtnClearSoe').addEventListener('click', function () {
+        state.soe = [];
+        $('t3SoeBody').innerHTML = '';
+        pushSoe('TAB 3', 'SOE', 'info', 'CLEAR', '감사 로그 초기화');
+      });
+
+      // Tab 4 Quiz Reset
+      $('t4BtnQuizReset').addEventListener('click', function () {
+        shuffleQuizOptions(QUIZ_DATA);
+        state.quiz = [null, null, null, null, null];
+        renderQuiz();
+      });
+
+      window.addEventListener('resize', function () {
+        resizeActiveCanvases();
+        if (state.activeTab === 'tab2') renderTab2();
+      });
+
+      // 초기 실행
+      pushSoe('SYSTEM', 'INIT', 'ok', 'READY', 'EPC · BOP · SI 책임분계(DOR) & 인터페이스 리스크 관리 체험실 가동');
+      renderTab1();
+      renderTab2();
+      renderTab3Pipe();
+      renderTab3Loto();
+      renderChecklist();
+      renderQuiz();
+      resizeActiveCanvases();
+      requestAnimationFrame(mainLoop);
+    });
+  </script>
+</body>
+</html>
