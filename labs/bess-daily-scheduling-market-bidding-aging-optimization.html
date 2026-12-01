@@ -1,0 +1,2051 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>📈 [고급 심화 17] BESS 일간 충·방전 스케줄링 · 시장 입찰 &amp; 배터리 열화(Aging) 최적화 체험실</title>
+  <style>
+    /* =====================================================================
+     * 1. 다크 인더스트리얼 SCADA/EMS 디자인 토큰 & 기본 리셋 (외부 CDN 0%)
+     * ===================================================================== */
+    :root {
+      --bg-page: #0b1120;
+      --bg-card: #111827;
+      --bg-panel: #1e293b;
+      --bg-soft: #0f172a;
+      --border: #334155;
+      --border-hi: #475569;
+
+      --text-main: #f8fafc;
+      --text-sub: #cbd5e1;
+      --text-muted: #94a3b8;
+
+      --cyan: #38bdf8;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --rose: #f43f5e;
+      --violet: #a78bfa;
+
+      --radius-lg: 18px;
+      --radius-md: 12px;
+      --shadow-card: 0 12px 30px -8px rgba(0, 0, 0, 0.6);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Pretendard', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, -apple-system, sans-serif;
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      line-height: 1.55;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .container {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 16px 16px 56px;
+    }
+
+    /* =====================================================================
+     * 2. 상단 히어로 헤더 & 글로벌 액션 바
+     * ===================================================================== */
+    .hero-header {
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 54%, #0c4a6e 100%);
+      border: 1.5px solid var(--border);
+      border-radius: 20px;
+      padding: 18px 22px;
+      box-shadow: var(--shadow-card);
+      margin-bottom: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .hero-left { display: flex; align-items: center; gap: 14px; }
+
+    .hero-icon {
+      width: 56px; height: 56px; border-radius: 16px;
+      background: linear-gradient(135deg, #0284c7, #10b981);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 28px; box-shadow: 0 6px 18px rgba(16, 185, 129, 0.35);
+      flex-shrink: 0;
+    }
+
+    .header-badges {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+      margin-bottom: 5px;
+    }
+
+    .module-pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 0.72rem; font-weight: 900;
+      padding: 2px 10px; border-radius: 999px;
+      background: rgba(56, 189, 248, 0.16);
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      color: var(--cyan);
+    }
+
+    .spec-pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 0.71rem; font-weight: 800;
+      padding: 2px 10px; border-radius: 999px;
+      background: rgba(167, 139, 250, 0.16);
+      border: 1px solid rgba(167, 139, 250, 0.45);
+      color: #ddd6fe;
+    }
+
+    .hero-title {
+      font-size: clamp(1.04rem, 2.0vw, 1.42rem);
+      font-weight: 900; letter-spacing: -0.02em; color: #ffffff;
+    }
+
+    .hero-sub { font-size: 0.81rem; color: var(--text-sub); margin-top: 3px; }
+
+    .global-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+    .safety-pill {
+      background: rgba(16, 185, 129, 0.15);
+      border: 1.5px solid rgba(16, 185, 129, 0.48);
+      color: #6ee7b7;
+      padding: 7px 12px; border-radius: 11px;
+      font-size: 0.74rem; font-weight: 800;
+      display: inline-flex; align-items: center; gap: 5px;
+    }
+
+    .util-btn {
+      appearance: none; border: 1.5px solid var(--border-hi);
+      background: rgba(15, 23, 42, 0.82); color: #f8fafc;
+      font-family: inherit; font-size: 0.8rem; font-weight: 800;
+      padding: 8px 13px; border-radius: 11px; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px;
+      transition: all 0.15s ease;
+    }
+    .util-btn:hover { border-color: var(--cyan); background: rgba(56, 189, 248, 0.18); }
+    .util-btn.btn-csv {
+      background: rgba(16, 185, 129, 0.22);
+      border-color: rgba(16, 185, 129, 0.65);
+      color: #a7f3d0;
+    }
+    .util-btn.btn-csv:hover { background: rgba(16, 185, 129, 0.36); }
+
+    /* 인라인 알림 토스트 (alert 대체) */
+    .toast-bar {
+      display: none;
+      margin-bottom: 12px;
+      padding: 10px 16px;
+      border-radius: 12px;
+      background: rgba(16, 185, 129, 0.16);
+      color: #6ee7b7;
+      border: 1.5px solid var(--emerald);
+      font-size: 0.82rem;
+      font-weight: 800;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .toast-bar.show { display: flex; }
+
+    /* =====================================================================
+     * 3. 4-Tab 네비게이션 바
+     * ===================================================================== */
+    .tab-bar {
+      display: grid; grid-template-columns: repeat(4, 1fr);
+      gap: 10px; margin-bottom: 16px;
+    }
+
+    .tab-btn {
+      appearance: none; background: var(--bg-card);
+      border: 1.8px solid var(--border); border-radius: 14px;
+      padding: 12px 10px; font-family: inherit;
+      font-size: 0.83rem; font-weight: 800; color: var(--text-sub);
+      cursor: pointer; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 3px;
+      text-align: center; line-height: 1.3;
+      transition: all 0.15s ease;
+    }
+    .tab-btn:hover { border-color: var(--cyan); color: #ffffff; transform: translateY(-1px); }
+    .tab-btn .tab-sub { font-size: 0.69rem; font-weight: 700; opacity: 0.84; }
+
+    .tab-btn.active-tab1 { background: linear-gradient(135deg, #0369a1, #0284c7); border-color: var(--cyan);    color: #ffffff; }
+    .tab-btn.active-tab2 { background: linear-gradient(135deg, #b45309, #d97706); border-color: var(--amber);   color: #ffffff; }
+    .tab-btn.active-tab3 { background: linear-gradient(135deg, #047857, #059669); border-color: var(--emerald); color: #ffffff; }
+    .tab-btn.active-tab4 { background: linear-gradient(135deg, #6d28d9, #7c3aed); border-color: var(--violet);  color: #ffffff; }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* =====================================================================
+     * 4. 공통 카드, 컨트롤 바, 버튼, 배지, 슬라이더
+     * ===================================================================== */
+    .card {
+      background: var(--bg-card); border: 1.5px solid var(--border);
+      border-radius: var(--radius-lg); padding: 18px 20px;
+      box-shadow: var(--shadow-card); margin-bottom: 16px;
+    }
+
+    .card-head {
+      display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 10px; margin-bottom: 14px;
+    }
+
+    .card-title {
+      font-size: 1.03rem; font-weight: 900; color: #ffffff;
+      display: flex; align-items: center; gap: 8px;
+    }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 0.74rem; font-weight: 800; padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.14); color: var(--cyan);
+      border: 1.5px solid rgba(56, 189, 248, 0.45);
+    }
+    .badge-ok     { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.5); }
+    .badge-warn   { background: rgba(245, 158, 11, 0.16); color: #fcd34d; border-color: rgba(245, 158, 11, 0.5); }
+    .badge-err    { background: rgba(244, 63, 94, 0.18);  color: #fda4af; border-color: rgba(244, 63, 94, 0.55); }
+    .badge-violet { background: rgba(167, 139, 250, 0.16); color: #ddd6fe; border-color: rgba(167, 139, 250, 0.5); }
+
+    .ctrl-bar {
+      display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 10px;
+      padding: 11px 14px; background: var(--bg-panel);
+      border: 1.5px solid var(--border); border-radius: 14px;
+      margin-bottom: 12px;
+    }
+
+    .ctrl-group { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+    .ctrl-label { font-size: 0.75rem; font-weight: 900; color: var(--text-muted); margin-right: 2px; }
+
+    .btn-pill {
+      appearance: none; border: 1.5px solid var(--border-hi);
+      background: var(--bg-soft); color: var(--text-sub);
+      font-family: inherit; font-size: 0.78rem; font-weight: 800;
+      padding: 8px 12px; border-radius: 10px; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px;
+      transition: all 0.14s ease;
+    }
+    .btn-pill:hover { border-color: var(--cyan); color: #ffffff; transform: translateY(-1px); }
+    .btn-pill.active-cyan   { background: rgba(56, 189, 248, 0.22); border-color: var(--cyan);    color: #e0f2fe; }
+    .btn-pill.active-ok     { background: rgba(16, 185, 129, 0.22); border-color: var(--emerald); color: #d1fae5; }
+    .btn-pill.active-amber  { background: rgba(245, 158, 11, 0.22); border-color: var(--amber);   color: #fef3c7; }
+    .btn-pill.active-err    { background: rgba(244, 63, 94, 0.24);  border-color: var(--rose);    color: #ffe4e6; }
+    .btn-pill.active-violet { background: rgba(167, 139, 250, 0.22); border-color: var(--violet); color: #ede9fe; }
+    .btn-pill.btn-opt {
+      background: linear-gradient(135deg, #059669, #10b981);
+      border-color: #34d399; color: #ffffff;
+    }
+    .btn-pill.btn-spike {
+      background: linear-gradient(135deg, #d97706, #e11d48);
+      border-color: #fb7185; color: #ffffff;
+    }
+
+    .sliders-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 12px; }
+    .sliders-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px; }
+    .sliders-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 12px; }
+
+    .slider-card {
+      background: var(--bg-panel); border: 1.5px solid var(--border);
+      border-radius: 13px; padding: 10px 12px;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .slider-head {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 0.74rem; font-weight: 800; color: var(--text-sub); gap: 4px;
+    }
+    .slider-head strong { color: var(--cyan); font-size: 0.84rem; white-space: nowrap; }
+    .slider-card input[type="range"] { width: 100%; height: 7px; cursor: pointer; accent-color: var(--cyan); }
+
+    /* 24h 재생 스크러버 바 */
+    .play-bar {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
+      padding: 10px 14px; background: var(--bg-soft);
+      border: 1.5px solid var(--border); border-radius: 13px;
+      margin-bottom: 12px;
+    }
+    .play-bar input[type="range"] { flex: 1; min-width: 180px; height: 7px; cursor: pointer; accent-color: var(--amber); }
+
+    /* =====================================================================
+     * 5. SVG 무대, KPI, 캔버스, 수식 로그
+     * ===================================================================== */
+    .svg-stage {
+      width: 100%; border-radius: 16px; border: 1.8px solid var(--border);
+      background: #09101d; overflow: hidden; padding: 6px; margin-bottom: 12px;
+    }
+    .svg-stage svg { width: 100%; height: auto; display: block; user-select: none; }
+
+    .kpi-5-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 12px; margin-bottom: 14px; }
+    .kpi-4-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 12px; margin-bottom: 14px; }
+    .kpi-card {
+      background: var(--bg-panel); border: 1.5px solid var(--border);
+      border-radius: 13px; padding: 11px 13px;
+      display: flex; flex-direction: column; gap: 3px;
+    }
+    .kpi-lbl { font-size: 0.7rem; font-weight: 800; color: var(--text-muted); }
+    .kpi-val { font-size: 0.98rem; font-weight: 900; color: #ffffff; }
+    .kpi-sub { font-size: 0.69rem; font-weight: 700; color: var(--text-sub); }
+
+    .grid-2-equal { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+
+    .canvas-card {
+      background: var(--bg-panel); border: 1.5px solid var(--border);
+      border-radius: 15px; padding: 12px 14px;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .canvas-head {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 8px; font-size: 0.83rem; font-weight: 900; color: #ffffff;
+    }
+    .canvas-wrap {
+      width: 100%; height: 285px;
+      background: #09101d; border-radius: 11px; overflow: hidden;
+      border: 1px solid #334155;
+    }
+    .canvas-wrap.tall { height: 310px; }
+    .canvas-wrap canvas { width: 100%; height: 100%; display: block; }
+
+    .log-box {
+      background: #09101d; color: #e2e8f0;
+      border: 1.5px solid var(--border); border-radius: 15px;
+      padding: 14px 16px; font-size: 0.79rem; line-height: 1.62;
+      margin-top: 12px;
+    }
+    .log-title {
+      color: var(--cyan); font-size: 0.86rem; font-weight: 900;
+      margin-bottom: 8px; display: flex; flex-wrap: wrap;
+      justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .log-row {
+      padding: 7px 11px; border-radius: 8px;
+      background: rgba(255, 255, 255, 0.04);
+      border-left: 3.5px solid var(--cyan); margin-bottom: 6px;
+    }
+    .log-row:last-child { margin-bottom: 0; }
+    .log-row strong { color: #fde047; }
+    .log-row.ok   { border-left-color: var(--emerald); background: rgba(16, 185, 129, 0.12); }
+    .log-row.warn { border-left-color: var(--amber);   background: rgba(245, 158, 11, 0.12); }
+    .log-row.err  { border-left-color: var(--rose);    background: rgba(244, 63, 94, 0.14); }
+
+    /* =====================================================================
+     * 6. TAB 3: SOC Headroom Bar, 4종 드릴, 병행 안전 & 1ms SOE 로그
+     * ===================================================================== */
+    .headroom-box {
+      background: #09101d; border: 1.6px solid var(--border);
+      border-radius: 14px; padding: 13px 16px; margin-bottom: 14px;
+    }
+    .headroom-bar {
+      width: 100%; height: 28px; border-radius: 10px;
+      overflow: hidden; display: flex; background: #1e293b;
+      border: 1.5px solid #475569; margin: 8px 0;
+    }
+    .hb-seg {
+      height: 100%; display: flex; align-items: center; justify-content: center;
+      font-size: 0.72rem; font-weight: 900; color: #0b1120; white-space: nowrap;
+      transition: width 0.2s ease;
+    }
+
+    .drill-4-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 12px; }
+    .drill-card {
+      appearance: none; text-align: left; cursor: pointer;
+      background: var(--bg-panel); border: 1.8px solid var(--border);
+      border-radius: 13px; padding: 12px 13px; font-family: inherit;
+      display: flex; flex-direction: column; gap: 4px;
+      transition: all 0.15s ease;
+    }
+    .drill-card:hover { border-color: var(--amber); transform: translateY(-1px); }
+    .drill-tag { font-size: 0.69rem; font-weight: 900; color: var(--amber); }
+    .drill-title { font-size: 0.82rem; font-weight: 900; color: #ffffff; line-height: 1.35; }
+    .drill-desc { font-size: 0.71rem; color: var(--text-sub); line-height: 1.38; }
+
+    .live-alert-panel {
+      background: #09101d; border: 1.6px solid var(--emerald);
+      border-radius: 13px; padding: 11px 15px; margin-bottom: 14px;
+      font-size: 0.82rem; font-weight: 800; color: #a7f3d0;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+    }
+    .live-alert-panel.warn { border-color: var(--amber); background: rgba(245, 158, 11, 0.13); color: #fef3c7; }
+    .live-alert-panel.err  { border-color: var(--rose);  background: rgba(244, 63, 94, 0.15);  color: #fecdd3; }
+
+    .safety-split { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 16px; }
+    .safety-card {
+      border-radius: 14px; padding: 15px 17px;
+      border: 1.8px solid var(--border); font-size: 0.81rem; line-height: 1.58;
+    }
+    .safety-card.equip { border-color: rgba(56, 189, 248, 0.5); background: rgba(56, 189, 248, 0.08); color: #e0f2fe; }
+    .safety-card.human { border-color: rgba(16, 185, 129, 0.5); background: rgba(16, 185, 129, 0.08); color: #d1fae5; }
+    .safety-card h4 { font-size: 0.94rem; font-weight: 900; margin-bottom: 8px; }
+    .safety-card ul { padding-left: 17px; display: flex; flex-direction: column; gap: 6px; }
+
+    .soe-card {
+      background: #09101d; color: #e2e8f0;
+      border: 1.6px solid var(--border); border-radius: 15px; overflow: hidden;
+    }
+    .soe-head {
+      padding: 10px 14px; background: var(--bg-panel); border-bottom: 1px solid var(--border);
+      font-size: 0.82rem; font-weight: 900; color: var(--cyan);
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .soe-wrap { max-height: 245px; overflow: auto; }
+    .soe-table { width: 100%; border-collapse: collapse; min-width: 600px; font-size: 0.74rem; }
+    .soe-table th, .soe-table td { padding: 7px 11px; border-bottom: 1px solid rgba(51, 65, 85, 0.75); text-align: left; }
+    .soe-table th { background: #0f172a; color: #94a3b8; position: sticky; top: 0; font-weight: 800; }
+    .sev-pill { display: inline-block; padding: 2px 7px; border-radius: 6px; font-weight: 900; font-size: 0.67rem; color: #fff; }
+    .sev-ok   { background: #059669; }
+    .sev-info { background: #0284c7; }
+    .sev-warn { background: #d97706; }
+    .sev-err  { background: #e11d48; }
+
+    /* =====================================================================
+     * 7. TAB 4: 비교표, 체크리스트 & 5문제 퀴즈
+     * ===================================================================== */
+    .table-wrap { width: 100%; overflow-x: auto; border-radius: 14px; border: 1.5px solid var(--border); margin-bottom: 14px; }
+    .table-wrap:last-child { margin-bottom: 0; }
+    .comp-table { width: 100%; border-collapse: collapse; min-width: 820px; font-size: 0.81rem; }
+    .comp-table th, .comp-table td { padding: 11px 13px; border-bottom: 1px solid #1e293b; text-align: left; vertical-align: top; }
+    .comp-table th { background: var(--bg-panel); font-weight: 900; color: var(--cyan); }
+    .comp-table tr:nth-child(even) td { background: rgba(255, 255, 255, 0.02); }
+    .comp-table tr:last-child td { border-bottom: none; }
+
+    .prog-track { width: 100%; height: 14px; border-radius: 999px; background: #1e293b; overflow: hidden; margin-bottom: 14px; }
+    .prog-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, var(--cyan), var(--emerald)); transition: width 0.25s ease; }
+
+    .chk-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; }
+    .chk-item {
+      display: flex; align-items: flex-start; gap: 9px;
+      padding: 10px 12px; border-radius: 12px;
+      background: var(--bg-panel); border: 1.5px solid var(--border);
+      font-size: 0.8rem; color: var(--text-sub); cursor: pointer;
+    }
+    .chk-item input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--emerald); flex-shrink: 0; }
+    .chk-item.done { background: rgba(16, 185, 129, 0.14); border-color: var(--emerald); color: #a7f3d0; font-weight: 700; }
+
+    .quiz-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+    .quiz-card {
+      background: var(--bg-panel); border: 1.5px solid var(--border);
+      border-radius: 16px; padding: 15px;
+      display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+    }
+    .quiz-card.span-2 { grid-column: span 2; }
+    .quiz-q { font-size: 0.9rem; font-weight: 800; line-height: 1.48; color: #ffffff; }
+    .quiz-opts { display: flex; flex-direction: column; gap: 7px; }
+    .quiz-opt {
+      appearance: none; width: 100%; text-align: left;
+      padding: 9px 12px; border-radius: 10px;
+      border: 1.5px solid #475569; background: #0f172a;
+      color: #e2e8f0; font-family: inherit; font-size: 0.81rem; font-weight: 700; cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .quiz-opt:hover:not(:disabled) { border-color: var(--cyan); background: rgba(56, 189, 248, 0.15); }
+    .quiz-opt.correct { background: rgba(16, 185, 129, 0.22); border-color: var(--emerald); color: #a7f3d0; }
+    .quiz-opt.wrong   { background: rgba(244, 63, 94, 0.22);  border-color: var(--rose);    color: #fecaca; }
+    .quiz-fb { display: none; font-size: 0.79rem; font-weight: 600; padding: 9px 12px; border-radius: 10px; }
+    .quiz-fb.show { display: block; }
+    .quiz-fb.ok { background: rgba(16, 185, 129, 0.15); color: #6ee7b7; border: 1.5px solid rgba(16, 185, 129, 0.45); }
+    .quiz-fb.no { background: rgba(244, 63, 94, 0.15);  color: #fda4af; border: 1.5px solid rgba(244, 63, 94, 0.45); }
+    .quiz-footer {
+      margin-top: 14px; padding: 14px 18px; border-radius: 14px;
+      background: var(--bg-panel); border: 1.5px solid var(--border);
+      display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 10px; font-size: 0.92rem; font-weight: 900; color: #fde047;
+    }
+
+    @media (max-width: 1180px) {
+      .kpi-5-grid, .sliders-5 { grid-template-columns: repeat(3, 1fr); }
+      .sliders-4, .drill-4-grid { grid-template-columns: repeat(2, 1fr); }
+      .grid-2-equal, .sliders-3 { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 780px) {
+      .tab-bar, .kpi-4-grid, .sliders-4, .drill-4-grid, .safety-split, .chk-grid, .quiz-grid { grid-template-columns: 1fr; }
+      .quiz-card.span-2 { grid-column: span 1; }
+      .kpi-5-grid, .sliders-5 { grid-template-columns: repeat(2, 1fr); }
+    }
+      /* 공통 모바일 방어 블록 */
+    html, body { max-width: 100%; overflow-x: hidden; }
+    *, *::before, *::after { box-sizing: border-box; }
+    .container, .card, .tab-panel, .slider-card, .kpi-card, .canvas-card, .safety-card, .drill-card, .quiz-card, .headroom-box, .play-bar, .hb-seg { min-width: 0; }
+    svg, canvas { max-width: 100%; }
+    .table-wrap, .soe-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .education-note { padding: 12px; margin: 12px 0; border: 1px solid #f59e0b; border-radius: 10px; background: #fffbeb; color: #78350f; font-size: .85rem; line-height: 1.6; overflow-wrap: anywhere; }
+    @media (max-width: 640px) { .container { padding: 10px 10px 36px; } .slider-head { flex-wrap: wrap; } .ctrl-bar, .ctrl-group, .card-head, .canvas-head, .log-title, .soe-head, .play-bar, .header-badges { flex-wrap: wrap; } .badge, .btn-pill, .module-pill, .spec-pill, .safety-pill { white-space: normal; } .hb-seg { overflow: hidden; font-size: .62rem; } }
+    @media (max-width: 480px) { .hero-title { font-size: 1rem; } .kpi-5-grid, .sliders-5 { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+<!-- 기준일자: 2026-12-01 · 기준 커밋: 0b2ab1e7 -->
+<aside class="education-note">교육용 단순화: 이 화면의 가격·수익·열화 수치는 실제 시장 정산이나 제조사 보증 곡선이 아니라 개념을 보여 주는 실습값입니다. SMP 곡선 4종은 가상 곡선입니다. 한국 육지 SMP 는 음수가 되지 않고, 음(-)의 가격은 호주 NEM(하한 −A$1,000/MWh)이나 재생에너지 음수 입찰을 받는 제주 시범사업 같은 시장에서 나타납니다. 스케줄은 "임계값 이하에서 충전·이상에서 방전"을 먼저 만나는 시간부터 채우는 규칙이고, 자동 최적화 버튼은 임계값과 SOC 밴드 3종을 격자로 훑는 탐색입니다(실제 EMS 는 가격 예측과 LP·MILP 최적화를 씁니다). 충전·방전 효율은 각각 √RTE 로 나눠 적용하고, 보조전력·대기 손실·1시간보다 짧은 정산 구간은 뺐습니다. 일간 순수익은 시작 SOC 와 종료 SOC 가 같아진 정상상태의 하루로 계산합니다. 열화 비용은 탭 1·탭 2 가 같은 식을 씁니다: SOH 1%p 손실 비용 = 교체비(200 MWh × 교체 단가) ÷ 20%p. Cycle 0.85 %/년(1회/일·DOD 80%·0.5C·25°C)·Calendar 0.72 %/년, 지수 1.35·0.45·0.55, 대기 SOC 계수, SOH 가 직선으로 줄어든다는 가정, EOL 80% 는 실습 계수입니다(실제 달력 열화는 시간의 제곱근에 가깝게 느려지고, EOL·보증 조건은 계약마다 다릅니다). 탭 1 의 열화비는 셀 25°C 와 "사이클 깊이 = SOC 밴드 폭"을 가정하고, 그림 속 셀 온도는 연출값입니다. "10°C 오르면 약 2배"는 Arrhenius 식을 상온 부근에서 어림한 경험칙이고 실제 배율은 활성화 에너지(셀 화학)에 따라 다릅니다. 한계 열화 단가에는 운전량에 비례하는 Cycle 열화만 넣습니다. Calendar 열화는 돌리지 않아도 드는 고정비라 일간 순수익에서만 뺍니다. "18시 FFR 긴급 급전" 버튼은 가격 급등 때 남은 에너지를 한 시간에 방전하는 연출입니다. 실제 FFR·FCAS 는 초 단위 주파수 응답이고 에너지 가격이 아니라 가용 용량(MW)으로 정산됩니다. 탭 3 의 연간 수익(차익거래 52억·FFR 62억·용량 36억)과 열화비(16.5억·6.5억·2.0억)는 배분 비율에 곱하는 가정값이고 탭 1 의 일간 결과와 이어지지 않습니다. 같은 MW 를 두 시장에 동시에 팔 수는 없습니다. 드릴의 45°C·50% 감발, SOC 오차 8% 는 예시이고 실제 값은 제조사 BMS 설정을 따릅니다. SOE 시각은 브라우저 시계입니다. 시장 기준표는 요약입니다. 한국 중앙계약시장은 가격 차익이 아니라 장기 계약과 급전지시에 따라 운전하고, 시장 규칙·가격 상한은 해마다 바뀌므로 입찰 전에는 각 시장 운영자의 최신 규칙을 확인해야 합니다.</aside>
+  <div class="container">
+    <!-- ================================================================= -->
+    <!-- 상단 히어로 헤더 & 글로벌 컨트롤 -->
+    <!-- ================================================================= -->
+    <header class="hero-header">
+      <div class="hero-left">
+        <div class="hero-icon" aria-hidden="true">📈</div>
+        <div>
+          <div class="header-badges">
+            <span class="module-pill">고급 심화 17 · EMS &amp; Market Opt</span>
+            <span class="spec-pill mono">BESS 200 MWh · PCS 50~200 MW(C-rate 선택) · 24h SMP &amp; Aging</span>
+          </div>
+          <h1 class="hero-title">📈 [고급 심화 17] BESS 일간 충·방전 스케줄링 · 시장 입찰 &amp; 배터리 열화(Aging) 최적화 체험실</h1>
+          <p class="hero-sub">24h SMP 차익거래(Arbitrage) 순수익 최적화 · Cycle vs Calendar 열화(Arrhenius &amp; DOD) · 수익 적층(FFR/용량시장) · 병행 안전 &amp; 1ms SOE</p>
+        </div>
+      </div>
+      <div class="global-controls">
+        <span class="safety-pill">🛡️ 설비 보호 + 👷 인명 안전 병행 보호</span>
+        <button id="btnExportCsv" type="button" class="util-btn btn-csv">📥 CSV 리포트 내보내기</button>
+        <button id="btnResetAll" type="button" class="util-btn">🔄 초기화</button>
+      </div>
+    </header>
+
+    <!-- 인라인 토스트 바 -->
+    <div id="toastBar" class="toast-bar" role="status" aria-live="polite">
+      <span id="toastMsg">📥 BESS 스케줄링 &amp; 열화 최적화 리포트 CSV 파일을 다운로드했습니다.</span>
+      <button id="btnCloseToast" type="button" class="util-btn" style="padding:4px 10px; font-size:0.74rem;">닫기</button>
+    </div>
+
+    <!-- 4-Tab 네비게이션 -->
+    <nav class="tab-bar" role="tablist" aria-label="BESS 일간 스케줄링 및 열화 최적화 학습 탭">
+      <button type="button" class="tab-btn active-tab1" role="tab" aria-selected="true" data-tab="tab1">
+        <span>📈 24h SMP 차익거래 &amp; 스케줄링</span>
+        <span class="tab-sub">충·방전 임계 · 순수익 최적화 · 24h 재생</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab2">
+        <span>🔋 Cycle vs Calendar 열화 분석</span>
+        <span class="tab-sub">15년 SOH 곡선 · 고SOC/온도 스트레스</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab3">
+        <span>🎯 수익 적층 · 병행 안전 &amp; SOE</span>
+        <span class="tab-sub">Arbitrage+FFR+용량 · 4종 드릴 · 1ms SOE</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab4">
+        <span>📊 시장 기준표 · 체크리스트 &amp; 퀴즈</span>
+        <span class="tab-sub">글로벌 전력시장 · 8항목 체크 · 5문제</span>
+      </button>
+    </nav>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 1] 📈 24h SMP 차익거래(Arbitrage) & EMS 스케줄링 -->
+    <!-- ================================================================= -->
+    <section id="tab1" class="tab-panel active">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">📈 1. 24시간 SMP 전력시장 차익거래(Arbitrage) &amp; EMS 열화 반영 스케줄링</h2>
+          <span id="t1TopBadge" class="badge badge-ok mono">✅ 일간 순수익 +1,420 만원 (흑자 운전)</span>
+        </div>
+
+        <!-- 4 Market Scenario Presets & Action Buttons -->
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <button type="button" class="btn-pill active-ok" data-t1-pre="duck">☀️ 표준 덕커브 (주간 PV 저가 / 저녁 피크)</button>
+            <button type="button" class="btn-pill" data-t1-pre="spike">⚡ 극심한 스파이크 (음(-)의 SMP &amp; 피크 급등)</button>
+            <button type="button" class="btn-pill" data-t1-pre="flat">⚖️ 저변동성 함정 (무리한 운전 시 열화 적자)</button>
+            <button type="button" class="btn-pill" data-t1-pre="longlife">🛡️ 장수명 최적 운전 (SOC 20~80%, 0.3C)</button>
+          </div>
+          <div class="ctrl-group">
+            <button id="t1BtnAutoOpt" type="button" class="btn-pill btn-opt">🎯 순수익(Net Margin) 자동 최적화</button>
+            <button id="t1BtnSpike18" type="button" class="btn-pill btn-spike">⚡ 18시 피크 스파이크 &amp; FFR 긴급 급전 주입</button>
+          </div>
+        </div>
+
+        <!-- 4 + 3 Interactive Sliders -->
+        <div class="sliders-4">
+          <div class="slider-card">
+            <div class="slider-head"><span>⚡ 운전 C-rate (200MWh 기준)</span><strong id="t1ValCr" class="mono">0.50 C (100MW)</strong></div>
+            <input id="t1SlCr" type="range" min="25" max="100" step="5" value="50" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>🔵 충전 임계 SMP (이하 충전)</span><strong id="t1ValChg" class="mono">≤ 85 원/kWh</strong></div>
+            <input id="t1SlChg" type="range" min="0" max="150" step="5" value="85" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>🟢 방전 임계 SMP (이상 방전)</span><strong id="t1ValDis" class="mono">≥ 175 원/kWh</strong></div>
+            <input id="t1SlDis" type="range" min="80" max="300" step="5" value="175" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>♻️ 왕복효율 RTE (80~92%)</span><strong id="t1ValRte" class="mono">86 %</strong></div>
+            <input id="t1SlRte" type="range" min="80" max="92" step="1" value="86" />
+          </div>
+        </div>
+
+        <div class="sliders-3">
+          <div class="slider-card">
+            <div class="slider-head"><span>🔋 운전 SOC 상한 (70~100%)</span><strong id="t1ValSocMax" class="mono">90 %</strong></div>
+            <input id="t1SlSocMax" type="range" min="70" max="100" step="5" value="90" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>🔋 운전 SOC 하한 (5~30%)</span><strong id="t1ValSocMin" class="mono">15 %</strong></div>
+            <input id="t1SlSocMin" type="range" min="5" max="30" step="5" value="15" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>💰 배터리 교체 단가 (100~250 천원/kWh)</span><strong id="t1ValRep" class="mono">150 천원/kWh</strong></div>
+            <input id="t1SlRep" type="range" min="100" max="250" step="10" value="150" />
+          </div>
+        </div>
+
+        <!-- 24h Playback / Time Scrubbing Bar -->
+        <div class="play-bar mono">
+          <button id="t1BtnPlay" type="button" class="btn-pill active-amber">⏸ 24h 재생 중</button>
+          <span style="font-size:0.8rem; font-weight:900; color:var(--amber);" id="t1HourLbl">현재 시각: 13:00</span>
+          <input id="t1SlHour" type="range" min="0" max="23" step="1" value="13" />
+          <span id="t1HourAction" class="badge badge-cyan">🔵 충전 중 (-50 MW · SMP 65원)</span>
+        </div>
+
+        <!-- 60fps Animated SVG Diagram: Grid/Market <-> PCS <-> BESS Rack <-> EMS Optimizer -->
+        <div class="svg-stage">
+          <svg id="svgTab1Ems" viewBox="0 0 980 245" xmlns="http://www.w3.org/2000/svg">
+            <rect x="10" y="10" width="960" height="225" rx="13" fill="#0b1120" stroke="#334155" stroke-width="1.6" />
+
+            <!-- 1. 전력시장 / 계통 (KPX / AEMO) -->
+            <rect x="26" y="42" width="166" height="154" rx="11" fill="#1e293b" stroke="#f59e0b" stroke-width="2.2" />
+            <text x="109" y="66" text-anchor="middle" fill="#fcd34d" font-size="10" font-weight="900">🌐 전력시장 (KPX/AEMO)</text>
+            <text id="svgSmpNow" x="109" y="98" text-anchor="middle" fill="#ffffff" font-size="14" font-weight="900" class="mono">65 원/kWh</text>
+            <text id="svgHourNow" x="109" y="122" text-anchor="middle" fill="#94a3b8" font-size="9" font-weight="800" class="mono">시각: 13:00</text>
+            <rect id="svgCashBox" x="42" y="140" width="134" height="38" rx="8" fill="#0f172a" stroke="#38bdf8" stroke-width="1.5" />
+            <text id="svgCashTxt" x="109" y="163" text-anchor="middle" fill="#38bdf8" font-size="9.5" font-weight="900" class="mono">-325 만원/h</text>
+
+            <line id="svgLnGridPcs" x1="192" y1="119" x2="292" y2="119" stroke="#38bdf8" stroke-width="5" />
+
+            <!-- 2. 양방향 PCS -->
+            <rect x="292" y="54" width="144" height="130" rx="11" fill="#1e293b" stroke="#38bdf8" stroke-width="2.2" />
+            <text x="364" y="78" text-anchor="middle" fill="#38bdf8" font-size="10" font-weight="900">⚡ 양방향 PCS</text>
+            <text id="svgPcsMw" x="364" y="110" text-anchor="middle" fill="#ffffff" font-size="13.5" font-weight="900" class="mono">-50.0 MW</text>
+            <text id="svgPcsMode" x="364" y="136" text-anchor="middle" fill="#38bdf8" font-size="9" font-weight="900">🔵 충전 (Charge)</text>
+            <text id="svgPcsRte" x="364" y="162" text-anchor="middle" fill="#94a3b8" font-size="8.2" font-weight="800" class="mono">RTE 86% · 50MW</text>
+
+            <line id="svgLnPcsBat" x1="436" y1="119" x2="536" y2="119" stroke="#38bdf8" stroke-width="5" />
+
+            <!-- 3. BESS 배터리 랙 (라이브 SOC 게이지 & 셀 온도) -->
+            <rect x="536" y="42" width="174" height="154" rx="11" fill="#1e293b" stroke="#10b981" stroke-width="2.4" />
+            <text x="623" y="64" text-anchor="middle" fill="#6ee7b7" font-size="9.8" font-weight="900">🔋 BESS 랙 (200 MWh)</text>
+            <!-- 세로 배터리 SOC 탱크 -->
+            <rect x="562" y="78" width="46" height="98" rx="6" fill="#0f172a" stroke="#64748b" stroke-width="2" />
+            <rect id="svgSocFill" x="565" y="118" width="40" height="55" rx="4" fill="#10b981" />
+            <text id="svgSocTxt" x="656" y="110" text-anchor="middle" fill="#ffffff" font-size="15" font-weight="900" class="mono">56%</text>
+            <text id="svgMwhTxt" x="656" y="132" text-anchor="middle" fill="#94a3b8" font-size="8.6" font-weight="800" class="mono">112.0 MWh</text>
+            <text id="svgTempTxt" x="656" y="158" text-anchor="middle" fill="#fcd34d" font-size="9" font-weight="900" class="mono">🌡️ 27.5 °C</text>
+
+            <!-- EMS 제어 점선 -->
+            <line x1="710" y1="119" x2="774" y2="119" stroke="#a78bfa" stroke-width="3" stroke-dasharray="5 4" />
+
+            <!-- 4. EMS 최적화 엔진 -->
+            <rect x="774" y="42" width="180" height="154" rx="11" fill="#1e293b" stroke="#a78bfa" stroke-width="2.2" />
+            <text x="864" y="66" text-anchor="middle" fill="#ddd6fe" font-size="9.8" font-weight="900">🧠 EMS 최적화 엔진</text>
+            <text id="svgEmsRule" x="864" y="96" text-anchor="middle" fill="#e2e8f0" font-size="8.8" font-weight="800" class="mono">충전 ≤85 / 방전 ≥175</text>
+            <text id="svgEmsBand" x="864" y="118" text-anchor="middle" fill="#a78bfa" font-size="8.8" font-weight="800" class="mono">SOC 밴드: 15~90%</text>
+            <text id="svgEmsBe" x="864" y="144" text-anchor="middle" fill="#fde047" font-size="9.2" font-weight="900" class="mono">손익분기: 54 원/kWh</text>
+            <text id="svgEmsStat" x="864" y="172" text-anchor="middle" fill="#6ee7b7" font-size="8.6" font-weight="900">열화비용 실시간 반영 중</text>
+
+            <!-- 60fps 에너지 입자 레이어 -->
+            <g id="svgT1Particles"></g>
+          </svg>
+        </div>
+
+        <!-- 5종 KPI 카드 -->
+        <div class="kpi-5-grid mono">
+          <div class="kpi-card">
+            <span class="kpi-lbl">1. 일간 총매출 (방전 수익)</span>
+            <span id="t1KpiRev" class="kpi-val" style="color:var(--emerald);">2,850 만원</span>
+            <span id="t1KpiDisMwh" class="kpi-sub">방전량 130.0 MWh</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">2. 충전비 + RTE 손실비</span>
+            <span id="t1KpiChg" class="kpi-val" style="color:var(--cyan);">-980 만원</span>
+            <span id="t1KpiChgMwh" class="kpi-sub">충전량 151.2 MWh</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">3. 배터리 열화 비용 (Aging)</span>
+            <span id="t1KpiDeg" class="kpi-val" style="color:var(--amber);">-450 만원</span>
+            <span id="t1KpiDegSub" class="kpi-sub">Cycle + Calendar 합산</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">4. 일간 순수익 (Net Margin)</span>
+            <span id="t1KpiNet" class="kpi-val" style="color:var(--emerald);">+1,420 만원</span>
+            <span id="t1KpiNetSub" class="kpi-sub">흑자 운전 달성</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">5. 손익분기 스프레드</span>
+            <span id="t1KpiBe" class="kpi-val" style="color:var(--violet);">54.2 원/kWh</span>
+            <span class="kpi-sub">P_ch/RTE + C_deg − P_ch</span>
+          </div>
+        </div>
+
+        <!-- 24h Combined HiDPI Canvas Chart -->
+        <div class="canvas-card">
+          <div class="canvas-head">
+            <span>📊 24시간 통합 스케줄 차트 — SMP 단가(주황) · 충전(파랑↓)/방전(초록↑) 막대 · SOC 궤적(보라)</span>
+            <span id="t1ChartTag" class="badge badge-ok mono">일간 사이클 0.72회 · 순수익 +1,420만원</span>
+          </div>
+          <div class="canvas-wrap tall">
+            <canvas id="cvTab1Sched"></canvas>
+          </div>
+        </div>
+
+        <!-- Transparent Formula & Intuition Box -->
+        <div class="log-box mono">
+          <div class="log-title">
+            <span>🧮 손익분기 스프레드 · 일간 순수익(Net Margin) 수식 &amp; 직관 비유</span>
+            <span style="font-size:0.72rem; color:#94a3b8;">BESS 200MWh · 시작 SOC = 종료 SOC(정상상태) · 열화비용 차감</span>
+          </div>
+          <div id="t1MathLog"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 2] 🔋 Cycle Aging vs Calendar Aging 정밀 분석 -->
+    <!-- ================================================================= -->
+    <section id="tab2" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🔋 2. Cycle Aging(충·방전 열화) vs Calendar Aging(고SOC·고온 대기 열화) 정밀 분석</h2>
+          <span id="t2TopBadge" class="badge badge-ok mono">✅ EOL(80% SOH) 예상 수명: 11.8년 · 한계 열화 단가 22.7 원/kWh</span>
+        </div>
+
+        <!-- 5 Sliders -->
+        <div class="sliders-5">
+          <div class="slider-card">
+            <div class="slider-head"><span>⚡ 충·방전 C-rate</span><strong id="t2ValCr" class="mono">0.50 C</strong></div>
+            <input id="t2SlCr" type="range" min="25" max="150" step="5" value="50" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>📉 방전심도 DOD</span><strong id="t2ValDod" class="mono">80 %</strong></div>
+            <input id="t2SlDod" type="range" min="20" max="95" step="5" value="80" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>🔋 평균 대기 Rest SOC</span><strong id="t2ValRsoc" class="mono">65 %</strong></div>
+            <input id="t2SlRsoc" type="range" min="10" max="100" step="5" value="65" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>🌡️ 평균 셀 온도 T_cell</span><strong id="t2ValTemp" class="mono">26 °C</strong></div>
+            <input id="t2SlTemp" type="range" min="15" max="45" step="1" value="26" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>🔄 일간 사이클 수</span><strong id="t2ValCyc" class="mono">1.0 회/day</strong></div>
+            <input id="t2SlCyc" type="range" min="5" max="20" step="1" value="10" />
+          </div>
+        </div>
+
+        <!-- 4 KPI Cards -->
+        <div class="kpi-4-grid mono">
+          <div class="kpi-card">
+            <span class="kpi-lbl">연간 Cycle 열화율</span>
+            <span id="t2KpiCyc" class="kpi-val" style="color:var(--cyan);">1.42 %/yr</span>
+            <span class="kpi-sub">DOD · C-rate · 사이클 비례</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">연간 Calendar 열화율</span>
+            <span id="t2KpiCal" class="kpi-val" style="color:var(--amber);">0.78 %/yr</span>
+            <span class="kpi-sub">Rest SOC 80%↑ · 고온 급증</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">EOL (80% SOH) 도달 수명</span>
+            <span id="t2KpiEol" class="kpi-val" style="color:var(--emerald);">9.1 년</span>
+            <span id="t2KpiTotSub" class="kpi-sub">합산 열화율 2.20 %/yr</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">한계 열화 단가 (Cycle, 원/kWh)</span>
+            <span id="t2KpiCost" class="kpi-val" style="color:var(--violet);">22.7 원/kWh</span>
+            <span id="t2KpiCostSub" class="kpi-sub">Calendar 포함 평균 43.4 원/kWh</span>
+          </div>
+        </div>
+
+        <!-- Dual HiDPI Canvas Charts -->
+        <div class="grid-2-equal">
+          <div class="canvas-card">
+            <div class="canvas-head">
+              <span>📉 15년 SOH(%) 수명 곡선 — 현재 설정(파랑) vs 최적 EMS(초록) vs 가혹 운전(빨강)</span>
+              <span id="t2SohTag" class="badge badge-ok mono">80% EOL 기준선 표시</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="cvTab2Soh"></canvas>
+            </div>
+          </div>
+
+          <div class="canvas-card">
+            <div class="canvas-head">
+              <span>📊 Cycle vs Calendar 열화 비중 &amp; 한계 열화비용(원/kWh) 분석</span>
+              <span id="t2ShareTag" class="badge badge-warn mono">Cycle 65% / Calendar 35%</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="cvTab2Break"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Engineering Explanation Box -->
+        <div class="log-box mono">
+          <div class="log-title">
+            <span>🧮 Arrhenius 온도 법칙 &amp; Wöhler(DOD) 거듭제곱 법칙 물리 해석</span>
+            <span style="font-size:0.72rem; color:#94a3b8;">LFP 기준: 고SOC(≥85%) 방치 시 SEI 피막 성장 가속</span>
+          </div>
+          <div id="t2MathLog"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 3] 🎯 수익 적층(Revenue Stacking) · 병행 안전 & 1ms SOE 로그 -->
+    <!-- ================================================================= -->
+    <section id="tab3" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🎯 3. 수익 적층(Revenue Stacking) · SOC Headroom 확보 · 병행 안전 &amp; 1ms SOE</h2>
+          <span id="t3TopBadge" class="badge badge-ok mono">✅ 수익 적층 순이익 +68.4 억원/yr (단독 대비 +38%)</span>
+        </div>
+
+        <!-- Capacity Allocation Sliders -->
+        <div class="sliders-3">
+          <div class="slider-card">
+            <div class="slider-head"><span>📈 에너지 차익거래 비중 (Arbitrage)</span><strong id="t3ValArb" class="mono">55 %</strong></div>
+            <input id="t3SlArb" type="range" min="10" max="100" step="5" value="55" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>⚡ 주파수 예비력 비중 (FFR / FCAS)</span><strong id="t3ValFfr" class="mono">35 %</strong></div>
+            <input id="t3SlFfr" type="range" min="0" max="80" step="5" value="35" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>🏛️ 용량시장 비중 (Capacity Market)</span><strong id="t3ValCap" class="mono">10 %</strong></div>
+            <input id="t3SlCap" type="range" min="0" max="50" step="5" value="10" />
+          </div>
+        </div>
+
+        <!-- SOC Headroom Reserve Visualizer -->
+        <div class="headroom-box mono">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; font-size:0.8rem; font-weight:900;">
+            <span>🔋 용량 배분 &amp; FFR 상·하향 SOC Headroom 예비력 가시화</span>
+            <span id="t3HeadroomNote" style="color:var(--emerald);">✅ FFR 상·하향 예비력(Headroom) 확보됨</span>
+          </div>
+          <div id="t3HeadroomBar" class="headroom-bar"></div>
+          <div style="font-size:0.72rem; color:var(--text-muted);">
+            💡 차익거래(Arbitrage)에 100%를 배정하면 만충/완방 구간에서 FFR 상·하향 예비력(Headroom)이 0%가 되어 주파수 급전 불이행 페널티가 발생합니다!
+          </div>
+        </div>
+
+        <!-- Revenue Stacking HiDPI Canvas Chart -->
+        <div class="canvas-card" style="margin-bottom:14px;">
+          <div class="canvas-head">
+            <span>📊 연간 수익 비교 (억원/yr) — 차익거래 단독 vs 수익 적층(Arbitrage + FFR + 용량시장 − 열화비용)</span>
+            <span id="t3ChartTag" class="badge badge-ok mono">순이익 +68.4 억원/yr</span>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="cvTab3Stack"></canvas>
+          </div>
+        </div>
+
+        <!-- 4 Operational Incident Drills -->
+        <div class="card-head" style="margin-bottom:8px;">
+          <h3 style="font-size:0.93rem; font-weight:900; color:#ffffff;">🚨 4대 EMS 시장·운전 이상 대응 드릴 (클릭 시 라이브 경보 &amp; 1ms SOE 기록)</h3>
+        </div>
+        <div class="drill-4-grid">
+          <button type="button" class="drill-card" data-t3-drill="temp45">
+            <span class="drill-tag">DRILL 1 · AGING</span>
+            <span class="drill-title">🔥 1.0C 연속 급전 과온(45°C) 디레이팅</span>
+            <span class="drill-desc">셀 온도 45°C 도달 → BMS SOP 자동 출력 제한(50% 감발)</span>
+          </button>
+          <button type="button" class="drill-card" data-t3-drill="negsmp">
+            <span class="drill-tag" style="color:var(--emerald);">DRILL 2 · MARKET</span>
+            <span class="drill-title">📉 음(-)의 SMP 구간 충전 수익 확보</span>
+            <span class="drill-desc">주간 PV 과잉(-30원/kWh) → 충전하면서 수익 동시 발생!</span>
+          </button>
+          <button type="button" class="drill-card" data-t3-drill="drift">
+            <span class="drill-tag">DRILL 3 · MARKET</span>
+            <span class="drill-title">⚠️ SOC 추정 드리프트 → 입찰 불이행 페널티</span>
+            <span class="drill-desc">LFP 평탄 OCV 구간 SOC 오차 8% → 방전 조기 종료 페널티</span>
+          </button>
+          <button type="button" class="drill-card" data-t3-drill="bmstrip">
+            <span class="drill-tag" style="color:var(--rose);">DRILL 4 · SAFETY</span>
+            <span class="drill-title">🚨 FFR 긴급 방전 중 BMS 랙 이상 차단</span>
+            <span class="drill-desc">긴급 주파수 방전 중 #3 랙 과전류·절연 이상 → 즉시 격리</span>
+          </button>
+        </div>
+
+        <div id="t3AlertPanel" class="live-alert-panel">
+          <span id="t3AlertTxt">✅ [EMS 정상 운전 중] 상단 4종 운전 드릴을 클릭해 시장·열화·안전 연동 동작을 확인하세요.</span>
+          <span id="t3AlertTag" class="badge badge-ok mono">NORMAL</span>
+        </div>
+
+        <!-- Parallel Safety Principle Section ("🛡️ 설비 보호 + 인명 안전 병행 원칙") -->
+        <div class="safety-split">
+          <div class="safety-card equip">
+            <h4>🛡️ 설비 보호 (Equipment Protection)</h4>
+            <ul>
+              <li><strong>BMS 동적 출력 제한(SOP) 및 하드 SOC 클램핑:</strong> 시장 가격 스파이크 시에도 셀 온도·전압 한계를 넘지 않도록 BMS SOP(State of Power)와 하드웨어 SOC 상·하한 클램핑을 우선 유지합니다.</li>
+              <li><strong>고SOC 장기 방치 방지 (자동 50~60% Rest SOC 복귀):</strong> 수익 기회가 없는 장시간 대기 시 90~100% 만충 상태로 방치하지 않고 자동으로 50~60% 중립 SOC로 복귀시켜 Calendar 열화를 억제합니다.</li>
+              <li><strong>한계 열화비용(Marginal Degradation Cost) 반영 입찰:</strong> 입찰 알고리즘에 등가 열화 단가(원/kWh)를 필수 반영해 손익분기 미달의 무리한 충·방전과 조기 열화를 원천 차단합니다.</li>
+            </ul>
+          </div>
+          <div class="safety-card human">
+            <h4>👷 인명 안전 (Human Safety)</h4>
+            <ul>
+              <li><strong>원격 자동 급전(AGC/VPP/EMS) 중 불시 가동 방지 (Local/Remote &amp; LOTO):</strong> 원격 시장 급전 지령에 의해 설비가 갑자기 기동(Unexpected Energization)할 수 있으므로, 현장 정비 전 반드시 <strong>Local/Remote 키 스위치 전환 + 물리적 LOTO</strong>를 체결합니다.</li>
+              <li><strong>고C-rate 연속 운전 직후 고온·오프가스 사전 확인:</strong> 피크 스파이크·FFR 연속 방전 직후에는 컨테이너 내부 온도가 높고 이상 셀 오프가스 잠재 위험이 있으므로, 진입 전 열화상 카메라 및 가스 농도계를 사전 확인합니다.</li>
+              <li><strong>비상정지(E-Stop) 우선권 확보:</strong> 시장 입찰 이행 의무보다 현장 인명 안전이 최우선이므로, 현장 하드와이어드 E-Stop은 모든 원격 EMS/AGC 지령을 즉시 차단(Override)하도록 구성합니다.</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- 1ms Timestamped SOE Audit Log Table -->
+        <div class="soe-card mono">
+          <div class="soe-head">
+            <span>📋 통합 1ms SOE (Sequence of Events) 감사 로그 (시장 입찰 · 열화 · 안전 이벤트)</span>
+            <div class="ctrl-group">
+              <button type="button" class="btn-pill active-cyan" data-soe-f="ALL" style="padding:4px 9px; font-size:0.72rem;">ALL</button>
+              <button type="button" class="btn-pill" data-soe-f="MARKET" style="padding:4px 9px; font-size:0.72rem;">MARKET</button>
+              <button type="button" class="btn-pill" data-soe-f="AGING" style="padding:4px 9px; font-size:0.72rem;">AGING</button>
+              <button type="button" class="btn-pill" data-soe-f="SAFETY" style="padding:4px 9px; font-size:0.72rem;">SAFETY</button>
+              <button id="t3BtnClearSoe" type="button" class="util-btn" style="padding:4px 10px; font-size:0.74rem;">🗑️ 초기화</button>
+            </div>
+          </div>
+          <div class="soe-wrap">
+            <table class="soe-table">
+              <thead>
+                <tr><th>Time (1ms)</th><th>Category</th><th>Module</th><th>Level</th><th>Event Message</th></tr>
+              </thead>
+              <tbody id="t3SoeBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 4] 📊 글로벌 시장 기준표 · 현장 체크리스트 & 5문제 퀴즈 -->
+    <!-- ================================================================= -->
+    <section id="tab4" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">📊 4. 글로벌 주요 BESS 전력시장 수익 구조 &amp; 배터리 4대 열화 인자 완화 전략 비교표</h2>
+          <span class="badge">KPX · AEMO NEM · NESO · ERCOT / CAISO</span>
+        </div>
+
+        <!-- Table 1: Global BESS Markets -->
+        <div class="table-wrap">
+          <table class="comp-table">
+            <thead>
+              <tr>
+                <th>국가 / 시장 운영자</th>
+                <th>주요 시장 및 수익원</th>
+                <th>정산 주기 / 입찰 특징</th>
+                <th>BESS EMS 최적화 핵심 포인트</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>🇰🇷 한국 (KPX)</strong></td>
+                <td>제주 실시간시장(RTM) · 중앙계약시장(장기 고정) · SMP 차익거래</td>
+                <td>15분 / 1시간 단위 정산, 출력제어(Curtailment) 연계</td>
+                <td>주간 출력제어 잉여전력 흡수 및 저녁 피크 방전 · 중앙계약 가용률 준수</td>
+              </tr>
+              <tr>
+                <td><strong>🇦🇺 호주 (AEMO)</strong></td>
+                <td>NEM 에너지 차익거래 + <strong>FCAS (10종 주파수 보조서비스: 조정 2 + 비상 8)</strong></td>
+                <td><strong>5분 단위 초단기 정산</strong>, 음(-)의 가격(하한 −A$1,000/MWh) 및 가격 상한(A$23,200/MWh, 2026-27 회계연도)</td>
+                <td>음의 SMP 충전 + FCAS(1초/6초) 수익 적층 및 SOC Headroom 정밀 관리</td>
+              </tr>
+              <tr>
+                <td><strong>🇬🇧 영국 (NESO, 옛 National Grid ESO)</strong></td>
+                <td><strong>Dynamic Containment(DC)</strong> · Balancing Mechanism(BM) · 용량시장(CM)</td>
+                <td>4시간 EFA 블록 입찰, 고속 주파수 응답(1초 이내)</td>
+                <td>DC 예비력 확보 + BM 실시간 급전 수익 적층 및 50% SOC 중립 유지</td>
+              </tr>
+              <tr>
+                <td><strong>🇺🇸 미국 (ERCOT / CAISO)</strong></td>
+                <td>Day-Ahead / Real-Time 차익거래 + ECRS/RRS + Resource Adequacy</td>
+                <td>5분~15분 노드별 가격(LMP), 극심한 하계·동계 스파이크</td>
+                <td>스파이크 예측 입찰과 한계 열화비용(원/kWh) 반영 Co-optimization</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Table 2: 4 Battery Degradation Factors -->
+        <div class="table-wrap">
+          <table class="comp-table">
+            <thead>
+              <tr>
+                <th>4대 열화 인자</th>
+                <th>물리적 열화 메커니즘</th>
+                <th>수명(SOH) 영향도</th>
+                <th>EMS 스케줄링 완화 전략</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>1. 방전심도 (DOD)</strong></td>
+                <td>전극 활물질 팽창·수축 반복에 따른 기계적 균열(Wöhler 거듭제곱)</td>
+                <td>높음 (이 실습 모델: DOD 95% 는 70% 보다 사이클당 열화 약 1.5배)</td>
+                <td>평상시 <strong>SOC 15~85%</strong> 운전, 극심한 스파이크 시에만 5~95% 개방</td>
+              </tr>
+              <tr>
+                <td><strong>2. 충·방전 C-rate</strong></td>
+                <td>고전류 시 리튬 석출(Lithium Plating) 및 내부 저항 발열 급증</td>
+                <td>중상 (1.0C 이상 연속 운전 시 가속)</td>
+                <td>에너지 차익거래는 0.3~0.5C 완속 운전, 고C-rate는 단시간 FFR에만 할당</td>
+              </tr>
+              <tr>
+                <td><strong>3. 평균 대기 SOC</strong></td>
+                <td>고SOC(음극 흑연 전위가 낮은 상태)에서 전해액 환원 분해 및 <strong>SEI 피막 성장 가속</strong> · NMC 계열은 고전압 양극 쪽 산화가 더해짐</td>
+                <td><strong>매우 높음 (Calendar Aging 핵심)</strong></td>
+                <td>방전 대기 시간이 길면 <strong>50~60% 중립 SOC</strong>로 대기, 방전 직전 만충(Just-in-Time)</td>
+              </tr>
+              <tr>
+                <td><strong>4. 셀 온도 (T_cell)</strong></td>
+                <td>Arrhenius 법칙에 따른 화학 부반응 속도 지수적 증가</td>
+                <td><strong>매우 높음 (10°C 상승 시 약 2배 가속)</strong></td>
+                <td>HVAC/칠러 선제 냉각(22~28°C 유지) 및 40°C 초과 시 BMS SOP 출력 감발</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 8-Item Interactive Checklist (localStorage: bess_sched_aging_checklist_v1) -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🛠️ BESS EMS 스케줄링 · 열화 최적화 &amp; 현장 안전 체크리스트 (8항목 · 자동 저장)</h2>
+          <div class="ctrl-group">
+            <span id="t4ChkBadge" class="badge badge-ok mono">점검 완료: 0 / 8 (0%)</span>
+            <button id="t4BtnChkReset" type="button" class="btn-pill">🔄 체크 초기화</button>
+          </div>
+        </div>
+        <div class="prog-track"><div id="t4ChkBar" class="prog-fill"></div></div>
+        <div id="t4ChkGrid" class="chk-grid"></div>
+      </div>
+
+      <!-- 5-Question Multiple-Choice Quiz -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🎯 BESS 일간 스케줄링 · 시장 입찰 &amp; 열화 최적화 5문제 퀴즈</h2>
+          <span class="badge">즉시 채점 · 상세 해설</span>
+        </div>
+        <div id="t4QuizGrid" class="quiz-grid"></div>
+        <div class="quiz-footer">
+          <span id="t4QuizScore">📝 5문제를 모두 풀어 보세요! (0 / 5 완료)</span>
+          <button id="t4BtnQuizReset" type="button" class="btn-pill">🔄 퀴즈 다시 풀기</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- 단일 DOMContentLoaded & try/catch 보호 60fps 통합 시뮬레이션 엔진 -->
+  <!-- =================================================================== -->
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      'use strict';
+
+      function $(id) {
+        return document.getElementById(id);
+      }
+
+      /* -----------------------------------------------------------------
+       * 1. 정적 데이터 (4종 SMP 곡선, 체크리스트 8항목, 5문제 퀴즈)
+       * ----------------------------------------------------------------- */
+      const CHK_STORAGE_KEY = 'bess_sched_aging_checklist_v1';
+
+      const SMP_PROFILES = {
+        duck:     [98, 92, 88, 86, 88, 95, 112, 128, 115, 95, 72, 58, 52, 55, 68, 92, 138, 185, 228, 242, 215, 178, 142, 115],
+        spike:    [85, 78, 72, 70, 75, 88, 105, 115, 85, 35, -10, -25, -30, -15, 15, 75, 165, 245, 340, 320, 260, 190, 135, 100],
+        flat:     [112, 110, 108, 106, 108, 112, 118, 124, 122, 116, 110, 108, 106, 108, 112, 118, 125, 132, 136, 134, 128, 122, 118, 114],
+        longlife: [95, 90, 86, 84, 86, 94, 110, 125, 112, 92, 70, 56, 50, 54, 66, 90, 136, 182, 224, 236, 210, 175, 140, 112]
+      };
+
+      const CHK_ITEMS = [
+        '일간 입찰 알고리즘에 왕복효율(RTE) 손실과 한계 열화비용(원/kWh)을 반영한 손익분기 스프레드를 설정했다',
+        '저변동성(스프레드 부족) 구간에서는 무리한 충·방전을 중지해 열화 적자를 방지하도록 EMS를 구성했다',
+        '방전 대기 시간이 길어질 경우 95~100% 만충 방치를 피하고 50~60% 중립 SOC로 Calendar 열화를 억제한다',
+        '수익 적층(Arbitrage + FFR) 시 주파수 상·하향 응답을 위한 SOC Headroom 예비력을 항상 확보한다',
+        'LFP 배터리의 평탄 OCV 구간 SOC 드리프트를 막기 위해 주기적 만충 보정(SOC Calibration)을 수행한다',
+        '🛡️ [설비 보호] BMS 동적 출력 제한(SOP) 및 하드 SOC 클램핑으로 고온·과전류 조기 열화를 차단했다',
+        '👷 [인명 안전] 원격 자동 급전(AGC/VPP/EMS) 중 현장 정비 시 Local/Remote 키 전환 및 물리적 LOTO를 체결한다',
+        '👷 [인명 안전] 고C-rate 연속 급전 직후 컨테이너 진입 전 열화상 온도 및 오프가스 농도를 사전 확인한다'
+      ];
+
+      const QUIZ_DATA = [
+        {
+          q: 'Q1. 충전 단가 P_ch = 80원/kWh, 왕복효율 RTE = 80%, 한계 열화비용 C_deg = 30원/kWh일 때, 방전해서 순수익(흑자)을 내기 위한 최소 손익분기 방전 단가(P_dis)는?',
+          opts: [
+            '① 130원/kWh (80 / 0.80 + 30 = 100 + 30 = 130원/kWh 이상이어야 흑자!)',
+            '② 81원/kWh (충전 단가보다 1원만 비싸면 흑자)',
+            '③ 100원/kWh (열화비용은 무시해도 됨)'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! P_ch/RTE(100원)에 배터리 열화비용(30원)까지 회수해야 하므로 최소 130원/kWh 이상에 방전해야 순수익이 발생합니다.',
+          no: '❌ 오답입니다. 탭 1의 [🧮 손익분기 스프레드] 수식 로그와 [⚖️ 저변동성 함정] 프리셋을 확인해 보세요!'
+        },
+        {
+          q: 'Q2. 배터리를 충·방전하지 않고 95~100% 만충 상태(고SOC)로 장시간 방치할 때 발생하는 "Calendar Aging(달력 열화)"의 주된 물리적 원인은?',
+          opts: [
+            '① 고SOC(음극 전위가 낮은 상태)에서 전해액 환원 분해와 음극 SEI 피막 성장이 가속되어 사이클을 돌리지 않아도 용량이 빠르게 감소하기 때문',
+            '② 만충 상태에서는 화학 반응이 완전히 정지해 수명이 무한대가 되기 때문',
+            '③ 대기 중에는 항상 온도가 0°C로 떨어지기 때문'
+          ],
+          ans: 0,
+          ok: '✅ 정확합니다! 고SOC 장기 방치는 SEI 성장을 가속하므로, EMS는 대기 시 50~60% 중립 SOC를 유지하고 방전 직전에 만충(Just-in-Time)하는 전략을 씁니다.',
+          no: '❌ 오답입니다. 탭 2에서 [평균 대기 Rest SOC] 슬라이더를 50%에서 100%로 올려 Calendar 열화율 변화를 확인해 보세요!'
+        },
+        {
+          q: 'Q3. Arrhenius(아레니우스) 온도 법칙에 따라 BESS 평균 셀 온도(T_cell)가 25°C에서 35°C로 10°C 상승할 때 배터리 열화 속도의 변화는?',
+          opts: [
+            '① 화학 부반응 속도가 지수적으로 증가해 열화 속도가 약 2배 가까이 빨라지며 EOL(80% SOH) 도달 수명이 크게 단축된다',
+            '② 온도가 높을수록 내부저항이 줄어 수명이 2배 늘어난다',
+            '③ 온도는 배터리 수명과 전혀 무관하다'
+          ],
+          ans: 0,
+          ok: '✅ 완벽합니다! Arrhenius 법칙에 따라 셀 온도 10°C 상승은 열화 속도를 약 2배 가속하므로 HVAC/칠러의 선제 냉각 제어가 매우 중요합니다.',
+          no: '❌ 오답입니다. 탭 2에서 [평균 셀 온도 T_cell] 슬라이더를 25°C와 40°C로 비교하며 15년 SOH 곡선을 확인해 보세요!'
+        },
+        {
+          q: 'Q4. 에너지 차익거래(Arbitrage)와 주파수 예비력(FFR/FCAS)을 함께 수행하는 "수익 적층(Revenue Stacking)"에서 SOC Headroom 확보가 필수인 이유는?',
+          opts: [
+            '① 차익거래로 100% 만충하거나 0% 완방해 버리면, 계통 주파수 급변 시 즉각 충전(하향) 또는 방전(상향)할 여유 용량이 없어 불이행 페널티가 발생하기 때문',
+            '② FFR 시장에서는 배터리를 항상 0%로 비워두어야 하기 때문',
+            '③ 수익 적층 시에는 배터리 열화가 전혀 발생하지 않기 때문'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 상·하향 주파수 응답을 동시에 보장하려면 일정 비율의 SOC Headroom 예비력을 반드시 남겨두어야 합니다.',
+          no: '❌ 오답입니다. 탭 3의 [🔋 용량 배분 & FFR SOC Headroom] 시각화 바를 확인해 보세요!'
+        },
+        {
+          q: 'Q5. 원격 자동 급전(AGC/VPP/EMS)으로 운전되는 BESS 현장에 작업자가 정비 목적으로 진입할 때 인명 안전을 지키기 위한 필수 조치는?',
+          opts: [
+            '① 원격 지령에 의한 불시 가동(Unexpected Energization)을 막기 위해 Local/Remote 키 스위치를 Local로 전환하고 물리적 LOTO를 체결하며, 고온·오프가스를 사전 확인한다',
+            '② 원격 급전 중에는 화면상 대기 상태이므로 LOTO 없이 바로 작업한다',
+            '③ 시장 수익 손실을 막기 위해 현장 하드와이어드 E-Stop을 비활성화한다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 원격 자동 급전 사이트에서는 Local/Remote 전환·물리적 LOTO·고온/가스 사전 확인 및 E-Stop 최우선권이 인명 안전의 핵심입니다.',
+          no: '❌ 오답입니다. 탭 3의 [🛡️ 설비 보호 + 👷 인명 안전 병행 원칙] 카드를 다시 확인해 보세요!'
+        }
+      ];
+
+      // Fisher–Yates: 정답의 원래 인덱스를 보기와 함께 이동합니다.
+      function shuffleQuizOptions(items) {
+        items.forEach(function (item) {
+          const order = item.opts.map(function (text, index) {
+            return { text: text.replace(/^[①②③④⑤⑥⑦⑧⑨⑩]\s*/, ''), correct: index === item.ans };
+          });
+          for (let i = order.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            const temp = order[i]; order[i] = order[j]; order[j] = temp;
+          }
+          item.opts = order.map(function (entry, i) { return '①②③④⑤⑥⑦⑧⑨⑩'[i] + ' ' + entry.text; });
+          item.ans = order.findIndex(function (entry) { return entry.correct; });
+        });
+      }
+
+      shuffleQuizOptions(QUIZ_DATA);
+
+      /* -----------------------------------------------------------------
+       * 2. 전역 시뮬레이션 상태
+       * ----------------------------------------------------------------- */
+      function loadChecklist() {
+        try {
+          const raw = localStorage.getItem(CHK_STORAGE_KEY);
+          if (raw) {
+            const arr = JSON.parse(raw);
+            if (Array.isArray(arr) && arr.length === 8) return arr;
+          }
+        } catch (e) {}
+        return new Array(8).fill(false);
+      }
+
+      function saveChecklist(arr) {
+        try { localStorage.setItem(CHK_STORAGE_KEY, JSON.stringify(arr)); } catch (e) {}
+      }
+
+      const state = {
+        activeTab: 'tab1',
+        lastTs: 0,
+        simTime: 0,
+
+        // Tab 1: 24h Arbitrage & Scheduling (50MW / 200MWh base)
+        t1Pre: 'duck',
+        smp: SMP_PROFILES.duck.slice(),
+        t1Cr: 0.50,        // 0.25 .. 1.00 C
+        t1ChgTh: 85,       // 원/kWh
+        t1DisTh: 175,      // 원/kWh
+        t1SocMax: 90,      // %
+        t1SocMin: 15,      // %
+        t1Rte: 86,         // %
+        t1RepCost: 150,    // 천원/kWh
+        t1Hour: 13,        // 0..23
+        t1Playing: true,
+        t1PlayAcc: 0,
+        t1FfrBurst18: false,
+
+        // Tab 2: Cycle vs Calendar Aging
+        t2Cr: 0.50,
+        t2Dod: 80,
+        t2Rsoc: 65,
+        t2Temp: 26,
+        t2Cyc: 1.0,
+
+        // Tab 3: Revenue Stacking & SOE
+        t3Arb: 55,
+        t3Ffr: 35,
+        t3Cap: 10,
+        soe: [],
+        soeFilter: 'ALL',
+
+        // Tab 4: Checklist & Quiz
+        chk: loadChecklist(),
+        quiz: [null, null, null, null, null]
+      };
+
+      /* -----------------------------------------------------------------
+       * 3. Canvas 참조 & HiDPI 리사이즈 (Hidden Tab width===0 방어)
+       * ----------------------------------------------------------------- */
+      function getCv(id, w, h) {
+        const el = $(id);
+        return { el: el, ctx: el ? el.getContext('2d') : null, w: w, h: h };
+      }
+      const cvs = {
+        t1Sched: getCv('cvTab1Sched', 920, 310),
+        t2Soh:   getCv('cvTab2Soh',   580, 285),
+        t2Break: getCv('cvTab2Break', 580, 285),
+        t3Stack: getCv('cvTab3Stack', 920, 285)
+      };
+
+      function resizeActiveCanvases() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const list = state.activeTab === 'tab1' ? [cvs.t1Sched]
+          : (state.activeTab === 'tab2' ? [cvs.t2Soh, cvs.t2Break]
+          : (state.activeTab === 'tab3' ? [cvs.t3Stack] : []));
+        list.forEach(function (c) {
+          if (!c.el || !c.ctx || !c.el.parentElement) return;
+          const r = c.el.parentElement.getBoundingClientRect();
+          if (r.width < 15 || r.height < 15) return;
+          c.w = Math.max(10, r.width);
+          c.h = Math.max(10, r.height);
+          c.el.width = Math.floor(c.w * dpr);
+          c.el.height = Math.floor(c.h * dpr);
+          c.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        });
+      }
+
+      /* -----------------------------------------------------------------
+       * 4. 1ms SOE 감사 로그 & 토스트 알림
+       * ----------------------------------------------------------------- */
+      function renderSoeTable() {
+        const rows = state.soe.filter(function (r) {
+          return state.soeFilter === 'ALL' || r.cat === state.soeFilter;
+        });
+        $('t3SoeBody').innerHTML = rows.map(function (r) {
+          return '<tr><td>' + r.ts + '</td><td>' + r.cat + '</td><td><strong>' + r.mod + '</strong></td><td><span class="sev-pill sev-' + r.sevCls + '">' + r.sevTxt + '</span></td><td>' + r.msg + '</td></tr>';
+        }).join('');
+      }
+
+      function pushSoe(cat, mod, sevCls, sevTxt, msg) {
+        const now = new Date();
+        const ts = now.toTimeString().slice(0, 8) + '.' + String(now.getMilliseconds()).padStart(3, '0');
+        state.soe.unshift({ ts: ts, cat: cat, mod: mod, sevCls: sevCls, sevTxt: sevTxt, msg: msg });
+        if (state.soe.length > 40) state.soe.pop();
+        renderSoeTable();
+      }
+
+      function showToast(msg) {
+        $('toastMsg').textContent = msg;
+        $('toastBar').classList.add('show');
+      }
+
+      /* -----------------------------------------------------------------
+       * 5. [TAB 1] 24h SMP 차익거래 & 열화 반영 스케줄링 엔진
+       * ----------------------------------------------------------------- */
+      // 열화 공통 계수(탭 1·탭 2 가 같은 식을 씀). 기준: 1회/일 · DOD 80% · 0.5C · 25°C
+      const AGE_CYC_PCT_YR = 0.85;  // Cycle 열화 %/년
+      const AGE_CAL_PCT_YR = 0.72;  // Calendar 열화 %/년 (대기 SOC 60%, 25°C)
+      const EOL_FADE_PCT = 20;      // EOL 80% SOH 까지 쓰는 용량 20%p
+      function restSocFactor(restSoc) {
+        return restSoc <= 60 ? (0.75 + (restSoc / 60) * 0.25) : (1.0 + Math.pow((restSoc - 60) / 40, 1.8) * 1.9);
+      }
+      function cycleStress(dodPct, cr) {
+        return Math.pow(dodPct / 80, 1.35) * Math.pow(cr / 0.5, 0.45);
+      }
+      // SOH 1%p 손실 비용(만원) = 교체비(200,000 kWh × 교체 단가 천원/kWh) ÷ 20%p
+      function sohPctCostMan(repCostKrw) {
+        return (200000 * repCostKrw * 1000) / EOL_FADE_PCT / 10000;
+      }
+
+      // 시작 SOC 와 종료 SOC 가 같아질 때까지 하루를 되풀이한 정상상태 결과를 돌려준다.
+      function simulate24hSchedule(chgTh, disTh, socMin, socMax, cr, rtePct, repCostKrw) {
+        let soc0 = Math.max(socMin, Math.min(socMax, 45));
+        let res = null;
+        for (let n = 0; n < 80; n++) {
+          res = simulateDay(soc0, chgTh, disTh, socMin, socMax, cr, rtePct, repCostKrw);
+          if (Math.abs(res.socEnd - soc0) < 0.01) break;
+          soc0 = res.socEnd;
+        }
+        return res;
+      }
+
+      function simulateDay(soc0, chgTh, disTh, socMin, socMax, cr, rtePct, repCostKrw) {
+        const E_nom = 200; // MWh
+        const P_max = Math.min(200, E_nom * cr); // MW (50~200 MW; at 0.25C=50MW, 0.5C=100MW)
+        const rte = rtePct / 100;
+        const eta1 = Math.sqrt(rte);
+
+        let soc = soc0;
+        const power = []; // +MW discharge, -MW charge
+        const socArr = [];
+        const cashArr = []; // 만원/h
+
+        let totalRev = 0;      // 만원 (gross discharge revenue + neg SMP charge revenue)
+        let totalChgCost = 0;  // 만원 (positive charge cost)
+        let disMwh = 0, chgMwh = 0;
+        let negChgRev = 0;     // 만원 (음의 가격 시간에 충전하며 받은 돈)
+        let socSum = 0;
+
+        for (let h = 0; h < 24; h++) {
+          const price = state.smp[h];
+          let p = 0;
+
+          if (state.t1FfrBurst18 && h === 18) {
+            // 18시 피크 스파이크 & FFR 긴급 방전
+            const availMwh = Math.max(0, ((soc - socMin) / 100) * E_nom);
+            p = Math.min(P_max, availMwh * eta1);
+          } else if (price <= chgTh && soc < socMax) {
+            const roomMwh = ((socMax - soc) / 100) * E_nom;
+            const pChg = Math.min(P_max, roomMwh / eta1);
+            p = -pChg;
+          } else if (price >= disTh && soc > socMin) {
+            const availMwh = ((soc - socMin) / 100) * E_nom;
+            const pDis = Math.min(P_max, availMwh * eta1);
+            p = pDis;
+          }
+
+          if (p < 0) {
+            const eGrid = -p; // MWh
+            soc = Math.min(socMax, soc + ((eGrid * eta1) / E_nom) * 100);
+            chgMwh += eGrid;
+            const cash = -(eGrid * price) / 10; // MWh * 원/kWh = 천원 -> /10 = 만원
+            if (cash >= 0) { totalRev += cash; negChgRev += cash; } // 음의 SMP 충전 수익!
+            else totalChgCost += (-cash);
+            cashArr.push(cash);
+          } else if (p > 0) {
+            const eGrid = p;
+            soc = Math.max(socMin, soc - ((eGrid / eta1) / E_nom) * 100);
+            disMwh += eGrid;
+            const cash = (eGrid * price) / 10; // 만원
+            totalRev += cash;
+            cashArr.push(cash);
+          } else {
+            cashArr.push(0);
+          }
+
+          power.push(p);
+          socArr.push(soc);
+          socSum += soc;
+        }
+
+        // Degradation cost calculation (Cycle + Calendar)
+        const avgSoc = socSum / 24;
+        const dod = Math.max(10, socMax - socMin);
+        const eqCycles = disMwh / E_nom;
+        // 열화 비용 = SOH 손실(%p) × SOH 1%p 손실 비용. 탭 2 와 같은 계수(셀 25°C 가정)
+        const pctCostMan = sohPctCostMan(repCostKrw);
+        const nCyc = disMwh / (E_nom * dod / 100);                       // 밴드 폭 깊이의 사이클 수
+        const cycFadePct = (AGE_CYC_PCT_YR / 365) * nCyc * cycleStress(dod, cr);
+        const cycleCostMan = cycFadePct * pctCostMan;
+        // 한계 열화 단가(원/kWh): 방전 1 kWh 가 더 만드는 Cycle 열화 비용. 만원/MWh × 10 = 원/kWh
+        const cDegPerKwh = ((AGE_CYC_PCT_YR / 365) * cycleStress(dod, cr) / (E_nom * dod / 100)) * pctCostMan * 10;
+        // Calendar 열화: 돌리지 않아도 드는 하루치 고정비(평균 SOC 가 높을수록 커짐)
+        const calFadePct = (AGE_CAL_PCT_YR / 365) * restSocFactor(avgSoc);
+        const calCostMan = calFadePct * pctCostMan;
+        const totalDegMan = cycleCostMan + calCostMan;
+
+        const netMarginMan = totalRev - totalChgCost - totalDegMan;
+        // 평균 충전 단가 = 순 충전비(낸 돈 − 음의 가격으로 받은 돈) ÷ 충전량
+        const avgChgPrice = chgMwh > 0.1 ? ((totalChgCost - negChgRev) * 10) / chgMwh : Math.max(0, chgTh);
+        const breakEvenSpread = (avgChgPrice / rte) + cDegPerKwh - avgChgPrice;
+
+        return {
+          power: power, socArr: socArr, cashArr: cashArr,
+          totalRev: totalRev, totalChgCost: totalChgCost, totalDegMan: totalDegMan,
+          cycleCostMan: cycleCostMan, calCostMan: calCostMan,
+          netMarginMan: netMarginMan, disMwh: disMwh, chgMwh: chgMwh,
+          eqCycles: eqCycles, avgSoc: avgSoc, cDegPerKwh: cDegPerKwh,
+          avgChgPrice: avgChgPrice, breakEvenSpread: breakEvenSpread,
+          socStart: soc0, socEnd: soc, cycFadePct: cycFadePct, calFadePct: calFadePct, pctCostMan: pctCostMan
+        };
+      }
+
+      function updateTab1() {
+        const res = simulate24hSchedule(state.t1ChgTh, state.t1DisTh, state.t1SocMin, state.t1SocMax, state.t1Cr, state.t1Rte, state.t1RepCost);
+        const h = state.t1Hour;
+        const pNow = res.power[h];
+        const socNow = res.socArr[h];
+        const smpNow = state.smp[h];
+        const cashNow = res.cashArr[h];
+        const pMaxMw = Math.round(200 * state.t1Cr);
+
+        // Slider labels
+        $('t1ValCr').textContent = state.t1Cr.toFixed(2) + ' C (' + pMaxMw + 'MW)';
+        $('t1ValChg').textContent = '≤ ' + state.t1ChgTh + ' 원/kWh';
+        $('t1ValDis').textContent = '≥ ' + state.t1DisTh + ' 원/kWh';
+        $('t1ValRte').textContent = state.t1Rte + ' %';
+        $('t1ValSocMax').textContent = state.t1SocMax + ' %';
+        $('t1ValSocMin').textContent = state.t1SocMin + ' %';
+        $('t1ValRep').textContent = state.t1RepCost + ' 천원/kWh';
+
+        // Playback Bar
+        const hStr = String(h).padStart(2, '0') + ':00';
+        $('t1HourLbl').textContent = '현재 시각: ' + hStr;
+        $('t1SlHour').value = h;
+        const actTxt = pNow < -0.5 ? ('🔵 충전 중 (' + pNow.toFixed(1) + ' MW · SMP ' + smpNow + '원)')
+          : (pNow > 0.5 ? ('🟢 방전 중 (+' + pNow.toFixed(1) + ' MW · SMP ' + smpNow + '원)') : ('⏸ 대기 중 (0 MW · SMP ' + smpNow + '원)'));
+        $('t1HourAction').textContent = actTxt;
+        $('t1HourAction').className = 'badge ' + (pNow < -0.5 ? 'badge-cyan' : (pNow > 0.5 ? 'badge-ok' : 'badge-violet'));
+
+        // SVG Sync
+        $('svgSmpNow').textContent = smpNow + ' 원/kWh';
+        $('svgSmpNow').setAttribute('fill', smpNow < 0 ? '#38bdf8' : (smpNow >= state.t1DisTh ? '#10b981' : '#ffffff'));
+        $('svgHourNow').textContent = '시각: ' + hStr;
+        $('svgCashTxt').textContent = (cashNow >= 0 ? '+' : '') + cashNow.toFixed(0) + ' 만원/h';
+        $('svgCashTxt').setAttribute('fill', cashNow > 0 ? '#10b981' : (cashNow < 0 ? '#38bdf8' : '#94a3b8'));
+        $('svgCashBox').setAttribute('stroke', cashNow > 0 ? '#10b981' : (cashNow < 0 ? '#38bdf8' : '#475569'));
+
+        $('svgPcsMw').textContent = (pNow > 0 ? '+' : '') + pNow.toFixed(1) + ' MW';
+        $('svgPcsMode').textContent = pNow < -0.5 ? '🔵 충전 (Charge)' : (pNow > 0.5 ? (state.t1FfrBurst18 && h === 18 ? '⚡ FFR 긴급 방전!' : '🟢 방전 (Discharge)') : '⏸ 대기 (Idle)');
+        $('svgPcsMode').setAttribute('fill', pNow < -0.5 ? '#38bdf8' : (pNow > 0.5 ? '#10b981' : '#94a3b8'));
+        $('svgPcsRte').textContent = 'RTE ' + state.t1Rte + '% · ' + pMaxMw + 'MW';
+
+        const lnCol = pNow < -0.5 ? '#38bdf8' : (pNow > 0.5 ? (state.t1FfrBurst18 && h === 18 ? '#f59e0b' : '#10b981') : '#475569');
+        $('svgLnGridPcs').setAttribute('stroke', lnCol);
+        $('svgLnPcsBat').setAttribute('stroke', lnCol);
+
+        const fillH = Math.max(4, (socNow / 100) * 92);
+        $('svgSocFill').setAttribute('y', (173 - fillH).toFixed(1));
+        $('svgSocFill').setAttribute('height', fillH.toFixed(1));
+        $('svgSocFill').setAttribute('fill', socNow > 85 ? '#f59e0b' : (socNow < 20 ? '#f43f5e' : '#10b981'));
+        $('svgSocTxt').textContent = Math.round(socNow) + '%';
+        $('svgMwhTxt').textContent = (socNow * 2).toFixed(1) + ' MWh';
+        const cellTemp = 23 + Math.abs(pNow) / 14 + (socNow > 85 ? 2 : 0);
+        $('svgTempTxt').textContent = '🌡️ ' + cellTemp.toFixed(1) + ' °C';
+
+        $('svgEmsRule').textContent = '충전 ≤' + state.t1ChgTh + ' / 방전 ≥' + state.t1DisTh;
+        $('svgEmsBand').textContent = 'SOC 밴드: ' + state.t1SocMin + '~' + state.t1SocMax + '%';
+        $('svgEmsBe').textContent = '손익분기: ' + res.breakEvenSpread.toFixed(1) + ' 원/kWh';
+
+        // 5 KPI Cards
+        $('t1KpiRev').textContent = Math.round(res.totalRev).toLocaleString() + ' 만원';
+        $('t1KpiDisMwh').textContent = '방전량 ' + res.disMwh.toFixed(1) + ' MWh';
+        $('t1KpiChg').textContent = '-' + Math.round(res.totalChgCost).toLocaleString() + ' 만원';
+        $('t1KpiChgMwh').textContent = '충전량 ' + res.chgMwh.toFixed(1) + ' MWh';
+        $('t1KpiDeg').textContent = '-' + Math.round(res.totalDegMan).toLocaleString() + ' 만원';
+        $('t1KpiDegSub').textContent = 'Cycle ' + Math.round(res.cycleCostMan) + ' + Cal ' + Math.round(res.calCostMan) + '만';
+
+        const isProfit = res.netMarginMan >= 0;
+        $('t1KpiNet').textContent = (isProfit ? '+' : '') + Math.round(res.netMarginMan).toLocaleString() + ' 만원';
+        $('t1KpiNet').style.color = isProfit ? 'var(--emerald)' : 'var(--rose)';
+        $('t1KpiNetSub').textContent = isProfit ? '✅ 순수익 흑자 운전' : '🚨 열화 적자! 임계값 상향 필요';
+        $('t1KpiBe').textContent = res.breakEvenSpread.toFixed(1) + ' 원/kWh';
+
+        $('t1TopBadge').textContent = (isProfit ? '✅ 일간 순수익 +' : '🚨 열화 적자 ') + Math.round(res.netMarginMan).toLocaleString() + ' 만원 (' + (isProfit ? '흑자' : '적자 경고!') + ')';
+        $('t1TopBadge').className = 'badge mono ' + (isProfit ? 'badge-ok' : 'badge-err');
+        $('t1ChartTag').textContent = '일간 사이클 ' + res.eqCycles.toFixed(2) + '회 · 순수익 ' + (isProfit ? '+' : '') + Math.round(res.netMarginMan).toLocaleString() + '만원';
+        $('t1ChartTag').className = 'badge mono ' + (isProfit ? 'badge-ok' : 'badge-err');
+
+        $('t1MathLog').innerHTML =
+          '<div class="log-row"><strong>① 손익분기 스프레드 (Break-even Spread):</strong> P_ch(' + res.avgChgPrice.toFixed(0) + ') / RTE(' + (state.t1Rte / 100).toFixed(2) + ') + C_deg(' + res.cDegPerKwh.toFixed(1) + '원/kWh) − P_ch = <strong>' + res.breakEvenSpread.toFixed(1) + ' 원/kWh</strong></div>' +
+          '<div class="log-row ' + (isProfit ? 'ok' : 'err') + '"><strong>② 일간 순수익 (Net Margin):</strong> 총매출(' + Math.round(res.totalRev) + '만) − 충전·RTE비(' + Math.round(res.totalChgCost) + '만) − 열화비(' + Math.round(res.totalDegMan) + '만) = <strong>' + (isProfit ? '+' : '') + Math.round(res.netMarginMan).toLocaleString() + ' 만원/day</strong></div>' +
+          '<div class="log-row"><strong>③ 쉬운 비유:</strong> 싸게 사서 비싸게 팔아도, <strong>택배비(RTE 변환 손실)와 신발 밑창 닳는 비용(배터리 열화비)</strong>이 차익보다 크면 오히려 적자입니다!</div>' +
+          '<div class="log-row"><strong>④ 정상상태 · 열화비 근거:</strong> 시작 SOC ' + res.socStart.toFixed(1) + '% = 종료 SOC ' + res.socEnd.toFixed(1) + '% | SOH 손실 Cycle ' + res.cycFadePct.toFixed(4) + '%p + Calendar ' + res.calFadePct.toFixed(4) + '%p/day × 1%p당 ' + Math.round(res.pctCostMan).toLocaleString() + '만원 (교체비 ÷ 20%p, 탭 2 와 같은 식)</div>';
+
+        drawTab1SchedCanvas(res);
+      }
+
+      function animateTab1Particles() {
+        const res = simulate24hSchedule(state.t1ChgTh, state.t1DisTh, state.t1SocMin, state.t1SocMax, state.t1Cr, state.t1Rte, state.t1RepCost);
+        const pNow = res.power[state.t1Hour];
+        if (Math.abs(pNow) < 0.5) {
+          $('svgT1Particles').innerHTML = '';
+          return;
+        }
+        const isChg = pNow < 0;
+        const isFfr = state.t1FfrBurst18 && state.t1Hour === 18;
+        const col = isFfr ? '#f59e0b' : (isChg ? '#38bdf8' : '#10b981');
+        const u = (state.simTime * 0.95) % 1;
+        let html = '';
+        [[194, 290], [438, 534]].forEach(function (s) {
+          const x = isChg ? (s[0] + u * (s[1] - s[0])) : (s[1] - u * (s[1] - s[0]));
+          html += '<circle cx="' + x.toFixed(1) + '" cy="119" r="5" fill="' + col + '" stroke="#ffffff" stroke-width="1.3"/>';
+        });
+        $('svgT1Particles').innerHTML = html;
+      }
+
+      function drawTab1SchedCanvas(res) {
+        const cv = cvs.t1Sched;
+        if (!cv.ctx || cv.w < 20) return;
+        const ctx = cv.ctx, w = cv.w, h = cv.h;
+        ctx.clearRect(0, 0, w, h);
+
+        const pad = { l: 50, r: 46, t: 26, b: 32 };
+        const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+        const stepX = pw / 24;
+        const xOfH = function (hr) { return pad.l + (hr + 0.5) * stepX; };
+
+        // Current playback hour vertical highlight
+        ctx.fillStyle = 'rgba(245, 158, 11, 0.14)';
+        ctx.fillRect(pad.l + state.t1Hour * stepX, pad.t, stepX, ph);
+
+        // SOC min/max dashed bands (right Y axis: 0..100%)
+        const yOfSoc = function (s) { return pad.t + (1 - s / 100) * ph; };
+        ctx.save(); ctx.strokeStyle = 'rgba(167, 139, 250, 0.45)'; ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(pad.l, yOfSoc(state.t1SocMax)); ctx.lineTo(w - pad.r, yOfSoc(state.t1SocMax));
+        ctx.moveTo(pad.l, yOfSoc(state.t1SocMin)); ctx.lineTo(w - pad.r, yOfSoc(state.t1SocMin));
+        ctx.stroke(); ctx.restore();
+
+        // Charge / Discharge Power Bars (centered around mid-bottom)
+        const zeroP = pad.t + ph * 0.65;
+        const maxP = Math.max(100, 200 * state.t1Cr);
+        const bw = Math.max(6, stepX * 0.58);
+        for (let hr = 0; hr < 24; hr++) {
+          const p = res.power[hr];
+          if (Math.abs(p) > 0.5) {
+            const bh = (Math.abs(p) / maxP) * (ph * 0.32);
+            ctx.fillStyle = p > 0 ? 'rgba(16, 185, 129, 0.68)' : 'rgba(56, 189, 248, 0.68)';
+            if (p > 0) ctx.fillRect(xOfH(hr) - bw / 2, zeroP - bh, bw, bh);
+            else ctx.fillRect(xOfH(hr) - bw / 2, zeroP, bw, bh);
+          }
+        }
+
+        // SMP Price Line (left Y axis: -40 .. 360 원/kWh)
+        const minSmp = -40, maxSmp = 360;
+        const yOfSmp = function (v) { return pad.t + (1 - (Math.max(minSmp, Math.min(maxSmp, v)) - minSmp) / (maxSmp - minSmp)) * ph; };
+        ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 2.6; ctx.beginPath();
+        for (let hr = 0; hr < 24; hr++) {
+          const px = xOfH(hr), py = yOfSmp(state.smp[hr]);
+          if (hr === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+
+        // SOC Trajectory Line (violet)
+        ctx.strokeStyle = '#a78bfa'; ctx.lineWidth = 2.6; ctx.beginPath();
+        for (let hr = 0; hr < 24; hr++) {
+          const px = xOfH(hr), py = yOfSoc(res.socArr[hr]);
+          if (hr === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+
+        // X Axis hours
+        ctx.fillStyle = '#94a3b8'; ctx.font = '800 8.5px ui-monospace, monospace'; ctx.textAlign = 'center';
+        [0, 3, 6, 9, 12, 15, 18, 21, 23].forEach(function (hr) { ctx.fillText(hr + '시', xOfH(hr), h - 10); });
+        // Left Y (SMP)
+        ctx.textAlign = 'right'; ctx.fillStyle = '#fcd34d';
+        [0, 100, 200, 300].forEach(function (sv) { ctx.fillText(sv + '원', pad.l - 5, yOfSmp(sv) + 3); });
+        // Right Y (SOC)
+        ctx.textAlign = 'left'; ctx.fillStyle = '#ddd6fe';
+        [0, 50, 100].forEach(function (sc) { ctx.fillText(sc + '%', w - pad.r + 5, yOfSoc(sc) + 3); });
+
+        ctx.textAlign = 'left'; ctx.fillStyle = '#e2e8f0';
+        ctx.fillText('주황선: SMP(원) | 보라선: SOC(%) | 파랑막대↓: 충전 | 초록막대↑: 방전', pad.l + 4, 15);
+      }
+
+      /* -----------------------------------------------------------------
+       * 6. [TAB 2] Cycle vs Calendar Aging 정밀 분석
+       * ----------------------------------------------------------------- */
+      function calcAgingModel(cr, dodPct, restSoc, tempC, cycPerDay) {
+        // Arrhenius factor (25°C = 1.0, doubles roughly every 10°C)
+        const fTemp = Math.pow(2, (tempC - 25) / 10);
+        // Cycle aging (%/yr): Wöhler DOD power law + C-rate stress
+        const dod = dodPct / 100;
+        const annCyclePct = AGE_CYC_PCT_YR * cycPerDay * cycleStress(dodPct, cr) * Math.pow(fTemp, 0.55);
+        // Calendar aging (%/yr): sharp SEI acceleration above 80% Rest SOC
+        const fSoc = restSocFactor(restSoc);
+        const annCalPct = AGE_CAL_PCT_YR * fSoc * fTemp;
+        const totAnnPct = annCyclePct + annCalPct;
+        const eolYears = Math.min(25, EOL_FADE_PCT / Math.max(0.2, totAnnPct));
+
+        // Equivalent degradation cost (원/kWh throughput)
+        const annThroughputKwh = 200000 * dod * cycPerDay * 365; // kWh/yr
+        const pctCostKrw = sohPctCostMan(state.t1RepCost) * 10000;      // SOH 1%p 손실 비용(원)
+        const degWonPerKwh = (totAnnPct * pctCostKrw) / Math.max(1, annThroughputKwh);       // 평균(Cycle + Calendar)
+        const degCycWonPerKwh = (annCyclePct * pctCostKrw) / Math.max(1, annThroughputKwh);  // 한계(Cycle 만)
+
+        return {
+          annCyclePct: annCyclePct, annCalPct: annCalPct, totAnnPct: totAnnPct,
+          eolYears: eolYears, degWonPerKwh: degWonPerKwh, degCycWonPerKwh: degCycWonPerKwh, fTemp: fTemp, fSoc: fSoc
+        };
+      }
+
+      function updateTab2() {
+        const cur = calcAgingModel(state.t2Cr, state.t2Dod, state.t2Rsoc, state.t2Temp, state.t2Cyc);
+        const opt = calcAgingModel(0.35, 75, 50, 25, 1.0);
+        const harsh = calcAgingModel(1.0, 90, 95, 38, 1.5);
+
+        $('t2ValCr').textContent = state.t2Cr.toFixed(2) + ' C';
+        $('t2ValDod').textContent = state.t2Dod + ' %';
+        $('t2ValRsoc').textContent = state.t2Rsoc + ' %';
+        $('t2ValTemp').textContent = state.t2Temp + ' °C';
+        $('t2ValCyc').textContent = state.t2Cyc.toFixed(1) + ' 회/day';
+
+        $('t2KpiCyc').textContent = cur.annCyclePct.toFixed(2) + ' %/yr';
+        $('t2KpiCal').textContent = cur.annCalPct.toFixed(2) + ' %/yr';
+        $('t2KpiCal').style.color = cur.annCalPct > 1.5 ? 'var(--rose)' : 'var(--amber)';
+        $('t2KpiEol').textContent = cur.eolYears.toFixed(1) + ' 년';
+        $('t2KpiEol').style.color = cur.eolYears < 7 ? 'var(--rose)' : (cur.eolYears < 10 ? 'var(--amber)' : 'var(--emerald)');
+        $('t2KpiTotSub').textContent = '합산 열화율 ' + cur.totAnnPct.toFixed(2) + ' %/yr';
+        $('t2KpiCost').textContent = cur.degCycWonPerKwh.toFixed(1) + ' 원/kWh';
+        $('t2KpiCostSub').textContent = 'Calendar 포함 평균 ' + cur.degWonPerKwh.toFixed(1) + ' 원/kWh';
+
+        $('t2TopBadge').textContent = (cur.eolYears >= 10 ? '✅ 양호 ' : (cur.eolYears >= 7 ? '⚠️ 주의 ' : '🚨 조기 열화 ')) + '(EOL 예상 ' + cur.eolYears.toFixed(1) + '년 · 한계 열화 단가 ' + cur.degCycWonPerKwh.toFixed(1) + '원/kWh)';
+        $('t2TopBadge').className = 'badge mono ' + (cur.eolYears >= 10 ? 'badge-ok' : (cur.eolYears >= 7 ? 'badge-warn' : 'badge-err'));
+
+        const cycShare = Math.round((cur.annCyclePct / Math.max(0.01, cur.totAnnPct)) * 100);
+        $('t2ShareTag').textContent = 'Cycle ' + cycShare + '% / Calendar ' + (100 - cycShare) + '%';
+
+        $('t2MathLog').innerHTML =
+          '<div class="log-row"><strong>① Arrhenius 온도 가속 계수:</strong> f_T(' + state.t2Temp + '°C) = 2^((' + state.t2Temp + '−25)/10) = <strong>' + cur.fTemp.toFixed(2) + '×</strong> (10°C 상승마다 부반응 ~2배)</div>' +
+          '<div class="log-row"><strong>② Rest SOC 스트레스 &amp; Wöhler DOD 법칙:</strong> 대기 SOC ' + state.t2Rsoc + '% (f_SOC=' + cur.fSoc.toFixed(2) + '×) · DOD ' + state.t2Dod + '% → 연간 합산 <strong>' + cur.totAnnPct.toFixed(2) + '%/yr</strong></div>' +
+          '<div class="log-row ' + (cur.eolYears < 7 ? 'err' : 'ok') + '"><strong>③ EOL(80% SOH) 도달 수명 &amp; 등가 단가:</strong> 20% / ' + cur.totAnnPct.toFixed(2) + '% = <strong>' + cur.eolYears.toFixed(1) + '년</strong> | 한계 열화 단가(Cycle, 입찰 최소 마진 기준) = <strong>' + cur.degCycWonPerKwh.toFixed(1) + ' 원/kWh</strong> · Calendar 포함 평균 ' + cur.degWonPerKwh.toFixed(1) + ' 원/kWh</div>';
+
+        drawTab2SohCanvas(cur, opt, harsh);
+        drawTab2BreakCanvas(cur);
+      }
+
+      function drawTab2SohCanvas(cur, opt, harsh) {
+        const cv = cvs.t2Soh;
+        if (!cv.ctx || cv.w < 20) return;
+        const ctx = cv.ctx, w = cv.w, h = cv.h;
+        ctx.clearRect(0, 0, w, h);
+
+        const pad = { l: 46, r: 18, t: 24, b: 32 };
+        const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+        const xOf = function (yr) { return pad.l + (yr / 15) * pw; };
+        const yOf = function (soh) { return pad.t + (1 - (Math.max(60, Math.min(102, soh)) - 60) / 42) * ph; };
+
+        // 80% EOL reference line
+        const y80 = yOf(80);
+        ctx.save(); ctx.strokeStyle = '#f43f5e'; ctx.lineWidth = 1.8; ctx.setLineDash([5, 4]);
+        ctx.beginPath(); ctx.moveTo(pad.l, y80); ctx.lineTo(w - pad.r, y80); ctx.stroke(); ctx.restore();
+        ctx.fillStyle = '#fda4af'; ctx.font = '800 9px ui-monospace, monospace'; ctx.textAlign = 'right';
+        ctx.fillText('EOL 수명 한계 (80% SOH)', w - pad.r - 4, y80 - 4);
+
+        const plot = function (annPct, col, lw) {
+          ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath();
+          for (let y = 0; y <= 15; y++) {
+            const soh = Math.max(60, 100 - annPct * y);
+            const px = xOf(y), py = yOf(soh);
+            if (y === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+        };
+
+        plot(opt.totAnnPct, '#10b981', 2.2);
+        plot(harsh.totAnnPct, '#f43f5e', 2.2);
+        plot(cur.totAnnPct, '#38bdf8', 3.2);
+
+        ctx.fillStyle = '#94a3b8'; ctx.textAlign = 'center';
+        [0, 3, 6, 9, 12, 15].forEach(function (y) { ctx.fillText(y + '년', xOf(y), h - 10); });
+        ctx.textAlign = 'left'; ctx.fillStyle = '#e2e8f0';
+        ctx.fillText('파랑: 현재 설정 | 초록: 최적 EMS(50%·25°C) | 빨강: 가혹(95%·38°C)', pad.l + 4, 15);
+      }
+
+      function drawTab2BreakCanvas(cur) {
+        const cv = cvs.t2Break;
+        if (!cv.ctx || cv.w < 20) return;
+        const ctx = cv.ctx, w = cv.w, h = cv.h;
+        ctx.clearRect(0, 0, w, h);
+
+        const pad = { l: 46, r: 20, t: 28, b: 36 };
+        const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+        const maxPct = Math.max(4.5, cur.totAnnPct * 1.25);
+        const bars = [
+          { lbl: 'Cycle 열화', val: cur.annCyclePct, col: '#38bdf8' },
+          { lbl: 'Calendar 열화', val: cur.annCalPct, col: '#f59e0b' },
+          { lbl: '연간 총 열화', val: cur.totAnnPct, col: cur.totAnnPct > 2.8 ? '#f43f5e' : '#10b981' }
+        ];
+        const bw = Math.min(80, pw / 4.4);
+        bars.forEach(function (b, idx) {
+          const cx = pad.l + (pw / 3) * (idx + 0.5);
+          const bh = Math.max(6, (b.val / maxPct) * ph * 0.9);
+          const y = h - pad.b - bh;
+          ctx.fillStyle = b.col; ctx.fillRect(cx - bw / 2, y, bw, bh);
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 10.5px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText(b.val.toFixed(2) + '%/yr', cx, y - 6);
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '800 9.5px sans-serif';
+          ctx.fillText(b.lbl, cx, h - 12);
+        });
+      }
+
+      /* -----------------------------------------------------------------
+       * 7. [TAB 3] 수익 적층(Revenue Stacking) & SOC Headroom
+       * ----------------------------------------------------------------- */
+      function updateTab3() {
+        const tot = Math.max(1, state.t3Arb + state.t3Ffr + state.t3Cap);
+        const pArb = (state.t3Arb / tot) * 100;
+        const pFfr = (state.t3Ffr / tot) * 100;
+        const pCap = (state.t3Cap / tot) * 100;
+
+        $('t3ValArb').textContent = state.t3Arb + ' %';
+        $('t3ValFfr').textContent = state.t3Ffr + ' %';
+        $('t3ValCap').textContent = state.t3Cap + ' %';
+
+        // Headroom Bar
+        $('t3HeadroomBar').innerHTML =
+          '<div class="hb-seg" style="width:' + pArb.toFixed(1) + '%; background:#38bdf8;">Arbitrage ' + Math.round(pArb) + '%</div>' +
+          '<div class="hb-seg" style="width:' + pFfr.toFixed(1) + '%; background:#10b981;">FFR Headroom ' + Math.round(pFfr) + '%</div>' +
+          '<div class="hb-seg" style="width:' + pCap.toFixed(1) + '%; background:#a78bfa;">용량 ' + Math.round(pCap) + '%</div>';
+
+        const noHeadroom = pFfr < 10;
+        $('t3HeadroomNote').textContent = noHeadroom
+          ? '⚠️ FFR 예비력(Headroom) 부족! 주파수 급전 수익 상실'
+          : ('✅ FFR 상·하향 Headroom ' + Math.round(pFfr) + '% 확보 (수익 적층 최적)');
+        $('t3HeadroomNote').style.color = noHeadroom ? 'var(--amber)' : 'var(--emerald)';
+
+        // Annual Revenue Model (억원/yr for 50MW / 200MWh)
+        const revArbOnly = 52.0;
+        const degArbOnly = 16.5;
+        const netArbOnly = revArbOnly - degArbOnly;
+
+        const revArb = revArbOnly * (pArb / 100);
+        const revFfr = 62.0 * (pFfr / 100); // FFR has high availability payment & lower throughput aging
+        const revCap = 36.0 * (pCap / 100);
+        const degStack = 16.5 * (pArb / 100) + 6.5 * (pFfr / 100) + 2.0 * (pCap / 100);
+        const netStack = revArb + revFfr + revCap - degStack;
+        const liftPct = ((netStack - netArbOnly) / netArbOnly) * 100;
+
+        $('t3TopBadge').textContent = '✅ 수익 적층 순이익 +' + netStack.toFixed(1) + ' 억원/yr (단독 대비 ' + (liftPct >= 0 ? '+' : '') + Math.round(liftPct) + '%)';
+        $('t3ChartTag').textContent = '단독 ' + netArbOnly.toFixed(1) + '억 vs 적층 ' + netStack.toFixed(1) + '억/yr';
+
+        drawTab3StackCanvas(revArbOnly, degArbOnly, netArbOnly, revArb, revFfr, revCap, degStack, netStack);
+      }
+
+      function drawTab3StackCanvas(rArbO, dArbO, nArbO, rArb, rFfr, rCap, dStk, nStk) {
+        const cv = cvs.t3Stack;
+        if (!cv.ctx || cv.w < 20) return;
+        const ctx = cv.ctx, w = cv.w, h = cv.h;
+        ctx.clearRect(0, 0, w, h);
+
+        const pad = { l: 50, r: 24, t: 28, b: 36 };
+        const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+        const maxV = Math.max(rArbO, rArb + rFfr + rCap, 70) * 1.18;
+
+        const bars = [
+          { lbl: '차익거래 단독(매출)', val: rArbO, col: '#38bdf8' },
+          { lbl: '단독 순이익(-열화)', val: nArbO, col: '#64748b' },
+          { lbl: '적층 총매출(A+F+C)', val: rArb + rFfr + rCap, col: '#a78bfa' },
+          { lbl: '적층 순이익(-열화)', val: nStk, col: '#10b981' }
+        ];
+        const bw = Math.min(82, pw / 5.4);
+        bars.forEach(function (b, idx) {
+          const cx = pad.l + (pw / 4) * (idx + 0.5);
+          const bh = Math.max(6, (b.val / maxV) * ph * 0.9);
+          const y = h - pad.b - bh;
+          ctx.fillStyle = b.col; ctx.fillRect(cx - bw / 2, y, bw, bh);
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 10.5px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText(b.val.toFixed(1) + '억', cx, y - 6);
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '800 9.2px sans-serif';
+          ctx.fillText(b.lbl, cx, h - 12);
+        });
+      }
+
+      /* -----------------------------------------------------------------
+       * 8. [TAB 4] 체크리스트(localStorage) & 5문제 퀴즈 + CSV 내보내기
+       * ----------------------------------------------------------------- */
+      function renderChecklist() {
+        $('t4ChkGrid').innerHTML = CHK_ITEMS.map(function (t, i) {
+          const on = state.chk[i];
+          return '<label class="chk-item ' + (on ? 'done' : '') + '"><input type="checkbox" data-chk="' + i + '"' + (on ? ' checked' : '') + ' /><span>' + t + '</span></label>';
+        }).join('');
+        $('t4ChkGrid').querySelectorAll('input').forEach(function (cb) {
+          cb.addEventListener('change', function () {
+            state.chk[Number(cb.dataset.chk)] = cb.checked;
+            saveChecklist(state.chk);
+            renderChecklist();
+          });
+        });
+        const done = state.chk.filter(Boolean).length;
+        const pct = Math.round((done / CHK_ITEMS.length) * 100);
+        $('t4ChkBadge').textContent = '점검 완료: ' + done + ' / ' + CHK_ITEMS.length + ' (' + pct + '%)';
+        $('t4ChkBar').style.width = pct + '%';
+      }
+
+      function renderQuiz() {
+        $('t4QuizGrid').innerHTML = QUIZ_DATA.map(function (item, qi) {
+          const picked = state.quiz[qi];
+          const done = picked !== null;
+          const isOk = picked === item.ans;
+          const opts = item.opts.map(function (txt, oi) {
+            let cls = 'quiz-opt';
+            if (done) {
+              if (oi === item.ans) cls += ' correct';
+              else if (oi === picked) cls += ' wrong';
+            }
+            return '<button type="button" class="' + cls + '" data-q="' + qi + '" data-o="' + oi + '"' + (done ? ' disabled' : '') + '>' + txt + '</button>';
+          }).join('');
+          return '<div class="quiz-card ' + (qi === 4 ? 'span-2' : '') + '"><div class="quiz-q">' + item.q + '</div><div class="quiz-opts">' + opts + '</div><div class="quiz-fb ' + (done ? (isOk ? 'show ok' : 'show no') : '') + '">' + (done ? (isOk ? item.ok : item.no) : '') + '</div></div>';
+        }).join('');
+
+        $('t4QuizGrid').querySelectorAll('.quiz-opt').forEach(function (b) {
+          b.addEventListener('click', function () {
+            const qi = Number(b.dataset.q), oi = Number(b.dataset.o);
+            if (state.quiz[qi] !== null) return;
+            state.quiz[qi] = oi;
+            renderQuiz();
+          });
+        });
+
+        const doneCnt = state.quiz.filter(function (v) { return v !== null; }).length;
+        const score = state.quiz.reduce(function (a, v, i) { return a + (v === QUIZ_DATA[i].ans ? 1 : 0); }, 0);
+        $('t4QuizScore').textContent = doneCnt < 5
+          ? '📝 5문제를 모두 풀어 보세요! (' + doneCnt + ' / 5 완료 · 현재 ' + score + '점)'
+          : (score === 5 ? '🏆 5 / 5점 만점! [S등급] BESS 일간 스케줄링 & 열화 최적화 마스터! 🎉' : '🥇 최종 점수: ' + score + ' / 5점!');
+      }
+
+      function exportCsvReport() {
+        try {
+          const r1 = simulate24hSchedule(state.t1ChgTh, state.t1DisTh, state.t1SocMin, state.t1SocMax, state.t1Cr, state.t1Rte, state.t1RepCost);
+          const a2 = calcAgingModel(state.t2Cr, state.t2Dod, state.t2Rsoc, state.t2Temp, state.t2Cyc);
+          const esc = function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; };
+          const rows = [
+            ['구분', '항목', '현재 값 / 결과', '비고'],
+            ['탭 1 (스케줄)', '일간 총매출 / 충전비 / 열화비', Math.round(r1.totalRev) + '만 / -' + Math.round(r1.totalChgCost) + '만 / -' + Math.round(r1.totalDegMan) + '만', '순수익 ' + Math.round(r1.netMarginMan) + '만원'],
+            ['탭 1 (설정)', '충전임계 / 방전임계 / SOC / RTE', '<=' + state.t1ChgTh + ' / >=' + state.t1DisTh + ' / ' + state.t1SocMin + '~' + state.t1SocMax + '% / ' + state.t1Rte + '%', '손익분기 ' + r1.breakEvenSpread.toFixed(1) + '원/kWh'],
+            ['탭 2 (열화)', 'Cycle / Calendar / EOL 수명', a2.annCyclePct.toFixed(2) + '% / ' + a2.annCalPct.toFixed(2) + '% / ' + a2.eolYears.toFixed(1) + '년', '한계 단가 ' + a2.degCycWonPerKwh.toFixed(1) + ' / 평균 ' + a2.degWonPerKwh.toFixed(1) + '원/kWh'],
+            ['탭 3 (적층)', 'Arbitrage / FFR / Capacity 배분', state.t3Arb + '% / ' + state.t3Ffr + '% / ' + state.t3Cap + '%', '체크리스트 ' + state.chk.filter(Boolean).length + '/8']
+          ];
+          state.soe.slice(0, 15).forEach(function (r) {
+            rows.push(['SOE 로그', r.ts + ' [' + r.cat + ']', r.sevTxt, r.msg]);
+          });
+          const csv = '\uFEFF' + rows.map(function (r) { return r.map(esc).join(','); }).join('\r\n');
+          const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url; a.download = 'bess_daily_scheduling_aging_opt_report.csv';
+          document.body.appendChild(a); a.click(); document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast('📥 BESS 스케줄링 & 열화 최적화 리포트 CSV 파일(bess_daily_scheduling_aging_opt_report.csv)을 다운로드했습니다.');
+          pushSoe('MARKET', 'REPORT', 'ok', 'EXPORT', 'CSV 리포트 파일 내보내기 완료');
+        } catch (err) {
+          console.error('CSV Export Error:', err);
+        }
+      }
+
+      /* -----------------------------------------------------------------
+       * 9. try/catch 보호 60fps 메인 루프 & 이벤트 바인딩
+       * ----------------------------------------------------------------- */
+      function mainLoop(ts) {
+        try {
+          if (!state.lastTs) state.lastTs = ts;
+          const dt = Math.min((ts - state.lastTs) / 1000, 0.05);
+          state.lastTs = ts;
+          state.simTime += dt;
+
+          if (state.activeTab === 'tab1') {
+            animateTab1Particles();
+            if (state.t1Playing) {
+              state.t1PlayAcc += dt;
+              if (state.t1PlayAcc >= 0.85) {
+                state.t1PlayAcc = 0;
+                state.t1Hour = (state.t1Hour + 1) % 24;
+                updateTab1();
+              }
+            }
+          }
+        } catch (err) {
+          console.error('Scheduling Sim Loop Error:', err);
+        }
+        requestAnimationFrame(mainLoop);
+      }
+
+      $('btnExportCsv').addEventListener('click', exportCsvReport);
+      $('btnCloseToast').addEventListener('click', function () { $('toastBar').classList.remove('show'); });
+
+      $('btnResetAll').addEventListener('click', function () {
+        state.t1Pre = 'duck'; state.smp = SMP_PROFILES.duck.slice();
+        state.t1Cr = 0.50; state.t1ChgTh = 85; state.t1DisTh = 175; state.t1SocMax = 90; state.t1SocMin = 15; state.t1Rte = 86; state.t1RepCost = 150;
+        state.t1Hour = 13; state.t1FfrBurst18 = false;
+        state.t2Cr = 0.50; state.t2Dod = 80; state.t2Rsoc = 65; state.t2Temp = 26; state.t2Cyc = 1.0;
+        state.t3Arb = 55; state.t3Ffr = 35; state.t3Cap = 10;
+
+        $('t1SlCr').value = 50; $('t1SlChg').value = 85; $('t1SlDis').value = 175; $('t1SlSocMax').value = 90; $('t1SlSocMin').value = 15; $('t1SlRte').value = 86; $('t1SlRep').value = 150;
+        $('t2SlCr').value = 50; $('t2SlDod').value = 80; $('t2SlRsoc').value = 65; $('t2SlTemp').value = 26; $('t2SlCyc').value = 10;
+        $('t3SlArb').value = 55; $('t3SlFfr').value = 35; $('t3SlCap').value = 10;
+        pushSoe('MARKET', 'SYSTEM', 'info', 'RESET', '전 탭 BESS 스케줄링·열화·수익 적층 파라미터 초기화');
+        updateTab1(); updateTab2(); updateTab3();
+      });
+
+      document.querySelectorAll('.tab-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const target = btn.dataset.tab;
+          state.activeTab = target;
+          document.querySelectorAll('.tab-btn').forEach(function (b) {
+            const on = b.dataset.tab === target;
+            b.classList.remove('active-tab1', 'active-tab2', 'active-tab3', 'active-tab4');
+            if (on) b.classList.add('active-' + target);
+            b.setAttribute('aria-selected', String(on));
+          });
+          document.querySelectorAll('.tab-panel').forEach(function (p) {
+            p.classList.toggle('active', p.id === target);
+          });
+          resizeActiveCanvases();
+          if (target === 'tab1') updateTab1();
+          else if (target === 'tab2') updateTab2();
+          else if (target === 'tab3') updateTab3();
+        });
+      });
+
+      // Tab 1 Presets & Auto-Optimizer
+      document.querySelectorAll('[data-t1-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const p = btn.dataset.t1Pre;
+          state.t1Pre = p;
+          state.smp = SMP_PROFILES[p].slice();
+          state.t1FfrBurst18 = false;
+          document.querySelectorAll('[data-t1-pre]').forEach(function (b) {
+            b.classList.remove('active-ok', 'active-amber', 'active-err', 'active-cyan');
+          });
+          if (p === 'duck') { state.t1Cr = 0.50; state.t1ChgTh = 85; state.t1DisTh = 175; state.t1SocMax = 90; state.t1SocMin = 15; btn.classList.add('active-ok'); }
+          else if (p === 'spike') { state.t1Cr = 0.65; state.t1ChgTh = 40; state.t1DisTh = 210; state.t1SocMax = 95; state.t1SocMin = 10; btn.classList.add('active-amber'); }
+          else if (p === 'flat') { state.t1Cr = 0.50; state.t1ChgTh = 115; state.t1DisTh = 125; state.t1SocMax = 95; state.t1SocMin = 10; btn.classList.add('active-err'); }
+          else { state.t1Cr = 0.30; state.t1ChgTh = 75; state.t1DisTh = 180; state.t1SocMax = 80; state.t1SocMin = 20; btn.classList.add('active-cyan'); }
+
+          $('t1SlCr').value = Math.round(state.t1Cr * 100); $('t1SlChg').value = state.t1ChgTh;
+          $('t1SlDis').value = state.t1DisTh; $('t1SlSocMax').value = state.t1SocMax; $('t1SlSocMin').value = state.t1SocMin;
+          pushSoe('MARKET', 'PRESET', p === 'flat' ? 'warn' : 'info', p.toUpperCase(), '시장 시나리오 프리셋 적용: ' + btn.textContent.trim());
+          updateTab1();
+        });
+      });
+
+      $('t1BtnAutoOpt').addEventListener('click', function () {
+        let bestNet = -1e9, bestCfg = { chg: state.t1ChgTh, dis: state.t1DisTh, sMin: 15, sMax: 85 };
+        for (let c = 10; c <= 130; c += 15) {
+          for (let d = Math.max(90, c + 40); d <= 270; d += 15) {
+            [[15, 85], [10, 95], [20, 80]].forEach(function (band) {
+              const r = simulate24hSchedule(c, d, band[0], band[1], state.t1Cr, state.t1Rte, state.t1RepCost);
+              if (r.netMarginMan > bestNet) {
+                bestNet = r.netMarginMan;
+                bestCfg = { chg: c, dis: d, sMin: band[0], sMax: band[1] };
+              }
+            });
+          }
+        }
+        state.t1ChgTh = bestCfg.chg; state.t1DisTh = bestCfg.dis;
+        state.t1SocMin = bestCfg.sMin; state.t1SocMax = bestCfg.sMax;
+        $('t1SlChg').value = state.t1ChgTh; $('t1SlDis').value = state.t1DisTh;
+        $('t1SlSocMin').value = state.t1SocMin; $('t1SlSocMax').value = state.t1SocMax;
+        pushSoe('MARKET', 'EMS-OPT', 'ok', 'OPTIMIZED', '🎯 순수익 자동 최적화 완료 (충전≤' + bestCfg.chg + ' · 방전≥' + bestCfg.dis + ' · SOC ' + bestCfg.sMin + '~' + bestCfg.sMax + '% → ' + Math.round(bestNet) + '만원)');
+        showToast('🎯 열화비용을 반영한 일간 순수익 최적 스케줄(+' + Math.round(bestNet) + '만원)을 자동 적용했습니다.');
+        updateTab1();
+      });
+
+      $('t1BtnSpike18').addEventListener('click', function () {
+        state.smp[18] = 360;
+        state.t1FfrBurst18 = true;
+        state.t1Hour = 18;
+        pushSoe('MARKET', 'FFR-18H', 'warn', 'SPIKE', '⚡ 18시 피크 SMP 360원/kWh 스파이크 & FFR 긴급 방전 급전 주입!');
+        updateTab1();
+      });
+
+      $('t1BtnPlay').addEventListener('click', function () {
+        state.t1Playing = !state.t1Playing;
+        this.textContent = state.t1Playing ? '⏸ 24h 재생 중' : '▶ 24h 재생';
+        this.classList.toggle('active-amber', state.t1Playing);
+      });
+
+      $('t1SlHour').addEventListener('input', function () { state.t1Hour = Number(this.value); updateTab1(); });
+      $('t1SlCr').addEventListener('input', function () { state.t1Cr = Number(this.value) / 100; updateTab1(); });
+      $('t1SlChg').addEventListener('input', function () { state.t1ChgTh = Number(this.value); updateTab1(); });
+      $('t1SlDis').addEventListener('input', function () { state.t1DisTh = Number(this.value); updateTab1(); });
+      $('t1SlRte').addEventListener('input', function () { state.t1Rte = Number(this.value); updateTab1(); });
+      $('t1SlSocMax').addEventListener('input', function () { state.t1SocMax = Number(this.value); updateTab1(); });
+      $('t1SlSocMin').addEventListener('input', function () { state.t1SocMin = Number(this.value); updateTab1(); });
+      $('t1SlRep').addEventListener('input', function () { state.t1RepCost = Number(this.value); updateTab1(); updateTab2(); });
+
+      // Tab 2 Sliders
+      $('t2SlCr').addEventListener('input', function () { state.t2Cr = Number(this.value) / 100; updateTab2(); });
+      $('t2SlDod').addEventListener('input', function () { state.t2Dod = Number(this.value); updateTab2(); });
+      $('t2SlRsoc').addEventListener('input', function () { state.t2Rsoc = Number(this.value); updateTab2(); });
+      $('t2SlTemp').addEventListener('input', function () { state.t2Temp = Number(this.value); updateTab2(); });
+      $('t2SlCyc').addEventListener('input', function () { state.t2Cyc = Number(this.value) / 10; updateTab2(); });
+
+      // Tab 3 Sliders, Drills & SOE Filter
+      $('t3SlArb').addEventListener('input', function () { state.t3Arb = Number(this.value); updateTab3(); });
+      $('t3SlFfr').addEventListener('input', function () { state.t3Ffr = Number(this.value); updateTab3(); });
+      $('t3SlCap').addEventListener('input', function () { state.t3Cap = Number(this.value); updateTab3(); });
+
+      document.querySelectorAll('[data-t3-drill]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const d = btn.dataset.t3Drill;
+          const pnl = $('t3AlertPanel');
+          if (d === 'temp45') {
+            pnl.className = 'live-alert-panel warn';
+            $('t3AlertTxt').textContent = '🔥 [DRILL 1: 과온 디레이팅] 1.0C 연속 급전 중 셀 온도 45°C 도달 → BMS SOP 인터록이 출력을 50% 자동 감발하여 과온 진행과 조기 열화를 막았습니다!';
+            $('t3AlertTag').textContent = 'SOP-DERATE'; $('t3AlertTag').className = 'badge badge-warn mono';
+            pushSoe('AGING', 'BMS-SOP', 'warn', '45°C', '1.0C 연속 급전 과온(45°C) → BMS SOP 50% 출력 자동 디레이팅');
+          } else if (d === 'negsmp') {
+            pnl.className = 'live-alert-panel';
+            $('t3AlertTxt').textContent = '📉 [DRILL 2: 음(-)의 SMP 충전 수익] 주간 PV 과잉(-30원/kWh) 구간에서 50MW 충전하며 시간당 +150만원의 충전 수익을 확보했습니다!';
+            $('t3AlertTag').textContent = 'NEG-SMP'; $('t3AlertTag').className = 'badge badge-ok mono';
+            pushSoe('MARKET', 'EMS-BID', 'ok', 'PROFIT', '음(-)의 SMP(-30원/kWh) 구간 충전 급전 → +150만원/h 수익 확보');
+          } else if (d === 'drift') {
+            pnl.className = 'live-alert-panel warn';
+            $('t3AlertTxt').textContent = '⚠️ [DRILL 3: SOC 드리프트 페널티] LFP 평탄 OCV 구간 SOC 추정 오차 8%로 방전 조기 종료 → 입찰 불이행 페널티 발생 (주기적 만충 보정 필요)!';
+            $('t3AlertTag').textContent = 'SOC-DRIFT'; $('t3AlertTag').className = 'badge badge-warn mono';
+            pushSoe('MARKET', 'SOC-EST', 'warn', 'PENALTY', 'LFP SOC 드리프트(8% 오차) → 피크 방전 조기 종료 및 입찰 페널티');
+          } else {
+            pnl.className = 'live-alert-panel err';
+            $('t3AlertTxt').textContent = '🚨 [DRILL 4: BMS 랙 이상 차단] FFR 긴급 방전 중 #3 랙 과전류·절연 이상 감지 → 해당 랙 DC 접촉기 즉시 차단 및 현장 출입 통제!';
+            $('t3AlertTag').textContent = 'RACK-TRIP'; $('t3AlertTag').className = 'badge badge-err mono';
+            pushSoe('SAFETY', 'BMS-PROT', 'err', 'TRIP', 'FFR 긴급 방전 중 #3 랙 이상 감지 → DC 접촉기 즉시 격리 차단');
+          }
+        });
+      });
+
+      document.querySelectorAll('[data-soe-f]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          state.soeFilter = btn.dataset.soeF;
+          document.querySelectorAll('[data-soe-f]').forEach(function (b) { b.classList.toggle('active-cyan', b === btn); });
+          renderSoeTable();
+        });
+      });
+
+      $('t3BtnClearSoe').addEventListener('click', function () {
+        state.soe = [];
+        renderSoeTable();
+        pushSoe('SAFETY', 'SOE', 'info', 'CLEAR', '1ms SOE 감사 로그 초기화');
+      });
+
+      // Tab 4 Checklist & Quiz Reset
+      $('t4BtnChkReset').addEventListener('click', function () {
+        state.chk = new Array(8).fill(false);
+        saveChecklist(state.chk);
+        renderChecklist();
+      });
+
+      $('t4BtnQuizReset').addEventListener('click', function () {
+        shuffleQuizOptions(QUIZ_DATA);
+        state.quiz = [null, null, null, null, null];
+        renderQuiz();
+      });
+
+      window.addEventListener('resize', function () {
+        resizeActiveCanvases();
+        if (state.activeTab === 'tab1') updateTab1();
+        else if (state.activeTab === 'tab2') updateTab2();
+        else if (state.activeTab === 'tab3') updateTab3();
+      });
+
+      // 초기 실행
+      pushSoe('MARKET', 'EMS-INIT', 'ok', 'READY', '[고급 심화 17] BESS 일간 충·방전 스케줄링 · 시장 입찰 & 열화 최적화 체험실 가동');
+      renderChecklist();
+      renderQuiz();
+      resizeActiveCanvases();
+      updateTab1();
+      updateTab2();
+      updateTab3();
+      requestAnimationFrame(mainLoop);
+    });
+  </script>
+</body>
+</html>
