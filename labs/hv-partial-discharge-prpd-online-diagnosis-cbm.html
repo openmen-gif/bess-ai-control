@@ -1,0 +1,1785 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>🔬 [고급 심화 22] 고압 설비 부분방전(PD) 온라인 진단 · PRPD 패턴 해석 &amp; 예지보전(CBM) 체험실</title>
+  <style>
+    /* =====================================================================
+     * 1. 다크 엔지니어링 대시보드 디자인 토큰 & 기본 리셋 (외부 CDN 0%)
+     * ===================================================================== */
+    :root {
+      --bg-page: #0b1120;
+      --bg-card: #111827;
+      --bg-panel: #1e293b;
+      --bg-soft: #0f172a;
+      --border: #334155;
+      --border-hi: #475569;
+
+      --text-main: #f8fafc;
+      --text-sub: #cbd5e1;
+      --text-muted: #94a3b8;
+
+      --cyan: #38bdf8;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --rose: #f43f5e;
+      --violet: #a78bfa;
+
+      --radius-lg: 18px;
+      --radius-md: 12px;
+      --shadow-card: 0 12px 30px -8px rgba(0, 0, 0, 0.62);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Pretendard', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, -apple-system, sans-serif;
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      line-height: 1.55;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .container {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 16px 16px 56px;
+    }
+
+    /* =====================================================================
+     * 2. 상단 다크 히어로 헤더 & 글로벌 컨트롤 바
+     * ===================================================================== */
+    .hero-header {
+      background: linear-gradient(135deg, #0f172a 0%, #111827 52%, #1e1b4b 100%);
+      border: 1.5px solid var(--border);
+      border-radius: 20px;
+      padding: 18px 22px;
+      box-shadow: var(--shadow-card);
+      margin-bottom: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .hero-left { display: flex; align-items: center; gap: 14px; }
+
+    .hero-icon {
+      width: 56px; height: 56px; border-radius: 16px;
+      background: linear-gradient(135deg, #0284c7, #a78bfa);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 28px; box-shadow: 0 6px 18px rgba(56, 189, 248, 0.36);
+      flex-shrink: 0;
+    }
+
+    .header-badges {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+      margin-bottom: 5px;
+    }
+
+    .module-pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 0.72rem; font-weight: 900;
+      padding: 2px 10px; border-radius: 999px;
+      background: rgba(56, 189, 248, 0.16);
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      color: var(--cyan);
+    }
+
+    .file-pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 0.71rem; font-weight: 800;
+      padding: 2px 10px; border-radius: 999px;
+      background: rgba(167, 139, 250, 0.16);
+      border: 1px solid rgba(167, 139, 250, 0.45);
+      color: #ddd6fe;
+    }
+
+    .hero-title {
+      font-size: clamp(1.04rem, 2.0vw, 1.42rem);
+      font-weight: 900; letter-spacing: -0.02em; color: #ffffff;
+    }
+
+    .hero-sub { font-size: 0.81rem; color: var(--text-sub); margin-top: 3px; }
+
+    .global-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+    .safety-pill {
+      background: rgba(16, 185, 129, 0.16);
+      border: 1.5px solid rgba(16, 185, 129, 0.5);
+      color: #6ee7b7;
+      padding: 7px 12px; border-radius: 11px;
+      font-size: 0.74rem; font-weight: 800;
+      display: inline-flex; align-items: center; gap: 5px;
+    }
+
+    .util-btn {
+      appearance: none; border: 1.5px solid var(--border-hi);
+      background: rgba(15, 23, 42, 0.85); color: #f8fafc;
+      font-family: inherit; font-size: 0.8rem; font-weight: 800;
+      padding: 8px 13px; border-radius: 11px; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px;
+      transition: all 0.15s ease;
+    }
+    .util-btn:hover { border-color: var(--cyan); background: rgba(56, 189, 248, 0.18); }
+    .util-btn.btn-csv {
+      background: rgba(16, 185, 129, 0.22);
+      border-color: rgba(16, 185, 129, 0.65);
+      color: #a7f3d0;
+    }
+    .util-btn.btn-csv:hover { background: rgba(16, 185, 129, 0.36); }
+
+    /* 인라인 토스트 알림 바 */
+    .toast-bar {
+      display: none;
+      margin-bottom: 12px;
+      padding: 10px 16px;
+      border-radius: 12px;
+      background: rgba(16, 185, 129, 0.16);
+      color: #6ee7b7;
+      border: 1.5px solid var(--emerald);
+      font-size: 0.82rem;
+      font-weight: 800;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .toast-bar.show { display: flex; }
+
+    /* =====================================================================
+     * 3. 4-Tab 네비게이션
+     * ===================================================================== */
+    .tab-bar {
+      display: grid; grid-template-columns: repeat(4, 1fr);
+      gap: 10px; margin-bottom: 16px;
+    }
+
+    .tab-btn {
+      appearance: none; background: var(--bg-card);
+      border: 1.8px solid var(--border); border-radius: 14px;
+      padding: 12px 10px; font-family: inherit;
+      font-size: 0.83rem; font-weight: 800; color: var(--text-sub);
+      cursor: pointer; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 3px;
+      text-align: center; line-height: 1.3;
+      transition: all 0.15s ease;
+    }
+    .tab-btn:hover { border-color: var(--cyan); color: #ffffff; transform: translateY(-1px); }
+    .tab-btn .tab-sub { font-size: 0.69rem; font-weight: 700; opacity: 0.84; }
+
+    .tab-btn.active-tab1 { background: linear-gradient(135deg, #0369a1, #0284c7); border-color: var(--cyan);    color: #ffffff; }
+    .tab-btn.active-tab2 { background: linear-gradient(135deg, #6d28d9, #7c3aed); border-color: var(--violet);  color: #ffffff; }
+    .tab-btn.active-tab3 { background: linear-gradient(135deg, #b45309, #d97706); border-color: var(--amber);   color: #ffffff; }
+    .tab-btn.active-tab4 { background: linear-gradient(135deg, #047857, #059669); border-color: var(--emerald); color: #ffffff; }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* =====================================================================
+     * 4. 공통 카드, 컨트롤 바, 버튼, 배지, 슬라이더
+     * ===================================================================== */
+    .card {
+      background: var(--bg-card); border: 1.5px solid var(--border);
+      border-radius: var(--radius-lg); padding: 18px 20px;
+      box-shadow: var(--shadow-card); margin-bottom: 16px;
+    }
+
+    .card-head {
+      display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 10px; margin-bottom: 14px;
+    }
+
+    .card-title {
+      font-size: 1.03rem; font-weight: 900; color: #ffffff;
+      display: flex; align-items: center; gap: 8px;
+    }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 0.74rem; font-weight: 800; padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.14); color: var(--cyan);
+      border: 1.5px solid rgba(56, 189, 248, 0.45);
+    }
+    .badge-ok     { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.5); }
+    .badge-warn   { background: rgba(245, 158, 11, 0.16); color: #fcd34d; border-color: rgba(245, 158, 11, 0.5); }
+    .badge-err    { background: rgba(244, 63, 94, 0.18);  color: #fda4af; border-color: rgba(244, 63, 94, 0.55); }
+    .badge-violet { background: rgba(167, 139, 250, 0.18); color: #ddd6fe; border-color: rgba(167, 139, 250, 0.5); }
+
+    .ctrl-bar {
+      display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 10px;
+      padding: 11px 14px; background: var(--bg-panel);
+      border: 1.5px solid var(--border); border-radius: 14px;
+      margin-bottom: 12px;
+    }
+
+    .ctrl-group { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+    .ctrl-label { font-size: 0.75rem; font-weight: 900; color: var(--text-muted); margin-right: 2px; }
+
+    .btn-pill {
+      appearance: none; border: 1.5px solid var(--border-hi);
+      background: var(--bg-soft); color: var(--text-sub);
+      font-family: inherit; font-size: 0.78rem; font-weight: 800;
+      padding: 8px 12px; border-radius: 10px; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px;
+      transition: all 0.14s ease;
+    }
+    .btn-pill:hover { border-color: var(--cyan); color: #ffffff; transform: translateY(-1px); }
+    .btn-pill.active-cyan   { background: rgba(56, 189, 248, 0.22); border-color: var(--cyan);    color: #e0f2fe; }
+    .btn-pill.active-ok     { background: rgba(16, 185, 129, 0.22); border-color: var(--emerald); color: #d1fae5; }
+    .btn-pill.active-amber  { background: rgba(245, 158, 11, 0.22); border-color: var(--amber);   color: #fef3c7; }
+    .btn-pill.active-err    { background: rgba(244, 63, 94, 0.24);  border-color: var(--rose);    color: #ffe4e6; }
+    .btn-pill.active-violet { background: rgba(167, 139, 250, 0.24); border-color: var(--violet); color: #ede9fe; }
+    .btn-pill.btn-spike {
+      background: linear-gradient(135deg, #ea580c, #e11d48);
+      border-color: #fb7185; color: #ffffff;
+    }
+    .btn-pill.btn-measure {
+      background: linear-gradient(135deg, #0284c7, #10b981);
+      border-color: #34d399; color: #ffffff;
+    }
+
+    .sliders-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px; }
+    .slider-card {
+      background: var(--bg-panel); border: 1.5px solid var(--border);
+      border-radius: 13px; padding: 10px 12px;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .slider-head {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 0.74rem; font-weight: 800; color: var(--text-sub); gap: 4px;
+    }
+    .slider-head strong { color: var(--cyan); font-size: 0.85rem; white-space: nowrap; }
+    .slider-card input[type="range"] { width: 100%; height: 7px; cursor: pointer; accent-color: var(--cyan); }
+
+    /* =====================================================================
+     * 5. SVG 무대, KPI, 캔버스, 투명 수식 로그
+     * ===================================================================== */
+    .svg-stage {
+      width: 100%; border-radius: 16px; border: 1.8px solid var(--border);
+      background: #080d18; overflow: hidden; padding: 6px; margin-bottom: 12px;
+    }
+    .svg-stage svg { width: 100%; height: auto; display: block; user-select: none; }
+
+    .kpi-5-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 12px; margin-bottom: 14px; }
+    .kpi-card {
+      background: var(--bg-panel); border: 1.5px solid var(--border);
+      border-radius: 13px; padding: 11px 13px;
+      display: flex; flex-direction: column; gap: 3px;
+    }
+    .kpi-lbl { font-size: 0.7rem; font-weight: 800; color: var(--text-muted); }
+    .kpi-val { font-size: 0.96rem; font-weight: 900; color: #ffffff; }
+    .kpi-sub { font-size: 0.69rem; font-weight: 700; color: var(--text-sub); }
+
+    .grid-2-equal { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+
+    .canvas-card {
+      background: var(--bg-panel); border: 1.5px solid var(--border);
+      border-radius: 15px; padding: 12px 14px;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .canvas-head {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 8px; font-size: 0.83rem; font-weight: 900; color: #ffffff;
+    }
+    .canvas-wrap {
+      width: 100%; height: 300px;
+      background: #080d18; border-radius: 11px; overflow: hidden;
+      border: 1px solid #334155;
+    }
+    .canvas-wrap canvas { width: 100%; height: 100%; display: block; }
+
+    .log-box {
+      background: #080d18; color: #e2e8f0;
+      border: 1.5px solid var(--border); border-radius: 15px;
+      padding: 14px 16px; font-size: 0.79rem; line-height: 1.62;
+      margin-top: 12px;
+    }
+    .log-title {
+      color: var(--cyan); font-size: 0.86rem; font-weight: 900;
+      margin-bottom: 8px; display: flex; flex-wrap: wrap;
+      justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .log-row {
+      padding: 7px 11px; border-radius: 8px;
+      background: rgba(255, 255, 255, 0.04);
+      border-left: 3.5px solid var(--cyan); margin-bottom: 6px;
+    }
+    .log-row:last-child { margin-bottom: 0; }
+    .log-row strong { color: #fde047; }
+    .log-row.ok   { border-left-color: var(--emerald); background: rgba(16, 185, 129, 0.12); }
+    .log-row.warn { border-left-color: var(--amber);   background: rgba(245, 158, 11, 0.12); }
+    .log-row.err  { border-left-color: var(--rose);    background: rgba(244, 63, 94, 0.15); }
+
+    /* =====================================================================
+     * 6. TAB 3: 드릴 카드, 경보 배너, 병행 안전 & 1ms SOE 로그
+     * ===================================================================== */
+    .drill-4-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 12px; }
+    .drill-card {
+      appearance: none; text-align: left; cursor: pointer;
+      background: var(--bg-panel); border: 1.8px solid var(--border);
+      border-radius: 13px; padding: 12px 13px; font-family: inherit;
+      display: flex; flex-direction: column; gap: 4px;
+      transition: all 0.15s ease;
+    }
+    .drill-card:hover { border-color: var(--cyan); transform: translateY(-1px); }
+    .drill-card.active-err  { background: rgba(244, 63, 94, 0.16);  border-color: var(--rose); }
+    .drill-card.active-warn { background: rgba(245, 158, 11, 0.16); border-color: var(--amber); }
+    .drill-card.active-ok   { background: rgba(16, 185, 129, 0.16); border-color: var(--emerald); }
+    .drill-tag { font-size: 0.69rem; font-weight: 900; color: var(--amber); }
+    .drill-title { font-size: 0.82rem; font-weight: 900; color: #ffffff; line-height: 1.35; }
+    .drill-desc { font-size: 0.71rem; color: var(--text-sub); line-height: 1.4; }
+
+    .alert-panel {
+      background: #080d18; border: 1.6px solid var(--emerald);
+      border-radius: 13px; padding: 11px 15px; margin-bottom: 12px;
+      font-size: 0.83rem; font-weight: 800; color: #a7f3d0;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+    }
+    .alert-panel.warn { border-color: var(--amber); background: rgba(245, 158, 11, 0.14); color: #fef3c7; }
+    .alert-panel.err  { border-color: var(--rose);  background: rgba(244, 63, 94, 0.18);  color: #fecdd3; }
+
+    .safety-split { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; margin-bottom: 16px; }
+    .safety-card {
+      border-radius: 14px; padding: 15px 17px;
+      border: 1.8px solid var(--border); font-size: 0.81rem; line-height: 1.58;
+    }
+    .safety-card.equip { border-color: rgba(56, 189, 248, 0.5); background: rgba(56, 189, 248, 0.08); color: #e0f2fe; }
+    .safety-card.human { border-color: rgba(16, 185, 129, 0.5); background: rgba(16, 185, 129, 0.08); color: #d1fae5; }
+    .safety-card h4 { font-size: 0.94rem; font-weight: 900; margin-bottom: 8px; }
+    .safety-card ul { padding-left: 17px; display: flex; flex-direction: column; gap: 6px; }
+
+    .soe-card {
+      background: #080d18; color: #e2e8f0;
+      border: 1.6px solid var(--border); border-radius: 15px; overflow: hidden;
+    }
+    .soe-head {
+      padding: 10px 14px; background: var(--bg-panel); border-bottom: 1px solid var(--border);
+      font-size: 0.82rem; font-weight: 900; color: var(--cyan);
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .soe-wrap { max-height: 245px; overflow: auto; }
+    .soe-table { width: 100%; border-collapse: collapse; min-width: 600px; font-size: 0.74rem; }
+    .soe-table th, .soe-table td { padding: 7px 11px; border-bottom: 1px solid rgba(51, 65, 85, 0.75); text-align: left; }
+    .soe-table th { background: #0f172a; color: #94a3b8; position: sticky; top: 0; font-weight: 800; }
+    .sev-pill { display: inline-block; padding: 2px 7px; border-radius: 6px; font-weight: 900; font-size: 0.67rem; color: #fff; }
+    .sev-ok   { background: #059669; }
+    .sev-info { background: #0284c7; }
+    .sev-warn { background: #d97706; }
+    .sev-err  { background: #e11d48; }
+
+    /* =====================================================================
+     * 7. TAB 4: 비교표, 체크리스트 & 5문제 퀴즈
+     * ===================================================================== */
+    .table-wrap { width: 100%; overflow-x: auto; border-radius: 14px; border: 1.5px solid var(--border); margin-bottom: 14px; }
+    .table-wrap:last-child { margin-bottom: 0; }
+    .comp-table { width: 100%; border-collapse: collapse; min-width: 840px; font-size: 0.81rem; }
+    .comp-table th, .comp-table td { padding: 10px 12px; border-bottom: 1px solid #1e293b; text-align: left; vertical-align: top; }
+    .comp-table th { background: var(--bg-panel); font-weight: 900; color: var(--cyan); }
+    .comp-table tr:nth-child(even) td { background: rgba(255, 255, 255, 0.02); }
+    .comp-table tr:last-child td { border-bottom: none; }
+
+    .prog-track { width: 100%; height: 14px; border-radius: 999px; background: #1e293b; overflow: hidden; margin-bottom: 14px; }
+    .prog-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, var(--cyan), var(--emerald)); transition: width 0.25s ease; }
+
+    .chk-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; }
+    .chk-item {
+      display: flex; align-items: flex-start; gap: 9px;
+      padding: 10px 12px; border-radius: 12px;
+      background: var(--bg-panel); border: 1.5px solid var(--border);
+      font-size: 0.8rem; color: var(--text-sub); cursor: pointer;
+    }
+    .chk-item input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--emerald); flex-shrink: 0; }
+    .chk-item.done { background: rgba(16, 185, 129, 0.14); border-color: var(--emerald); color: #a7f3d0; font-weight: 700; }
+
+    .quiz-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+    .quiz-card {
+      background: var(--bg-panel); border: 1.5px solid var(--border);
+      border-radius: 16px; padding: 15px;
+      display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+    }
+    .quiz-card.span-2 { grid-column: span 2; }
+    .quiz-q { font-size: 0.9rem; font-weight: 800; line-height: 1.48; color: #ffffff; }
+    .quiz-opts { display: flex; flex-direction: column; gap: 7px; }
+    .quiz-opt {
+      appearance: none; width: 100%; text-align: left;
+      padding: 9px 12px; border-radius: 10px;
+      border: 1.5px solid #475569; background: #0f172a;
+      color: #e2e8f0; font-family: inherit; font-size: 0.81rem; font-weight: 700; cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .quiz-opt:hover:not(:disabled) { border-color: var(--cyan); background: rgba(56, 189, 248, 0.15); }
+    .quiz-opt.correct { background: rgba(16, 185, 129, 0.22); border-color: var(--emerald); color: #a7f3d0; }
+    .quiz-opt.wrong   { background: rgba(244, 63, 94, 0.22);  border-color: var(--rose);    color: #fecaca; }
+    .quiz-fb { display: none; font-size: 0.79rem; font-weight: 600; padding: 9px 12px; border-radius: 10px; }
+    .quiz-fb.show { display: block; }
+    .quiz-fb.ok { background: rgba(16, 185, 129, 0.15); color: #6ee7b7; border: 1.5px solid rgba(16, 185, 129, 0.45); }
+    .quiz-fb.no { background: rgba(244, 63, 94, 0.15);  color: #fda4af; border: 1.5px solid rgba(244, 63, 94, 0.45); }
+    .quiz-footer {
+      margin-top: 14px; padding: 14px 18px; border-radius: 14px;
+      background: var(--bg-panel); border: 1.5px solid var(--border);
+      display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 10px; font-size: 0.92rem; font-weight: 900; color: #fde047;
+    }
+
+    @media (max-width: 1180px) {
+      .kpi-5-grid { grid-template-columns: repeat(3, 1fr); }
+      .drill-4-grid { grid-template-columns: repeat(2, 1fr); }
+      .grid-2-equal, .sliders-3 { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 780px) {
+      .tab-bar, .drill-4-grid, .safety-split, .chk-grid, .quiz-grid { grid-template-columns: 1fr; }
+      .quiz-card.span-2 { grid-column: span 1; }
+      .kpi-5-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+      /* 공통 모바일 방어 블록 */
+    html, body { max-width: 100%; overflow-x: hidden; }
+    *, *::before, *::after { box-sizing: border-box; }
+    .container, .card, .tab-panel, .slider-card, .kpi-card, .canvas-card, .safety-card, .quiz-card, .seq-step, .alert-panel { min-width: 0; }
+    svg, canvas { max-width: 100%; }
+    .table-wrap, .soe-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .education-note { padding: 12px; margin: 12px 0; border: 1px solid #f59e0b; border-radius: 10px; background: #fffbeb; color: #78350f; font-size: .85rem; line-height: 1.6; overflow-wrap: anywhere; }
+    @media (max-width: 640px) { .container { padding: 10px 10px 36px; } .slider-head { flex-wrap: wrap; } .ctrl-bar, .ctrl-group, .card-head, .canvas-head, .log-title, .soe-head, .header-badges { flex-wrap: wrap; } .badge, .btn-pill, .module-pill, .spec-pill, .safety-pill { white-space: normal; } }
+    @media (max-width: 480px) { .hero-title { font-size: 1rem; } .kpi-5-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+<!-- 기준일자: 2026-12-02 · 기준 커밋: d3ed3cc6 -->
+<aside class="education-note">교육용 단순화: 이 화면의 수치는 개념을 보여 주는 실습값입니다. PRPD 패턴·방전량(pC)·UHF 신호(dBm)·펄스 빈도·PDIV 는 결함 종류별 대표 모양을 만든 근사 모델이며, UHF·TEV 값은 IEC 60270 의 겉보기 방전량(pC)으로 바로 환산되지 않습니다. 전파 속도(GIS 0.95c·XLPE 0.57c)는 대표값입니다(가스 절연 모선은 거의 빛의 속도). 위치 표정은 x = (L + v·Δt)/2 의 두 센서 이상 조건입니다. 설비별 정상·주의·경고·위험 구간(예: 변압기 100·300·500 pC, 배전반 TEV 20·30·40 dBmV)은 현장에서 흔히 쓰는 예시 기준으로, 국제 규격이 정한 합격값이 아니며 제조사·운영사 기준과 추세로 판단합니다. P-F 곡선은 개념도입니다. 실제 진단은 IEC 60270·IEC TS 62478·IEEE 400.3·CIGRE 지침과 자격자의 판정을 따르세요.</aside>
+  <div class="container">
+    <!-- ================================================================= -->
+    <!-- 상단 히어로 헤더 & 글로벌 컨트롤 -->
+    <!-- ================================================================= -->
+    <header class="hero-header">
+      <div class="hero-left">
+        <div class="hero-icon" aria-hidden="true">🔬</div>
+        <div>
+          <div class="header-badges">
+            <span class="module-pill">[고급 심화 22]</span>
+            <span class="file-pill mono">hv_partial_discharge_prpd_cbm_diagnostics_edu.html</span>
+          </div>
+          <h1 class="hero-title">🔬 [고급 심화 22] 고압 설비 부분방전(PD) 온라인 진단 · PRPD 패턴 해석 &amp; 예지보전(CBM) 체험실</h1>
+          <p class="hero-sub">5대 결함 PRPD 2D 히트맵 · UHF/HFCT/TEV/AE 다중 센서 &amp; ToF 위치 표정 · P-F 곡선 CBM &amp; 무정전 진단 병행 안전</p>
+        </div>
+      </div>
+      <div class="global-controls">
+        <span class="safety-pill">🛡️ 설비 보호 + 👷 인명 안전 병행 보호</span>
+        <button id="btnExportCsv" type="button" class="util-btn btn-csv">📥 CSV 리포트 내보내기</button>
+        <button id="btnResetAll" type="button" class="util-btn">🔄 초기화</button>
+      </div>
+    </header>
+
+    <!-- 인라인 알림 토스트 -->
+    <div id="toastBar" class="toast-bar" role="status" aria-live="polite">
+      <span id="toastMsg">📥 부분방전(PD) 진단 &amp; 1ms SOE 리포트 CSV 파일을 다운로드했습니다.</span>
+      <button id="btnCloseToast" type="button" class="util-btn" style="padding:4px 10px; font-size:0.74rem;">닫기</button>
+    </div>
+
+    <!-- 4-Tab 네비게이션 -->
+    <nav class="tab-bar" role="tablist" aria-label="고압 설비 부분방전 온라인 진단 학습 탭">
+      <button type="button" class="tab-btn active-tab1" role="tab" aria-selected="true" data-tab="tab1">
+        <span>🔬 1. PRPD 패턴 해석 &amp; 5대 결함</span>
+        <span class="tab-sub">보이드·연면·코로나·부유·이물질</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab2">
+        <span>📡 2. 다중 센서 &amp; ToF 위치 표정</span>
+        <span class="tab-sub">UHF·HFCT·TEV·AE · Δt(ns) 표정</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab3">
+        <span>🛡️ 3. CBM 트렌드 · 병행 안전 &amp; SOE</span>
+        <span class="tab-sub">P-F 곡선 · 4종 드릴 · 1ms 감사로그</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab4">
+        <span>📊 4. 국제 기준표 · 체크 &amp; 5문제 퀴즈</span>
+        <span class="tab-sub">IEC 60270/62478 · 8항목 · 5문제</span>
+      </button>
+    </nav>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 1] 🔬 PRPD 패턴 해석 & 5대 결함 시뮬레이터 -->
+    <!-- ================================================================= -->
+    <section id="tab1" class="tab-panel active">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🔬 1. PRPD(Phase-Resolved Partial Discharge) 패턴 해석 &amp; 5대 결함 시뮬레이터</h2>
+          <span id="t1TopBadge" class="badge badge-warn mono">⚠️ 내부 보이드 방전 (285 pC / -46 dBm · 경고)</span>
+        </div>
+
+        <!-- 대상 설비 4종 선택 -->
+        <div class="ctrl-bar" style="background:var(--bg-soft);">
+          <div class="ctrl-group">
+            <span class="ctrl-label">대상 설비:</span>
+            <button type="button" class="btn-pill active-cyan" data-t1-eq="GIS">GIS (154kV SF₆)</button>
+            <button type="button" class="btn-pill" data-t1-eq="TR">전력용 변압기 (유입식)</button>
+            <button type="button" class="btn-pill" data-t1-eq="CABLE">MV/HV 케이블 종단 (XLPE)</button>
+            <button type="button" class="btn-pill" data-t1-eq="SWG">고압 배전반 (AIS/MCSG)</button>
+          </div>
+          <div class="ctrl-group">
+            <button id="t1BtnGate" type="button" class="btn-pill active-ok">🎛️ 게이팅 노이즈 필터: ON</button>
+            <button id="t1BtnSpike" type="button" class="btn-pill btn-spike">⚡ 일시적 과전압(1.3pu) 스파이크 주입</button>
+          </div>
+        </div>
+
+        <!-- 6종 결함 프리셋 -->
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <button type="button" class="btn-pill" data-t1-def="normal">1) 정상 운전 (배경 노이즈)</button>
+            <button type="button" class="btn-pill active-amber" data-t1-def="void">2) 내부 보이드 (스페이서/XLPE 기포)</button>
+            <button type="button" class="btn-pill" data-t1-def="surface">3) 표면 연면 방전 (오염/습기)</button>
+            <button type="button" class="btn-pill" data-t1-def="corona">4) 코로나 방전 (고압 돌기)</button>
+            <button type="button" class="btn-pill" data-t1-def="floating">5) 부유 전극 (볼트 풀림/실드 탈락)</button>
+            <button type="button" class="btn-pill" data-t1-def="particle">6) 자유 금속 이물질 (GIS 바닥)</button>
+          </div>
+        </div>
+
+        <!-- 3개 슬라이더 -->
+        <div class="sliders-3">
+          <div class="slider-card">
+            <div class="slider-head"><span>⚡ 인가 전압 V (0.50 ~ 1.50 pu)</span><strong id="t1ValV" class="mono">1.00 pu</strong></div>
+            <input id="t1SlV" type="range" min="50" max="150" step="2" value="100" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>🔥 결함 심각도 (10 ~ 100 %)</span><strong id="t1ValSev" class="mono">55 %</strong></div>
+            <input id="t1SlSev" type="range" min="10" max="100" step="5" value="55" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>📻 배경 노이즈 (-75 ~ -45 dBm)</span><strong id="t1ValNoise" class="mono">-68 dBm</strong></div>
+            <input id="t1SlNoise" type="range" min="-75" max="-45" step="1" value="-68" />
+          </div>
+        </div>
+
+        <!-- 60fps 인터랙티브 SVG: 설비 단면 + 결함 스파크 + 부착 센서 -->
+        <div class="svg-stage">
+          <svg id="svgTab1Equip" viewBox="0 0 980 215" xmlns="http://www.w3.org/2000/svg">
+            <rect x="8" y="8" width="964" height="199" rx="12" fill="#080d18" stroke="#334155" stroke-width="1.6" />
+            <g id="t1SvgStatic"></g>
+            <g id="t1SvgFx"></g>
+          </svg>
+        </div>
+
+        <!-- Dual Canvas: Left(PRPD 2D Heatmap) + Right(Single Pulse & Spectrum) -->
+        <div class="grid-2-equal">
+          <div class="canvas-card">
+            <div class="canvas-head">
+              <span>🔬 Canvas 1: PRPD 2D 히트맵 (0~360° AC 정현파 오버레이 · 위상별 방전 밀도)</span>
+              <span id="t1PrpdTag" class="badge badge-warn mono">1/3사분면 토끼귀 (Void)</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="cvTab1Prpd"></canvas>
+            </div>
+          </div>
+
+          <div class="canvas-card">
+            <div class="canvas-head">
+              <span>📊 Canvas 2: 주파수 스펙트럼 (MHz ~ GHz) &amp; 노이즈 플로어 대비 SNR</span>
+              <span id="t1SpecTag" class="badge badge-ok mono">SNR = +22 dB</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="cvTab1Spec"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- 5종 KPI 카드 -->
+        <div class="kpi-5-grid mono">
+          <div class="kpi-card">
+            <span class="kpi-lbl">1. 겉보기 방전량 / UHF</span>
+            <span id="t1KpiPc" class="kpi-val" style="color:var(--amber);">285 pC / -46 dBm</span>
+            <span class="kpi-sub">IEC 60270 / UHF 환산</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">2. 펄스 빈도 (pps)</span>
+            <span id="t1KpiPps" class="kpi-val" style="color:var(--cyan);">145 pps</span>
+            <span class="kpi-sub">초당 방전 펄스 수</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">3. PDIV 개시전압 마진</span>
+            <span id="t1KpiPdiv" class="kpi-val" style="color:var(--rose);">-0.18 pu</span>
+            <span id="t1KpiPdivSub" class="kpi-sub">PDIV 0.82 pu 초과!</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">4. PRPD 패턴 판별</span>
+            <span id="t1KpiPat" class="kpi-val" style="color:var(--amber); font-size:0.86rem;">내부 보이드 (Void)</span>
+            <span class="kpi-sub">위상 대칭 토끼귀 패턴</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">5. CBM 상태 등급</span>
+            <span id="t1KpiCbm" class="kpi-val" style="color:var(--amber); font-size:0.88rem;">⚠️ 경고 (정밀감시)</span>
+            <span id="t1KpiCbmSub" class="kpi-sub">계획 정전 점검 권고</span>
+          </div>
+        </div>
+
+        <!-- a-b-c 등가회로 수식 & 쉬운 비유 로그 -->
+        <div class="log-box mono">
+          <div class="log-title">
+            <span>🧮 절연체 내부 보이드 a-b-c 등가회로 수식 (q_a = C_b · ΔV_c) &amp; 쉬운 현장 비유</span>
+          </div>
+          <div id="t1MathLog"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 2] 📡 다중 센서(UHF·HFCT·TEV·초음파) & Time-of-Flight 위치 표정 -->
+    <!-- ================================================================= -->
+    <section id="tab2" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">📡 2. 다중 센서(UHF · HFCT · TEV · AE) &amp; Time-of-Flight(ToF) 위치 표정</h2>
+          <span id="t2TopBadge" class="badge badge-ok mono">🎯 추정 결함 위치 x = 32.0 m (Δt = -126.3 ns)</span>
+        </div>
+
+        <!-- 4대 센서 선택 & 매질 속도 & 측정 기록 버튼 -->
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <span class="ctrl-label">센서 선택:</span>
+            <button type="button" class="btn-pill active-violet" data-t2-sen="UHF">UHF (300MHz~3GHz)</button>
+            <button type="button" class="btn-pill" data-t2-sen="HFCT">HFCT (1~30MHz)</button>
+            <button type="button" class="btn-pill" data-t2-sen="TEV">TEV (3~100MHz)</button>
+            <button type="button" class="btn-pill" data-t2-sen="AE">초음파 AE (20~300kHz)</button>
+          </div>
+          <div class="ctrl-group">
+            <button id="t2BtnRecord" type="button" class="btn-pill btn-measure">🎯 ToF 위치 표정 측정 및 SOE 기록</button>
+          </div>
+        </div>
+
+        <div class="ctrl-bar" style="background:var(--bg-soft);">
+          <div class="ctrl-group">
+            <span class="ctrl-label">전파 매질 속도 v:</span>
+            <button type="button" class="btn-pill active-cyan" data-t2-med="gis">GIS SF₆ 모선 (v = 0.95c = 285 m/µs)</button>
+            <button type="button" class="btn-pill" data-t2-med="xlpe">XLPE 지중 케이블 (v = 0.57c = 171 m/µs)</button>
+          </div>
+          <span id="t2SenDesc" style="font-size:0.76rem; color:var(--text-sub); font-weight:800;">UHF: GIS 스페이서 창 부착 · 초고감도 · 외부 코로나 노이즈 내성 최상</span>
+        </div>
+
+        <!-- 2 Sliders: L & x -->
+        <div class="sliders-3" style="grid-template-columns:1fr 1fr;">
+          <div class="slider-card">
+            <div class="slider-head"><span>📏 모선 / 케이블 긍장 L (10 ~ 100 m)</span><strong id="t2ValL" class="mono">60 m</strong></div>
+            <input id="t2SlL" type="range" min="10" max="100" step="2" value="60" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>📍 실제 결함 위치 x (1 ~ L-1 m)</span><strong id="t2ValX" class="mono">22 m</strong></div>
+            <input id="t2SlX" type="range" min="1" max="59" step="1" value="22" />
+          </div>
+        </div>
+
+        <!-- 60fps SVG: Dual-direction Wavefront Propagation -->
+        <div class="svg-stage">
+          <svg id="svgTab2Tof" viewBox="0 0 980 185" xmlns="http://www.w3.org/2000/svg">
+            <rect x="8" y="8" width="964" height="169" rx="12" fill="#080d18" stroke="#334155" stroke-width="1.6" />
+
+            <!-- Sensor A (x=90) & Sensor B (x=890) -->
+            <rect x="24" y="54" width="84" height="72" rx="10" fill="#1e293b" stroke="#38bdf8" stroke-width="2.2" />
+            <text x="66" y="84" text-anchor="middle" fill="#38bdf8" font-size="9.5" font-weight="900">📡 Sensor A</text>
+            <text x="66" y="106" text-anchor="middle" fill="#ffffff" font-size="9" font-weight="900" class="mono">0.0 m</text>
+
+            <rect x="872" y="54" width="84" height="72" rx="10" fill="#1e293b" stroke="#10b981" stroke-width="2.2" />
+            <text x="914" y="84" text-anchor="middle" fill="#6ee7b7" font-size="9.5" font-weight="900">📡 Sensor B</text>
+            <text id="t2SvgLblL" x="914" y="106" text-anchor="middle" fill="#ffffff" font-size="9" font-weight="900" class="mono">60.0 m</text>
+
+            <!-- GIS Bus / XLPE Cable Duct -->
+            <rect x="108" y="76" width="764" height="28" rx="6" fill="#1e293b" stroke="#475569" stroke-width="2" />
+            <line x1="108" y1="90" x2="872" y2="90" stroke="#38bdf8" stroke-width="4" />
+
+            <!-- Defect Pin & 60fps Wavefront Animation -->
+            <g id="t2TofWaves"></g>
+
+            <text id="t2SvgFormula" x="490" y="158" text-anchor="middle" fill="#fde047" font-size="10" font-weight="900" class="mono">
+              x = (L + v · Δt) / 2 = (60.0 + 0.285 × -56.1) / 2 = 22.0 m
+            </text>
+          </svg>
+        </div>
+
+        <!-- Dual Canvas: Left(2-Ch High-Speed Osc) + Right(4-Sensor Performance Comparison) -->
+        <div class="grid-2-equal">
+          <div class="canvas-card">
+            <div class="canvas-head">
+              <span>〰️ Canvas 1: 2채널 고속 오실로스코프 (CH1 Sensor A vs CH2 Sensor B · Δt ns)</span>
+              <span id="t2OscTag" class="badge badge-violet mono">Δt = -56.1 ns</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="cvTab2Osc"></canvas>
+            </div>
+          </div>
+
+          <div class="canvas-card">
+            <div class="canvas-head">
+              <span>📊 Canvas 2: 4대 PD 센서 성능 비교 (감도 · 노이즈 내성 · 위치 표정 · 무정전 시공)</span>
+              <span id="t2SenTag" class="badge badge-ok mono">선택: UHF</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="cvTab2Sens"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 3] 🛡️ 예지보전(CBM) 트렌드 · 병행 안전(설비·인명) & 1ms SOE 로그 -->
+    <!-- ================================================================= -->
+    <section id="tab3" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🛡️ 3. P-F 곡선 예지보전(CBM) 트렌드 · 현장 안전 드릴 &amp; 1ms SOE 로그</h2>
+          <span id="t3TopBadge" class="badge badge-ok mono">✅ 무정전 온라인 PD 진단 안전 운전 중</span>
+        </div>
+
+        <!-- P-F Curve & CBM Degradation Trend Canvas -->
+        <div class="canvas-card" style="margin-bottom:14px;">
+          <div class="canvas-head">
+            <span>📈 P-F 곡선 &amp; CBM 열화 트렌드 — 시간 경과에 따른 PD 지수적 증가 · TBM vs CBM 개입 시점</span>
+            <span class="badge badge-ok mono">CBM 조기 개입 → 절연파괴 위험 크게 감소</span>
+          </div>
+          <div class="canvas-wrap" style="height:270px;">
+            <canvas id="cvTab3Pf"></canvas>
+          </div>
+        </div>
+
+        <!-- 4 Field Safety & Diagnostic Drills -->
+        <div class="drill-4-grid">
+          <button type="button" class="drill-card" data-t3-drill="door">
+            <span class="drill-tag">DRILL 1 · 인명 위험</span>
+            <span class="drill-title">⚠️ 배전반 TEV 측정 중 활선 도어 개방 시도</span>
+            <span class="drill-desc">활선 개방 시 아크플래시 폭발 위험! TEV/AE는 도어 폐쇄 상태 측정</span>
+          </button>
+          <button type="button" class="drill-card" data-t3-drill="hfct">
+            <span class="drill-tag">DRILL 2 · 감전 위험</span>
+            <span class="drill-title">⚡ 케이블 차폐접지선 분리 후 HFCT 체결 시도</span>
+            <span class="drill-desc">접지선 분리 시 순환/유도전압 감전! 분할형(Split-Core) HFCT 사용</span>
+          </button>
+          <button type="button" class="drill-card" data-t3-drill="gisso2">
+            <span class="drill-tag">DRILL 3 · 긴급 정전</span>
+            <span class="drill-title">🚨 GIS UHF 급증(&gt;-35dBm) + SF₆ SO₂ 동시 검출</span>
+            <span class="drill-desc">내부 절연파괴 임박(F점 근접) → 긴급 정전 및 내부 개방 점검</span>
+          </button>
+          <button type="button" class="drill-card active-ok" data-t3-drill="safe">
+            <span class="drill-tag" style="color:var(--emerald);">DRILL 4 · 모범 사례</span>
+            <span class="drill-title">✅ 정상 무정전 온라인 PD 진단 &amp; LOTO 후 복구</span>
+            <span class="drill-desc">비접촉 진단 → 계획 정전 → LOTO·검전 후 결함 부위 정비 완료</span>
+          </button>
+        </div>
+
+        <div id="t3AlertBanner" class="alert-panel">
+          <span id="t3AlertTxt">✅ [DRILL 4] 도어 폐쇄 상태 TEV/UHF 비접촉 진단으로 결함을 조기 포착하고, 계획 정전·LOTO·무전압 검전 후 안전하게 정비했습니다.</span>
+          <span id="t3AlertTag" class="badge badge-ok mono">CBM SAFE</span>
+        </div>
+
+        <!-- Parallel Safety Principle Cards -->
+        <div class="safety-split">
+          <div class="safety-card equip">
+            <h4>🛡️ 설비 보호 (Equipment Protection)</h4>
+            <ul>
+              <li><strong>절연 파괴(F점) 전 조기 경보(P점) &amp; CBM 개입:</strong> PD 온라인 트렌드가 지수적으로 상승하기 시작할 때 계획 정전으로 결함을 제거해 대형 변압기·GIS 2차 아크 손상을 원천 차단합니다.</li>
+              <li><strong>다중 센서 교차 검증 (UHF + DGA/SO₂):</strong> 단일 센서 노이즈 오경보를 막기 위해 UHF/HFCT 패턴과 SF₆ 분해가스(SO₂)·유중가스(DGA)를 교차 판별합니다.</li>
+            </ul>
+          </div>
+          <div class="safety-card human">
+            <h4>👷 인명 안전 (Human Safety) — 설비 보호와 인명 안전의 병행 원칙</h4>
+            <ul>
+              <li><strong>무정전 비접촉 측정 &amp; 도어 폐쇄 원칙:</strong> 고압 배전반 TEV/초음파(AE) 진단은 반드시 <strong>외함 도어를 닫은 상태</strong>에서 비접촉으로 수행해 아크플래시 노출을 차단합니다.</li>
+              <li><strong>분할형(Split-Core) HFCT 접지선 미분리 체결:</strong> 케이블 차폐접지선을 절대 풀지 말고 분할형 HFCT를 그대로 클램프해 유도전압 감전을 방지합니다.</li>
+              <li><strong>내부 점검 시 완전 정전·LOTO·검전 필수:</strong> 온라인 진단으로 고위험 결함이 확인되어 내부를 개방할 때는 반드시 정전·LOTO·Live-Dead-Live 검전 및 PPE를 착용합니다.</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- 1ms SOE Audit Log Table -->
+        <div class="soe-card mono">
+          <div class="soe-head">
+            <span>📋 통합 1ms SOE 감사 로그 (ALL / PD_ALARM / TOF_LOC / SAFETY / DRILL)</span>
+            <div class="ctrl-group">
+              <button type="button" class="btn-pill active-cyan" data-soe-f="ALL" style="padding:4px 9px; font-size:0.72rem;">ALL</button>
+              <button type="button" class="btn-pill" data-soe-f="PD_ALARM" style="padding:4px 9px; font-size:0.72rem;">PD_ALARM</button>
+              <button type="button" class="btn-pill" data-soe-f="TOF_LOC" style="padding:4px 9px; font-size:0.72rem;">TOF_LOC</button>
+              <button type="button" class="btn-pill" data-soe-f="SAFETY" style="padding:4px 9px; font-size:0.72rem;">SAFETY</button>
+              <button type="button" class="btn-pill" data-soe-f="DRILL" style="padding:4px 9px; font-size:0.72rem;">DRILL</button>
+              <button id="t3BtnClearSoe" type="button" class="util-btn" style="padding:4px 10px; font-size:0.74rem;">🗑️ 초기화</button>
+            </div>
+          </div>
+          <div class="soe-wrap">
+            <table class="soe-table">
+              <thead>
+                <tr><th>Time (1ms)</th><th>Category</th><th>Module</th><th>Level</th><th>Event Message</th></tr>
+              </thead>
+              <tbody id="t3SoeBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 4] 📊 국제 기준표(IEC 60270/62478) · 체크리스트 & 5문제 퀴즈 -->
+    <!-- ================================================================= -->
+    <section id="tab4" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">📊 4. 4대 PD 측정 방식 비교표 &amp; 설비별 진단 판정 기준표 (IEC 60270 / 62478)</h2>
+          <span class="badge">IEC 60270 · IEC TS 62478 · CIGRE TB 654</span>
+        </div>
+
+        <!-- Table 1: 4 PD Measurement Methods -->
+        <div class="table-wrap">
+          <table class="comp-table">
+            <thead>
+              <tr>
+                <th>측정 방식 / 규격</th>
+                <th>주파수 대역</th>
+                <th>측정 단위</th>
+                <th>주요 장단점</th>
+                <th>대표 적용 설비</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>전기적 (IEC 60270)</strong></td>
+                <td class="mono">100 kHz ~ 1 MHz</td>
+                <td class="mono"><strong>pC (피코쿨롱)</strong></td>
+                <td>절대 교정(pC) 가능 / 외부 노이즈에 취약 (주로 공장 FAT)</td>
+                <td>변압기·케이블·GIS 공장 시험</td>
+              </tr>
+              <tr>
+                <td><strong>UHF (IEC 62478)</strong></td>
+                <td class="mono"><strong>300 MHz ~ 3 GHz</strong></td>
+                <td class="mono"><strong>dBm / mV</strong></td>
+                <td>외부 코로나 노이즈 내성 최상·고감도 / 절대 pC 환산 불가</td>
+                <td><strong>154kV/345kV GIS · 유입 변압기</strong></td>
+              </tr>
+              <tr>
+                <td><strong>HFCT (고주파 CT)</strong></td>
+                <td class="mono"><strong>1 ~ 30 MHz</strong></td>
+                <td class="mono">mV / pC(환산)</td>
+                <td>분할형 코어로 무정전 접지선 체결 / 장거리 케이블 감쇠</td>
+                <td><strong>MV/HV XLPE 케이블 종단·접속함</strong></td>
+              </tr>
+              <tr>
+                <td><strong>TEV / 초음파 (AE)</strong></td>
+                <td class="mono">TEV: 3~100MHz<br>AE: 20~300kHz</td>
+                <td class="mono">dBmV / dBµV</td>
+                <td>도어 폐쇄 상태 비접촉 순회 진단 / 금속 외함 감쇠</td>
+                <td><strong>고압 배전반(AIS/MCSG) · 부싱</strong></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Table 2: Equipment Diagnostic Thresholds -->
+        <div class="table-wrap">
+          <table class="comp-table">
+            <thead>
+              <tr>
+                <th>대상 설비</th>
+                <th>정상 (Normal)</th>
+                <th>주의 (Caution)</th>
+                <th>경고 (Warning)</th>
+                <th>위험 (Critical · 긴급)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>154kV GIS (UHF)</strong></td>
+                <td class="mono" style="color:#6ee7b7;">&lt; -60 dBm (&lt;5 pC)</td>
+                <td class="mono" style="color:#fcd34d;">-60 ~ -50 dBm</td>
+                <td class="mono" style="color:#fb923c;">-50 ~ -40 dBm</td>
+                <td class="mono" style="color:#fda4af;"><strong>&gt; -40 dBm (SO₂ 동시 시 정지)</strong></td>
+              </tr>
+              <tr>
+                <td><strong>전력용 변압기</strong></td>
+                <td class="mono" style="color:#6ee7b7;">&lt; 100 pC</td>
+                <td class="mono" style="color:#fcd34d;">100 ~ 300 pC</td>
+                <td class="mono" style="color:#fb923c;">300 ~ 500 pC</td>
+                <td class="mono" style="color:#fda4af;"><strong>&gt; 500 pC (DGA 교차 확인)</strong></td>
+              </tr>
+              <tr>
+                <td><strong>XLPE 케이블 종단</strong></td>
+                <td class="mono" style="color:#6ee7b7;">&lt; 50 pC</td>
+                <td class="mono" style="color:#fcd34d;">50 ~ 250 pC</td>
+                <td class="mono" style="color:#fb923c;">250 ~ 500 pC</td>
+                <td class="mono" style="color:#fda4af;"><strong>&gt; 500 pC (즉시 교체 계획)</strong></td>
+              </tr>
+              <tr>
+                <td><strong>고압 배전반 (TEV)</strong></td>
+                <td class="mono" style="color:#6ee7b7;">&lt; 20 dBmV</td>
+                <td class="mono" style="color:#fcd34d;">20 ~ 29 dBmV</td>
+                <td class="mono" style="color:#fb923c;">30 ~ 39 dBmV</td>
+                <td class="mono" style="color:#fda4af;"><strong>≥ 40 dBmV (내부 점검 필수)</strong></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 8-Item Field Checklist -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🛠️ 고압 설비 부분방전(PD) 온라인 진단 &amp; 안전 체크리스트 (8항목 · 자동 저장)</h2>
+          <div class="ctrl-group">
+            <span id="t4ChkBadge" class="badge badge-ok mono">점검 완료: 0 / 8 (0%)</span>
+            <button id="t4BtnChkReset" type="button" class="btn-pill">🔄 체크 초기화</button>
+          </div>
+        </div>
+        <div class="prog-track"><div id="t4ChkBar" class="prog-fill"></div></div>
+        <div id="t4ChkGrid" class="chk-grid"></div>
+      </div>
+
+      <!-- 5-Question Quiz -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🎯 고압 설비 부분방전(PD) · PRPD 해석 &amp; CBM 5문제 퀴즈</h2>
+          <span class="badge">즉시 채점 · 상세 해설</span>
+        </div>
+        <div id="t4QuizGrid" class="quiz-grid"></div>
+        <div class="quiz-footer">
+          <span id="t4QuizScore">📝 5문제를 모두 풀어 보세요! (0 / 5 완료)</span>
+          <button id="t4BtnQuizReset" type="button" class="btn-pill">🔄 퀴즈 다시 풀기</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- 단일 DOMContentLoaded & try/catch 보호 60fps 통합 시뮬레이션 엔진 -->
+  <!-- =================================================================== -->
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      'use strict';
+
+      function $(id) {
+        return document.getElementById(id);
+      }
+
+      /* -----------------------------------------------------------------
+       * 1. 정적 데이터 (8항목 체크리스트 & 5문제 퀴즈)
+       * ----------------------------------------------------------------- */
+      const CHK_STORAGE_KEY = 'hv_pd_prpd_cbm_checklist_v1';
+
+      const CHK_ITEMS = [
+        'PRPD 2D 패턴의 위상 대칭성(1/3사분면 보이드, 270° 코로나 등)으로 결함 유형을 정확히 판별했다',
+        '배경 노이즈가 높은 변전소 환경에서 게이팅(Gating) 노이즈 필터로 SNR을 확보했다',
+        'GIS(0.95c)와 XLPE 케이블(0.57c)의 매질 전파속도를 구분해 Time-of-Flight 위치 표정을 수행했다',
+        'GIS UHF 급증 시 SF₆ 분해가스(SO₂), 변압기 PD 시 DGA(유중가스)와 교차 검증했다',
+        'P-F 곡선상 지수적 PD 상승 구간을 포착해 절연파괴(F점) 전 CBM 계획 정전을 수립했다',
+        '👷 [인명 안전] 고압 배전반 TEV/초음파(AE) 측정은 반드시 도어 폐쇄 상태에서 비접촉으로 수행한다',
+        '👷 [인명 안전] 케이블 HFCT 체결 시 차폐접지선을 절대 분리하지 않고 분할형(Split-Core) 코어를 사용한다',
+        '👷 [인명 안전] 고위험 결함 내부 점검 시 완전 정전·LOTO·Live-Dead-Live 검전 및 아크 PPE를 착용한다'
+      ];
+
+      const QUIZ_DATA = [
+        {
+          q: 'Q1. PRPD 2D 히트맵에서 AC 정현파의 1사분면(0~90°)과 3사분면(180~270°) 전압 상승부에 좌우 대칭인 "토끼귀(Rabbit-Ear)" 형태로 나타나는 대표 결함은?',
+          opts: [
+            '① 내부 보이드 방전 (Internal Void — 스페이서나 XLPE 절연체 내부 기포)',
+            '② 고압측 코로나 방전 (270° 부극성 집중)',
+            '③ 정상 배경 노이즈'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 내부 보이드는 정·부극성 반주기 모두 전압 상승부에서 대칭적으로 방전이 일어나 특유의 토끼귀 PRPD 패턴을 보입니다.',
+          no: '❌ 오답입니다. 탭 1에서 [2) 내부 보이드]와 [4) 코로나 방전] 프리셋의 PRPD 2D 히트맵을 비교해 보세요!'
+        },
+        {
+          q: 'Q2. 154kV GIS(긍장 L = 60m, 전파속도 v = 285 m/µs) 양단에 UHF 센서 A(0m)와 B(60m)를 설치하고 측정한 도달 시간차 Δt = t_A − t_B = -70 ns일 때, 결함 위치 x는?',
+          opts: [
+            '① 약 20.0 m (x = (60 + 0.285 × (-70)) / 2 = (60 - 19.95) / 2 ≈ 20.0 m)',
+            '② 60.0 m',
+            '③ 45.0 m'
+          ],
+          ans: 0,
+          ok: '✅ 정확합니다! Sensor A에 먼저 도달(Δt < 0)했으므로 중앙(30m)보다 A쪽에 가까운 20.0m 지점이 결함 위치입니다.',
+          no: '❌ 오답입니다. 탭 2의 Time-of-Flight 위치 표정 수식 x = (L + v·Δt) / 2 를 확인해 보세요!'
+        },
+        {
+          q: 'Q3. 외부 코로나 노이즈가 심한 옥외 154kV GIS 변전소에서 가장 높은 노이즈 내성과 감도를 제공하는 온라인 PD 센서는?',
+          opts: [
+            '① UHF 센서 (300 MHz ~ 3 GHz 초고주파 대역으로 외부 저주파/코로나 노이즈 차단 탁월)',
+            '② 일반 저주파 전류계 (60 Hz)',
+            '③ 가청 소음계'
+          ],
+          ans: 0,
+          ok: '✅ 완벽합니다! UHF 센서는 300MHz~3GHz 대역을 사용해 외부 코로나 노이즈를 자연스럽게 배제하고 GIS 내부 결함을 고감도로 포착합니다.',
+          no: '❌ 오답입니다. 탭 2의 4대 센서 성능 비교 차트와 탭 4의 측정 방식 비교표를 확인해 보세요!'
+        },
+        {
+          q: 'Q4. 예방정비(TBM: 시간기준정비) 대비 온라인 PD 기반 "예지보전(CBM: 상태기준정비)"의 가장 큰 장점은?',
+          opts: [
+            '① P-F 곡선상 초기 결함(P점)의 지수적 열화 추세를 실시간 포착해, 불필요한 과잉 정비를 줄이면서 절연파괴 사고(F점) 직전에 정확히 개입할 수 있다',
+            '② 설비가 완전히 폭발(F점)한 뒤에 교체하는 방식이다',
+            '③ 모든 센서를 제거하고 육안으로만 점검한다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! CBM은 설비의 실제 절연 상태(PD 트렌드)에 따라 최적 시점에 개입해 정전 사고와 유지보수 비용을 동시에 줄입니다.',
+          no: '❌ 오답입니다. 탭 3의 P-F 곡선 & CBM 열화 트렌드 차트를 확인해 보세요!'
+        },
+        {
+          q: 'Q5. 고압 배전반 TEV 측정 및 XLPE 케이블 HFCT 온라인 PD 진단 시 작업자 인명 안전을 지키기 위한 필수 수칙은?',
+          opts: [
+            '① 배전반 TEV/AE는 반드시 도어를 닫은 상태에서 비접촉 측정하고, 케이블 HFCT는 차폐접지선을 절대 분리하지 않고 분할형(Split-Core) 코어로 체결한다',
+            '② 배전반 도어를 활선 상태로 활짝 열고 모선에 센서를 직접 접촉한다',
+            '③ 케이블 차폐접지선을 볼트로 풀어낸 뒤 관통형 CT를 끼워 넣는다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 도어 폐쇄 비접촉 측정(아크플래시 방호)과 분할형 HFCT 접지선 미분리 체결(유도전압 감전 방호)은 온라인 PD 진단의 절대 안전 수칙입니다.',
+          no: '❌ 오답입니다. 탭 3의 DRILL 1, 2와 [👷 인명 안전] 카드를 다시 확인해 보세요!'
+        }
+      ];
+
+      // Fisher–Yates: 정답의 원래 인덱스를 보기와 함께 이동합니다.
+      function shuffleQuizOptions(items) {
+        items.forEach(function (item) {
+          const order = item.opts.map(function (text, index) {
+            return { text: text.replace(/^[①②③④⑤⑥⑦⑧⑨⑩]\s*/, ''), correct: index === item.ans };
+          });
+          for (let i = order.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            const temp = order[i]; order[i] = order[j]; order[j] = temp;
+          }
+          item.opts = order.map(function (entry, i) { return '①②③④⑤⑥⑦⑧⑨⑩'[i] + ' ' + entry.text; });
+          item.ans = order.findIndex(function (entry) { return entry.correct; });
+        });
+      }
+
+      shuffleQuizOptions(QUIZ_DATA);
+
+      /* -----------------------------------------------------------------
+       * 2. 전역 시뮬레이션 상태
+       * ----------------------------------------------------------------- */
+      function loadChecklist() {
+        try {
+          const raw = localStorage.getItem(CHK_STORAGE_KEY);
+          if (raw) {
+            const arr = JSON.parse(raw);
+            if (Array.isArray(arr) && arr.length === 8) return arr;
+          }
+        } catch (e) {}
+        return new Array(8).fill(false);
+      }
+
+      function saveChecklist(arr) {
+        try { localStorage.setItem(CHK_STORAGE_KEY, JSON.stringify(arr)); } catch (e) {}
+      }
+
+      const state = {
+        activeTab: 'tab1',
+        lastTs: 0,
+        simTime: 0,
+
+        // Tab 1: PRPD & 5 Defects
+        t1Eq: 'GIS',        // 'GIS' | 'TR' | 'CABLE' | 'SWG'
+        t1Def: 'void',      // 'normal' | 'void' | 'surface' | 'corona' | 'floating' | 'particle'
+        t1V: 1.00,          // 0.50..1.50 pu
+        t1Sev: 55,          // 10..100 %
+        t1Noise: -68,       // -75..-45 dBm
+        t1Gate: true,
+        t1SpikeT: 0,        // >0 during 1.3pu overvoltage spike
+
+        // Tab 2: Multi-Sensor & ToF
+        t2Sen: 'UHF',       // 'UHF' | 'HFCT' | 'TEV' | 'AE'
+        t2Med: 'gis',       // 'gis' (0.95c=285 m/us) | 'xlpe' (0.57c=171 m/us)
+        t2L: 60,            // 10..100 m
+        t2X: 22,            // 1..L-1 m
+
+        // Tab 3: SOE & Drills
+        soe: [],
+        soeFilter: 'ALL',
+
+        // Tab 4: Checklist & Quiz
+        chk: loadChecklist(),
+        quiz: [null, null, null, null, null]
+      };
+
+      /* -----------------------------------------------------------------
+       * 3. Canvas 참조 & HiDPI 리사이즈 (Hidden Tab width===0 방어)
+       * ----------------------------------------------------------------- */
+      function getCv(id, w, h) {
+        const el = $(id);
+        return { el: el, ctx: el ? el.getContext('2d') : null, w: w, h: h };
+      }
+      const cvs = {
+        t1Prpd: getCv('cvTab1Prpd', 580, 300),
+        t1Spec: getCv('cvTab1Spec', 580, 300),
+        t2Osc:  getCv('cvTab2Osc',  580, 300),
+        t2Sens: getCv('cvTab2Sens', 580, 300),
+        t3Pf:   getCv('cvTab3Pf',   920, 270)
+      };
+
+      function resizeActiveCanvases() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const list = state.activeTab === 'tab1' ? [cvs.t1Prpd, cvs.t1Spec]
+          : (state.activeTab === 'tab2' ? [cvs.t2Osc, cvs.t2Sens]
+          : (state.activeTab === 'tab3' ? [cvs.t3Pf] : []));
+        list.forEach(function (c) {
+          if (!c.el || !c.ctx || !c.el.parentElement) return;
+          const r = c.el.parentElement.getBoundingClientRect();
+          if (r.width < 15 || r.height < 15) return;
+          c.w = Math.max(10, r.width);
+          c.h = Math.max(10, r.height);
+          c.el.width = Math.floor(c.w * dpr);
+          c.el.height = Math.floor(c.h * dpr);
+          c.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        });
+      }
+
+      /* -----------------------------------------------------------------
+       * 4. 1ms SOE 감사 로그 & 토스트
+       * ----------------------------------------------------------------- */
+      function renderSoeTable() {
+        const rows = state.soe.filter(function (r) {
+          return state.soeFilter === 'ALL' || r.cat === state.soeFilter;
+        });
+        $('t3SoeBody').innerHTML = rows.map(function (r) {
+          return '<tr><td>' + r.ts + '</td><td>' + r.cat + '</td><td><strong>' + r.mod + '</strong></td><td><span class="sev-pill sev-' + r.sevCls + '">' + r.sevTxt + '</span></td><td>' + r.msg + '</td></tr>';
+        }).join('');
+      }
+
+      function pushSoe(cat, mod, sevCls, sevTxt, msg) {
+        const now = new Date();
+        const ts = now.toTimeString().slice(0, 8) + '.' + String(now.getMilliseconds()).padStart(3, '0');
+        state.soe.unshift({ ts: ts, cat: cat, mod: mod, sevCls: sevCls, sevTxt: sevTxt, msg: msg });
+        if (state.soe.length > 45) state.soe.pop();
+        renderSoeTable();
+      }
+
+      function showToast(msg) {
+        $('toastMsg').textContent = msg;
+        $('toastBar').classList.add('show');
+      }
+
+      /* -----------------------------------------------------------------
+       * 5. [TAB 1] PRPD 패턴 해석 & 5대 결함 물리 엔진
+       * ----------------------------------------------------------------- */
+      const DEF_META = {
+        normal:   { name: '정상 (배경 노이즈)', pdiv: 1.60, tag: '배경 노이즈만 존재', col: 'var(--emerald)' },
+        void:     { name: '내부 보이드 (Void)', pdiv: 0.78, tag: '1/3사분면 대칭 토끼귀', col: 'var(--amber)' },
+        surface:  { name: '표면 연면 방전',     pdiv: 0.74, tag: '비대칭 넓은 위상 분포', col: 'var(--amber)' },
+        corona:   { name: '코로나 방전',        pdiv: 0.72, tag: '270° 부극성 피크 집중', col: 'var(--cyan)' },
+        floating: { name: '부유 전극 방전',     pdiv: 0.68, tag: '좁은 위상 높은 수평 띠', col: 'var(--rose)' },
+        particle: { name: '자유 금속 이물질',   pdiv: 0.65, tag: '전 위상 불규칙 바운싱', col: 'var(--rose)' }
+      };
+
+      function calcTab1() {
+        const vEff = state.t1SpikeT > 0 ? Math.max(1.30, state.t1V) : state.t1V;
+        const meta = DEF_META[state.t1Def];
+        const sev = state.t1Sev / 100;
+        const pdivMargin = meta.pdiv - vEff;
+        const active = state.t1Def !== 'normal' && vEff >= meta.pdiv;
+
+        let pc = 4, uhfDbm = state.t1Noise, pps = 0;
+        if (active) {
+          const overV = 1 + (vEff - meta.pdiv) * 2.2;
+          const basePc = state.t1Def === 'floating' ? 680 : (state.t1Def === 'particle' ? 520 : (state.t1Def === 'void' ? 340 : (state.t1Def === 'surface' ? 290 : 180)));
+          pc = basePc * sev * overV;
+          uhfDbm = Math.min(-18, -62 + 16 * Math.log10(Math.max(1, pc / 5)));
+          pps = Math.round(40 + sev * 260 * overV);
+        }
+
+        const effNoise = state.t1Gate ? Math.min(-66, state.t1Noise - 8) : state.t1Noise;
+        const snr = Math.max(0, uhfDbm - effNoise);
+
+        let cbm = '✅ 정상 (정기감시)', cbmCls = 'badge-ok', cbmCol = 'var(--emerald)';
+        if (pc >= 450 || uhfDbm >= -38) { cbm = '🚨 위험 (긴급 점검!)'; cbmCls = 'badge-err'; cbmCol = 'var(--rose)'; }
+        else if (pc >= 200 || uhfDbm >= -48) { cbm = '⚠️ 경고 (정밀감시)'; cbmCls = 'badge-warn'; cbmCol = 'var(--amber)'; }
+        else if (active) { cbm = '⚠️ 주의 (추세관찰)'; cbmCls = 'badge-warn'; cbmCol = 'var(--amber)'; }
+
+        return {
+          vEff: vEff, meta: meta, pdivMargin: pdivMargin, active: active,
+          pc: pc, uhfDbm: uhfDbm, pps: pps, effNoise: effNoise, snr: snr,
+          cbm: cbm, cbmCls: cbmCls, cbmCol: cbmCol
+        };
+      }
+
+      function renderTab1EquipSvg() {
+        const eq = state.t1Eq;
+        const sensMap = { GIS: 'UHF 센서 (스페이서 창)', TR: 'UHF 드레인밸브 / HFCT', CABLE: '분할형 HFCT (차폐접지선)', SWG: 'TEV / 초음파(AE) 비접촉' };
+        let svg = '';
+        svg += '<text x="490" y="28" text-anchor="middle" fill="#38bdf8" font-size="10.2" font-weight="900">🔬 대상 설비 단면: ' + eq + ' · 부착 센서: ' + sensMap[eq] + '</text>';
+        // Outer metallic enclosure
+        svg += '<rect x="110" y="44" width="760" height="134" rx="18" fill="#131c31" stroke="#475569" stroke-width="2.5"/>';
+        // HV Conductor
+        svg += '<line x1="120" y1="111" x2="860" y2="111" stroke="#f59e0b" stroke-width="14" stroke-linecap="round"/>';
+        svg += '<text x="205" y="96" fill="#fde047" font-size="8.8" font-weight="900" class="mono">HV 도체 (154kV / 22.9kV)</text>';
+        // Epoxy Spacer / Insulation block in center
+        svg += '<rect x="440" y="48" width="100" height="126" rx="8" fill="rgba(56,189,248,0.16)" stroke="#38bdf8" stroke-width="2"/>';
+        svg += '<text x="490" y="166" text-anchor="middle" fill="#7dd3fc" font-size="8.2" font-weight="900">절연체 (스페이서/XLPE)</text>';
+        // Attached PD Sensor
+        svg += '<rect x="650" y="32" width="126" height="30" rx="7" fill="#064e3b" stroke="#10b981" stroke-width="2"/>';
+        svg += '<text x="713" y="51" text-anchor="middle" fill="#6ee7b7" font-size="8.6" font-weight="900" class="mono">📡 ' + (eq === 'CABLE' ? 'HFCT' : (eq === 'SWG' ? 'TEV/AE' : 'UHF')) + ' 센서</text>';
+        $('t1SvgStatic').innerHTML = svg;
+      }
+
+      function updateTab1(dt) {
+        if (state.t1SpikeT > 0 && dt > 0) state.t1SpikeT = Math.max(0, state.t1SpikeT - dt);
+        const m = calcTab1();
+
+        $('t1ValV').textContent = m.vEff.toFixed(2) + ' pu' + (state.t1SpikeT > 0 ? ' ⚡SPIKE!' : '');
+        $('t1ValSev').textContent = state.t1Sev + ' %';
+        $('t1ValNoise').textContent = state.t1Noise + ' dBm';
+
+        // 5 KPIs
+        $('t1KpiPc').textContent = Math.round(m.pc) + ' pC / ' + m.uhfDbm.toFixed(0) + ' dBm';
+        $('t1KpiPc').style.color = m.cbmCol;
+        $('t1KpiPps').textContent = m.pps + ' pps';
+        $('t1KpiPdiv').textContent = (m.pdivMargin >= 0 ? '+' : '') + m.pdivMargin.toFixed(2) + ' pu';
+        $('t1KpiPdiv').style.color = m.pdivMargin < 0 ? 'var(--rose)' : 'var(--emerald)';
+        $('t1KpiPdivSub').textContent = m.active ? ('PDIV ' + m.meta.pdiv + ' pu 초과!') : 'PDIV 이하 안전';
+        $('t1KpiPat').textContent = m.meta.name;
+        $('t1KpiPat').style.color = m.meta.col;
+        $('t1KpiCbm').textContent = m.cbm;
+        $('t1KpiCbm').style.color = m.cbmCol;
+
+        $('t1TopBadge').textContent = m.cbm + ' (' + m.meta.name + ' · ' + Math.round(m.pc) + ' pC / ' + m.uhfDbm.toFixed(0) + ' dBm)';
+        $('t1TopBadge').className = 'badge mono ' + m.cbmCls;
+        $('t1PrpdTag').textContent = m.meta.tag;
+        $('t1PrpdTag').className = 'badge mono ' + m.cbmCls;
+        $('t1SpecTag').textContent = 'SNR = +' + m.snr.toFixed(1) + ' dB' + (state.t1Gate ? ' (Gating ON)' : '');
+        $('t1SpecTag').className = 'badge mono ' + (m.snr > 12 ? 'badge-ok' : 'badge-warn');
+
+        $('t1MathLog').innerHTML =
+          '<div class="log-row"><strong>① a-b-c 등가회로 겉보기 방전량:</strong> q_a = C_b · ΔV_c = <strong>' + Math.round(m.pc) + ' pC</strong> (보이드 정전용량 C_c 절연파괴 시 직렬 결합 C_b를 통해 외부 단자에 유기되는 전하)</div>' +
+          '<div class="log-row ' + (m.cbmCls === 'badge-err' ? 'err' : (m.cbmCls === 'badge-warn' ? 'warn' : 'ok')) + '"><strong>② PRPD 패턴 진단:</strong> <strong>' + m.meta.name + '</strong> — ' + m.meta.tag + ' | SNR +' + m.snr.toFixed(1) + ' dB</div>' +
+          '<div class="log-row"><strong>③ 쉬운 현장 비유:</strong> 부분방전(PD)은 <strong>댐 벽면의 미세한 물방울 균열 소리</strong>입니다. 아직 댐이 무너지진 않았지만(전절연파괴 전), 청진기(UHF/HFCT/TEV)로 소리 패턴을 들으면 어디가 어떻게 썩어가는지 미리 알 수 있습니다!</div>';
+
+        drawTab1PrpdCanvas(m);
+        drawTab1SpecCanvas(m);
+      }
+
+      function animateTab1Svg() {
+        const m = calcTab1();
+        if (!m.active) { $('t1SvgFx').innerHTML = ''; return; }
+        const pulse = Math.sin(state.simTime * 36) > -0.2;
+        if (!pulse) { $('t1SvgFx').innerHTML = ''; return; }
+        let x = 490, y = 111;
+        if (state.t1Def === 'surface') { x = 440; y = 80; }
+        else if (state.t1Def === 'corona') { x = 350; y = 96; }
+        else if (state.t1Def === 'floating') { x = 580; y = 111; }
+        else if (state.t1Def === 'particle') { x = 360 + Math.sin(state.simTime * 6) * 40; y = 166; }
+        $('t1SvgFx').innerHTML = '<circle cx="' + x.toFixed(1) + '" cy="' + y + '" r="16" fill="rgba(244,63,94,0.55)" stroke="#fde047" stroke-width="2"/><text x="' + x.toFixed(1) + '" y="' + (y + 6) + '" text-anchor="middle" font-size="16">⚡</text>';
+      }
+
+      function drawTab1PrpdCanvas(m) {
+        const cv = cvs.t1Prpd;
+        if (!cv.ctx || cv.w < 20) return;
+        const ctx = cv.ctx, w = cv.w, h = cv.h;
+        ctx.clearRect(0, 0, w, h);
+
+        const pad = { l: 42, r: 16, t: 20, b: 28 };
+        const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+        const midY = pad.t + ph / 2;
+        const xOf = function (deg) { return pad.l + (deg / 360) * pw; };
+
+        // AC Reference Sine Wave overlay
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)'; ctx.lineWidth = 1.6; ctx.beginPath();
+        for (let d = 0; d <= 360; d += 4) {
+          const px = xOf(d), py = midY - Math.sin((d * Math.PI) / 180) * (ph * 0.42);
+          if (d === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+
+        // Background noise floor scatter
+        const noiseDots = state.t1Gate ? 18 : 65;
+        const noiseAmp = Math.max(0.06, (m.effNoise + 78) / 40);
+        for (let i = 0; i < noiseDots; i++) {
+          const deg = ((i * 73 + state.simTime * 20) % 360);
+          const mag = ((i * 19) % 100) / 100 * noiseAmp * 0.25;
+          const y = h - pad.b - mag * ph;
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.35)';
+          ctx.fillRect(xOf(deg), y, 2.5, 2.5);
+        }
+
+        // Defect-Specific PRPD Distribution
+        if (m.active) {
+          const nPts = Math.min(240, Math.max(40, m.pps));
+          const magScale = Math.min(0.95, m.pc / 750);
+          for (let i = 0; i < nPts; i++) {
+            // Deterministic pseudo-random per index + slow shimmer
+            const r1 = Math.abs(Math.sin(i * 12.9898 + 4.1414) * 43758.5453) % 1;
+            const r2 = Math.abs(Math.sin(i * 78.233 + 1.234) * 19283.1234) % 1;
+            let deg = 0, amp = 0;
+
+            if (state.t1Def === 'void') {
+              // Symmetric Rabbit-Ear in 1st (20~85°) and 3rd (200~265°) quadrants
+              const half = i % 2 === 0 ? 0 : 180;
+              deg = half + 20 + r1 * 68;
+              amp = (0.25 + 0.75 * Math.sin(r1 * Math.PI) * (0.6 + 0.4 * r2)) * magScale;
+            } else if (state.t1Def === 'corona') {
+              // Negative peak 270° cluster; positive 90° appears at higher voltage (>1.15pu)
+              const pos = m.vEff > 1.15 && (i % 5 === 0);
+              deg = (pos ? 90 : 270) + (r1 - 0.5) * 34;
+              amp = (pos ? 0.45 : 0.72) * (0.65 + 0.35 * r2) * magScale;
+            } else if (state.t1Def === 'surface') {
+              // Asymmetric wide spread across rising & peak regions
+              const half = i % 3 === 0 ? 180 : 0;
+              deg = half + 15 + r1 * 115;
+              amp = (0.18 + 0.82 * r2 * (1 - r1 * 0.4)) * magScale;
+            } else if (state.t1Def === 'floating') {
+              // Narrow phase bands with very high horizontal magnitude band
+              const half = i % 2 === 0 ? 48 : 228;
+              deg = half + (r1 - 0.5) * 28;
+              amp = (0.78 + 0.16 * r2) * magScale;
+            } else {
+              // Free Moving Particle: random bouncing across all 0~360°
+              deg = r1 * 360;
+              amp = (0.22 + 0.72 * r2) * magScale;
+            }
+
+            const px = xOf((deg + 360) % 360);
+            const py = h - pad.b - Math.max(0.06, amp) * ph * 0.88;
+            ctx.fillStyle = amp > 0.65 ? '#f43f5e' : (amp > 0.38 ? '#f59e0b' : '#38bdf8');
+            ctx.fillRect(px - 1.5, py - 1.5, 3.2, 3.2);
+          }
+        }
+
+        ctx.fillStyle = '#94a3b8'; ctx.font = '800 8.5px ui-monospace, monospace'; ctx.textAlign = 'center';
+        [0, 90, 180, 270, 360].forEach(function (d) { ctx.fillText(d + '°', xOf(d), h - 9); });
+      }
+
+      function drawTab1SpecCanvas(m) {
+        const cv = cvs.t1Spec;
+        if (!cv.ctx || cv.w < 20) return;
+        const ctx = cv.ctx, w = cv.w, h = cv.h;
+        ctx.clearRect(0, 0, w, h);
+
+        const pad = { l: 46, r: 16, t: 22, b: 30 };
+        const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+        const yOf = function (dbm) { return pad.t + (1 - (Math.max(-85, Math.min(-10, dbm)) + 85) / 75) * ph; };
+
+        // Noise floor dashed line
+        const yN = yOf(m.effNoise);
+        ctx.save(); ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 1.4; ctx.setLineDash([4, 4]);
+        ctx.beginPath(); ctx.moveTo(pad.l, yN); ctx.lineTo(w - pad.r, yN); ctx.stroke(); ctx.restore();
+
+        // Spectrum trace (0.1 .. 2.0 GHz)
+        ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.4; ctx.beginPath();
+        for (let i = 0; i <= 100; i++) {
+          const u = i / 100; // 0..2 GHz
+          let val = m.effNoise + Math.sin(i * 2.7 + state.simTime * 5) * 2.0;
+          if (m.active) {
+            const pk1 = Math.exp(-Math.pow((u - 0.32) / 0.08, 2)) * m.snr;
+            const pk2 = Math.exp(-Math.pow((u - 0.64) / 0.10, 2)) * (m.snr * 0.72);
+            val += pk1 + pk2;
+          }
+          const px = pad.l + u * pw, py = yOf(val);
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+
+        ctx.fillStyle = '#94a3b8'; ctx.font = '800 8.5px ui-monospace, monospace'; ctx.textAlign = 'center';
+        ['0.1G', '0.5G', '1.0G', '1.5G', '2.0G'].forEach(function (lbl, idx) { ctx.fillText(lbl, pad.l + (idx / 4) * pw, h - 9); });
+        ctx.textAlign = 'left'; ctx.fillStyle = '#e2e8f0';
+        ctx.fillText('주파수 스펙트럼 (UHF 300MHz~2GHz) · SNR +' + m.snr.toFixed(1) + ' dB', pad.l + 4, 15);
+      }
+
+      /* -----------------------------------------------------------------
+       * 6. [TAB 2] 다중 센서 & Time-of-Flight(ToF) 위치 표정
+       * ----------------------------------------------------------------- */
+      const SEN_DATA = {
+        UHF:  { desc: 'UHF (300MHz~3GHz): GIS 스페이서 창 부착 · 초고감도 · 외부 코로나 노이즈 내성 최상', scores: [95, 95, 92, 85] },
+        HFCT: { desc: 'HFCT (1~30MHz): XLPE 케이블 차폐접지선 분할형 체결 · 무정전 시공성 최상', scores: [88, 72, 85, 96] },
+        TEV:  { desc: 'TEV (3~100MHz): 고압 배전반 외함 비접촉 자석 부착 · 순회 진단 편리', scores: [75, 65, 68, 98] },
+        AE:   { desc: '초음파 AE (20~300kHz): 전기 노이즈 완전 면역 · 공기 중 코로나/연면 국부 위치 표정', scores: [68, 92, 78, 95] }
+      };
+
+      function calcTab2() {
+        const L = state.t2L;
+        const x = Math.min(L - 1, Math.max(1, state.t2X));
+        const vMPerUs = state.t2Med === 'gis' ? 285.0 : 171.0; // m/us (= m/1000ns)
+        const vMPerNs = vMPerUs / 1000;
+        const tA_ns = x / vMPerNs;
+        const tB_ns = (L - x) / vMPerNs;
+        const dt_ns = tA_ns - tB_ns;
+        const xEst = (L + vMPerNs * dt_ns) / 2;
+        return { L: L, x: x, vMPerUs: vMPerUs, vMPerNs: vMPerNs, tA_ns: tA_ns, tB_ns: tB_ns, dt_ns: dt_ns, xEst: xEst };
+      }
+
+      function updateTab2() {
+        $('t2SlX').max = String(state.t2L - 1);
+        if (state.t2X >= state.t2L) { state.t2X = state.t2L - 1; $('t2SlX').value = state.t2X; }
+        const m = calcTab2();
+
+        $('t2ValL').textContent = m.L + ' m';
+        $('t2ValX').textContent = m.x + ' m';
+        $('t2SvgLblL').textContent = m.L.toFixed(1) + ' m';
+        $('t2SenDesc').textContent = SEN_DATA[state.t2Sen].desc;
+
+        $('t2SvgFormula').textContent = 'x = (L + v · Δt) / 2 = (' + m.L.toFixed(1) + ' + ' + m.vMPerNs.toFixed(3) + ' × ' + m.dt_ns.toFixed(1) + ') / 2 = ' + m.xEst.toFixed(1) + ' m';
+        $('t2TopBadge').textContent = '🎯 추정 결함 위치 x = ' + m.xEst.toFixed(1) + ' m (Δt = ' + m.dt_ns.toFixed(1) + ' ns)';
+        $('t2OscTag').textContent = 'Δt = ' + m.dt_ns.toFixed(1) + ' ns (tA ' + m.tA_ns.toFixed(0) + 'ns / tB ' + m.tB_ns.toFixed(0) + 'ns)';
+        $('t2SenTag').textContent = '선택: ' + state.t2Sen;
+
+        drawTab2OscCanvas(m);
+        drawTab2SensCanvas();
+      }
+
+      function animateTab2Tof() {
+        const m = calcTab2();
+        const fx = 108 + (m.x / m.L) * 764;
+        const u = (state.simTime * 0.8) % 1;
+        const distPx = u * 764;
+        const wL = Math.max(108, fx - distPx);
+        const wR = Math.min(872, fx + distPx);
+        let html = '<circle cx="' + fx.toFixed(1) + '" cy="90" r="14" fill="rgba(244,63,94,0.5)" stroke="#fde047" stroke-width="2"/><text x="' + fx.toFixed(1) + '" y="96" text-anchor="middle" font-size="14">⚡</text>';
+        html += '<text x="' + fx.toFixed(1) + '" y="56" text-anchor="middle" fill="#fda4af" font-size="9" font-weight="900" class="mono">결함 x = ' + m.x + 'm</text>';
+        html += '<circle cx="' + wL.toFixed(1) + '" cy="90" r="6" fill="#38bdf8" stroke="#ffffff" stroke-width="1.5"/>';
+        html += '<circle cx="' + wR.toFixed(1) + '" cy="90" r="6" fill="#10b981" stroke="#ffffff" stroke-width="1.5"/>';
+        $('t2TofWaves').innerHTML = html;
+      }
+
+      function drawTab2OscCanvas(m) {
+        const cv = cvs.t2Osc;
+        if (!cv.ctx || cv.w < 20) return;
+        const ctx = cv.ctx, w = cv.w, h = cv.h;
+        ctx.clearRect(0, 0, w, h);
+
+        const pad = { l: 48, r: 16, t: 24, b: 30 };
+        const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+        const maxNs = Math.max(350, (m.L / m.vMPerNs) * 1.18);
+        const xOf = function (ns) { return pad.l + (Math.min(maxNs, ns) / maxNs) * pw; };
+
+        const plotCh = function (tArr, baseY, col, lbl) {
+          ctx.strokeStyle = 'rgba(148,163,184,0.2)'; ctx.beginPath(); ctx.moveTo(pad.l, baseY); ctx.lineTo(w - pad.r, baseY); ctx.stroke();
+          ctx.strokeStyle = col; ctx.lineWidth = 2.4; ctx.beginPath();
+          for (let i = 0; i <= 180; i++) {
+            const ns = (i / 180) * maxNs;
+            let v = 0;
+            if (ns >= tArr) {
+              const dt = ns - tArr;
+              v = Math.exp(-dt / 22) * Math.sin(dt * 0.35) * (ph * 0.22);
+            }
+            const px = xOf(ns), py = baseY - v;
+            if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+          ctx.fillStyle = col; ctx.font = '900 9px ui-monospace, monospace'; ctx.textAlign = 'left';
+          ctx.fillText(lbl + ' (' + tArr.toFixed(1) + ' ns)', pad.l + 4, baseY - ph * 0.20);
+        };
+
+        plotCh(m.tA_ns, pad.t + ph * 0.30, '#38bdf8', 'CH1 Sensor A');
+        plotCh(m.tB_ns, pad.t + ph * 0.76, '#10b981', 'CH2 Sensor B');
+
+        ctx.fillStyle = '#94a3b8'; ctx.font = '800 8.5px ui-monospace, monospace'; ctx.textAlign = 'center';
+        [0, 0.25, 0.5, 0.75, 1].forEach(function (f) { ctx.fillText(Math.round(maxNs * f) + 'ns', pad.l + f * pw, h - 9); });
+      }
+
+      function drawTab2SensCanvas() {
+        const cv = cvs.t2Sens;
+        if (!cv.ctx || cv.w < 20) return;
+        const ctx = cv.ctx, w = cv.w, h = cv.h;
+        ctx.clearRect(0, 0, w, h);
+
+        const pad = { l: 46, r: 18, t: 28, b: 34 };
+        const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+        const scores = SEN_DATA[state.t2Sen].scores;
+        const lbls = ['감도', '노이즈 내성', '위치 표정', '무정전 시공'];
+        const cols = ['#38bdf8', '#a78bfa', '#f59e0b', '#10b981'];
+        const bw = Math.min(64, pw / 5.4);
+
+        scores.forEach(function (sc, idx) {
+          const cx = pad.l + (pw / 4) * (idx + 0.5);
+          const bh = (sc / 100) * ph * 0.9;
+          const y = h - pad.b - bh;
+          ctx.fillStyle = cols[idx]; ctx.fillRect(cx - bw / 2, y, bw, bh);
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 10.5px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText(sc + '점', cx, y - 6);
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '800 9px sans-serif';
+          ctx.fillText(lbls[idx], cx, h - 10);
+        });
+      }
+
+      /* -----------------------------------------------------------------
+       * 7. [TAB 3] P-F 곡선 & CBM 열화 트렌드 Canvas
+       * ----------------------------------------------------------------- */
+      function drawTab3PfCanvas() {
+        const cv = cvs.t3Pf;
+        if (!cv.ctx || cv.w < 20) return;
+        const ctx = cv.ctx, w = cv.w, h = cv.h;
+        ctx.clearRect(0, 0, w, h);
+
+        const pad = { l: 54, r: 22, t: 24, b: 32 };
+        const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+        const xOf = function (t) { return pad.l + t * pw; };
+        const yOf = function (v) { return pad.t + (1 - v) * ph; };
+
+        // Exponential PD growth curve (0 -> P point -> CBM intervention -> F breakdown)
+        ctx.strokeStyle = '#f43f5e'; ctx.lineWidth = 3.0; ctx.beginPath();
+        for (let i = 0; i <= 100; i++) {
+          const u = i / 100;
+          const v = 0.08 + 0.90 * Math.pow(u, 3.2);
+          const px = xOf(u), py = yOf(v);
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+
+        // P point (PD Inception Detected) & CBM Intervention & F point (Breakdown)
+        const markers = [
+          { u: 0.45, v: 0.08 + 0.9 * Math.pow(0.45, 3.2), col: '#38bdf8', lbl: 'P점: 온라인 PD 조기 포착' },
+          { u: 0.72, v: 0.08 + 0.9 * Math.pow(0.72, 3.2), col: '#10b981', lbl: '✅ CBM 계획 정전 개입 (사고 회피!)' },
+          { u: 0.96, v: 0.08 + 0.9 * Math.pow(0.96, 3.2), col: '#f43f5e', lbl: '💥 F점: 절연파괴' }
+        ];
+        markers.forEach(function (mk) {
+          const mx = xOf(mk.u), my = yOf(mk.v);
+          ctx.fillStyle = mk.col; ctx.beginPath(); ctx.arc(mx, my, 7, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.stroke();
+          ctx.fillStyle = mk.col; ctx.font = '900 9.2px ui-monospace, monospace';
+          ctx.textAlign = mk.u > 0.8 ? 'right' : 'center';
+          ctx.fillText(mk.lbl, mx, my - 12);
+        });
+
+        ctx.fillStyle = '#94a3b8'; ctx.font = '800 8.8px ui-monospace, monospace'; ctx.textAlign = 'center';
+        ctx.fillText('시간 경과 (운전 연수 / 열화 진행) →', pad.l + pw / 2, h - 10);
+      }
+
+      /* -----------------------------------------------------------------
+       * 8. [TAB 4] 체크리스트(localStorage) & 5문제 퀴즈 + CSV 내보내기
+       * ----------------------------------------------------------------- */
+      function renderChecklist() {
+        $('t4ChkGrid').innerHTML = CHK_ITEMS.map(function (t, i) {
+          const on = state.chk[i];
+          return '<label class="chk-item ' + (on ? 'done' : '') + '"><input type="checkbox" data-chk="' + i + '"' + (on ? ' checked' : '') + ' /><span>' + t + '</span></label>';
+        }).join('');
+        $('t4ChkGrid').querySelectorAll('input').forEach(function (cb) {
+          cb.addEventListener('change', function () {
+            state.chk[Number(cb.dataset.chk)] = cb.checked;
+            saveChecklist(state.chk);
+            renderChecklist();
+          });
+        });
+        const done = state.chk.filter(Boolean).length;
+        const pct = Math.round((done / CHK_ITEMS.length) * 100);
+        $('t4ChkBadge').textContent = '점검 완료: ' + done + ' / ' + CHK_ITEMS.length + ' (' + pct + '%)';
+        $('t4ChkBar').style.width = pct + '%';
+      }
+
+      function renderQuiz() {
+        $('t4QuizGrid').innerHTML = QUIZ_DATA.map(function (item, qi) {
+          const picked = state.quiz[qi];
+          const done = picked !== null;
+          const isOk = picked === item.ans;
+          const opts = item.opts.map(function (txt, oi) {
+            let cls = 'quiz-opt';
+            if (done) {
+              if (oi === item.ans) cls += ' correct';
+              else if (oi === picked) cls += ' wrong';
+            }
+            return '<button type="button" class="' + cls + '" data-q="' + qi + '" data-o="' + oi + '"' + (done ? ' disabled' : '') + '>' + txt + '</button>';
+          }).join('');
+          return '<div class="quiz-card ' + (qi === 4 ? 'span-2' : '') + '"><div class="quiz-q">' + item.q + '</div><div class="quiz-opts">' + opts + '</div><div class="quiz-fb ' + (done ? (isOk ? 'show ok' : 'show no') : '') + '">' + (done ? (isOk ? item.ok : item.no) : '') + '</div></div>';
+        }).join('');
+
+        $('t4QuizGrid').querySelectorAll('.quiz-opt').forEach(function (b) {
+          b.addEventListener('click', function () {
+            const qi = Number(b.dataset.q), oi = Number(b.dataset.o);
+            if (state.quiz[qi] !== null) return;
+            state.quiz[qi] = oi;
+            renderQuiz();
+          });
+        });
+
+        const doneCnt = state.quiz.filter(function (v) { return v !== null; }).length;
+        const score = state.quiz.reduce(function (a, v, i) { return a + (v === QUIZ_DATA[i].ans ? 1 : 0); }, 0);
+        $('t4QuizScore').textContent = doneCnt < 5
+          ? '📝 5문제를 모두 풀어 보세요! (' + doneCnt + ' / 5 완료 · 현재 ' + score + '점)'
+          : (score === 5 ? '🏆 5 / 5점 만점! [S등급] 고압 설비 부분방전(PD) 진단 마스터! 🎉' : '🥇 최종 점수: ' + score + ' / 5점!');
+      }
+
+      function exportCsvReport() {
+        try {
+          const esc = function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; };
+          const rows = [['Time (1ms)', 'Category', 'Module', 'Level', 'Event Message']];
+          state.soe.forEach(function (r) { rows.push([r.ts, r.cat, r.mod, r.sevTxt, r.msg]); });
+          const csv = '\uFEFF' + rows.map(function (r) { return r.map(esc).join(','); }).join('\r\n');
+          const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url; a.download = 'hv_pd_prpd_cbm_soe_report.csv';
+          document.body.appendChild(a); a.click(); document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast('📥 부분방전(PD) 진단 & 1ms SOE 리포트 CSV 파일을 다운로드했습니다.');
+          pushSoe('SAFETY', 'REPORT', 'ok', 'EXPORT', 'CSV 리포트 내보내기 완료');
+        } catch (err) {
+          console.error('CSV Export Error:', err);
+        }
+      }
+
+      /* -----------------------------------------------------------------
+       * 9. try/catch 보호 60fps 메인 루프 & 이벤트 바인딩
+       * ----------------------------------------------------------------- */
+      function mainLoop(ts) {
+        try {
+          if (!state.lastTs) state.lastTs = ts;
+          const dt = Math.min((ts - state.lastTs) / 1000, 0.05);
+          state.lastTs = ts;
+          state.simTime += dt;
+
+          if (state.activeTab === 'tab1') {
+            animateTab1Svg();
+            if (state.t1SpikeT > 0) updateTab1(dt);
+          } else if (state.activeTab === 'tab2') {
+            animateTab2Tof();
+          }
+        } catch (err) {
+          console.error('PD Diagnostics Loop Error:', err);
+        }
+        requestAnimationFrame(mainLoop);
+      }
+
+      $('btnExportCsv').addEventListener('click', exportCsvReport);
+      $('btnCloseToast').addEventListener('click', function () { $('toastBar').classList.remove('show'); });
+
+      $('btnResetAll').addEventListener('click', function () {
+        state.t1Eq = 'GIS'; state.t1Def = 'void'; state.t1V = 1.00; state.t1Sev = 55; state.t1Noise = -68; state.t1Gate = true; state.t1SpikeT = 0;
+        state.t2Sen = 'UHF'; state.t2Med = 'gis'; state.t2L = 60; state.t2X = 22;
+        $('t1SlV').value = 100; $('t1SlSev').value = 55; $('t1SlNoise').value = -68;
+        $('t2SlL').value = 60; $('t2SlX').value = 22;
+        syncTab1Btns(); syncTab2Btns(); renderTab1EquipSvg();
+        pushSoe('SAFETY', 'SYSTEM', 'info', 'RESET', '전 탭 부분방전(PD) 파라미터 초기화 완료');
+        updateTab1(0); updateTab2();
+      });
+
+      document.querySelectorAll('.tab-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const target = btn.dataset.tab;
+          state.activeTab = target;
+          document.querySelectorAll('.tab-btn').forEach(function (b) {
+            const on = b.dataset.tab === target;
+            b.classList.remove('active-tab1', 'active-tab2', 'active-tab3', 'active-tab4');
+            if (on) b.classList.add('active-' + target);
+            b.setAttribute('aria-selected', String(on));
+          });
+          document.querySelectorAll('.tab-panel').forEach(function (p) {
+            p.classList.toggle('active', p.id === target);
+          });
+          resizeActiveCanvases();
+          if (target === 'tab1') updateTab1(0);
+          else if (target === 'tab2') updateTab2();
+          else if (target === 'tab3') drawTab3PfCanvas();
+        });
+      });
+
+      // Tab 1 Controls
+      function syncTab1Btns() {
+        document.querySelectorAll('[data-t1-eq]').forEach(function (b) { b.classList.toggle('active-cyan', b.dataset.t1Eq === state.t1Eq); });
+        document.querySelectorAll('[data-t1-def]').forEach(function (b) {
+          b.classList.remove('active-ok', 'active-amber', 'active-err');
+          if (b.dataset.t1Def === state.t1Def) b.classList.add(state.t1Def === 'normal' ? 'active-ok' : (state.t1Def === 'floating' || state.t1Def === 'particle' ? 'active-err' : 'active-amber'));
+        });
+        $('t1BtnGate').textContent = '🎛️ 게이팅 노이즈 필터: ' + (state.t1Gate ? 'ON' : 'OFF');
+        $('t1BtnGate').className = 'btn-pill ' + (state.t1Gate ? 'active-ok' : 'active-amber');
+      }
+
+      document.querySelectorAll('[data-t1-eq]').forEach(function (b) { b.addEventListener('click', function () { state.t1Eq = b.dataset.t1Eq; syncTab1Btns(); renderTab1EquipSvg(); updateTab1(0); }); });
+      document.querySelectorAll('[data-t1-def]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          state.t1Def = b.dataset.t1Def; syncTab1Btns(); updateTab1(0);
+          pushSoe('PD_ALARM', 'PRPD', state.t1Def === 'normal' ? 'ok' : 'warn', state.t1Def.toUpperCase(), '결함 프리셋 적용: ' + DEF_META[state.t1Def].name);
+        });
+      });
+      $('t1BtnGate').addEventListener('click', function () { state.t1Gate = !state.t1Gate; syncTab1Btns(); updateTab1(0); });
+      $('t1BtnSpike').addEventListener('click', function () { state.t1SpikeT = 3.5; pushSoe('PD_ALARM', 'OV-SPIKE', 'err', '1.3pu', '⚡ 일시적 과전압(1.3pu) 스파이크 주입 → PD 방전량 급증!'); updateTab1(0); });
+      $('t1SlV').addEventListener('input', function () { state.t1V = Number(this.value) / 100; updateTab1(0); });
+      $('t1SlSev').addEventListener('input', function () { state.t1Sev = Number(this.value); updateTab1(0); });
+      $('t1SlNoise').addEventListener('input', function () { state.t1Noise = Number(this.value); updateTab1(0); });
+
+      // Tab 2 Controls
+      function syncTab2Btns() {
+        document.querySelectorAll('[data-t2-sen]').forEach(function (b) { b.classList.toggle('active-violet', b.dataset.t2Sen === state.t2Sen); });
+        document.querySelectorAll('[data-t2-med]').forEach(function (b) { b.classList.toggle('active-cyan', b.dataset.t2Med === state.t2Med); });
+      }
+
+      document.querySelectorAll('[data-t2-sen]').forEach(function (b) { b.addEventListener('click', function () { state.t2Sen = b.dataset.t2Sen; syncTab2Btns(); updateTab2(); }); });
+      document.querySelectorAll('[data-t2-med]').forEach(function (b) { b.addEventListener('click', function () { state.t2Med = b.dataset.t2Med; syncTab2Btns(); updateTab2(); }); });
+      $('t2BtnRecord').addEventListener('click', function () {
+        const m = calcTab2();
+        pushSoe('TOF_LOC', state.t2Sen, 'ok', m.xEst.toFixed(1) + 'm', 'ToF 위치 표정 완료: x=' + m.xEst.toFixed(1) + 'm (L=' + m.L + 'm, Δt=' + m.dt_ns.toFixed(1) + 'ns)');
+        showToast('🎯 ToF 결함 위치 표정 결과(x = ' + m.xEst.toFixed(1) + 'm)가 1ms SOE 로그에 기록되었습니다.');
+      });
+      $('t2SlL').addEventListener('input', function () { state.t2L = Number(this.value); updateTab2(); });
+      $('t2SlX').addEventListener('input', function () { state.t2X = Number(this.value); updateTab2(); });
+
+      // Tab 3 Drills & SOE Filter
+      document.querySelectorAll('[data-t3-drill]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const d = btn.dataset.t3Drill;
+          document.querySelectorAll('[data-t3-drill]').forEach(function (b) { b.classList.remove('active-err', 'active-warn', 'active-ok'); });
+          const pnl = $('t3AlertBanner');
+          if (d === 'door') {
+            btn.classList.add('active-err'); pnl.className = 'alert-panel err';
+            $('t3AlertTxt').textContent = '⚠️ [DRILL 1: 활선 도어 개방 금지!] TEV/초음파(AE) 측정은 반드시 도어를 닫은 상태에서 비접촉으로 수행해야 아크플래시 폭발을 막습니다!';
+            $('t3AlertTag').textContent = 'ARC RISK'; $('t3AlertTag').className = 'badge badge-err mono';
+            pushSoe('DRILL', 'TEV-DOOR', 'err', 'ARC-RISK', '배전반 TEV 측정 중 활선 도어 개방 시도 차단!');
+          } else if (d === 'hfct') {
+            btn.classList.add('active-err'); pnl.className = 'alert-panel err';
+            $('t3AlertTxt').textContent = '⚡ [DRILL 2: 접지선 분리 금지!] 케이블 차폐접지선 분리 시 유도전압 감전 위험! 반드시 분할형(Split-Core) HFCT를 그대로 체결하세요!';
+            $('t3AlertTag').textContent = 'SHOCK RISK'; $('t3AlertTag').className = 'badge badge-err mono';
+            pushSoe('DRILL', 'HFCT-GND', 'err', 'SHOCK', '케이블 차폐접지선 분리 시도 차단 → 분할형 HFCT 사용 필수');
+          } else if (d === 'gisso2') {
+            btn.classList.add('active-err'); pnl.className = 'alert-panel err';
+            $('t3AlertTxt').textContent = '🚨 [DRILL 3: GIS 긴급 정전!] UHF > -35 dBm 급증 + SF₆ SO₂ 분해가스 동시 검출 → 절연파괴 임박! 즉시 계통 분리 및 내부 점검!';
+            $('t3AlertTag').textContent = 'EMERGENCY'; $('t3AlertTag').className = 'badge badge-err mono';
+            pushSoe('PD_ALARM', 'GIS-UHF', 'err', 'CRITICAL', 'GIS UHF > -35dBm + SO₂ 동시 검출 → 긴급 정전 발령!');
+          } else {
+            btn.classList.add('active-ok'); pnl.className = 'alert-panel';
+            $('t3AlertTxt').textContent = '✅ [DRILL 4: 모범 CBM 진단] 무정전 비접촉 PD 진단으로 결함 조기 포착 → 계획 정전·LOTO·검전 후 안전 정비 완료!';
+            $('t3AlertTag').textContent = 'CBM SAFE'; $('t3AlertTag').className = 'badge badge-ok mono';
+            pushSoe('SAFETY', 'CBM-OK', 'ok', 'SAFE', '정상 무정전 온라인 PD 진단 및 LOTO 후 복구 완료');
+          }
+        });
+      });
+
+      document.querySelectorAll('[data-soe-f]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          state.soeFilter = btn.dataset.soeF;
+          document.querySelectorAll('[data-soe-f]').forEach(function (b) { b.classList.toggle('active-cyan', b === btn); });
+          renderSoeTable();
+        });
+      });
+
+      $('t3BtnClearSoe').addEventListener('click', function () {
+        state.soe = [];
+        renderSoeTable();
+        pushSoe('SAFETY', 'SOE', 'info', 'CLEAR', '1ms SOE 감사 로그 초기화');
+      });
+
+      // Tab 4 Checklist & Quiz Reset
+      $('t4BtnChkReset').addEventListener('click', function () {
+        state.chk = new Array(8).fill(false);
+        saveChecklist(state.chk);
+        renderChecklist();
+      });
+
+      $('t4BtnQuizReset').addEventListener('click', function () {
+        shuffleQuizOptions(QUIZ_DATA);
+        state.quiz = [null, null, null, null, null];
+        renderQuiz();
+      });
+
+      window.addEventListener('resize', function () {
+        resizeActiveCanvases();
+        if (state.activeTab === 'tab1') updateTab1(0);
+        else if (state.activeTab === 'tab2') updateTab2();
+        else if (state.activeTab === 'tab3') drawTab3PfCanvas();
+      });
+
+      // 초기 실행
+      pushSoe('SAFETY', 'INIT', 'ok', 'READY', '[고급 심화 22] 고압 설비 부분방전(PD) 온라인 진단 · PRPD & CBM 체험실 가동');
+      syncTab1Btns();
+      syncTab2Btns();
+      renderTab1EquipSvg();
+      renderChecklist();
+      renderQuiz();
+      resizeActiveCanvases();
+      updateTab1(0);
+      updateTab2();
+      requestAnimationFrame(mainLoop);
+    });
+  </script>
+</body>
+</html>
