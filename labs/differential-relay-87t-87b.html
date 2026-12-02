@@ -1306,11 +1306,47 @@
         const ctx = cv.ctx, w = cv.w, h = cv.h;
         ctx.clearRect(0, 0, w, h);
 
-        const pad = { l: 48, r: 20, t: 22, b: 36 };
+        const compact = w < 380;
+        const pad = { l: compact ? 38 : 48, r: compact ? 14 : 20, t: 24, b: 36 };
         const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
         const maxIr = 8.0, maxId = 9.0;
         const xOf = function (v) { return pad.l + (Math.min(maxIr, Math.max(0, v)) / maxIr) * pw; };
         const yOf = function (v) { return pad.t + (1 - Math.min(maxId, Math.max(0, v)) / maxId) * ph; };
+
+        // 라벨 가독성 향상용 반투명 pill 헬퍼 (박스 좌표 기록 포함)
+        const labelBoxes = [];
+        function drawLabelPill(text, x, y, align, color, font, bgColor, borderColor) {
+          ctx.save();
+          ctx.font = font;
+          ctx.textAlign = align;
+          ctx.textBaseline = 'middle';
+          const tw = ctx.measureText(text).width;
+          const fontSize = parseFloat(font.match(/(\d+(?:\.\d+)?)px/)?.[1] || '10');
+          const pxPad = 4, pyPad = 2;
+          const bw = tw + pxPad * 2;
+          const bh = fontSize + pyPad * 2;
+          let bx = align === 'right' ? x - bw + pxPad : (align === 'center' ? x - bw / 2 : x - pxPad);
+          let by = y - bh / 2;
+          // 플롯 영역 밖으로 삐져나가지 않도록 클램프
+          if (bx < pad.l + 2) bx = pad.l + 2;
+          if (bx + bw > w - pad.r - 2) bx = w - pad.r - 2 - bw;
+          if (by < 2) by = 2;
+          if (by + bh > h - pad.b - 2) by = h - pad.b - 2 - bh;
+          if (bgColor) {
+            ctx.fillStyle = bgColor;
+            ctx.fillRect(bx, by, bw, bh);
+          }
+          if (borderColor) {
+            ctx.strokeStyle = borderColor;
+            ctx.lineWidth = 1;
+            ctx.strokeRect(bx, by, bw, bh);
+          }
+          ctx.fillStyle = color;
+          ctx.textAlign = 'left';
+          ctx.fillText(text, bx + pxPad, by + bh / 2 + 0.5);
+          ctx.restore();
+          labelBoxes.push({ text: text, x1: bx, y1: by, x2: bx + bw, y2: by + bh });
+        }
 
         // 동작 영역 (상단 연한 빨강) & 억제 영역 (하단 연한 파랑/초록)
         ctx.beginPath();
@@ -1359,16 +1395,19 @@
         }
         ctx.stroke();
 
-        // 영역 & 기울기 라벨
-        ctx.font = '800 10px Pretendard, sans-serif';
-        ctx.fillStyle = '#b91c1c'; ctx.textAlign = 'left';
-        ctx.fillText('🔥 동작 영역 (Operate / Trip)', pad.l + 10, pad.t + 16);
-        ctx.fillText('87H 무억제 순시 (8.0 pu)', pad.l + 10, yOf(8.0) - 5);
-        ctx.fillStyle = '#047857'; ctx.textAlign = 'right';
-        ctx.fillText('🛡️ 억제 영역 (Restraint / Block)', w - pad.r - 8, h - pad.b - 10);
-        ctx.fillStyle = '#1d4ed8'; ctx.textAlign = 'left';
-        ctx.fillText('Slope 1 (25%)', xOf(0.5), yOf(0.85));
-        ctx.fillText('Slope 2 (60%)', xOf(3.8), yOf(2.2));
+        // 영역 & 기울기 라벨 (모바일 360px에서도 겹침 0건 배치)
+        const lblFont = compact ? '800 9px Pretendard, sans-serif' : '800 10px Pretendard, sans-serif';
+        const pillBg = 'rgba(255, 255, 255, 0.88)';
+        // 87H 라벨: 8.0pu 빨간 점선 위 우측 정렬
+        drawLabelPill('87H 무억제 순시 (8.0 pu)', w - pad.r - 4, Math.max(10, yOf(8.0) - 9), 'right', '#b91c1c', lblFont, pillBg);
+        // 동작 영역 라벨: 8.0pu 점선 아래 충분한 여백(y=6.3pu, 좌측)
+        drawLabelPill(compact ? '🔥 동작 영역 (Trip)' : '🔥 동작 영역 (Operate / Trip)', pad.l + 8, yOf(6.3), 'left', '#b91c1c', lblFont, pillBg);
+        // 억제 영역 라벨: 하단 우측
+        drawLabelPill(compact ? '🛡️ 억제 영역 (Restraint)' : '🛡️ 억제 영역 (Restraint / Block)', w - pad.r - 6, h - pad.b - 11, 'right', '#047857', lblFont, pillBg);
+        // Slope 1: 파란선(0.3~0.5pu) 위쪽 충분한 여백(y=2.3pu)에 배치해 동작점(1.00, 0.00)과 완전 분리
+        drawLabelPill('Slope 1 (25%)', xOf(0.25), yOf(2.35), 'left', '#1d4ed8', lblFont, pillBg);
+        // Slope 2: 파란선 위쪽 빈 공간(r=3.6, y=3.7pu)에 배치해 외부고장 동작점(4.7, 0.9) 및 파란선과 완전 분리
+        drawLabelPill('Slope 2 (60%)', xOf(3.5), yOf(3.75), 'left', '#1d4ed8', lblFont, pillBg);
 
         // 축 눈금
         ctx.fillStyle = '#64748b'; ctx.font = '700 9px ui-monospace, monospace';
@@ -1395,9 +1434,37 @@
         ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.6;
         ctx.beginPath(); ctx.arc(px, py, 7.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 
-        ctx.fillStyle = '#0f172a'; ctx.font = '900 9.8px ui-monospace, monospace';
-        ctx.textAlign = px > w - 130 ? 'right' : 'left';
-        ctx.fillText('(' + ir.toFixed(2) + ', ' + id.toFixed(2) + ')', px + (px > w - 130 ? -12 : 12), Math.max(pad.t + 14, py - 8));
+        // 동작점 좌표 라벨: 점 위치 + 기존 라벨 박스와 겹치지 않도록 스마트 오프셋 선택
+        const ptText = '(' + ir.toFixed(2) + ', ' + id.toFixed(2) + ')';
+        const ptFont = compact ? '900 9px ui-monospace, monospace' : '900 9.8px ui-monospace, monospace';
+        const candidates = [
+          { x: px + 11, y: py - 14, align: 'left' },
+          { x: px - 11, y: py - 14, align: 'right' },
+          { x: px, y: py - 20, align: 'center' },
+          { x: px + 11, y: py - 24, align: 'left' },
+          { x: px - 11, y: py - 24, align: 'right' },
+          { x: px + 11, y: py + 15, align: 'left' },
+          { x: px - 11, y: py + 15, align: 'right' },
+          { x: px, y: py + 20, align: 'center' },
+        ];
+        ctx.save();
+        ctx.font = ptFont;
+        const ptTw = ctx.measureText(ptText).width + 8;
+        const ptTh = 14;
+        ctx.restore();
+        let chosen = candidates[0];
+        for (let ci = 0; ci < candidates.length; ci++) {
+          const c = candidates[ci];
+          let cx1 = c.align === 'right' ? c.x - ptTw + 4 : (c.align === 'center' ? c.x - ptTw / 2 : c.x - 4);
+          let cy1 = c.y - ptTh / 2;
+          if (cx1 < pad.l + 2 || cx1 + ptTw > w - pad.r - 2 || cy1 < 2 || cy1 + ptTh > h - pad.b - 2) continue;
+          const overlaps = labelBoxes.some(function (b) {
+            return !(cx1 + ptTw + 2 < b.x1 || cx1 > b.x2 + 2 || cy1 + ptTh + 2 < b.y1 || cy1 > b.y2 + 2);
+          });
+          if (!overlaps) { chosen = c; break; }
+        }
+        drawLabelPill(ptText, chosen.x, chosen.y, chosen.align, '#0f172a', ptFont, 'rgba(255, 255, 255, 0.94)', '#cbd5e1');
+        window.__t1SlopeLabelBoxes = labelBoxes;
       }
 
       /* -----------------------------------------------------------------
@@ -1548,13 +1615,14 @@
         const ctx = cv.ctx, w = cv.w, h = cv.h;
         ctx.clearRect(0, 0, w, h);
 
-        const cx = w * 0.5, cy = h * 0.54, R = Math.min(w, h) * 0.36;
+        const compact3 = w < 380;
+        const cx = w * 0.5, cy = h * 0.54, R = Math.min(w * (compact3 ? 0.27 : 0.34), h * 0.34);
 
         // 기준 원 & 축
         ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(cx - R - 18, cy); ctx.lineTo(cx + R + 18, cy);
-        ctx.moveTo(cx, cy - R - 18); ctx.lineTo(cx, cy + R + 18); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(cx - R - 14, cy); ctx.lineTo(cx + R + 14, cy);
+        ctx.moveTo(cx, cy - R - 14); ctx.lineTo(cx, cy + R + 14); ctx.stroke();
 
         function drawVec(angDeg, len, col, lw, lbl) {
           const rad = (angDeg * Math.PI) / 180;
@@ -1566,8 +1634,12 @@
           ctx.lineTo(ex - 9 * Math.cos(rad - 0.35), ey + 9 * Math.sin(rad - 0.35));
           ctx.lineTo(ex - 9 * Math.cos(rad + 0.35), ey + 9 * Math.sin(rad + 0.35));
           ctx.closePath(); ctx.fill();
-          ctx.font = '900 10.5px Pretendard, sans-serif'; ctx.textAlign = 'center';
-          ctx.fillText(lbl, cx + Math.cos(rad) * (len + 20), cy - Math.sin(rad) * (len + 20));
+          ctx.font = compact3 ? '900 9.5px Pretendard, sans-serif' : '900 10.5px Pretendard, sans-serif';
+          ctx.textAlign = 'center';
+          const tw = ctx.measureText(lbl).width;
+          const lx = Math.max(tw / 2 + 6, Math.min(w - tw / 2 - 6, cx + Math.cos(rad) * (len + 18)));
+          const ly = Math.max(16, Math.min(h - 10, cy - Math.sin(rad) * (len + 18)));
+          ctx.fillText(lbl, lx, ly);
         }
 
         // I1 = 0° (우측 1.0 pu)
