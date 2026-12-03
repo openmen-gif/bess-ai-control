@@ -1,0 +1,1830 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>🧩 [시스템 통합(SI) 핵심] 주요 기자재 간 연계 구조 · 전력/제어/통신 흐름 &amp; SI 인터페이스 통합 체험실</title>
+  <style>
+    /* =====================================================================
+     * 1. 다크 슬레이트 인더스트리얼 SI 대시보드 디자인 토큰 (외부 의존성 0%)
+     * ===================================================================== */
+    :root {
+      --bg-page: #0b1120;
+      --bg-card: #111827;
+      --bg-panel: #1e293b;
+      --bg-soft: #0f172a;
+      --border: #1f2937;
+      --border-hi: #334155;
+
+      --text-main: #f8fafc;
+      --text-sub: #cbd5e1;
+      --text-muted: #94a3b8;
+
+      --cyan: #38bdf8;     /* 디지털 통신 (Comm) */
+      --amber: #f59e0b;    /* 전력 흐름 (Power) */
+      --rose: #f43f5e;     /* 하드와이어드 트립/안전 (Hardwired) */
+      --emerald: #10b981;  /* 정상/통과 (Pass) */
+      --violet: #a78bfa;   /* 제어 로직 (Control) */
+
+      --radius-lg: 18px;
+      --radius-md: 12px;
+      --shadow-card: 0 12px 30px -8px rgba(0, 0, 0, 0.62);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Pretendard', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, -apple-system, sans-serif;
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      line-height: 1.55;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .container {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 14px 16px 56px;
+    }
+
+    /* =====================================================================
+     * 2. 상단 고정(Sticky) 히어로 헤더 & 글로벌 컨트롤 바
+     * ===================================================================== */
+    .sticky-header-wrap {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(11, 17, 32, 0.92);
+      backdrop-filter: blur(8px);
+      padding-top: 4px;
+      padding-bottom: 10px;
+      margin-bottom: 10px;
+      border-bottom: 1px solid rgba(51, 65, 85, 0.55);
+    }
+
+    .hero-header {
+      background: linear-gradient(135deg, #0f172a 0%, #111827 52%, #1e1b4b 100%);
+      border: 1.5px solid var(--border-hi);
+      border-radius: 18px;
+      padding: 14px 18px;
+      box-shadow: var(--shadow-card);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .hero-left { display: flex; align-items: center; gap: 13px; }
+
+    .hero-icon {
+      width: 52px; height: 52px; border-radius: 15px;
+      background: linear-gradient(135deg, #38bdf8, #a78bfa);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 26px; box-shadow: 0 6px 18px rgba(56, 189, 248, 0.35);
+      flex-shrink: 0;
+    }
+
+    .header-badges {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+      margin-bottom: 4px;
+    }
+
+    .module-pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 0.72rem; font-weight: 900;
+      padding: 2px 10px; border-radius: 999px;
+      background: rgba(56, 189, 248, 0.16);
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      color: var(--cyan);
+    }
+
+    .file-pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 0.71rem; font-weight: 800;
+      padding: 2px 10px; border-radius: 999px;
+      background: rgba(167, 139, 250, 0.16);
+      border: 1px solid rgba(167, 139, 250, 0.45);
+      color: #ddd6fe;
+    }
+
+    .hero-title {
+      font-size: clamp(1.0rem, 1.9vw, 1.34rem);
+      font-weight: 900; letter-spacing: -0.02em; color: #ffffff;
+    }
+
+    .hero-sub { font-size: 0.78rem; color: var(--text-sub); margin-top: 2px; }
+
+    .global-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+    .safety-pill {
+      background: rgba(16, 185, 129, 0.15);
+      border: 1.5px solid rgba(16, 185, 129, 0.5);
+      color: #6ee7b7;
+      padding: 7px 11px; border-radius: 11px;
+      font-size: 0.73rem; font-weight: 800;
+      display: inline-flex; align-items: center; gap: 5px;
+    }
+
+    .util-btn {
+      appearance: none; border: 1.5px solid var(--border-hi);
+      background: rgba(15, 23, 42, 0.86); color: #f8fafc;
+      font-family: inherit; font-size: 0.79rem; font-weight: 800;
+      padding: 8px 13px; border-radius: 11px; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px;
+      transition: all 0.15s ease;
+    }
+    .util-btn:hover { border-color: var(--cyan); background: rgba(56, 189, 248, 0.18); }
+    .util-btn.btn-csv {
+      background: rgba(16, 185, 129, 0.22);
+      border-color: rgba(16, 185, 129, 0.65);
+      color: #a7f3d0;
+    }
+    .util-btn.btn-csv:hover { background: rgba(16, 185, 129, 0.36); }
+
+    /* 인라인 토스트 알림 바 (alert 대체) */
+    .toast-bar {
+      display: none;
+      margin-bottom: 12px;
+      padding: 10px 16px;
+      border-radius: 12px;
+      background: rgba(16, 185, 129, 0.16);
+      color: #6ee7b7;
+      border: 1.5px solid var(--emerald);
+      font-size: 0.82rem;
+      font-weight: 800;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .toast-bar.show { display: flex; }
+
+    /* =====================================================================
+     * 3. 4-Tab 네비게이션
+     * ===================================================================== */
+    .tab-bar {
+      display: grid; grid-template-columns: repeat(4, 1fr);
+      gap: 10px; margin-bottom: 16px;
+    }
+
+    .tab-btn {
+      appearance: none; background: var(--bg-card);
+      border: 1.8px solid var(--border-hi); border-radius: 14px;
+      padding: 12px 10px; font-family: inherit;
+      font-size: 0.83rem; font-weight: 800; color: var(--text-sub);
+      cursor: pointer; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 3px;
+      text-align: center; line-height: 1.3;
+      transition: all 0.15s ease;
+    }
+    .tab-btn:hover { border-color: var(--cyan); color: #ffffff; transform: translateY(-1px); }
+    .tab-btn .tab-sub { font-size: 0.69rem; font-weight: 700; opacity: 0.85; }
+
+    .tab-btn.active-tab1 { background: linear-gradient(135deg, #0369a1, #0284c7); border-color: var(--cyan);    color: #ffffff; }
+    .tab-btn.active-tab2 { background: linear-gradient(135deg, #6d28d9, #7c3aed); border-color: var(--violet);  color: #ffffff; }
+    .tab-btn.active-tab3 { background: linear-gradient(135deg, #b45309, #d97706); border-color: var(--amber);   color: #ffffff; }
+    .tab-btn.active-tab4 { background: linear-gradient(135deg, #047857, #059669); border-color: var(--emerald); color: #ffffff; }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* =====================================================================
+     * 4. 공통 카드, 컨트롤 바, 버튼, 배지, 슬라이더
+     * ===================================================================== */
+    .card {
+      background: var(--bg-card); border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-lg); padding: 18px 20px;
+      box-shadow: var(--shadow-card); margin-bottom: 16px;
+    }
+
+    .card-head {
+      display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 10px; margin-bottom: 14px;
+    }
+
+    .card-title {
+      font-size: 1.03rem; font-weight: 900; color: #ffffff;
+      display: flex; align-items: center; gap: 8px;
+    }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 0.74rem; font-weight: 800; padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.14); color: var(--cyan);
+      border: 1.5px solid rgba(56, 189, 248, 0.45);
+    }
+    .badge-ok     { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.5); }
+    .badge-warn   { background: rgba(245, 158, 11, 0.16); color: #fcd34d; border-color: rgba(245, 158, 11, 0.5); }
+    .badge-err    { background: rgba(244, 63, 94, 0.18);  color: #fda4af; border-color: rgba(244, 63, 94, 0.55); }
+    .badge-violet { background: rgba(167, 139, 250, 0.18); color: #ddd6fe; border-color: rgba(167, 139, 250, 0.5); }
+
+    .ctrl-bar {
+      display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 10px;
+      padding: 11px 14px; background: var(--bg-panel);
+      border: 1.5px solid var(--border); border-radius: 14px;
+      margin-bottom: 12px;
+    }
+
+    .ctrl-group { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+    .ctrl-label { font-size: 0.75rem; font-weight: 900; color: var(--text-muted); margin-right: 2px; }
+
+    .btn-pill {
+      appearance: none; border: 1.5px solid var(--border-hi);
+      background: var(--bg-soft); color: var(--text-sub);
+      font-family: inherit; font-size: 0.78rem; font-weight: 800;
+      padding: 8px 12px; border-radius: 10px; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px;
+      transition: all 0.14s ease;
+    }
+    .btn-pill:hover { border-color: var(--cyan); color: #ffffff; transform: translateY(-1px); }
+    .btn-pill.active-cyan   { background: rgba(56, 189, 248, 0.22); border-color: var(--cyan);    color: #e0f2fe; }
+    .btn-pill.active-ok     { background: rgba(16, 185, 129, 0.22); border-color: var(--emerald); color: #d1fae5; }
+    .btn-pill.active-amber  { background: rgba(245, 158, 11, 0.22); border-color: var(--amber);   color: #fef3c7; }
+    .btn-pill.active-err    { background: rgba(244, 63, 94, 0.24);  border-color: var(--rose);    color: #ffe4e6; }
+    .btn-pill.active-violet { background: rgba(167, 139, 250, 0.24); border-color: var(--violet); color: #ede9fe; }
+
+    .sliders-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px; }
+    .slider-card {
+      background: var(--bg-panel); border: 1.5px solid var(--border);
+      border-radius: 13px; padding: 10px 12px;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .slider-head {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 0.74rem; font-weight: 800; color: var(--text-sub); gap: 4px;
+    }
+    .slider-head strong { color: var(--cyan); font-size: 0.85rem; white-space: nowrap; }
+    .slider-card input[type="range"] { width: 100%; height: 7px; cursor: pointer; accent-color: var(--cyan); }
+
+    /* =====================================================================
+     * 5. TAB 1: SVG 아키텍처 + 기자재 인스펙터 + KPI
+     * ===================================================================== */
+    .arch-layout { display: grid; grid-template-columns: 1.65fr 0.65fr; gap: 14px; align-items: stretch; margin-bottom: 12px; }
+    .svg-stage {
+      width: 100%; border-radius: 16px; border: 1.8px solid var(--border-hi);
+      background: #080d18; overflow: hidden; padding: 6px;
+    }
+    .svg-stage svg { width: 100%; height: auto; display: block; user-select: none; }
+    .eq-node { cursor: pointer; transition: opacity 0.15s ease; }
+    .eq-node:hover { opacity: 0.9; }
+
+    .inspector-card {
+      background: var(--bg-panel); border: 1.8px solid var(--border-hi);
+      border-radius: 16px; padding: 14px 16px;
+      display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+    }
+    .insp-head {
+      border-bottom: 1px solid var(--border-hi); padding-bottom: 8px;
+      display: flex; justify-content: space-between; align-items: center; gap: 6px;
+    }
+    .insp-title { font-size: 0.96rem; font-weight: 900; color: #ffffff; }
+    .insp-row {
+      background: #0f172a; border: 1px solid #334155;
+      border-radius: 9px; padding: 8px 10px; font-size: 0.77rem; line-height: 1.48;
+    }
+    .insp-lbl { font-size: 0.69rem; font-weight: 900; color: var(--cyan); display: block; margin-bottom: 2px; }
+    .insp-analogy {
+      background: rgba(167, 139, 250, 0.14); border: 1.5px solid rgba(167, 139, 250, 0.45);
+      border-radius: 10px; padding: 9px 11px; font-size: 0.77rem; color: #ede9fe;
+    }
+
+    .kpi-5-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 12px; }
+    .kpi-card {
+      background: var(--bg-panel); border: 1.5px solid var(--border);
+      border-radius: 13px; padding: 11px 13px;
+      display: flex; flex-direction: column; gap: 3px;
+    }
+    .kpi-lbl { font-size: 0.7rem; font-weight: 800; color: var(--text-muted); }
+    .kpi-val { font-size: 0.95rem; font-weight: 900; color: #ffffff; }
+    .kpi-sub { font-size: 0.69rem; font-weight: 700; color: var(--text-sub); }
+
+    /* =====================================================================
+     * 6. TAB 2: 캔버스, 피라미드 & Hardwired vs Soft 위젯
+     * ===================================================================== */
+    .grid-2-equal { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+    .canvas-card {
+      background: var(--bg-panel); border: 1.5px solid var(--border);
+      border-radius: 15px; padding: 12px 14px;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .canvas-head {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 8px; font-size: 0.83rem; font-weight: 900; color: #ffffff;
+    }
+    .canvas-wrap {
+      width: 100%; height: 270px;
+      background: #080d18; border-radius: 11px; overflow: hidden;
+      border: 1px solid #334155;
+    }
+    .canvas-wrap canvas { width: 100%; height: 100%; display: block; }
+
+    .pyramid-box {
+      display: flex; flex-direction: column; align-items: center; gap: 8px;
+      padding: 12px; background: #080d18; border-radius: 12px; border: 1px solid #334155;
+    }
+    .pyr-tier {
+      border-radius: 10px; padding: 10px 14px; text-align: center;
+      border: 1.6px solid var(--border-hi); font-size: 0.78rem;
+    }
+    .pyr-top { width: 66%; background: rgba(167, 139, 250, 0.16); border-color: var(--violet); }
+    .pyr-mid { width: 82%; background: rgba(56, 189, 248, 0.16);  border-color: var(--cyan); }
+    .pyr-bot { width: 98%; background: rgba(245, 158, 11, 0.16);  border-color: var(--amber); }
+
+    .hw-widget {
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .hw-result {
+      background: #080d18; border: 1.6px solid var(--rose);
+      border-radius: 12px; padding: 12px 14px; font-size: 0.8rem; line-height: 1.55;
+    }
+    .hw-result.soft { border-color: var(--cyan); }
+
+    /* =====================================================================
+     * 7. TAB 3: 드릴 카드, 경보 배너, 병행 안전 & 1ms SOE 로그
+     * ===================================================================== */
+    .drill-4-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 12px; }
+    .drill-card {
+      appearance: none; text-align: left; cursor: pointer;
+      background: var(--bg-panel); border: 1.8px solid var(--border);
+      border-radius: 13px; padding: 12px 13px; font-family: inherit;
+      display: flex; flex-direction: column; gap: 4px;
+      transition: all 0.15s ease;
+    }
+    .drill-card:hover { border-color: var(--cyan); transform: translateY(-1px); }
+    .drill-card.active-err  { background: rgba(244, 63, 94, 0.16);  border-color: var(--rose); }
+    .drill-card.active-warn { background: rgba(245, 158, 11, 0.16); border-color: var(--amber); }
+    .drill-card.active-ok   { background: rgba(16, 185, 129, 0.16); border-color: var(--emerald); }
+    .drill-tag { font-size: 0.69rem; font-weight: 900; color: var(--amber); }
+    .drill-title { font-size: 0.82rem; font-weight: 900; color: #ffffff; line-height: 1.35; }
+    .drill-desc { font-size: 0.71rem; color: var(--text-sub); line-height: 1.4; }
+
+    .alert-panel {
+      background: #080d18; border: 1.6px solid var(--emerald);
+      border-radius: 13px; padding: 11px 15px; margin-bottom: 12px;
+      font-size: 0.83rem; font-weight: 800; color: #a7f3d0;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+    }
+    .alert-panel.warn { border-color: var(--amber); background: rgba(245, 158, 11, 0.14); color: #fef3c7; }
+    .alert-panel.err  { border-color: var(--rose);  background: rgba(244, 63, 94, 0.18);  color: #fecdd3; }
+
+    .safety-split { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; margin-bottom: 16px; }
+    .safety-card {
+      border-radius: 14px; padding: 15px 17px;
+      border: 1.8px solid var(--border); font-size: 0.81rem; line-height: 1.58;
+    }
+    .safety-card.equip { border-color: rgba(56, 189, 248, 0.5); background: rgba(56, 189, 248, 0.08); color: #e0f2fe; }
+    .safety-card.human { border-color: rgba(16, 185, 129, 0.5); background: rgba(16, 185, 129, 0.08); color: #d1fae5; }
+    .safety-card h4 { font-size: 0.94rem; font-weight: 900; margin-bottom: 8px; }
+    .safety-card ul { padding-left: 17px; display: flex; flex-direction: column; gap: 6px; }
+
+    .soe-card {
+      background: #080d18; color: #e2e8f0;
+      border: 1.6px solid var(--border-hi); border-radius: 15px; overflow: hidden;
+    }
+    .soe-head {
+      padding: 10px 14px; background: var(--bg-panel); border-bottom: 1px solid var(--border);
+      font-size: 0.82rem; font-weight: 900; color: var(--cyan);
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .soe-wrap { max-height: 245px; overflow: auto; }
+    .soe-table { width: 100%; border-collapse: collapse; min-width: 600px; font-size: 0.74rem; }
+    .soe-table th, .soe-table td { padding: 7px 11px; border-bottom: 1px solid rgba(51, 65, 85, 0.75); text-align: left; }
+    .soe-table th { background: #0f172a; color: #94a3b8; position: sticky; top: 0; font-weight: 800; }
+    .sev-pill { display: inline-block; padding: 2px 7px; border-radius: 6px; font-weight: 900; font-size: 0.67rem; color: #fff; }
+    .sev-ok   { background: #059669; }
+    .sev-info { background: #0284c7; }
+    .sev-warn { background: #d97706; }
+    .sev-err  { background: #e11d48; }
+
+    /* =====================================================================
+     * 8. TAB 4: 매트릭스표, 6대 기둥, 체크리스트 & 5문제 퀴즈
+     * ===================================================================== */
+    .table-wrap { width: 100%; overflow-x: auto; border-radius: 14px; border: 1.5px solid var(--border-hi); margin-bottom: 14px; }
+    .comp-table { width: 100%; border-collapse: collapse; min-width: 860px; font-size: 0.8rem; }
+    .comp-table th, .comp-table td { padding: 10px 12px; border-bottom: 1px solid #1e293b; text-align: left; vertical-align: top; }
+    .comp-table th { background: var(--bg-panel); font-weight: 900; color: var(--cyan); }
+    .comp-table tr:nth-child(even) td { background: rgba(255, 255, 255, 0.02); }
+    .comp-table tr:last-child td { border-bottom: none; }
+
+    .pillars-6-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .pillar-card {
+      background: var(--bg-panel); border: 1.5px solid var(--border-hi);
+      border-radius: 13px; padding: 12px 14px;
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .pillar-num { font-size: 0.72rem; font-weight: 900; color: var(--cyan); }
+    .pillar-title { font-size: 0.86rem; font-weight: 900; color: #ffffff; }
+    .pillar-desc { font-size: 0.75rem; color: var(--text-sub); line-height: 1.44; }
+
+    .prog-track { width: 100%; height: 14px; border-radius: 999px; background: #1e293b; overflow: hidden; margin-bottom: 14px; }
+    .prog-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, var(--cyan), var(--emerald)); transition: width 0.25s ease; }
+
+    .chk-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; }
+    .chk-item {
+      display: flex; align-items: flex-start; gap: 9px;
+      padding: 10px 12px; border-radius: 12px;
+      background: var(--bg-panel); border: 1.5px solid var(--border);
+      font-size: 0.8rem; color: var(--text-sub); cursor: pointer;
+    }
+    .chk-item input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--emerald); flex-shrink: 0; }
+    .chk-item.done { background: rgba(16, 185, 129, 0.14); border-color: var(--emerald); color: #a7f3d0; font-weight: 700; }
+
+    .quiz-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+    .quiz-card {
+      background: var(--bg-panel); border: 1.5px solid var(--border-hi);
+      border-radius: 16px; padding: 15px;
+      display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+    }
+    .quiz-card.span-2 { grid-column: span 2; }
+    .quiz-q { font-size: 0.9rem; font-weight: 800; line-height: 1.48; color: #ffffff; }
+    .quiz-opts { display: flex; flex-direction: column; gap: 7px; }
+    .quiz-opt {
+      appearance: none; width: 100%; text-align: left;
+      padding: 9px 12px; border-radius: 10px;
+      border: 1.5px solid #475569; background: #0f172a;
+      color: #e2e8f0; font-family: inherit; font-size: 0.81rem; font-weight: 700; cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .quiz-opt:hover:not(:disabled) { border-color: var(--cyan); background: rgba(56, 189, 248, 0.15); }
+    .quiz-opt.correct { background: rgba(16, 185, 129, 0.22); border-color: var(--emerald); color: #a7f3d0; }
+    .quiz-opt.wrong   { background: rgba(244, 63, 94, 0.22);  border-color: var(--rose);    color: #fecaca; }
+    .quiz-fb { display: none; font-size: 0.79rem; font-weight: 600; padding: 9px 12px; border-radius: 10px; }
+    .quiz-fb.show { display: block; }
+    .quiz-fb.ok { background: rgba(16, 185, 129, 0.15); color: #6ee7b7; border: 1.5px solid rgba(16, 185, 129, 0.45); }
+    .quiz-fb.no { background: rgba(244, 63, 94, 0.15);  color: #fda4af; border: 1.5px solid rgba(244, 63, 94, 0.45); }
+    .quiz-footer {
+      margin-top: 14px; padding: 14px 18px; border-radius: 14px;
+      background: var(--bg-panel); border: 1.5px solid var(--border-hi);
+      display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 10px; font-size: 0.92rem; font-weight: 900; color: #fde047;
+    }
+
+    @media (max-width: 1180px) {
+      .arch-layout, .grid-2-equal, .sliders-3 { grid-template-columns: 1fr; }
+      .kpi-5-grid { grid-template-columns: repeat(3, 1fr); }
+      .drill-4-grid, .pillars-6-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 780px) {
+      .tab-bar, .drill-4-grid, .pillars-6-grid, .safety-split, .chk-grid, .quiz-grid { grid-template-columns: 1fr; }
+      .quiz-card.span-2 { grid-column: span 1; }
+      .kpi-5-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+      /* 공통 모바일 방어 블록 */
+    html, body { max-width: 100%; overflow-x: hidden; }
+    *, *::before, *::after { box-sizing: border-box; }
+    .container, .card, .tab-panel, .slider-card, .kpi-card, .canvas-card, .safety-card, .quiz-card, .seq-step, .alert-panel { min-width: 0; }
+    svg, canvas { max-width: 100%; }
+    .table-wrap, .soe-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .education-note { padding: 12px; margin: 12px 0; border: 1px solid #f59e0b; border-radius: 10px; background: #fffbeb; color: #78350f; font-size: .85rem; line-height: 1.6; overflow-wrap: anywhere; }
+    @media (max-width: 640px) { .container { padding: 10px 10px 36px; } .slider-head { flex-wrap: wrap; } .ctrl-bar, .ctrl-group, .card-head, .canvas-head, .log-title, .soe-head, .header-badges { flex-wrap: wrap; } .badge, .btn-pill, .module-pill, .spec-pill, .safety-pill { white-space: normal; } }
+    @media (max-width: 480px) { .hero-title { font-size: 1rem; } .kpi-5-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+<!-- 기준일자: 2026-12-03 · 기준 커밋: db85f0c1 -->
+<aside class="education-note">교육용 단순화: 이 화면의 수치는 개념을 보여 주는 실습값입니다. 응답지연 계산기의 계측 15 ms·PPC 연산 12 ms·PCS 응답 22 ms, 프로토콜별 기본 지연(GOOSE 4·MMS 18·Modbus 35·DNP3 65 ms), 폴링 주기 절반·부하율 가산, RSTP 절체 60 ms 는 가정값입니다(RSTP 는 망 규모에 따라 수십~수백 ms). GOOSE 트립 메시지 전송시간은 IEC 61850-5 성능 등급에 따라 3 ms(P2/P3)~10 ms(P1)이고, PRP·HSR(IEC 62439-3)은 절체 시간 0 ms 입니다. 목표 200·500·1,000 ms 는 예시이며 실제 요구는 나라·제품마다 다릅니다(예: 미국 ERCOT FFR 은 15사이클 약 0.25초 안에 완전 응답, 영국 Dynamic Containment 는 0.5초 안에 응답 개시·1초 안에 완전 응답, 유럽 1차 예비력 FCR 은 30초 안에 완전 투입이라 수백 ms 기준이 아닙니다). PTP(IEEE 1588, 전력 프로파일 IEC/IEEE 61850-9-3)는 실제로 1 µs 급까지 맞추며 여기서는 1 ms SOE 분해능 기준으로 &lt;1 ms 라고 적었습니다. +50·+80·+40 MW 운전값, 기자재별 주기·응답 범위, 셀 온도 20~30 °C·ΔT 5 °C, 소방 비상배터리 24시간은 대표 예시이고, 부호 규약(방전 +/충전 −)은 프로젝트 데이터맵에서 정합니다. 설계·시운전은 IEC 62933-5-2(BESS 안전), IEEE 2030.2.1(BESS 연계 지침), UL 9540·NFPA 855, 해당 계통운영자 기준과 제조사 자료를 따르세요.</aside>
+  <div class="container">
+    <!-- ================================================================= -->
+    <!-- 상단 고정(Sticky) 히어로 헤더 & 글로벌 컨트롤 -->
+    <!-- ================================================================= -->
+    <div class="sticky-header-wrap">
+      <header class="hero-header">
+        <div class="hero-left">
+          <div class="hero-icon" aria-hidden="true">🧩</div>
+          <div>
+            <div class="header-badges">
+              <span class="module-pill">시스템 통합(SI) 핵심</span>
+              <span class="file-pill mono">bess_si_architecture_power_control_comm_interface_edu.html</span>
+            </div>
+            <h1 class="hero-title">🧩 [시스템 통합(SI) 핵심] 주요 기자재 간 연계 구조 · 전력/제어/통신 흐름 &amp; SI 인터페이스 통합 체험실</h1>
+            <p class="hero-sub">중학생부터 BESS/변전소 SI 엔지니어까지 — 전력·제어·통신 3계층 흐름과 시스템 통합 핵심 원리</p>
+          </div>
+        </div>
+        <div class="global-controls">
+          <span class="safety-pill">🛡️ 설비 보호 + 👷 인명 안전 병행 보호</span>
+          <button id="btnExportCsv" type="button" class="util-btn btn-csv">📥 1ms SOE CSV 내보내기</button>
+          <button id="btnResetAll" type="button" class="util-btn">🔄 초기화</button>
+        </div>
+      </header>
+    </div>
+
+    <!-- 인라인 알림 토스트 -->
+    <div id="toastBar" class="toast-bar" role="status" aria-live="polite">
+      <span id="toastMsg">📥 시스템 통합(SI) 1ms SOE 감사 로그 CSV 파일을 다운로드했습니다.</span>
+      <button id="btnCloseToast" type="button" class="util-btn" style="padding:4px 10px; font-size:0.74rem;">닫기</button>
+    </div>
+
+    <!-- 4-Tab 네비게이션 -->
+    <nav class="tab-bar" role="tablist" aria-label="시스템 통합 SI 인터페이스 학습 탭">
+      <button type="button" class="tab-btn active-tab1" role="tab" aria-selected="true" data-tab="tab1">
+        <span>🔗 1. 기자재 연계 구조 &amp; 3계층 흐름</span>
+        <span class="tab-sub">전력 · 하드와이어드 · 통신 · 인스펙터</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab2">
+        <span>📡 2. 통신 프로토콜 · 지연 &amp; Hardwired</span>
+        <span class="tab-sub">End-to-End Latency · 피라미드 · 판별</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab3">
+        <span>🧩 3. SI 트러블슈팅 · 병행 안전 &amp; SOE</span>
+        <span class="tab-sub">부호불일치 · PTP · E-STOP · 1ms 로그</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab4">
+        <span>📊 4. 인터페이스 매트릭스 · 체크 &amp; 퀴즈</span>
+        <span class="tab-sub">기자재 연계표 · 6대 기둥 · 5문제</span>
+      </button>
+    </nav>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 1] 🔗 기자재 연계 구조 & 3계층 흐름 (Power · Control · Comm) -->
+    <!-- ================================================================= -->
+    <section id="tab1" class="tab-panel active">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🔗 1. 주요 기자재 간 연계 구조 &amp; 3계층 흐름 (Power · Hardwired Control · Digital Comm)</h2>
+          <span id="t1TopBadge" class="badge badge-ok mono">✅ 정상 방전 급전 (+50.0 MW · 3계층 정상 연동)</span>
+        </div>
+
+        <!-- 4 Interactive Scenario Presets -->
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <span class="ctrl-label">운전 시나리오:</span>
+            <button type="button" class="btn-pill active-ok" data-t1-sc="normal">1) 정상 방전 급전 (EMS→PPC→PCS→POI)</button>
+            <button type="button" class="btn-pill" data-t1-sc="ffr">2) 계통 주파수 급락 (FFR 100ms 초고속 응답)</button>
+            <button type="button" class="btn-pill" data-t1-sc="fire">3) 배터리 열폭주·화재 비상정지 (Hardwired E-STOP)</button>
+            <button type="button" class="btn-pill" data-t1-sc="emsloss">4) EMS 통신 두절 페일세이프 (PPC Local 자율)</button>
+          </div>
+        </div>
+
+        <!-- 3 Layer Visibility Toggles -->
+        <div class="ctrl-bar" style="background:var(--bg-soft);">
+          <div class="ctrl-group">
+            <span class="ctrl-label">계층 표시 필터:</span>
+            <button id="t1TogPower" type="button" class="btn-pill active-amber">⚡ 전력 흐름 (Power): ON</button>
+            <button id="t1TogHw" type="button" class="btn-pill active-err">🔴 하드와이어드 제어·트립 (Hardwired I/O): ON</button>
+            <button id="t1TogComm" type="button" class="btn-pill active-cyan">🌐 디지털 통신 (Comm): ON</button>
+          </div>
+          <span style="font-size:0.75rem; color:var(--text-muted); font-weight:800;">💡 아래 아키텍처의 각 기자재 박스를 클릭하면 상세 인터페이스를 확인할 수 있습니다!</span>
+        </div>
+
+        <!-- 60fps Interactive SVG Architecture + Equipment Inspector Panel -->
+        <div class="arch-layout">
+          <div class="svg-stage">
+            <svg id="svgTab1Arch" viewBox="0 0 920 430" xmlns="http://www.w3.org/2000/svg">
+              <rect x="6" y="6" width="908" height="418" rx="12" fill="#080d18" stroke="#334155" stroke-width="1.6" />
+
+              <!-- Tier Background Bands -->
+              <rect x="18" y="18"  width="884" height="106" rx="10" fill="rgba(56, 189, 248, 0.05)" stroke="#1e293b" />
+              <text x="30" y="34" fill="#38bdf8" font-size="8.6" font-weight="900" class="mono">TIER 1 · 상위/외부 제어 계층 (External &amp; Plant Control)</text>
+
+              <rect x="18" y="136" width="884" height="148" rx="10" fill="rgba(245, 158, 11, 0.05)" stroke="#1e293b" />
+              <text x="30" y="152" fill="#f59e0b" font-size="8.6" font-weight="900" class="mono">TIER 2 · 주전력 계통 (Power Train: DC 1500V → AC 22.9kV/154kV)</text>
+
+              <rect x="18" y="296" width="884" height="116" rx="10" fill="rgba(244, 63, 94, 0.05)" stroke="#1e293b" />
+              <text x="30" y="312" fill="#f43f5e" font-size="8.6" font-weight="900" class="mono">TIER 3 · 보조 및 안전 설비 (Auxiliary &amp; Hardwired Safety)</text>
+
+              <!-- ================= LAYER 1: POWER PATHS (AMBER) ================= -->
+              <g id="layerPower">
+                <line x1="158" y1="218" x2="188" y2="218" stroke="#f59e0b" stroke-width="6" />
+                <line x1="296" y1="218" x2="326" y2="218" stroke="#f59e0b" stroke-width="6" />
+                <line x1="446" y1="218" x2="476" y2="218" stroke="#f59e0b" stroke-width="6" />
+                <line x1="596" y1="218" x2="626" y2="218" stroke="#f59e0b" stroke-width="6" />
+                <line x1="752" y1="218" x2="782" y2="218" stroke="#f59e0b" stroke-width="6" />
+              </g>
+
+              <!-- ================= LAYER 2: DIGITAL COMM PATHS (CYAN) ================= -->
+              <g id="layerComm">
+                <!-- TSO <-> EMS <-> PPC -->
+                <line id="commTsoEms" x1="218" y1="78" x2="342" y2="78" stroke="#38bdf8" stroke-width="3" stroke-dasharray="6 3" />
+                <line id="commEmsPpc" x1="518" y1="78" x2="642" y2="78" stroke="#38bdf8" stroke-width="3" stroke-dasharray="6 3" />
+                <!-- PPC <-> PCS / BMS / PQM / IED -->
+                <path d="M 730 112 L 730 132 L 386 132 L 386 176" fill="none" stroke="#38bdf8" stroke-width="2.4" stroke-dasharray="5 3" />
+                <path d="M 730 112 L 730 132 L 836 132 L 836 176" fill="none" stroke="#38bdf8" stroke-width="2.4" stroke-dasharray="5 3" />
+                <path d="M 430 112 L 430 124 L 94 124 L 94 176" fill="none" stroke="#38bdf8" stroke-width="2.2" stroke-dasharray="5 3" />
+                <path d="M 730 112 L 730 132 L 689 132 L 689 176" fill="none" stroke="#38bdf8" stroke-width="2.2" stroke-dasharray="5 3" />
+              </g>
+
+              <!-- ================= LAYER 3: HARDWIRED TRIP/SAFETY (ROSE) ================= -->
+              <g id="layerHardwired">
+                <!-- FACP -> BMS / PCS / VCB(IED) -->
+                <path d="M 164 330 L 164 282 L 94 282 L 94 260" fill="none" stroke="#f43f5e" stroke-width="2.8" />
+                <path d="M 164 330 L 164 282 L 386 282 L 386 260" fill="none" stroke="#f43f5e" stroke-width="2.8" />
+                <path d="M 164 330 L 164 282 L 689 282 L 689 260" fill="none" stroke="#f43f5e" stroke-width="2.8" />
+                <!-- UPS -> Control Power to IED/FACP -->
+                <path d="M 744 330 L 744 290 L 689 290 L 689 260" fill="none" stroke="#a78bfa" stroke-width="2.4" stroke-dasharray="4 2" />
+              </g>
+
+              <!-- ================= EQUIPMENT NODES (CLICKABLE) ================= -->
+              <!-- TIER 1 -->
+              <g class="eq-node" data-eq="TSO">
+                <rect x="40" y="44" width="178" height="68" rx="10" fill="#1e293b" stroke="#38bdf8" stroke-width="2" />
+                <text x="129" y="70" text-anchor="middle" fill="#38bdf8" font-size="9.5" font-weight="900">🏛️ 계통운영자 / VPP</text>
+                <text x="129" y="92" text-anchor="middle" fill="#cbd5e1" font-size="8" font-weight="800" class="mono">TSO / KPX (DNP3·IEC104)</text>
+              </g>
+              <g class="eq-node" data-eq="EMS">
+                <rect id="nodeEms" x="342" y="44" width="176" height="68" rx="10" fill="#1e293b" stroke="#a78bfa" stroke-width="2.2" />
+                <text x="430" y="70" text-anchor="middle" fill="#ddd6fe" font-size="9.5" font-weight="900">🖥️ EMS / SCADA 서버</text>
+                <text x="430" y="92" text-anchor="middle" fill="#cbd5e1" font-size="8" font-weight="800" class="mono">스케줄링 · 감시 · SOE</text>
+              </g>
+              <g class="eq-node" data-eq="PPC">
+                <rect id="nodePpc" x="642" y="44" width="176" height="68" rx="10" fill="#1e293b" stroke="#38bdf8" stroke-width="2.4" />
+                <text x="730" y="70" text-anchor="middle" fill="#38bdf8" font-size="9.5" font-weight="900">🧠 PPC (발전소 제어기)</text>
+                <text x="730" y="92" text-anchor="middle" fill="#fde047" font-size="8" font-weight="900" class="mono">P/Q·FFR 고속 폐루프</text>
+              </g>
+
+              <!-- TIER 2: Power Train -->
+              <g class="eq-node" data-eq="BMS">
+                <rect id="nodeBms" x="30" y="176" width="128" height="84" rx="10" fill="#1e293b" stroke="#10b981" stroke-width="2.2" />
+                <text x="94" y="202" text-anchor="middle" fill="#6ee7b7" font-size="9.2" font-weight="900">🔋 배터리 &amp; BMS</text>
+                <text x="94" y="222" text-anchor="middle" fill="#ffffff" font-size="8.2" font-weight="800" class="mono">BMU→RBMS→MBMS</text>
+                <text x="94" y="242" text-anchor="middle" fill="#94a3b8" font-size="7.6" font-weight="800" class="mono">DC 1500V</text>
+              </g>
+              <g class="eq-node" data-eq="DC_SWG">
+                <rect x="188" y="176" width="108" height="84" rx="10" fill="#1e293b" stroke="#f59e0b" stroke-width="2" />
+                <text x="242" y="204" text-anchor="middle" fill="#fcd34d" font-size="9" font-weight="900">🔌 DC 배전반</text>
+                <text x="242" y="224" text-anchor="middle" fill="#cbd5e1" font-size="7.8" font-weight="800" class="mono">Fuse · MCCB</text>
+                <text x="242" y="244" text-anchor="middle" fill="#94a3b8" font-size="7.6" font-weight="800">단락·격리</text>
+              </g>
+              <g class="eq-node" data-eq="PCS">
+                <rect id="nodePcs" x="326" y="176" width="120" height="84" rx="10" fill="#1e293b" stroke="#f59e0b" stroke-width="2.4" />
+                <text x="386" y="202" text-anchor="middle" fill="#fde047" font-size="9.5" font-weight="900">⚡ PCS</text>
+                <text x="386" y="222" text-anchor="middle" fill="#ffffff" font-size="8" font-weight="800" class="mono">DC ↔ AC 변환</text>
+                <text x="386" y="242" text-anchor="middle" fill="#38bdf8" font-size="7.6" font-weight="800" class="mono">20ms 고속응답</text>
+              </g>
+              <g class="eq-node" data-eq="TR">
+                <rect x="476" y="176" width="120" height="84" rx="10" fill="#1e293b" stroke="#f59e0b" stroke-width="2" />
+                <text x="536" y="202" text-anchor="middle" fill="#fcd34d" font-size="9" font-weight="900">🔄 MV 변압기</text>
+                <text x="536" y="222" text-anchor="middle" fill="#cbd5e1" font-size="7.8" font-weight="800" class="mono">0.69kV → 22.9kV</text>
+                <text x="536" y="242" text-anchor="middle" fill="#94a3b8" font-size="7.6" font-weight="800">승압·절연</text>
+              </g>
+              <g class="eq-node" data-eq="VCB">
+                <rect id="nodeVcb" x="626" y="176" width="126" height="84" rx="10" fill="#1e293b" stroke="#f43f5e" stroke-width="2.2" />
+                <text x="689" y="202" text-anchor="middle" fill="#fda4af" font-size="9" font-weight="900">🛡️ VCB &amp; IED</text>
+                <text x="689" y="222" text-anchor="middle" fill="#ffffff" font-size="7.8" font-weight="800" class="mono">50/51·87T·GOOSE</text>
+                <text x="689" y="242" text-anchor="middle" fill="#6ee7b7" font-size="7.8" font-weight="900" id="svgVcbStat">CLOSED</text>
+              </g>
+              <g class="eq-node" data-eq="POI">
+                <rect x="782" y="176" width="108" height="84" rx="10" fill="#1e293b" stroke="#10b981" stroke-width="2.2" />
+                <text x="836" y="202" text-anchor="middle" fill="#6ee7b7" font-size="9.2" font-weight="900">🌐 POI (PQM)</text>
+                <text x="836" y="222" text-anchor="middle" fill="#ffffff" font-size="8" font-weight="800" class="mono">계통연계점</text>
+                <text x="836" y="242" text-anchor="middle" fill="#38bdf8" font-size="7.6" font-weight="800" class="mono">f·V·P·Q 계측</text>
+              </g>
+
+              <!-- TIER 3: Auxiliary & Safety -->
+              <g class="eq-node" data-eq="FACP">
+                <rect id="nodeFacp" x="64" y="330" width="200" height="68" rx="10" fill="#1e293b" stroke="#f43f5e" stroke-width="2.2" />
+                <text x="164" y="356" text-anchor="middle" fill="#fda4af" font-size="9.4" font-weight="900">🔥 소방설비 (FACP/가스)</text>
+                <text x="164" y="378" text-anchor="middle" fill="#cbd5e1" font-size="8" font-weight="800" class="mono">Hardwired 24V/110V E-STOP</text>
+              </g>
+              <g class="eq-node" data-eq="HVAC">
+                <rect x="356" y="330" width="200" height="68" rx="10" fill="#1e293b" stroke="#38bdf8" stroke-width="2" />
+                <text x="456" y="356" text-anchor="middle" fill="#38bdf8" font-size="9.4" font-weight="900">❄️ 열관리 (HVAC / 칠러)</text>
+                <text x="456" y="378" text-anchor="middle" fill="#cbd5e1" font-size="8" font-weight="800" class="mono">Modbus RTU/TCP · ΔT 제어</text>
+              </g>
+              <g class="eq-node" data-eq="UPS">
+                <rect x="644" y="330" width="200" height="68" rx="10" fill="#1e293b" stroke="#a78bfa" stroke-width="2" />
+                <text x="744" y="356" text-anchor="middle" fill="#ddd6fe" font-size="9.4" font-weight="900">🔋 소내전원 (UPS / DC110V)</text>
+                <text x="744" y="378" text-anchor="middle" fill="#cbd5e1" font-size="8" font-weight="800" class="mono">정전 시 IED·FACP 무정전 전원</text>
+              </g>
+
+              <!-- 60fps Animated Particles Layer -->
+              <g id="t1FlowFx"></g>
+            </svg>
+          </div>
+
+          <!-- Equipment Interface Inspector Panel -->
+          <div class="inspector-card">
+            <div class="insp-head">
+              <span id="inspTitle" class="insp-title">🧠 PPC (발전소 제어기)</span>
+              <span id="inspTier" class="badge mono">TIER 1 · 제어</span>
+            </div>
+            <div class="insp-row"><span class="insp-lbl">📌 핵심 역할</span><span id="inspRole">POI 계측값(f, V, P, Q)을 실시간 피드백받아 다수 PCS의 유효/무효전력을 100ms 이내 고속 폐루프 제어합니다.</span></div>
+            <div class="insp-row"><span class="insp-lbl">⚡ 전력 인터페이스</span><span id="inspPower">소내 UPS 이중화 전원 (AC 220V / DC 24V)</span></div>
+            <div class="insp-row"><span class="insp-lbl">🔴 하드와이어드 I/O</span><span id="inspHw">비상정지(E-STOP) 접점, VCB 상태 접점(52a/52b), Local/Remote 키 입력</span></div>
+            <div class="insp-row"><span class="insp-lbl">🌐 디지털 통신 프로토콜</span><span id="inspComm">상위 EMS(Modbus TCP/IEC 61850) ↔ 하위 PCS/PQM(IEC 61850 GOOSE/MMS, 고속 Modbus)</span></div>
+            <div class="insp-analogy"><strong style="color:#fde047;">🧬 중학생 눈높이 인체 비유:</strong><br><span id="inspAnalogy">운동 중 중심을 잡는 <strong>소뇌(척수 반사 신경)</strong>입니다. 대뇌(EMS)가 잠시 끊겨도 소뇌(PPC)가 즉각 균형을 유지합니다!</span></div>
+          </div>
+        </div>
+
+        <!-- 5 Dynamic KPI Cards -->
+        <div class="kpi-5-grid mono">
+          <div class="kpi-card">
+            <span class="kpi-lbl">1. 전력 흐름 / 출력</span>
+            <span id="t1KpiPwr" class="kpi-val" style="color:var(--amber);">+50.0 MW 방전 →</span>
+            <span class="kpi-sub">BMS → PCS → Tr → POI</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">2. 활성 통신 경로</span>
+            <span id="t1KpiComm" class="kpi-val" style="color:var(--cyan);">EMS ↔ PPC ↔ PCS</span>
+            <span class="kpi-sub">PRP 이중화 정상</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">3. 제어 루프 상태</span>
+            <span id="t1KpiCtrl" class="kpi-val" style="color:var(--emerald);">폐루프 추종 정상</span>
+            <span class="kpi-sub">오차 &lt; 0.5%</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">4. 하드와이어드 안전</span>
+            <span id="t1KpiHw" class="kpi-val" style="color:var(--emerald);">✅ E-STOP 정상 (NC)</span>
+            <span class="kpi-sub">FACP / VCB 정상</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">5. 통합 시스템 모드</span>
+            <span id="t1KpiMode" class="kpi-val" style="color:var(--emerald); font-size:0.88rem;">REMOTE AUTO</span>
+            <span class="kpi-sub">정상 통합 운전</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 2] 📡 통신 프로토콜 · 응답지연(Latency) & Hardwired vs Soft -->
+    <!-- ================================================================= -->
+    <section id="tab2" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">📡 2. End-to-End 제어 루프 응답지연(Latency) 계산기 &amp; 프로토콜 계층</h2>
+          <span id="t2TopBadge" class="badge badge-ok mono">✅ PASS (총 응답 57 ms vs 목표 200 ms)</span>
+        </div>
+
+        <!-- Protocol, Redundancy & Grid Code Target Controls -->
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <span class="ctrl-label">통신 프로토콜:</span>
+            <button type="button" class="btn-pill" data-t2-proto="MODBUS">Modbus TCP</button>
+            <button type="button" class="btn-pill" data-t2-proto="MMS">IEC 61850 MMS</button>
+            <button type="button" class="btn-pill active-cyan" data-t2-proto="GOOSE">IEC 61850 GOOSE (초고속)</button>
+            <button type="button" class="btn-pill" data-t2-proto="DNP3">DNP3 (원격 SCADA)</button>
+          </div>
+          <div class="ctrl-group">
+            <span class="ctrl-label">이중화:</span>
+            <button type="button" class="btn-pill active-ok" data-t2-red="PRP">PRP (무순단 0ms)</button>
+            <button type="button" class="btn-pill" data-t2-red="HSR">HSR (링 0ms)</button>
+            <button type="button" class="btn-pill" data-t2-red="RSTP">RSTP (절체 60ms)</button>
+          </div>
+        </div>
+
+        <div class="ctrl-bar" style="background:var(--bg-soft);">
+          <div class="ctrl-group">
+            <span class="ctrl-label">Grid Code 목표 응답시간:</span>
+            <button type="button" class="btn-pill active-violet" data-t2-tgt="200">200 ms (초고속 FFR 예시)</button>
+            <button type="button" class="btn-pill" data-t2-tgt="500">500 ms (응답 개시 0.5초 예시)</button>
+            <button type="button" class="btn-pill" data-t2-tgt="1000">1,000 ms (1초 완전 응답 예시)</button>
+          </div>
+        </div>
+
+        <!-- 2 Sliders -->
+        <div class="sliders-3" style="grid-template-columns:1fr 1fr;">
+          <div class="slider-card">
+            <div class="slider-head"><span>⏱️ 통신 폴링/전송 주기 (10 ~ 1,000 ms)</span><strong id="t2ValPoll" class="mono">20 ms</strong></div>
+            <input id="t2SlPoll" type="range" min="10" max="1000" step="10" value="20" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>📊 데이터 포인트 부하율 (10 ~ 95 %)</span><strong id="t2ValLoad" class="mono">35 %</strong></div>
+            <input id="t2SlLoad" type="range" min="10" max="95" step="5" value="35" />
+          </div>
+        </div>
+
+        <!-- End-to-End Latency Breakdown Canvas -->
+        <div class="canvas-card" style="margin-bottom:14px;">
+          <div class="canvas-head">
+            <span>📈 End-to-End 응답지연 분해: T_sense + T_comm1 + T_logic + T_comm2 + T_act = T_total vs Grid Code</span>
+            <span id="t2LatTag" class="badge badge-ok mono">T_total = 57 ms (PASS)</span>
+          </div>
+          <div class="canvas-wrap" style="height:230px;">
+            <canvas id="cvTab2Lat"></canvas>
+          </div>
+        </div>
+
+        <!-- 2-Col: Protocol Layer Pyramid + Hardwired vs Soft Decision Widget -->
+        <div class="grid-2-equal">
+          <div class="canvas-card">
+            <div class="canvas-head">
+              <span>🏛️ 산업용 전력 통신 프로토콜 3계층 피라미드</span>
+              <span class="badge mono">Field → Station → Wide Area</span>
+            </div>
+            <div class="pyramid-box">
+              <div class="pyr-tier pyr-top">
+                <strong style="color:#ddd6fe;">☁️ Wide Area (외부 계통·VPP·급전소)</strong><br />
+                <span class="mono" style="color:var(--text-sub);">DNP3 · IEC 60870-5-104 · OpenADR 3.0 (초~분)</span>
+              </div>
+              <div class="pyr-tier pyr-mid">
+                <strong style="color:#38bdf8;">🌐 Station Bus (변전소·BESS 단지 내부망)</strong><br />
+                <span class="mono" style="color:var(--text-sub);">IEC 61850 (GOOSE 트립 3~10ms 등급 / MMS) · Modbus TCP · PRP/HSR</span>
+              </div>
+              <div class="pyr-tier pyr-bot">
+                <strong style="color:#fcd34d;">🔌 Fieldbus &amp; Hardwired (랙·모듈·보호 직결)</strong><br />
+                <span class="mono" style="color:var(--text-sub);">CAN Bus (BMU↔RBMS) · RS-485 · Hardwired Dry Contact (NC)</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="canvas-card">
+            <div class="canvas-head">
+              <span>🔴 Hardwired (하드와이어드) vs 🌐 Soft (통신) 신호 판별 실습</span>
+              <span id="t2HwBadge" class="badge badge-err mono">🔴 HARDWIRED 필수</span>
+            </div>
+            <div class="hw-widget">
+              <div class="ctrl-group">
+                <button type="button" class="btn-pill active-err" data-hw-sig="estop">비상정지 (E-STOP)</button>
+                <button type="button" class="btn-pill" data-hw-sig="trip86">86T 보호트립</button>
+                <button type="button" class="btn-pill" data-hw-sig="fire">화재 감지기 연동</button>
+                <button type="button" class="btn-pill" data-hw-sig="pref">유효전력 지령 (P_ref)</button>
+                <button type="button" class="btn-pill" data-hw-sig="soc">셀 온도/SOC 감시</button>
+              </div>
+              <div id="t2HwResult" class="hw-result"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 3] 🧩 SI 통합 트러블슈팅 드릴 · 병행 안전 & 1ms SOE 로그 -->
+    <!-- ================================================================= -->
+    <section id="tab3" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🧩 3. 멀티벤더 SI 통합 트러블슈팅 드릴 · 병행 안전 &amp; 1ms SOE 감사 로그</h2>
+          <span id="t3TopBadge" class="badge badge-ok mono">✅ 멀티벤더 iFAT/SAT 통합 검증 통과 (PTP &lt;1ms)</span>
+        </div>
+
+        <!-- 4 Interactive SI Drills -->
+        <div class="drill-4-grid">
+          <button type="button" class="drill-card" data-t3-drill="sign">
+            <span class="drill-tag">결함 1 · 부호 규약</span>
+            <span class="drill-title">⚠️ 부호 규약(Sign Convention) 불일치</span>
+            <span class="drill-desc">EMS 충전(+) vs PCS 방전(+) 매핑 오류 → 양의 피드백 발산!</span>
+          </button>
+          <button type="button" class="drill-card" data-t3-drill="ptp">
+            <span class="drill-tag">결함 2 · 시각 동기</span>
+            <span class="drill-title">⏱️ 시각 동기화(PTP/NTP) 누락 (3.4초 오차)</span>
+            <span class="drill-desc">IED·PCS·EMS 시계 불일치 → SOE 고장 원인 순서 뒤바뀜!</span>
+          </button>
+          <button type="button" class="drill-card" data-t3-drill="no">
+            <span class="drill-tag">결함 3 · Fail-Unsafe</span>
+            <span class="drill-title">🔴 비상정지 A접점(NO) 오배선 (단선 미감지)</span>
+            <span class="drill-desc">제어선 단선 시 고장 감지 불가 → 반드시 B접점(NC) Fail-Safe!</span>
+          </button>
+          <button type="button" class="drill-card active-ok" data-t3-drill="ifat">
+            <span class="drill-tag" style="color:var(--emerald);">정상 · iFAT/SAT</span>
+            <span class="drill-title">✅ 멀티벤더 통합 iFAT/SAT 검증 완료</span>
+            <span class="drill-desc">PTP(&lt;1ms), 부호 통일, PRP 이중화, Hardwired E-STOP 통과</span>
+          </button>
+        </div>
+
+        <div id="t3AlertBanner" class="alert-panel">
+          <span id="t3AlertTxt">✅ [정상 iFAT/SAT] PTP 시각동기(&lt;1ms), 부호 규약(방전+/충전-) 통일, PRP 무순단 이중화 및 Hardwired NC E-STOP 검증을 모두 통과했습니다.</span>
+          <span id="t3AlertTag" class="badge badge-ok mono">iFAT/SAT PASS</span>
+        </div>
+
+        <!-- Visual Animated Canvas: System Response Wave & SOE Alignment -->
+        <div class="canvas-card" style="margin-bottom:14px;">
+          <div class="canvas-head">
+            <span id="t3WaveTitle">📈 SI 통합 응답 파형 — 정상 추종 (P_ref vs P_act) 및 1ms PTP 시각동기 정렬 상태</span>
+            <span id="t3WaveTag" class="badge badge-ok mono">안정 추종 (오차 &lt;0.5%)</span>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="cvTab3Drill"></canvas>
+          </div>
+        </div>
+
+        <!-- Parallel Protection Highlight Card -->
+        <div class="safety-split">
+          <div class="safety-card equip">
+            <h4>🛡️ 설비 보호 (Equipment Protection) — SI 다층 인터록</h4>
+            <ul>
+              <li><strong>BMS → PCS → IED(VCB) 다단계 보호 트립:</strong> 통신(Soft) 지연이나 서버 다운 시에도 하드와이어드 24V/110V 트립 회선이 즉시 VCB와 DC 컨택터를 개방해 설비를 보호합니다.</li>
+              <li><strong>부호 규약(Sign) &amp; 워치독(Heartbeat) 감시:</strong> EMS-PPC-PCS 간 통신 두절 시 Heartbeat 타임아웃으로 자동 Hold(또는 안전 정지)하여 제어 폭주를 차단합니다.</li>
+            </ul>
+          </div>
+          <div class="safety-card human">
+            <h4>👷 인명 안전 (Human Safety) — 설비 보호와 인명 안전의 병행 원칙</h4>
+            <ul>
+              <li><strong>Hardwired B접점(NC) 비상정지(E-STOP):</strong> 전선이 끊어지거나 전원이 빠져도 즉시 안전 정지(Fail-Safe)되도록 E-STOP은 반드시 통신이 아닌 하드와이어드 NC 접점으로 구성합니다.</li>
+              <li><strong>물리적 Local/Remote 키스위치 &amp; LOTO · 아크플래시 경계:</strong> 원격(EMS/VPP) 불시 기동을 물리적으로 차단하는 Local 키 잠금, 개인 LOTO 및 아크플래시 PPE 착용을 SI 운전 절차에 통합합니다.</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- Live 1ms-resolution SOE Audit Log Table -->
+        <div class="soe-card mono">
+          <div class="soe-head">
+            <span>📋 통합 1ms SOE (Sequence of Events) 감사 로그</span>
+            <div class="ctrl-group">
+              <button type="button" class="btn-pill active-cyan" data-soe-f="ALL" style="padding:4px 9px; font-size:0.72rem;">ALL</button>
+              <button type="button" class="btn-pill" data-soe-f="POWER" style="padding:4px 9px; font-size:0.72rem;">POWER</button>
+              <button type="button" class="btn-pill" data-soe-f="COMM" style="padding:4px 9px; font-size:0.72rem;">COMM</button>
+              <button type="button" class="btn-pill" data-soe-f="SAFETY" style="padding:4px 9px; font-size:0.72rem;">SAFETY</button>
+              <button type="button" class="btn-pill" data-soe-f="FAULT" style="padding:4px 9px; font-size:0.72rem;">FAULT</button>
+              <button id="t3BtnCsv" type="button" class="util-btn btn-csv" style="padding:4px 10px; font-size:0.74rem;">📥 CSV</button>
+              <button id="t3BtnClearSoe" type="button" class="util-btn" style="padding:4px 10px; font-size:0.74rem;">🗑️ 초기화</button>
+            </div>
+          </div>
+          <div class="soe-wrap">
+            <table class="soe-table">
+              <thead>
+                <tr><th>Time (1ms)</th><th>Category</th><th>Equipment</th><th>Level</th><th>Event Message</th></tr>
+              </thead>
+              <tbody id="t3SoeBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 4] 📊 인터페이스 매트릭스 · 6대 SI 기둥 · 체크리스트 & 5문제 퀴즈 -->
+    <!-- ================================================================= -->
+    <section id="tab4" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">📊 4. 주요 기자재 간 인터페이스 매트릭스 &amp; 시스템 통합(SI) 6대 핵심 기둥</h2>
+          <span class="badge">BESS · 변전소 멀티벤더 통합 표준</span>
+        </div>
+
+        <!-- Equipment-to-Equipment Interface Matrix Table -->
+        <div class="table-wrap">
+          <table class="comp-table">
+            <thead>
+              <tr>
+                <th>출발 기자재</th>
+                <th>도착 기자재</th>
+                <th>연계 매체</th>
+                <th>프로토콜 / 신호</th>
+                <th>주기 / 응답</th>
+                <th>핵심 SI 고려사항</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>TSO / KPX / VPP</strong></td>
+                <td><strong>EMS / SCADA</strong></td>
+                <td>전용망 / VPN</td>
+                <td class="mono">DNP3 · IEC 104 · OpenADR</td>
+                <td class="mono">1 ~ 4 s</td>
+                <td>방화벽(DMZ)·암호화, 통신 두절 시 로컬 전환</td>
+              </tr>
+              <tr>
+                <td><strong>EMS / SCADA</strong></td>
+                <td><strong>PPC</strong></td>
+                <td>광이더넷 (PRP)</td>
+                <td class="mono">Modbus TCP / IEC 61850</td>
+                <td class="mono">100 ~ 500 ms</td>
+                <td>부호 규약(Sign) 통일, Heartbeat 워치독</td>
+              </tr>
+              <tr>
+                <td><strong>POI (PQM)</strong></td>
+                <td><strong>PPC</strong></td>
+                <td>광이더넷 (PRP)</td>
+                <td class="mono">IEC 61850 GOOSE / MMS</td>
+                <td class="mono"><strong>10 ~ 20 ms</strong></td>
+                <td>CT/VT 극성 검증, FFR 초고속 피드백</td>
+              </tr>
+              <tr>
+                <td><strong>PPC</strong></td>
+                <td><strong>PCS</strong></td>
+                <td>광이더넷 (PRP)</td>
+                <td class="mono">Modbus TCP / GOOSE</td>
+                <td class="mono"><strong>20 ~ 50 ms</strong></td>
+                <td>다수 PCS 균등 배분, Ramp-Rate 제한</td>
+              </tr>
+              <tr>
+                <td><strong>배터리 BMS</strong></td>
+                <td><strong>PCS / EMS</strong></td>
+                <td>CAN / 광이더넷</td>
+                <td class="mono">CAN · Modbus TCP + <strong>DI/DO</strong></td>
+                <td class="mono">50 ~ 200 ms</td>
+                <td>충·방전 전류 한계(CCL/DCL) 연동, 중대고장 Hardwired 트립</td>
+              </tr>
+              <tr>
+                <td><strong>소방 (FACP)</strong></td>
+                <td><strong>BMS · PCS · VCB</strong></td>
+                <td>내화 제어케이블</td>
+                <td class="mono" style="color:#fda4af;"><strong>Hardwired NC (24/110V)</strong></td>
+                <td class="mono"><strong>&lt; 10 ms</strong></td>
+                <td>단선 감지 Fail-Safe B접점(NC), 최우선 E-STOP</td>
+              </tr>
+              <tr>
+                <td><strong>보호계전기 (IED)</strong></td>
+                <td><strong>VCB / EMS</strong></td>
+                <td>제어선 + 광망</td>
+                <td class="mono">Hardwired 86T + 61850</td>
+                <td class="mono"><strong>&lt; 20 ms</strong></td>
+                <td>PTP(&lt;1ms) 시각동기, 86T 록아웃 및 SOE 수집</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- 6 Core Pillars of SI -->
+        <div class="pillars-6-grid">
+          <div class="pillar-card">
+            <span class="pillar-num mono">PILLAR 01</span>
+            <span class="pillar-title">데이터맵 · 부호규약 통일</span>
+            <span class="pillar-desc">멀티벤더 간 P/Q 부호(방전+/충전-), 단위(kW/MW), 스케일링 및 Modbus 레지스터 주소 표준화</span>
+          </div>
+          <div class="pillar-card">
+            <span class="pillar-num mono">PILLAR 02</span>
+            <span class="pillar-title">실시간 응답성 (Latency)</span>
+            <span class="pillar-desc">계측→통신→PPC→PCS End-to-End 지연 시간을 Grid Code(FFR 200ms) 이내로 최적화</span>
+          </div>
+          <div class="pillar-card">
+            <span class="pillar-num mono">PILLAR 03</span>
+            <span class="pillar-title">이중화 · 가용성 (PRP/UPS)</span>
+            <span class="pillar-desc">PRP/HSR 무순단(0ms) 통신망, 이중화 서버, 소내 UPS로 단일 고장점(SPOF) 제거</span>
+          </div>
+          <div class="pillar-card">
+            <span class="pillar-num mono">PILLAR 04</span>
+            <span class="pillar-title">시각 동기화 (PTP / NTP)</span>
+            <span class="pillar-desc">IEEE 1588 PTP(&lt;1ms)로 모든 IED·PCS·EMS 시계를 맞춰 정확한 1ms SOE 원인 분석 확보</span>
+          </div>
+          <div class="pillar-card">
+            <span class="pillar-num mono">PILLAR 05</span>
+            <span class="pillar-title">OT 사이버보안 · 망분리</span>
+            <span class="pillar-desc">IEC 62443 기반 DMZ 망분리, 방화벽 화이트리스트 및 로컬 하드웨어 리미터 적용</span>
+          </div>
+          <div class="pillar-card">
+            <span class="pillar-num mono">PILLAR 06</span>
+            <span class="pillar-title">책임분계(DOR) &amp; iFAT/SAT</span>
+            <span class="pillar-desc">기자재 간 인터페이스 경계(DOR) 명문화 및 출하 전 통합시험(iFAT)·현장시험(SAT) 완결</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Interactive 8-Item SI Engineering Checklist -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🛠️ BESS / 변전소 시스템 통합(SI) 실무 체크리스트 (8항목 · 자동 저장)</h2>
+          <div class="ctrl-group">
+            <span id="t4ChkBadge" class="badge badge-ok mono">점검 완료: 0 / 8 (0%)</span>
+            <button id="t4BtnChkReset" type="button" class="btn-pill">🔄 체크 초기화</button>
+          </div>
+        </div>
+        <div class="prog-track"><div id="t4ChkBar" class="prog-fill"></div></div>
+        <div id="t4ChkGrid" class="chk-grid"></div>
+      </div>
+
+      <!-- 5-Question Interactive Multiple-Choice Quiz -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🎯 시스템 통합(SI) · 전력/제어/통신 흐름 &amp; 인터페이스 5문제 퀴즈</h2>
+          <span class="badge">즉시 채점 · 상세 해설</span>
+        </div>
+        <div id="t4QuizGrid" class="quiz-grid"></div>
+        <div class="quiz-footer">
+          <span id="t4QuizScore">📝 5문제를 모두 풀어 보세요! (0 / 5 완료)</span>
+          <button id="t4BtnQuizReset" type="button" class="btn-pill">🔄 퀴즈 다시 풀기</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- 단일 DOMContentLoaded & try/catch 보호 60fps 통합 시뮬레이션 엔진 -->
+  <!-- =================================================================== -->
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      'use strict';
+
+      function $(id) {
+        return document.getElementById(id);
+      }
+
+      /* -----------------------------------------------------------------
+       * 1. 정적 데이터 (기자재 인스펙터, Hardwired 판별, 체크리스트, 퀴즈)
+       * ----------------------------------------------------------------- */
+      const CHK_STORAGE_KEY = 'bess_si_interface_checklist_v1';
+
+      const EQ_INFO = {
+        TSO:    { title: '🏛️ 계통운영자 / VPP (TSO/KPX)', tier: 'TIER 1 · 외부', role: '전력시장 급전 지령(P/Q) 및 주파수 보조서비스 지령을 단지 EMS로 하달합니다.', power: '외부 관제 센터 독립 전원', hw: '없음 (광역 원격 연계)', comm: 'DNP3 / IEC 60870-5-104 / OpenADR 3.0 (VPN·DMZ)', analogy: '전체 도시의 교통을 지휘하는 <strong>중앙 교통관제센터</strong>입니다.' },
+        EMS:    { title: '🖥️ EMS / SCADA 서버', tier: 'TIER 1 · 관리', role: '충·방전 스케줄링, 데이터 수집·저장(SOE), HMI 운전 감시 및 상위 TSO 통신을 담당합니다.', power: '소내 UPS 이중화 전원 (AC 220V)', hw: '서버 장애 경보(Watchdog) DO 접점', comm: '상위 DNP3/104 ↔ 하위 Modbus TCP / IEC 61850 MMS', analogy: '장기 계획을 세우고 기억(로그)을 저장하는 <strong>대뇌</strong>입니다.' },
+        PPC:    { title: '🧠 PPC (발전소 제어기)', tier: 'TIER 1 · 제어', role: 'POI 계측값(f, V, P, Q)을 실시간 피드백받아 다수 PCS 출력을 100ms 이내 고속 폐루프 제어합니다.', power: '소내 UPS 이중화 전원 (DC 24V/AC 220V)', hw: '비상정지(E-STOP), VCB 상태(52a/52b), Local/Remote 키', comm: 'EMS(Modbus/61850) ↔ PCS·PQM(IEC 61850 GOOSE/고속 Modbus)', analogy: '운동 중 균형을 즉각 잡는 <strong>소뇌(반사 신경)</strong>입니다. 대뇌(EMS)가 끊겨도 자율 유지합니다!' },
+        BMS:    { title: '🔋 배터리 랙 & BMS', tier: 'TIER 2 · 에너지', role: '셀 전압·온도·SOC/SOH를 감시하고 충·방전 허용전류(CCL/DCL)를 PCS에 전달하며 이상 시 컨택터를 차단합니다.', power: 'DC 1500V 주전력 출력 + 보조 DC 24V', hw: '중대고장(과온/과전압) Hardwired 트립 DO, E-STOP DI', comm: '내부 CAN Bus(BMU↔RBMS) ↔ 상위 Modbus TCP(MBMS)', analogy: '에너지를 저장하는 <strong>근육</strong>과 근육 피로를 감지하는 <strong>통각 신경</strong>입니다.' },
+        DC_SWG: { title: '🔌 DC 배전반 (Switchgear)', tier: 'TIER 2 · DC 보호', role: '다수 배터리 랙의 DC 1500V 전력을 합류(Combiner)하고 초속단 퓨즈·DC MCCB로 단락을 차단합니다.', power: 'DC 1500V 병렬 랙 합류 모선', hw: 'DC 차단기 상태 접점(Aux) 및 퓨즈 용단 경보 접점', comm: '필요 시 디지털 계측기 Modbus RTU/TCP', analogy: '혈관들이 모여 심장으로 들어가는 <strong>대정맥과 판막</strong>입니다.' },
+        PCS:    { title: '⚡ PCS (전력변환장치)', tier: 'TIER 2 · 변환', role: '배터리 DC 1500V를 계통 AC(690V)로 양방향 변환하며 PPC 지령을 20ms 이내 추종합니다.', power: 'DC 1500V 입력 ↔ AC 690V 3상 출력', hw: 'Hardwired E-STOP(NC), BMS 트립 입력, 도어 인터록', comm: 'PPC(고속 Modbus TCP / IEC 61850) ↔ BMS(CAN/Modbus)', analogy: '에너지를 온몸으로 뿜어주는 <strong>심장</strong>입니다.' },
+        TR:     { title: '🔄 MV 변압기 (Step-up Tr)', tier: 'TIER 2 · 승압', role: 'PCS 출력 저압(690V)을 계통 연계용 특고압(22.9kV/154kV)으로 승압하고 갈바닉 절연을 제공합니다.', power: 'AC 690V(Δ) ↔ AC 22.9kV(Y)', hw: '유온계(OTI)·권선온도(WTI)·부흐홀츠(96)·방압변 트립 접점', comm: '온도/DGA 센서 Modbus RTU 또는 IED 경유 61850', analogy: '혈압을 높여 멀리까지 피를 보내는 <strong>대동맥 압력 증폭기</strong>입니다.' },
+        VCB:    { title: '🛡️ 고압 수배전반 (VCB & IED)', tier: 'TIER 2 · AC 보호', role: '과전류(50/51)·차동(87T)·주파수 이상 시 계전기 트립 후 차단기 차단시간 3~5사이클(60 Hz 약 50~83 ms) 안에 주전력을 차단하여 계통과 설비를 보호합니다.', power: 'AC 22.9kV / 154kV 주 차단 경로', hw: 'DC 110V 트립 코일, 86T 록아웃, FACP E-STOP 직결', comm: 'IEC 61850 MMS / GOOSE (PRP 이중화) + PTP 시각동기', analogy: '위험할 때 즉각 혈관을 닫는 <strong>비상 지혈 밸브</strong>입니다.' },
+        POI:    { title: '🌐 POI 계통연계점 (PQM)', tier: 'TIER 2 · 계측', role: '전력계통과 BESS가 만나는 경계점에서 주파수·전압·유/무효전력·고조파를 초정밀 계측합니다.', power: 'AC 22.9kV / 154kV 계통 연계점 (CT/VT)', hw: 'CT 2차(5A/1A) 및 VT 2차(110V) 아날로그 결선', comm: 'PPC로 고속 IEC 61850 / Modbus TCP 피드백 (10~20ms)', analogy: '혈압과 맥박을 실시간으로 재는 <strong>감각 기관(눈·귀)</strong>입니다.' },
+        FACP:   { title: '🔥 소방설비 (FACP / 가스감지)', tier: 'TIER 3 · 안전', role: '오프가스(H₂/CO)·연기·열을 조기 감지해 소화약제 방출과 Hardwired E-STOP을 즉각 발령합니다.', power: '소내 UPS + 내장 비상배터리 (24시간 백업)', hw: 'Hardwired NC 접점(24V/110V)으로 BMS·PCS·VCB 즉각 트립', comm: 'EMS/SCADA 경보 모니터링용 Modbus RTU/TCP', analogy: '화상을 입기 직전 손을 떼게 만드는 <strong>비상 통증 반사 회로</strong>입니다.' },
+        HVAC:   { title: '❄️ 열관리 (HVAC / 칠러)', tier: 'TIER 3 · 열관리', role: '배터리 셀 온도(20~30°C)와 온도 편차(ΔT ≤ 5°C)를 유지하고 결로를 방지합니다.', power: '소내 보조전력 AC 380V (순환펌프·컴프레서)', hw: '누수감지·유량스위치(Flow SW)·화재 시 댐퍼 차단 접점', comm: 'EMS/MBMS 연동 Modbus RTU / TCP', analogy: '체온을 일정하게 유지해 주는 <strong>땀샘과 체온조절 장치</strong>입니다.' },
+        UPS:    { title: '🔋 소내전원 (UPS / DC 110V)', tier: 'TIER 3 · 보조전원', role: '계통 정전 시에도 보호계전기(IED)·VCB 트립코일·PPC·FACP가 정상 동작하도록 무정전 전원을 공급합니다.', power: 'AC 220V 무정전 출력 + DC 110V/24V 정류기반', hw: '배터리 저전압·정류기 고장 경보 접점(DI/DO)', comm: 'EMS 감시용 Modbus TCP / SNMP', analogy: '심장이 잠시 멈춰도 뇌를 살리는 <strong>비상 산소 탱크</strong>입니다.' }
+      };
+
+      const HW_SIGS = {
+        estop:  { isHw: true,  badge: '🔴 HARDWIRED (B접점 NC) 필수', title: '비상정지 (E-STOP) — 하드와이어드 NC 직결 필수', desc: '통신 서버 다운이나 네트워크 스위치 고장, 제어선 단선 시에도 즉시 설비를 정지(Fail-Safe)시켜야 하므로 반드시 물리적 B접점(NC) 하드와이어드 회로를 사용합니다.' },
+        trip86: { isHw: true,  badge: '🔴 HARDWIRED (DC 110V) 필수', title: '86T 보호트립 — 하드와이어드 직결 (+ GOOSE 백업)', desc: '변압기 내부 단락(87T)이나 과전류 트립 지령은 수 ms 안에 차단기 트립코일로 확실히 전달돼야 하므로(차단기 자체 차단시간 3~5사이클) DC 110V 하드와이어드 트립 코일 직결이 기본입니다. 트립 회로는 여자 시 트립(a접점)이라 단선은 트립회로 감시(TCS·ANSI 74)로 잡습니다.' },
+        fire:   { isHw: true,  badge: '🔴 HARDWIRED (NC) 필수', title: '화재 감지기(FACP) 연동 — 하드와이어드 직결 필수', desc: '배터리 열폭주·화재 발생 시 통신 지연을 거치지 않고 FACP에서 BMS·PCS·VCB로 직접 24V/110V 비상정지 신호를 보내야 인명과 설비를 지킬 수 있습니다.' },
+        pref:   { isHw: false, badge: '🌐 DIGITAL COMM (통신) 적합', title: '유효전력 지령 (P_ref) — 디지털 통신 적합', desc: '연속적인 아날로그 수치(예: +48.52 MW)를 다수의 PCS에 빠르고 정확하게 분배해야 하므로 고속 Modbus TCP나 IEC 61850 통신이 가장 적합합니다.' },
+        soc:    { isHw: false, badge: '🌐 DIGITAL COMM (통신) 적합', title: '셀 온도/SOC 모니터링 — 디지털 통신 적합', desc: '수천 개 배터리 셀의 전압·온도·SOC 대용량 데이터는 하드와이어드로 배선할 수 없으므로 CAN Bus 및 Modbus TCP/IEC 61850 디지털 통신으로 수집합니다.' }
+      };
+
+      const CHK_ITEMS = [
+        '멀티벤더(BMS·PCS·PPC·EMS) 간 전력 부호 규약(방전 + / 충전 −)과 단위(kW/MW)를 데이터맵에 통일했다',
+        'End-to-End 제어 루프 응답시간(T_total)이 Grid Code 목표(FFR 200ms 등) 이내임을 검증했다',
+        '비상정지(E-STOP)·화재(FACP)는 Hardwired B접점(NC · Fail-Safe)으로, 86T 보호트립은 DC 110V 하드와이어드 직결 + 트립회로 감시(TCS·74)로 배선했다',
+        'Station Bus 통신망에 PRP/HSR 무순단(0ms) 이중화와 소내 UPS 이중화 전원을 적용했다',
+        '모든 IED·PCS·PPC·EMS에 IEEE 1588 PTP(&lt;1ms) 시각 동기화를 적용해 SOE 순서를 정렬했다',
+        'EMS 통신 두절 시 PPC가 Heartbeat 타임아웃을 감지해 자율 Hold(페일세이프)로 전환됨을 시험했다',
+        '🛡️ [설비 보호] 출하 전 멀티벤더 통합시험(iFAT) 및 현장 통합시험(SAT)으로 전 인터록을 검증했다',
+        '👷 [인명 안전] 현장 정비 시 원격(EMS/VPP) 불시 기동을 차단하는 물리적 Local/Remote 키 잠금(LOTO)을 준수한다'
+      ];
+
+      const QUIZ_DATA = [
+        {
+          q: 'Q1. BESS 시스템 통합(SI)에서 비상정지(E-STOP)나 소방(FACP) 트립 신호를 디지털 통신이 아닌 "Hardwired B접점(NC)"으로 결선해야 하는 가장 중요한 이유는?',
+          opts: [
+            '① 통신 서버 다운이나 제어선 단선(Wire Break) 사고가 발생해도 회선이 열리며 즉시 안전 정지(Fail-Safe)되도록 보장하기 위해',
+            '② 하드와이어드 배선이 통신선보다 수천 개 셀 데이터를 더 많이 보낼 수 있기 때문',
+            '③ A접점(NO)은 전기가 전혀 통하지 않기 때문'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 생명과 직결된 비상정지·화재 트립은 소프트웨어/네트워크 장애나 단선 시에도 안전 방향으로 동작하는 Hardwired NC(Fail-Safe)가 필수입니다.',
+          no: '❌ 오답입니다. 탭 2의 Hardwired vs Soft 판별 위젯과 탭 3의 [결함 3: 비상정지 A접점 오배선]을 확인해 보세요!'
+        },
+        {
+          q: 'Q2. 계통 주파수 급락 시 200ms 이내 초속응(FFR)을 달성하기 위해 Station Bus 통신 프로토콜과 이중화 방식으로 가장 유리한 조합은?',
+          opts: [
+            '① IEC 61850 GOOSE (트립 메시지 3~10ms 등급) + PRP/HSR 무순단(0ms) 이중화',
+            '② 1,000ms 폴링 Modbus + RSTP 절체(망 규모에 따라 수십~수백 ms)',
+            '③ 이메일 수동 지령'
+          ],
+          ans: 0,
+          ok: '✅ 정확합니다! GOOSE의 초저지연(ms 단위)과 PRP/HSR의 무순단(0ms) 이중화는 200ms FFR Grid Code를 충족하는 핵심 SI 설계입니다.',
+          no: '❌ 오답입니다. 탭 2의 End-to-End 응답지연 계산기에서 GOOSE+PRP와 Modbus+RSTP의 T_total을 비교해 보세요!'
+        },
+        {
+          q: 'Q3. 멀티벤더 SI 통합 시 EMS는 충전을 (+), PCS는 방전을 (+)로 잘못 매핑하는 "부호 규약(Sign Convention) 불일치"가 발생하면 어떤 현상이 일어나나요?',
+          opts: [
+            '① 폐루프 제어기가 오차를 줄이려다 반대 방향으로 출력을 계속 키우는 양의 피드백(Positive Feedback) 발산·진동이 발생해 즉시 트립된다',
+            '② 시스템 효율이 자동으로 2배 높아진다',
+            '③ 부호는 화면 표시만 바뀔 뿐 실제 전력 흐름에는 영향이 없다'
+          ],
+          ans: 0,
+          ok: '✅ 완벽합니다! 부호 규약 불일치는 현장 시운전(SAT)에서 가장 빈번하고 위험한 SI 결함이므로 데이터맵 사전 통일과 iFAT 검증이 필수입니다.',
+          no: '❌ 오답입니다. 탭 3의 [결함 1: 부호 규약 불일치] 드릴을 클릭해 발산 파형을 확인해 보세요!'
+        },
+        {
+          q: 'Q4. 변전소 보호계전기(IED), PCS, EMS 간에 IEEE 1588 PTP(&lt;1ms) 시각 동기화가 누락되어 시계가 3.4초 어긋났을 때 발생하는 실무 문제는?',
+          opts: [
+            '① 대형 고장 발생 시 각 장비의 1ms SOE(Sequence of Events) 로그 시간 순서가 뒤바뀌어 최초 고장 원인(Root Cause) 규명이 불가능해진다',
+            '② 변압기 전압이 3.4배 높아진다',
+            '③ 시각 동기화는 배터리 충전량(SOC) 계산에만 쓰인다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 정밀한 1ms 시각 동기화(PTP)가 있어야 밀리초 단위로 연쇄 발생하는 보호 트립의 최초 원인을 정확히 분석할 수 있습니다.',
+          no: '❌ 오답입니다. 탭 3의 [결함 2: 시각 동기화 누락] 드릴을 확인해 보세요!'
+        },
+        {
+          q: 'Q5. EMS 상위 통신이 두절되었을 때(Link Down) BESS 단지가 안전하게 계통을 유지하기 위한 올바른 페일세이프(Fail-Safe) 설계는?',
+          opts: [
+            '① PPC가 Heartbeat 타임아웃을 감지해 마지막 안전 출력을 유지(Hold)하거나 로컬 주파수/전압 자율 제어로 전환하고, 현장 정비 시에는 물리적 Local 키 잠금(LOTO)이 최우선한다',
+            '② EMS 통신이 끊기면 PCS가 최대 출력으로 무한 충·방전을 반복한다',
+            '③ 통신 두절 시 모든 보호계전기를 강제로 끈다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 소뇌 역할을 하는 PPC의 로컬 자율/Hold 페일세이프와 현장 Local 키 LOTO의 병행이 시스템 통합의 핵심입니다.',
+          no: '❌ 오답입니다. 탭 1의 [4) EMS 통신 두절 페일세이프] 시나리오와 탭 3의 병행 안전 원칙을 확인해 보세요!'
+        }
+      ];
+
+      // Fisher–Yates: 정답의 원래 인덱스를 보기와 함께 이동합니다.
+      function shuffleQuizOptions(items) {
+        items.forEach(function (item) {
+          const order = item.opts.map(function (text, index) {
+            return { text: text.replace(/^[①②③④⑤⑥⑦⑧⑨⑩]\s*/, ''), correct: index === item.ans };
+          });
+          for (let i = order.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            const temp = order[i]; order[i] = order[j]; order[j] = temp;
+          }
+          item.opts = order.map(function (entry, i) { return '①②③④⑤⑥⑦⑧⑨⑩'[i] + ' ' + entry.text; });
+          item.ans = order.findIndex(function (entry) { return entry.correct; });
+        });
+      }
+
+      shuffleQuizOptions(QUIZ_DATA);
+
+      /* -----------------------------------------------------------------
+       * 2. 전역 시뮬레이션 상태
+       * ----------------------------------------------------------------- */
+      function loadChecklist() {
+        try {
+          const raw = localStorage.getItem(CHK_STORAGE_KEY);
+          if (raw) {
+            const arr = JSON.parse(raw);
+            if (Array.isArray(arr) && arr.length === 8) return arr;
+          }
+        } catch (e) {}
+        return new Array(8).fill(false);
+      }
+
+      function saveChecklist(arr) {
+        try { localStorage.setItem(CHK_STORAGE_KEY, JSON.stringify(arr)); } catch (e) {}
+      }
+
+      const state = {
+        activeTab: 'tab1',
+        lastTs: 0,
+        simTime: 0,
+
+        // Tab 1: Architecture & 3-Layer Flow
+        t1Sc: 'normal',     // 'normal' | 'ffr' | 'fire' | 'emsloss'
+        showPower: true,
+        showHw: true,
+        showComm: true,
+        selectedEq: 'PPC',
+
+        // Tab 2: Latency & Hardwired vs Soft
+        t2Proto: 'GOOSE',   // 'MODBUS' | 'MMS' | 'GOOSE' | 'DNP3'
+        t2Red: 'PRP',       // 'PRP' | 'HSR' | 'RSTP'
+        t2Target: 200,      // 200 | 500 | 1000 ms
+        t2Poll: 20,         // 10..1000 ms
+        t2Load: 35,         // 10..95 %
+        t2HwSig: 'estop',
+
+        // Tab 3: SI Drills & 1ms SOE
+        t3Drill: 'ifat',    // 'sign' | 'ptp' | 'no' | 'ifat'
+        soe: [],
+        soeFilter: 'ALL',
+
+        // Tab 4: Checklist & Quiz
+        chk: loadChecklist(),
+        quiz: [null, null, null, null, null]
+      };
+
+      /* -----------------------------------------------------------------
+       * 3. Canvas 참조 & HiDPI 리사이즈 (Hidden Tab width===0 방어)
+       * ----------------------------------------------------------------- */
+      function getCv(id, w, h) {
+        const el = $(id);
+        return { el: el, ctx: el ? el.getContext('2d') : null, w: w, h: h };
+      }
+      const cvs = {
+        t2Lat:   getCv('cvTab2Lat',   920, 230),
+        t3Drill: getCv('cvTab3Drill', 920, 270)
+      };
+
+      function resizeActiveCanvases() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const list = state.activeTab === 'tab2' ? [cvs.t2Lat]
+          : (state.activeTab === 'tab3' ? [cvs.t3Drill] : []);
+        list.forEach(function (c) {
+          if (!c.el || !c.ctx || !c.el.parentElement) return;
+          const r = c.el.parentElement.getBoundingClientRect();
+          if (r.width < 15 || r.height < 15) return;
+          c.w = Math.max(10, r.width);
+          c.h = Math.max(10, r.height);
+          c.el.width = Math.floor(c.w * dpr);
+          c.el.height = Math.floor(c.h * dpr);
+          c.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        });
+      }
+
+      /* -----------------------------------------------------------------
+       * 4. 1ms SOE 감사 로그 & 토스트
+       * ----------------------------------------------------------------- */
+      function renderSoeTable() {
+        const rows = state.soe.filter(function (r) {
+          return state.soeFilter === 'ALL' || r.cat === state.soeFilter;
+        });
+        $('t3SoeBody').innerHTML = rows.map(function (r) {
+          return '<tr><td>' + r.ts + '</td><td>' + r.cat + '</td><td><strong>' + r.eq + '</strong></td><td><span class="sev-pill sev-' + r.sevCls + '">' + r.sevTxt + '</span></td><td>' + r.msg + '</td></tr>';
+        }).join('');
+      }
+
+      function pushSoe(cat, eq, sevCls, sevTxt, msg) {
+        const now = new Date();
+        const ts = now.toTimeString().slice(0, 8) + '.' + String(now.getMilliseconds()).padStart(3, '0');
+        state.soe.unshift({ ts: ts, cat: cat, eq: eq, sevCls: sevCls, sevTxt: sevTxt, msg: msg });
+        if (state.soe.length > 45) state.soe.pop();
+        renderSoeTable();
+      }
+
+      function showToast(msg) {
+        $('toastMsg').textContent = msg;
+        $('toastBar').classList.add('show');
+      }
+
+      /* -----------------------------------------------------------------
+       * 5. [TAB 1] 기자재 연계 구조 & 3계층 흐름 제어
+       * ----------------------------------------------------------------- */
+      function updateInspector(key) {
+        state.selectedEq = key;
+        const info = EQ_INFO[key];
+        if (!info) return;
+        $('inspTitle').textContent = info.title;
+        $('inspTier').textContent = info.tier;
+        $('inspRole').textContent = info.role;
+        $('inspPower').textContent = info.power;
+        $('inspHw').textContent = info.hw;
+        $('inspComm').textContent = info.comm;
+        $('inspAnalogy').innerHTML = info.analogy;
+      }
+
+      function updateTab1() {
+        $('layerPower').setAttribute('opacity', state.showPower ? '1' : '0.08');
+        $('layerHardwired').setAttribute('opacity', state.showHw ? '1' : '0.08');
+        $('layerComm').setAttribute('opacity', state.showComm ? '1' : '0.08');
+
+        const sc = state.t1Sc;
+        $('nodeEms').setAttribute('stroke', sc === 'emsloss' ? '#f43f5e' : '#a78bfa');
+        $('commEmsPpc').setAttribute('stroke', sc === 'emsloss' ? '#f43f5e' : '#38bdf8');
+        $('nodeFacp').setAttribute('stroke', sc === 'fire' ? '#f43f5e' : '#f43f5e');
+        $('nodeVcb').setAttribute('stroke', sc === 'fire' ? '#f43f5e' : '#10b981');
+        $('svgVcbStat').textContent = sc === 'fire' ? 'TRIPPED!' : 'CLOSED';
+        $('svgVcbStat').setAttribute('fill', sc === 'fire' ? '#fda4af' : '#6ee7b7');
+
+        if (sc === 'normal') {
+          $('t1TopBadge').textContent = '✅ 정상 방전 급전 (+50.0 MW · 3계층 정상 연동)';
+          $('t1TopBadge').className = 'badge badge-ok mono';
+          $('t1KpiPwr').textContent = '+50.0 MW 방전 →'; $('t1KpiPwr').style.color = 'var(--amber)';
+          $('t1KpiComm').textContent = 'EMS ↔ PPC ↔ PCS';
+          $('t1KpiCtrl').textContent = '폐루프 추종 정상'; $('t1KpiCtrl').style.color = 'var(--emerald)';
+          $('t1KpiHw').textContent = '✅ E-STOP 정상 (NC)'; $('t1KpiHw').style.color = 'var(--emerald)';
+          $('t1KpiMode').textContent = 'REMOTE AUTO'; $('t1KpiMode').style.color = 'var(--emerald)';
+        } else if (sc === 'ffr') {
+          $('t1TopBadge').textContent = '⚡ FFR 100ms 초고속 응답 (+80.0 MW · POI→PPC→PCS)';
+          $('t1TopBadge').className = 'badge badge-warn mono';
+          $('t1KpiPwr').textContent = '+80.0 MW 초속응 →'; $('t1KpiPwr').style.color = 'var(--amber)';
+          $('t1KpiComm').textContent = 'PQM → PPC → PCS';
+          $('t1KpiCtrl').textContent = '⚡ FFR 고속 폐루프'; $('t1KpiCtrl').style.color = 'var(--cyan)';
+          $('t1KpiHw').textContent = '✅ E-STOP 정상 (NC)'; $('t1KpiHw').style.color = 'var(--emerald)';
+          $('t1KpiMode').textContent = 'FFR ACTIVE'; $('t1KpiMode').style.color = 'var(--cyan)';
+        } else if (sc === 'fire') {
+          $('t1TopBadge').textContent = '🚨 화재 비상정지! FACP → Hardwired E-STOP → BMS/PCS/VCB 즉각 트립';
+          $('t1TopBadge').className = 'badge badge-err mono';
+          $('t1KpiPwr').textContent = '0.0 MW (전력 차단)'; $('t1KpiPwr').style.color = 'var(--rose)';
+          $('t1KpiComm').textContent = '경보 SOE 수집 중';
+          $('t1KpiCtrl').textContent = '🛑 비상 정지 (TRIP)'; $('t1KpiCtrl').style.color = 'var(--rose)';
+          $('t1KpiHw').textContent = '🚨 E-STOP 개방 트립!'; $('t1KpiHw').style.color = 'var(--rose)';
+          $('t1KpiMode').textContent = 'EMERGENCY STOP'; $('t1KpiMode').style.color = 'var(--rose)';
+        } else {
+          $('t1TopBadge').textContent = '⚠️ EMS 통신 두절 → PPC Local 자율 제어 & Hold (페일세이프)';
+          $('t1TopBadge').className = 'badge badge-warn mono';
+          $('t1KpiPwr').textContent = '+40.0 MW (Hold)'; $('t1KpiPwr').style.color = 'var(--amber)';
+          $('t1KpiComm').textContent = '🚨 EMS 단절 / PPC 정상';
+          $('t1KpiCtrl').textContent = '🛡️ PPC Local 자율'; $('t1KpiCtrl').style.color = 'var(--amber)';
+          $('t1KpiHw').textContent = '✅ E-STOP 정상 (NC)'; $('t1KpiHw').style.color = 'var(--emerald)';
+          $('t1KpiMode').textContent = 'LOCAL AUTONOMOUS'; $('t1KpiMode').style.color = 'var(--amber)';
+        }
+      }
+
+      function animateTab1Flow() {
+        const sc = state.t1Sc;
+        const u = (state.simTime * (sc === 'ffr' ? 1.5 : 0.85)) % 1;
+        let fx = '';
+
+        // 1. Power particles (Amber) along Tier 2 (y=218)
+        if (state.showPower && sc !== 'fire') {
+          for (let i = 0; i < 4; i++) {
+            const x = 158 + ((u + i / 4) % 1) * 624;
+            fx += '<circle cx="' + x.toFixed(1) + '" cy="218" r="5" fill="#fde047" stroke="#f59e0b" stroke-width="1.6"/>';
+          }
+        }
+        // 2. Comm particles (Cyan)
+        if (state.showComm) {
+          if (sc !== 'emsloss') {
+            fx += '<circle cx="' + (222 + u * 116).toFixed(1) + '" cy="78" r="4.2" fill="#38bdf8" stroke="#fff" stroke-width="1"/>';
+            fx += '<circle cx="' + (522 + u * 116).toFixed(1) + '" cy="78" r="4.2" fill="#38bdf8" stroke="#fff" stroke-width="1"/>';
+          } else {
+            fx += '<text x="580" y="72" text-anchor="middle" fill="#fda4af" font-size="11" font-weight="900">❌ LINK DOWN</text>';
+          }
+          // PPC -> PCS / POI
+          const cx = 730 - u * 344;
+          fx += '<circle cx="' + cx.toFixed(1) + '" cy="132" r="4.2" fill="#38bdf8" stroke="#fff" stroke-width="1"/>';
+        }
+        // 3. Hardwired Trip pulse (Rose) on Fire scenario
+        if (state.showHw && sc === 'fire') {
+          const hx = 164 + u * 525;
+          fx += '<circle cx="' + hx.toFixed(1) + '" cy="282" r="5.5" fill="#f43f5e" stroke="#fde047" stroke-width="1.8"/>';
+          if (Math.sin(state.simTime * 26) > -0.2) {
+            fx += '<text x="164" y="324" text-anchor="middle" fill="#fda4af" font-size="11" font-weight="900">🔥 HARDWIRED E-STOP TRIP!</text>';
+          }
+        }
+        $('t1FlowFx').innerHTML = fx;
+      }
+
+      /* -----------------------------------------------------------------
+       * 6. [TAB 2] End-to-End Latency 계산기 & Hardwired vs Soft
+       * ----------------------------------------------------------------- */
+      function calcTab2Latency() {
+        const protoBase = { GOOSE: 4, MMS: 18, MODBUS: 35, DNP3: 65 }[state.t2Proto];
+        const redDelay = state.t2Red === 'RSTP' ? 60 : 0;
+        const loadPen = (state.t2Load / 100) * (state.t2Proto === 'GOOSE' ? 4 : 45);
+
+        const tSense = 15; // PQM measurement window
+        const tComm1 = state.t2Proto === 'GOOSE' ? (protoBase + redDelay) : (protoBase + state.t2Poll * 0.5 + loadPen + redDelay);
+        const tLogic = 12; // PPC closed-loop calculation
+        const tComm2 = state.t2Proto === 'GOOSE' ? (protoBase + loadPen * 0.3) : (protoBase + state.t2Poll * 0.5 + loadPen);
+        const tAct = 22;   // PCS IGBT inverter ramp response
+        const tTotal = tSense + tComm1 + tLogic + tComm2 + tAct;
+        const pass = tTotal <= state.t2Target;
+        return { tSense: tSense, tComm1: tComm1, tLogic: tLogic, tComm2: tComm2, tAct: tAct, tTotal: tTotal, pass: pass };
+      }
+
+      function updateTab2() {
+        const m = calcTab2Latency();
+        $('t2ValPoll').textContent = state.t2Poll + ' ms';
+        $('t2ValLoad').textContent = state.t2Load + ' %';
+
+        const bCls = m.pass ? 'badge-ok' : 'badge-err';
+        $('t2TopBadge').textContent = (m.pass ? '✅ PASS ' : '🚨 FAIL (지연 초과!) ') + '(총 응답 ' + Math.round(m.tTotal) + ' ms vs 목표 ' + state.t2Target + ' ms)';
+        $('t2TopBadge').className = 'badge mono ' + bCls;
+        $('t2LatTag').textContent = 'T_total = ' + Math.round(m.tTotal) + ' ms (' + (m.pass ? 'PASS' : 'FAIL') + ')';
+        $('t2LatTag').className = 'badge mono ' + bCls;
+
+        drawTab2LatCanvas(m);
+      }
+
+      function drawTab2LatCanvas(m) {
+        const cv = cvs.t2Lat;
+        if (!cv.ctx || cv.w < 20) return;
+        const ctx = cv.ctx, w = cv.w, h = cv.h;
+        ctx.clearRect(0, 0, w, h);
+
+        const pad = { l: 44, r: 24, t: 32, b: 36 };
+        const pw = w - pad.l - pad.r;
+        const maxMs = Math.max(state.t2Target * 1.25, m.tTotal * 1.15, 300);
+        const xOf = function (ms) { return pad.l + (Math.min(maxMs, ms) / maxMs) * pw; };
+
+        // Stacked Horizontal Bar
+        const segs = [
+          { lbl: '계측', v: m.tSense, col: '#10b981' },
+          { lbl: '통신1', v: m.tComm1, col: '#38bdf8' },
+          { lbl: 'PPC연산', v: m.tLogic, col: '#a78bfa' },
+          { lbl: '통신2', v: m.tComm2, col: '#0ea5e9' },
+          { lbl: 'PCS응답', v: m.tAct, col: '#f59e0b' }
+        ];
+        const barY = 76, barH = 54;
+        let curMs = 0;
+        segs.forEach(function (s) {
+          const x1 = xOf(curMs), x2 = xOf(curMs + s.v);
+          ctx.fillStyle = s.col;
+          ctx.fillRect(x1, barY, Math.max(2, x2 - x1), barH);
+          if (x2 - x1 > 44) {
+            ctx.fillStyle = '#0b1120'; ctx.font = '900 9px ui-monospace, monospace'; ctx.textAlign = 'center';
+            ctx.fillText(s.lbl + ' ' + Math.round(s.v) + 'ms', (x1 + x2) / 2, barY + 31);
+          }
+          curMs += s.v;
+        });
+
+        // Grid Code Target Vertical Line
+        const xt = xOf(state.t2Target);
+        ctx.save(); ctx.strokeStyle = m.pass ? '#10b981' : '#f43f5e'; ctx.lineWidth = 2.4; ctx.setLineDash([5, 4]);
+        ctx.beginPath(); ctx.moveTo(xt, pad.t); ctx.lineTo(xt, h - pad.b); ctx.stroke(); ctx.restore();
+        ctx.fillStyle = m.pass ? '#6ee7b7' : '#fda4af'; ctx.font = '900 9.5px ui-monospace, monospace'; ctx.textAlign = 'center';
+        ctx.fillText('Grid Code 목표 (' + state.t2Target + 'ms)', xt, pad.t - 8);
+
+        // X Axis ticks
+        ctx.fillStyle = '#94a3b8'; ctx.font = '800 8.5px ui-monospace, monospace'; ctx.textAlign = 'center';
+        [0, 0.25, 0.5, 0.75, 1].forEach(function (f) {
+          const v = Math.round(maxMs * f);
+          ctx.fillText(v + 'ms', xOf(v), h - 10);
+        });
+      }
+
+      function updateHwWidget(sig) {
+        state.t2HwSig = sig;
+        const d = HW_SIGS[sig];
+        $('t2HwBadge').textContent = d.badge;
+        $('t2HwBadge').className = 'badge mono ' + (d.isHw ? 'badge-err' : 'badge-ok');
+        const res = $('t2HwResult');
+        res.className = 'hw-result' + (d.isHw ? '' : ' soft');
+        res.innerHTML = '<strong style="color:#fde047;">' + d.title + '</strong><br/>' + d.desc;
+      }
+
+      /* -----------------------------------------------------------------
+       * 7. [TAB 3] SI 트러블슈팅 드릴 파형 Canvas
+       * ----------------------------------------------------------------- */
+      function drawTab3DrillCanvas() {
+        const cv = cvs.t3Drill;
+        if (!cv.ctx || cv.w < 20) return;
+        const ctx = cv.ctx, w = cv.w, h = cv.h;
+        ctx.clearRect(0, 0, w, h);
+
+        const pad = { l: 50, r: 20, t: 24, b: 30 };
+        const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+        const midY = pad.t + ph / 2;
+
+        ctx.strokeStyle = 'rgba(148,163,184,0.22)';
+        ctx.beginPath(); ctx.moveTo(pad.l, midY); ctx.lineTo(w - pad.r, midY); ctx.stroke();
+
+        const d = state.t3Drill;
+        if (d === 'ptp') {
+          // Visual comparison: Unsynchronized SOE timestamps vs PTP <1ms
+          ctx.fillStyle = '#fca5a5'; ctx.font = '900 11px ui-monospace, monospace'; ctx.textAlign = 'left';
+          ctx.fillText('❌ 시각동기 누락 (오차 3.4초): VCB 트립(10:00:01.100) → 원인 IED(10:00:04.500) [순서 뒤바뀜!]', pad.l + 10, pad.t + 55);
+          ctx.fillStyle = '#6ee7b7';
+          ctx.fillText('✅ PTP (<1ms) 동기화 완료: IED 고장감지(10:00:01.002) → GOOSE(10:00:01.005) → VCB 트립(10:00:01.038)', pad.l + 10, pad.t + 125);
+          return;
+        }
+
+        // Power Reference (dashed cyan) vs Actual PCS Output (solid)
+        ctx.save(); ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2; ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        for (let i = 0; i <= 120; i++) {
+          const u = i / 120;
+          const pref = u < 0.2 ? 0 : 0.5;
+          const px = pad.l + u * pw, py = midY - pref * (ph * 0.42);
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.stroke(); ctx.restore();
+
+        ctx.strokeStyle = d === 'sign' || d === 'no' ? '#f43f5e' : '#10b981';
+        ctx.lineWidth = 2.8; ctx.beginPath();
+        for (let i = 0; i <= 120; i++) {
+          const u = i / 120;
+          let pact = 0;
+          if (u >= 0.2) {
+            const t = u - 0.2;
+            if (d === 'sign') {
+              // Positive feedback oscillation & divergence!
+              pact = -0.5 * Math.sin(t * 26 + state.simTime * 6) * Math.min(1.0, 0.3 + t * 1.4);
+            } else if (d === 'no') {
+              // Wire break on NO E-STOP -> fails to stop!
+              pact = 0.52;
+            } else {
+              // Smooth stable tracking
+              pact = 0.5 * (1 - Math.exp(-t * 14));
+            }
+          }
+          const px = pad.l + u * pw, py = midY - pact * (ph * 0.42);
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 9px ui-monospace, monospace'; ctx.textAlign = 'left';
+        ctx.fillText(d === 'sign' ? '빨강 실선: 부호 불일치 양의 피드백 발산!' : (d === 'no' ? '빨강 실선: A접점(NO) 단선 미감지 → 정지 실패!' : '파랑점선: P_ref 지령 | 초록실선: PCS 정상 추종'), pad.l + 4, 15);
+      }
+
+      /* -----------------------------------------------------------------
+       * 8. [TAB 4] 체크리스트(localStorage) & 5문제 퀴즈 + CSV 내보내기
+       * ----------------------------------------------------------------- */
+      function renderChecklist() {
+        $('t4ChkGrid').innerHTML = CHK_ITEMS.map(function (t, i) {
+          const on = state.chk[i];
+          return '<label class="chk-item ' + (on ? 'done' : '') + '"><input type="checkbox" data-chk="' + i + '"' + (on ? ' checked' : '') + ' /><span>' + t + '</span></label>';
+        }).join('');
+        $('t4ChkGrid').querySelectorAll('input').forEach(function (cb) {
+          cb.addEventListener('change', function () {
+            state.chk[Number(cb.dataset.chk)] = cb.checked;
+            saveChecklist(state.chk);
+            renderChecklist();
+          });
+        });
+        const done = state.chk.filter(Boolean).length;
+        const pct = Math.round((done / CHK_ITEMS.length) * 100);
+        $('t4ChkBadge').textContent = '점검 완료: ' + done + ' / ' + CHK_ITEMS.length + ' (' + pct + '%)';
+        $('t4ChkBar').style.width = pct + '%';
+      }
+
+      function renderQuiz() {
+        $('t4QuizGrid').innerHTML = QUIZ_DATA.map(function (item, qi) {
+          const picked = state.quiz[qi];
+          const done = picked !== null;
+          const isOk = picked === item.ans;
+          const opts = item.opts.map(function (txt, oi) {
+            let cls = 'quiz-opt';
+            if (done) {
+              if (oi === item.ans) cls += ' correct';
+              else if (oi === picked) cls += ' wrong';
+            }
+            return '<button type="button" class="' + cls + '" data-q="' + qi + '" data-o="' + oi + '"' + (done ? ' disabled' : '') + '>' + txt + '</button>';
+          }).join('');
+          return '<div class="quiz-card ' + (qi === 4 ? 'span-2' : '') + '"><div class="quiz-q">' + item.q + '</div><div class="quiz-opts">' + opts + '</div><div class="quiz-fb ' + (done ? (isOk ? 'show ok' : 'show no') : '') + '">' + (done ? (isOk ? item.ok : item.no) : '') + '</div></div>';
+        }).join('');
+
+        $('t4QuizGrid').querySelectorAll('.quiz-opt').forEach(function (b) {
+          b.addEventListener('click', function () {
+            const qi = Number(b.dataset.q), oi = Number(b.dataset.o);
+            if (state.quiz[qi] !== null) return;
+            state.quiz[qi] = oi;
+            renderQuiz();
+          });
+        });
+
+        const doneCnt = state.quiz.filter(function (v) { return v !== null; }).length;
+        const score = state.quiz.reduce(function (a, v, i) { return a + (v === QUIZ_DATA[i].ans ? 1 : 0); }, 0);
+        $('t4QuizScore').textContent = doneCnt < 5
+          ? '📝 5문제를 모두 풀어 보세요! (' + doneCnt + ' / 5 완료 · 현재 ' + score + '점)'
+          : (score === 5 ? '🏆 5 / 5점 만점! [S등급] BESS/변전소 시스템 통합(SI) 마스터! 🎉' : '🥇 최종 점수: ' + score + ' / 5점!');
+      }
+
+      function exportCsvReport() {
+        try {
+          const esc = function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; };
+          const rows = [['Time (1ms)', 'Category', 'Equipment', 'Level', 'Event Message']];
+          state.soe.forEach(function (r) { rows.push([r.ts, r.cat, r.eq, r.sevTxt, r.msg]); });
+          const csv = '\uFEFF' + rows.map(function (r) { return r.map(esc).join(','); }).join('\r\n');
+          const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url; a.download = 'bess_si_interface_soe_report.csv';
+          document.body.appendChild(a); a.click(); document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast('📥 시스템 통합(SI) 1ms SOE 감사 로그 CSV 파일을 다운로드했습니다.');
+          pushSoe('SAFETY', 'REPORT', 'ok', 'EXPORT', '1ms SOE 감사 로그 CSV 내보내기 완료');
+        } catch (err) {
+          console.error('CSV Export Error:', err);
+        }
+      }
+
+      /* -----------------------------------------------------------------
+       * 9. try/catch 보호 60fps 메인 루프 & 이벤트 바인딩
+       * ----------------------------------------------------------------- */
+      function mainLoop(ts) {
+        try {
+          if (!state.lastTs) state.lastTs = ts;
+          const dt = Math.min((ts - state.lastTs) / 1000, 0.05);
+          state.lastTs = ts;
+          state.simTime += dt;
+
+          if (state.activeTab === 'tab1') animateTab1Flow();
+          else if (state.activeTab === 'tab3') drawTab3DrillCanvas();
+        } catch (err) {
+          console.error('SI Simulator Loop Error:', err);
+        }
+        requestAnimationFrame(mainLoop);
+      }
+
+      $('btnExportCsv').addEventListener('click', exportCsvReport);
+      $('t3BtnCsv').addEventListener('click', exportCsvReport);
+      $('btnCloseToast').addEventListener('click', function () { $('toastBar').classList.remove('show'); });
+
+      $('btnResetAll').addEventListener('click', function () {
+        state.t1Sc = 'normal'; state.showPower = true; state.showHw = true; state.showComm = true;
+        state.t2Proto = 'GOOSE'; state.t2Red = 'PRP'; state.t2Target = 200; state.t2Poll = 20; state.t2Load = 35;
+        state.t3Drill = 'ifat';
+        $('t2SlPoll').value = 20; $('t2SlLoad').value = 35;
+        syncTab1Btns(); syncTab2Btns();
+        updateTab1(); updateTab2(); updateInspector('PPC');
+        pushSoe('COMM', 'SYSTEM', 'info', 'RESET', '전 탭 시스템 통합(SI) 파라미터 초기화 완료');
+      });
+
+      document.querySelectorAll('.tab-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const target = btn.dataset.tab;
+          state.activeTab = target;
+          document.querySelectorAll('.tab-btn').forEach(function (b) {
+            const on = b.dataset.tab === target;
+            b.classList.remove('active-tab1', 'active-tab2', 'active-tab3', 'active-tab4');
+            if (on) b.classList.add('active-' + target);
+            b.setAttribute('aria-selected', String(on));
+          });
+          document.querySelectorAll('.tab-panel').forEach(function (p) {
+            p.classList.toggle('active', p.id === target);
+          });
+          resizeActiveCanvases();
+          if (target === 'tab2') updateTab2();
+          else if (target === 'tab3') drawTab3DrillCanvas();
+        });
+      });
+
+      // Tab 1 Controls
+      function syncTab1Btns() {
+        document.querySelectorAll('[data-t1-sc]').forEach(function (b) {
+          b.classList.remove('active-ok', 'active-amber', 'active-err');
+          if (b.dataset.t1Sc === state.t1Sc) b.classList.add(state.t1Sc === 'fire' ? 'active-err' : (state.t1Sc === 'normal' ? 'active-ok' : 'active-amber'));
+        });
+        $('t1TogPower').textContent = '⚡ 전력 흐름 (Power): ' + (state.showPower ? 'ON' : 'OFF');
+        $('t1TogPower').className = 'btn-pill ' + (state.showPower ? 'active-amber' : '');
+        $('t1TogHw').textContent = '🔴 하드와이어드 제어·트립 (Hardwired I/O): ' + (state.showHw ? 'ON' : 'OFF');
+        $('t1TogHw').className = 'btn-pill ' + (state.showHw ? 'active-err' : '');
+        $('t1TogComm').textContent = '🌐 디지털 통신 (Comm): ' + (state.showComm ? 'ON' : 'OFF');
+        $('t1TogComm').className = 'btn-pill ' + (state.showComm ? 'active-cyan' : '');
+      }
+
+      document.querySelectorAll('[data-t1-sc]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          state.t1Sc = b.dataset.t1Sc;
+          syncTab1Btns(); updateTab1();
+          const cat = state.t1Sc === 'fire' ? 'SAFETY' : (state.t1Sc === 'emsloss' ? 'COMM' : 'POWER');
+          pushSoe(cat, 'SCENARIO', state.t1Sc === 'fire' ? 'err' : (state.t1Sc === 'normal' ? 'ok' : 'warn'), state.t1Sc.toUpperCase(), '시나리오 전환: ' + b.textContent.trim());
+        });
+      });
+
+      $('t1TogPower').addEventListener('click', function () { state.showPower = !state.showPower; syncTab1Btns(); updateTab1(); });
+      $('t1TogHw').addEventListener('click', function () { state.showHw = !state.showHw; syncTab1Btns(); updateTab1(); });
+      $('t1TogComm').addEventListener('click', function () { state.showComm = !state.showComm; syncTab1Btns(); updateTab1(); });
+
+      document.querySelectorAll('.eq-node').forEach(function (g) {
+        g.addEventListener('click', function () {
+          updateInspector(g.dataset.eq);
+          pushSoe('COMM', g.dataset.eq, 'info', 'INSPECT', EQ_INFO[g.dataset.eq].title + ' 인터페이스 인스펙터 조회');
+        });
+      });
+
+      // Tab 2 Controls
+      function syncTab2Btns() {
+        document.querySelectorAll('[data-t2-proto]').forEach(function (b) { b.classList.toggle('active-cyan', b.dataset.t2Proto === state.t2Proto); });
+        document.querySelectorAll('[data-t2-red]').forEach(function (b) { b.classList.toggle('active-ok', b.dataset.t2Red === state.t2Red); });
+        document.querySelectorAll('[data-t2-tgt]').forEach(function (b) { b.classList.toggle('active-violet', Number(b.dataset.t2Tgt) === state.t2Target); });
+      }
+      document.querySelectorAll('[data-t2-proto]').forEach(function (b) { b.addEventListener('click', function () { state.t2Proto = b.dataset.t2Proto; syncTab2Btns(); updateTab2(); }); });
+      document.querySelectorAll('[data-t2-red]').forEach(function (b) { b.addEventListener('click', function () { state.t2Red = b.dataset.t2Red; syncTab2Btns(); updateTab2(); }); });
+      document.querySelectorAll('[data-t2-tgt]').forEach(function (b) { b.addEventListener('click', function () { state.t2Target = Number(b.dataset.t2Tgt); syncTab2Btns(); updateTab2(); }); });
+      $('t2SlPoll').addEventListener('input', function () { state.t2Poll = Number(this.value); updateTab2(); });
+      $('t2SlLoad').addEventListener('input', function () { state.t2Load = Number(this.value); updateTab2(); });
+
+      document.querySelectorAll('[data-hw-sig]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          const sig = b.dataset.hwSig;
+          document.querySelectorAll('[data-hw-sig]').forEach(function (x) { x.classList.remove('active-err', 'active-cyan'); });
+          b.classList.add(HW_SIGS[sig].isHw ? 'active-err' : 'active-cyan');
+          updateHwWidget(sig);
+        });
+      });
+
+      // Tab 3 Drills & SOE Filter
+      document.querySelectorAll('[data-t3-drill]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const d = btn.dataset.t3Drill;
+          state.t3Drill = d;
+          document.querySelectorAll('[data-t3-drill]').forEach(function (b) { b.classList.remove('active-err', 'active-warn', 'active-ok'); });
+          const pnl = $('t3AlertBanner');
+          if (d === 'sign') {
+            btn.classList.add('active-err'); pnl.className = 'alert-panel err';
+            $('t3AlertTxt').textContent = '⚠️ [결함 1: 부호 규약 불일치!] EMS 충전(+) vs PCS 방전(+) 오매핑으로 양의 피드백 발산 발생 → 데이터맵 부호 통일 필수!';
+            $('t3AlertTag').textContent = 'SIGN ERROR'; $('t3AlertTag').className = 'badge badge-err mono';
+            $('t3WaveTag').textContent = '🚨 양의 피드백 발산!'; $('t3WaveTag').className = 'badge badge-err mono';
+            pushSoe('FAULT', 'EMS-PCS', 'err', 'SIGN-ERR', '부호 규약(Sign Convention) 불일치 → 폐루프 제어 발산!');
+          } else if (d === 'ptp') {
+            btn.classList.add('active-warn'); pnl.className = 'alert-panel warn';
+            $('t3AlertTxt').textContent = '⏱️ [결함 2: PTP/NTP 시각 동기화 누락!] IED·PCS·EMS 시계 3.4초 오차로 SOE 고장 순서 뒤바뀜 → IEEE 1588 PTP(<1ms) 필수!';
+            $('t3AlertTag').textContent = 'TIME DRIFT'; $('t3AlertTag').className = 'badge badge-warn mono';
+            $('t3WaveTag').textContent = '⚠️ SOE 타임스탬프 불일치'; $('t3WaveTag').className = 'badge badge-warn mono';
+            pushSoe('COMM', 'PTP-SYNC', 'warn', '3.4s ERR', '시각 동기화 누락(3.4초 오차) → SOE 고장 원인 분석 실패');
+          } else if (d === 'no') {
+            btn.classList.add('active-err'); pnl.className = 'alert-panel err';
+            $('t3AlertTxt').textContent = '🔴 [결함 3: 비상정지 A접점(NO) 오배선!] 제어선 단선 시 고장을 감지하지 못해 정지 실패(Fail-Unsafe) → 반드시 B접점(NC) Fail-Safe 배선!';
+            $('t3AlertTag').textContent = 'FAIL-UNSAFE'; $('t3AlertTag').className = 'badge badge-err mono';
+            $('t3WaveTag').textContent = '🚨 단선 미감지 (정지 실패)'; $('t3WaveTag').className = 'badge badge-err mono';
+            pushSoe('SAFETY', 'E-STOP', 'err', 'NO-FAULT', '비상정지 A접점(NO) 오배선 단선 미감지 → Fail-Safe 위반!');
+          } else {
+            btn.classList.add('active-ok'); pnl.className = 'alert-panel';
+            $('t3AlertTxt').textContent = '✅ [정상 iFAT/SAT] PTP(<1ms), 부호 통일, PRP 이중화, Hardwired NC E-STOP 검증을 모두 통과했습니다.';
+            $('t3AlertTag').textContent = 'iFAT/SAT PASS'; $('t3AlertTag').className = 'badge badge-ok mono';
+            $('t3WaveTag').textContent = '안정 추종 (오차 <0.5%)'; $('t3WaveTag').className = 'badge badge-ok mono';
+            pushSoe('SAFETY', 'iFAT/SAT', 'ok', 'PASS', '멀티벤더 통합 iFAT/SAT 전 항목 검증 통과');
+          }
+          drawTab3DrillCanvas();
+        });
+      });
+
+      document.querySelectorAll('[data-soe-f]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          state.soeFilter = btn.dataset.soeF;
+          document.querySelectorAll('[data-soe-f]').forEach(function (b) { b.classList.toggle('active-cyan', b === btn); });
+          renderSoeTable();
+        });
+      });
+
+      $('t3BtnClearSoe').addEventListener('click', function () {
+        state.soe = [];
+        renderSoeTable();
+        pushSoe('SAFETY', 'SOE', 'info', 'CLEAR', '1ms SOE 감사 로그 초기화');
+      });
+
+      // Tab 4 Checklist & Quiz Reset
+      $('t4BtnChkReset').addEventListener('click', function () {
+        state.chk = new Array(8).fill(false);
+        saveChecklist(state.chk);
+        renderChecklist();
+      });
+
+      $('t4BtnQuizReset').addEventListener('click', function () {
+        shuffleQuizOptions(QUIZ_DATA);
+        state.quiz = [null, null, null, null, null];
+        renderQuiz();
+      });
+
+      window.addEventListener('resize', function () {
+        resizeActiveCanvases();
+        if (state.activeTab === 'tab2') updateTab2();
+        else if (state.activeTab === 'tab3') drawTab3DrillCanvas();
+      });
+
+      // 초기 실행
+      pushSoe('COMM', 'INIT', 'ok', 'READY', '[시스템 통합(SI) 핵심] 주요 기자재 간 연계 구조 & SI 인터페이스 체험실 가동');
+      syncTab1Btns();
+      syncTab2Btns();
+      updateInspector('PPC');
+      updateHwWidget('estop');
+      renderChecklist();
+      renderQuiz();
+      resizeActiveCanvases();
+      updateTab1();
+      updateTab2();
+      requestAnimationFrame(mainLoop);
+    });
+  </script>
+</body>
+</html>
