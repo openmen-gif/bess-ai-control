@@ -1,0 +1,2095 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>📈 [고급 28] BESS 용량 보강(Augmentation: Overbuild vs DC/AC 증설) &amp; LTSA 자산관리 체험실</title>
+  <style>
+    /* =====================================================================
+     * 1. 다크/네이비 엔지니어링 대시보드 디자인 토큰 & 기본 리셋 (외부 CDN 0%)
+     * ===================================================================== */
+    :root {
+      --bg-page: #0b1120;
+      --bg-card: #111827;
+      --bg-panel: #1e293b;
+      --bg-soft: #0f172a;
+      --border: #334155;
+      --border-hi: #475569;
+
+      --text-main: #f8fafc;
+      --text-sub: #cbd5e1;
+      --text-muted: #94a3b8;
+
+      --cyan: #38bdf8;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --rose: #f43f5e;
+      --violet: #a855f7;
+
+      --radius-lg: 18px;
+      --radius-md: 12px;
+      --shadow-card: 0 12px 30px -8px rgba(0, 0, 0, 0.65);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Pretendard', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, -apple-system, sans-serif;
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      line-height: 1.55;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .container {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 14px 16px 56px;
+    }
+
+    /* =====================================================================
+     * 2. 상단 고정(Sticky) 히어로 헤더 & 글로벌 컨트롤 바
+     * ===================================================================== */
+    .sticky-header-wrap {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(11, 17, 32, 0.92);
+      backdrop-filter: blur(8px);
+      padding-top: 4px;
+      padding-bottom: 10px;
+      margin-bottom: 10px;
+      border-bottom: 1px solid rgba(51, 65, 85, 0.55);
+    }
+
+    .hero-header {
+      background: linear-gradient(135deg, #0f172a 0%, #111827 52%, #0c4a6e 100%);
+      border: 1.5px solid var(--border);
+      border-radius: 18px;
+      padding: 14px 18px;
+      box-shadow: var(--shadow-card);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .hero-left { display: flex; align-items: center; gap: 13px; }
+
+    .hero-icon {
+      width: 52px; height: 52px; border-radius: 15px;
+      background: linear-gradient(135deg, #0284c7, #10b981);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 26px; box-shadow: 0 6px 18px rgba(56, 189, 248, 0.36);
+      flex-shrink: 0;
+    }
+
+    .header-badges {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+      margin-bottom: 4px;
+    }
+
+    .module-pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 0.72rem; font-weight: 900;
+      padding: 2px 10px; border-radius: 999px;
+      background: rgba(56, 189, 248, 0.16);
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      color: var(--cyan);
+    }
+
+    .spec-pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 0.7rem; font-weight: 800;
+      padding: 2px 9px; border-radius: 999px;
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(16, 185, 129, 0.45);
+      color: #6ee7b7;
+    }
+
+    .hero-title {
+      font-size: clamp(1.0rem, 1.9vw, 1.35rem);
+      font-weight: 900; letter-spacing: -0.02em; color: #ffffff;
+    }
+
+    .hero-sub { font-size: 0.78rem; color: var(--text-sub); margin-top: 2px; }
+
+    .global-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+    .safety-pill {
+      background: rgba(16, 185, 129, 0.15);
+      border: 1.5px solid rgba(16, 185, 129, 0.5);
+      color: #6ee7b7;
+      padding: 7px 11px; border-radius: 11px;
+      font-size: 0.73rem; font-weight: 800;
+      display: inline-flex; align-items: center; gap: 5px;
+    }
+
+    .util-btn {
+      appearance: none; border: 1.5px solid var(--border-hi);
+      background: rgba(15, 23, 42, 0.86); color: #f8fafc;
+      font-family: inherit; font-size: 0.79rem; font-weight: 800;
+      padding: 8px 13px; border-radius: 11px; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px;
+      transition: all 0.15s ease;
+    }
+    .util-btn:hover { border-color: var(--cyan); background: rgba(56, 189, 248, 0.18); }
+    .util-btn.btn-csv {
+      background: rgba(16, 185, 129, 0.22);
+      border-color: rgba(16, 185, 129, 0.65);
+      color: #a7f3d0;
+    }
+    .util-btn.btn-csv:hover { background: rgba(16, 185, 129, 0.36); }
+
+    /* 인라인 토스트 알림 바 */
+    .toast-bar {
+      display: none;
+      margin-bottom: 12px;
+      padding: 10px 16px;
+      border-radius: 12px;
+      background: rgba(16, 185, 129, 0.16);
+      color: #6ee7b7;
+      border: 1.5px solid var(--emerald);
+      font-size: 0.82rem;
+      font-weight: 800;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .toast-bar.show { display: flex; }
+
+    /* =====================================================================
+     * 3. 4-Tab 네비게이션
+     * ===================================================================== */
+    .tab-bar {
+      display: grid; grid-template-columns: repeat(4, 1fr);
+      gap: 10px; margin-bottom: 16px;
+    }
+
+    .tab-btn {
+      appearance: none; background: var(--bg-card);
+      border: 1.8px solid var(--border); border-radius: 14px;
+      padding: 12px 10px; font-family: inherit;
+      font-size: 0.83rem; font-weight: 800; color: var(--text-sub);
+      cursor: pointer; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 3px;
+      text-align: center; line-height: 1.3;
+      transition: all 0.15s ease;
+    }
+    .tab-btn:hover { border-color: var(--cyan); color: #ffffff; transform: translateY(-1px); }
+    .tab-btn .tab-sub { font-size: 0.69rem; font-weight: 700; opacity: 0.85; }
+
+    .tab-btn.active-tab1 { background: linear-gradient(135deg, #0369a1, #0284c7); border-color: var(--cyan);    color: #ffffff; }
+    .tab-btn.active-tab2 { background: linear-gradient(135deg, #b45309, #d97706); border-color: var(--amber);   color: #ffffff; }
+    .tab-btn.active-tab3 { background: linear-gradient(135deg, #be123c, #e11d48); border-color: var(--rose);    color: #ffffff; }
+    .tab-btn.active-tab4 { background: linear-gradient(135deg, #047857, #059669); border-color: var(--emerald); color: #ffffff; }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* =====================================================================
+     * 4. 공통 카드, 컨트롤 바, 버튼, 배지, 슬라이더
+     * ===================================================================== */
+    .card {
+      background: var(--bg-card); border: 1.5px solid var(--border);
+      border-radius: var(--radius-lg); padding: 18px 20px;
+      box-shadow: var(--shadow-card); margin-bottom: 16px;
+    }
+
+    .card-head {
+      display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 10px; margin-bottom: 14px;
+    }
+
+    .card-title {
+      font-size: 1.03rem; font-weight: 900; color: #ffffff;
+      display: flex; align-items: center; gap: 8px;
+    }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 0.74rem; font-weight: 800; padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.14); color: var(--cyan);
+      border: 1.5px solid rgba(56, 189, 248, 0.45);
+    }
+    .badge-ok     { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.5); }
+    .badge-warn   { background: rgba(245, 158, 11, 0.16); color: #fcd34d; border-color: rgba(245, 158, 11, 0.5); }
+    .badge-err    { background: rgba(244, 63, 94, 0.18);  color: #fda4af; border-color: rgba(244, 63, 94, 0.55); }
+    .badge-violet { background: rgba(168, 85, 247, 0.18); color: #ddd6fe; border-color: rgba(168, 85, 247, 0.5); }
+
+    .ctrl-bar {
+      display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 10px;
+      padding: 11px 14px; background: var(--bg-panel);
+      border: 1.5px solid var(--border); border-radius: 14px;
+      margin-bottom: 12px;
+    }
+
+    .ctrl-group { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+    .ctrl-label { font-size: 0.75rem; font-weight: 900; color: var(--text-muted); margin-right: 2px; }
+
+    .btn-pill {
+      appearance: none; border: 1.5px solid var(--border-hi);
+      background: var(--bg-soft); color: var(--text-sub);
+      font-family: inherit; font-size: 0.78rem; font-weight: 800;
+      padding: 8px 12px; border-radius: 10px; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px;
+      transition: all 0.14s ease;
+    }
+    .btn-pill:hover { border-color: var(--cyan); color: #ffffff; transform: translateY(-1px); }
+    .btn-pill.active-cyan   { background: rgba(56, 189, 248, 0.22); border-color: var(--cyan);    color: #e0f2fe; }
+    .btn-pill.active-ok     { background: rgba(16, 185, 129, 0.22); border-color: var(--emerald); color: #d1fae5; }
+    .btn-pill.active-amber  { background: rgba(245, 158, 11, 0.22); border-color: var(--amber);   color: #fef3c7; }
+    .btn-pill.active-err    { background: rgba(244, 63, 94, 0.24);  border-color: var(--rose);    color: #ffe4e6; }
+    .btn-pill.active-violet { background: rgba(168, 85, 247, 0.24); border-color: var(--violet);  color: #ede9fe; }
+    .btn-pill.btn-inject {
+      background: linear-gradient(135deg, #ea580c, #e11d48);
+      border-color: #fb7185; color: #ffffff;
+    }
+    .btn-pill.btn-run {
+      background: linear-gradient(135deg, #0284c7, #10b981);
+      border-color: #34d399; color: #ffffff;
+    }
+
+    .sliders-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 12px; }
+    .sliders-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px; }
+
+    .slider-card {
+      background: var(--bg-panel); border: 1.5px solid var(--border);
+      border-radius: 13px; padding: 10px 12px;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .slider-head {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 0.74rem; font-weight: 800; color: var(--text-sub); gap: 4px;
+    }
+    .slider-head strong { color: var(--cyan); font-size: 0.84rem; white-space: nowrap; }
+    .slider-card input[type="range"] { width: 100%; height: 7px; cursor: pointer; accent-color: var(--cyan); }
+
+    /* =====================================================================
+     * 5. SVG 무대, KPI, 캔버스, 투명 수식 로그
+     * ===================================================================== */
+    .svg-stage {
+      width: 100%; border-radius: 16px; border: 1.8px solid var(--border);
+      background: #080d18; overflow: hidden; padding: 6px; margin-bottom: 12px;
+    }
+    .svg-stage svg { width: 100%; height: auto; display: block; user-select: none; }
+
+    .kpi-5-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 12px; margin-bottom: 14px; }
+    .kpi-4-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 10px; margin-bottom: 14px; }
+    .kpi-card {
+      background: var(--bg-panel); border: 1.5px solid var(--border);
+      border-radius: 13px; padding: 11px 13px;
+      display: flex; flex-direction: column; gap: 3px;
+    }
+    .kpi-lbl { font-size: 0.7rem; font-weight: 800; color: var(--text-muted); }
+    .kpi-val { font-size: 0.96rem; font-weight: 900; color: #ffffff; }
+    .kpi-sub { font-size: 0.69rem; font-weight: 700; color: var(--text-sub); }
+
+    .grid-2-equal { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+
+    .canvas-card {
+      background: var(--bg-panel); border: 1.5px solid var(--border);
+      border-radius: 15px; padding: 12px 14px;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .canvas-head {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 8px; font-size: 0.83rem; font-weight: 900; color: #ffffff;
+    }
+    .canvas-wrap {
+      width: 100%; height: 280px;
+      background: #080d18; border-radius: 11px; overflow: hidden;
+      border: 1px solid #334155;
+    }
+    .canvas-wrap canvas { width: 100%; height: 100%; display: block; }
+
+    .log-box {
+      background: #080d18; color: #e2e8f0;
+      border: 1.5px solid var(--border); border-radius: 15px;
+      padding: 14px 16px; font-size: 0.79rem; line-height: 1.62;
+      margin-top: 12px;
+    }
+    .log-title {
+      color: var(--cyan); font-size: 0.86rem; font-weight: 900;
+      margin-bottom: 8px; display: flex; flex-wrap: wrap;
+      justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .log-row {
+      padding: 7px 11px; border-radius: 8px;
+      background: rgba(255, 255, 255, 0.04);
+      border-left: 3.5px solid var(--cyan); margin-bottom: 6px;
+    }
+    .log-row:last-child { margin-bottom: 0; }
+    .log-row strong { color: #fde047; }
+    .log-row.ok   { border-left-color: var(--emerald); background: rgba(16, 185, 129, 0.12); }
+    .log-row.warn { border-left-color: var(--amber);   background: rgba(245, 158, 11, 0.12); }
+    .log-row.err  { border-left-color: var(--rose);    background: rgba(244, 63, 94, 0.15); }
+
+    /* =====================================================================
+     * 6. TAB 3: 드릴 카드, 경보 배너, 병행 안전 & 1ms SOE 로그
+     * ===================================================================== */
+    .drill-4-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 12px; }
+    .drill-card {
+      appearance: none; text-align: left; cursor: pointer;
+      background: var(--bg-panel); border: 1.8px solid var(--border);
+      border-radius: 13px; padding: 12px 13px; font-family: inherit;
+      display: flex; flex-direction: column; gap: 4px;
+      transition: all 0.15s ease;
+    }
+    .drill-card:hover { border-color: var(--cyan); transform: translateY(-1px); }
+    .drill-card.active-err  { background: rgba(244, 63, 94, 0.16);  border-color: var(--rose); }
+    .drill-card.active-warn { background: rgba(245, 158, 11, 0.16); border-color: var(--amber); }
+    .drill-card.active-ok   { background: rgba(16, 185, 129, 0.16); border-color: var(--emerald); }
+    .drill-tag { font-size: 0.69rem; font-weight: 900; color: var(--amber); }
+    .drill-title { font-size: 0.82rem; font-weight: 900; color: #ffffff; line-height: 1.35; }
+    .drill-desc { font-size: 0.71rem; color: var(--text-sub); line-height: 1.4; }
+
+    .alert-panel {
+      background: #080d18; border: 1.6px solid var(--emerald);
+      border-radius: 13px; padding: 11px 15px; margin-bottom: 12px;
+      font-size: 0.83rem; font-weight: 800; color: #a7f3d0;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+    }
+    .alert-panel.warn { border-color: var(--amber); background: rgba(245, 158, 11, 0.14); color: #fef3c7; }
+    .alert-panel.err  { border-color: var(--rose);  background: rgba(244, 63, 94, 0.18);  color: #fecdd3; }
+
+    .safety-split { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; margin-bottom: 16px; }
+    .safety-card {
+      border-radius: 14px; padding: 15px 17px;
+      border: 1.8px solid var(--border); font-size: 0.81rem; line-height: 1.58;
+    }
+    .safety-card.equip { border-color: rgba(56, 189, 248, 0.5); background: rgba(56, 189, 248, 0.08); color: #e0f2fe; }
+    .safety-card.human { border-color: rgba(16, 185, 129, 0.5); background: rgba(16, 185, 129, 0.08); color: #d1fae5; }
+    .safety-card h4 { font-size: 0.94rem; font-weight: 900; margin-bottom: 8px; }
+    .safety-card ul { padding-left: 17px; display: flex; flex-direction: column; gap: 6px; }
+
+    .soe-card {
+      background: #080d18; color: #e2e8f0;
+      border: 1.6px solid var(--border); border-radius: 15px; overflow: hidden;
+    }
+    .soe-head {
+      padding: 10px 14px; background: var(--bg-panel); border-bottom: 1px solid var(--border);
+      font-size: 0.82rem; font-weight: 900; color: var(--cyan);
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .soe-wrap { max-height: 245px; overflow: auto; }
+    .soe-table { width: 100%; border-collapse: collapse; min-width: 600px; font-size: 0.74rem; }
+    .soe-table th, .soe-table td { padding: 7px 11px; border-bottom: 1px solid rgba(51, 65, 85, 0.75); text-align: left; }
+    .soe-table th { background: #0f172a; color: #94a3b8; position: sticky; top: 0; font-weight: 800; }
+    .sev-pill { display: inline-block; padding: 2px 7px; border-radius: 6px; font-weight: 900; font-size: 0.67rem; color: #fff; }
+    .sev-ok   { background: #059669; }
+    .sev-info { background: #0284c7; }
+    .sev-warn { background: #d97706; }
+    .sev-err  { background: #e11d48; }
+
+    /* =====================================================================
+     * 7. TAB 4: 비교표, 체크리스트 & 5문제 퀴즈
+     * ===================================================================== */
+    .table-wrap { width: 100%; overflow-x: auto; border-radius: 14px; border: 1.5px solid var(--border); margin-bottom: 14px; }
+    .table-wrap:last-child { margin-bottom: 0; }
+    .comp-table { width: 100%; border-collapse: collapse; min-width: 840px; font-size: 0.81rem; }
+    .comp-table th, .comp-table td { padding: 10px 12px; border-bottom: 1px solid #1e293b; text-align: left; vertical-align: top; }
+    .comp-table th { background: var(--bg-panel); font-weight: 900; color: var(--cyan); }
+    .comp-table tr:nth-child(even) td { background: rgba(255, 255, 255, 0.02); }
+    .comp-table tr:last-child td { border-bottom: none; }
+
+    .prog-track { width: 100%; height: 14px; border-radius: 999px; background: #1e293b; overflow: hidden; margin-bottom: 14px; }
+    .prog-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, var(--cyan), var(--emerald)); transition: width 0.25s ease; }
+
+    .chk-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; }
+    .chk-item {
+      display: flex; align-items: flex-start; gap: 9px;
+      padding: 10px 12px; border-radius: 12px;
+      background: var(--bg-panel); border: 1.5px solid var(--border);
+      font-size: 0.8rem; color: var(--text-sub); cursor: pointer;
+    }
+    .chk-item input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--emerald); flex-shrink: 0; }
+    .chk-item.done { background: rgba(16, 185, 129, 0.14); border-color: var(--emerald); color: #a7f3d0; font-weight: 700; }
+
+    .quiz-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+    .quiz-card {
+      background: var(--bg-panel); border: 1.5px solid var(--border);
+      border-radius: 16px; padding: 15px;
+      display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+    }
+    .quiz-card.span-2 { grid-column: span 2; }
+    .quiz-q { font-size: 0.9rem; font-weight: 800; line-height: 1.48; color: #ffffff; }
+    .quiz-opts { display: flex; flex-direction: column; gap: 7px; }
+    .quiz-opt {
+      appearance: none; width: 100%; text-align: left;
+      padding: 9px 12px; border-radius: 10px;
+      border: 1.5px solid #475569; background: #0f172a;
+      color: #e2e8f0; font-family: inherit; font-size: 0.81rem; font-weight: 700; cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .quiz-opt:hover:not(:disabled) { border-color: var(--cyan); background: rgba(56, 189, 248, 0.15); }
+    .quiz-opt.correct { background: rgba(16, 185, 129, 0.22); border-color: var(--emerald); color: #a7f3d0; }
+    .quiz-opt.wrong   { background: rgba(244, 63, 94, 0.22);  border-color: var(--rose);    color: #fecaca; }
+    .quiz-fb { display: none; font-size: 0.79rem; font-weight: 600; padding: 9px 12px; border-radius: 10px; }
+    .quiz-fb.show { display: block; }
+    .quiz-fb.ok { background: rgba(16, 185, 129, 0.15); color: #6ee7b7; border: 1.5px solid rgba(16, 185, 129, 0.45); }
+    .quiz-fb.no { background: rgba(244, 63, 94, 0.15);  color: #fda4af; border: 1.5px solid rgba(244, 63, 94, 0.45); }
+    .quiz-footer {
+      margin-top: 14px; padding: 14px 18px; border-radius: 14px;
+      background: var(--bg-panel); border: 1.5px solid var(--border);
+      display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 10px; font-size: 0.92rem; font-weight: 900; color: #fde047;
+    }
+
+    @media (max-width: 1180px) {
+      .kpi-5-grid, .sliders-5 { grid-template-columns: repeat(3, 1fr); }
+      .kpi-4-grid, .drill-4-grid { grid-template-columns: repeat(2, 1fr); }
+      .grid-2-equal, .sliders-3 { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 780px) {
+      .tab-bar, .kpi-4-grid, .drill-4-grid, .safety-split, .chk-grid, .quiz-grid { grid-template-columns: 1fr; }
+      .quiz-card.span-2 { grid-column: span 1; }
+      .kpi-5-grid, .sliders-5 { grid-template-columns: repeat(2, 1fr); }
+    }
+      /* 공통 모바일 방어 블록 */
+    html, body { max-width: 100%; overflow-x: hidden; }
+    *, *::before, *::after { box-sizing: border-box; }
+    .container, .card, .tab-panel, .slider-card, .kpi-card, .canvas-card, .safety-card, .quiz-card, .drill-card, .chk-item, .alert-panel, .log-box, .soe-card { min-width: 0; }
+    svg, canvas { max-width: 100%; }
+    .table-wrap, .soe-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .education-note { padding: 12px; margin: 12px 0; border: 1px solid #f59e0b; border-radius: 10px; background: #fffbeb; color: #78350f; font-size: .85rem; line-height: 1.6; overflow-wrap: anywhere; }
+    @media (max-width: 640px) { .container { padding: 10px 10px 36px; } .slider-head { flex-wrap: wrap; } .ctrl-bar, .ctrl-group, .card-head, .canvas-head, .log-title, .soe-head, .header-badges, .global-controls { flex-wrap: wrap; } .badge, .btn-pill, .module-pill, .spec-pill, .safety-pill { white-space: normal; } }
+    @media (max-width: 480px) { .hero-title { font-size: 1rem; } .kpi-5-grid, .kpi-4-grid, .sliders-5 { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+<!-- 기준일자: 2026-12-03 · 기준 커밋: 499228c2 -->
+<aside class="education-note">교육용 단순화: 열화는 SOH = 1 − 0.022√t·e^(0.045·(T−25)) − 0.000145·(누적 사이클)^0.8 로 계산한 예시 모델입니다(25 °C·연 365회면 20년차 72.3 %). 실제 LFP 셀의 사이클 수명과 수명말(EOL, 보통 초기 용량의 70~80 %) 기준은 제조사 보증 곡선을 따릅니다. 배터리 160 $/kWh·PCS·변압기·BOP 95 $/kWh·O&amp;M 설치 용량 1 MWh당 연 8 k$·용량 미달 LD 1 MWh당 연 45 k$ 는 비교를 위한 대표값입니다. 원본은 O&amp;M 을 Overbuild 3.2 M$·DC 3.5 M$ 로 고정해 설치량이 25 % 많은 Overbuild 의 운영비가 더 적게 나왔고, 첫 화면 표기(DC 최적·미달 0년)와 실제 계산(Overbuild 최저·DC 미달 1년)이 어긋났습니다. O&amp;M 을 설치 용량 비례로, DC·AC 의 초기 설치를 440 → 450 MWh 로 고쳐 기본값에서 DC 증설이 167.7 M$ 로 가장 낮습니다. 금리 4 %·가격 하락 0 % 처럼 미래 투자가 덜 할인되면 Overbuild 가 더 낮아질 수 있습니다. Overbuild +38 % 는 20년차 399.1 MWh 로 계약 하한에 0.9 MWh 모자랍니다(+40 % 면 충족). 탭 2 는 순환전류가 퓨즈 정격 400 A 를 넘으면 바로 용단으로 표시하지만, 실제 퓨즈는 I²t 시간-전류 특성을 따라 정격의 1.5배 안팎에서는 수 분~수 시간 뒤에야 동작할 수 있습니다(gPV 퓨즈의 규약 용단 전류가 정격의 1.45배). 그보다 직접적인 위험은 같은 전류가 구형 랙에 정격을 넘는 충전 C-rate(584 A ≈ 2.1 C)를 거는 것입니다. 랙 내부저항·발열식·600 A 용착 한계·Pre-charge 2.5 Ω 은 예시값입니다. LTSA 보증 수치(가용률 97~98.5 %·RTE 85~88 %·연 365사이클)와 LD 단가는 공개 계약 관행 범위의 예시이고, 사이클 한도를 넘으면 실제 계약은 보증 전부 무효보다 초과분만큼 보증 용량을 깎거나 보증 곡선을 다시 정하는 경우가 많습니다. 증설분의 세제혜택(ITC 등) 적격 여부는 관할 세법과 설비 구성에 따라 달라 따로 확인해야 합니다. SOE 시각은 브라우저 시계 기준입니다.</aside>
+  <div class="container">
+    <!-- ================================================================= -->
+    <!-- 상단 고정(Sticky) 히어로 헤더 & 글로벌 컨트롤 -->
+    <!-- ================================================================= -->
+    <div class="sticky-header-wrap">
+      <header class="hero-header">
+        <div class="hero-left">
+          <div class="hero-icon" aria-hidden="true">📈</div>
+          <div>
+            <div class="header-badges">
+              <span class="module-pill">[고급 심화 28]</span>
+              <span class="spec-pill mono">100MW / 400MWh · 20-Yr TCO &amp; LTSA Asset Mgmt</span>
+            </div>
+            <h1 class="hero-title">📈 [고급 28] BESS 용량 보강(Augmentation: Overbuild vs DC/AC 증설) &amp; LTSA 자산관리 체험실</h1>
+            <p class="hero-sub">20년 SOH 열화 &amp; 3대 보강 TCO 비교 · 신·구 랙 DC 병렬 순환전류 &amp; 스트링 분리 · LTSA LD &amp; 활선 SIMOPS 병행 안전</p>
+          </div>
+        </div>
+        <div class="global-controls">
+          <span class="safety-pill">🛡️ 장비 보호 + 👷 사람 안전 병행 보호</span>
+          <button id="btnExportCsv" type="button" class="util-btn btn-csv">📥 SOE CSV 내보내기</button>
+          <button id="btnResetAll" type="button" class="util-btn">🔄 초기화</button>
+        </div>
+      </header>
+    </div>
+
+    <!-- 인라인 알림 토스트 -->
+    <div id="toastBar" class="toast-bar" role="status" aria-live="polite">
+      <span id="toastMsg">📥 BESS 용량 보강 &amp; LTSA 1ms SOE 감사 로그 CSV 파일을 다운로드했습니다.</span>
+      <button id="btnCloseToast" type="button" class="util-btn" style="padding:4px 10px; font-size:0.74rem;">닫기</button>
+    </div>
+
+    <!-- 4-Tab 네비게이션 -->
+    <nav class="tab-bar" role="tablist" aria-label="BESS 용량 보강 및 LTSA 자산관리 탭">
+      <button type="button" class="tab-btn active-tab1" role="tab" aria-selected="true" data-tab="tab1">
+        <span>📈 1. SOH 열화 &amp; 3대 보강 전략</span>
+        <span class="tab-sub">Overbuild · DC 증설 · AC 증설 · TCO</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab2">
+        <span>⚡ 2. 신·구 랙 병렬 &amp; 순환전류</span>
+        <span class="tab-sub">ΔV 순환전류 · 400A 퓨즈 · DC-DC 분리</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab3">
+        <span>🛡️ 3. LTSA · SIMOPS 안전 &amp; SOE</span>
+        <span class="tab-sub">LD 계산기 · 4종 드릴 · 1ms 감사로그</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab4">
+        <span>📊 4. 비교표 · LTSA 기준 · 퀴즈</span>
+        <span class="tab-sub">3대 전략 8대비교 · 8항목 · 5문제</span>
+      </button>
+    </nav>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 1] 📈 SOH 열화 & 3대 보강 전략 (Overbuild vs DC/AC 증설) -->
+    <!-- ================================================================= -->
+    <section id="tab1" class="tab-panel active">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">📈 1. 20년 SOH 열화 &amp; 3대 용량 보강 전략 (100MW / 400MWh 기준)</h2>
+          <span id="t1TopBadge" class="badge badge-ok mono">✅ 계약 용량 충족 (20년 TCO $167.7M · 최저: DC 증설)</span>
+        </div>
+
+        <!-- 4 Presets + Knee-Point Trigger -->
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <button type="button" class="btn-pill" data-t1-pre="overbuild">1) Day-1 Overbuild (+38% 초기 과설계)</button>
+            <button type="button" class="btn-pill active-ok" data-t1-pre="dc">2) DC 증설 (5·10·15년차 랙/컨테이너 추가)</button>
+            <button type="button" class="btn-pill" data-t1-pre="ac">3) AC 증설 (6·12년차 신규 PCS+변압기+배터리)</button>
+            <button type="button" class="btn-pill" data-t1-pre="knee">4) 고강도 사이클(500회) &amp; 7년차 Knee-Point 스트레스</button>
+          </div>
+          <div class="ctrl-group">
+            <button id="t1BtnKnee" type="button" class="btn-pill">⚡ 7년차 열화 가속(Knee-Point) 주입: OFF</button>
+          </div>
+        </div>
+
+        <!-- Strategy Selector -->
+        <div class="ctrl-bar" style="background:var(--bg-soft);">
+          <div class="ctrl-group">
+            <span class="ctrl-label">보강 전략 선택:</span>
+            <button type="button" class="btn-pill" data-t1-strat="OVERBUILD">Day-1 Overbuild (초기 과설계)</button>
+            <button type="button" class="btn-pill active-cyan" data-t1-strat="DC">DC Augmentation (5·10·15년차)</button>
+            <button type="button" class="btn-pill" data-t1-strat="AC">AC Augmentation (6·12년차)</button>
+          </div>
+          <span class="mono" style="font-size:0.74rem; color:var(--text-muted);">계약 보장 용량: 400 MWh (20년) · 배터리 학습곡선 &amp; WACC 현재가치 반영</span>
+        </div>
+
+        <!-- 5 Sliders -->
+        <div class="sliders-5">
+          <div class="slider-card">
+            <div class="slider-head"><span>🔄 연간 사이클 수 (200~600)</span><strong id="t1ValCyc" class="mono">365 회/년</strong></div>
+            <input id="t1SlCyc" type="range" min="200" max="600" step="5" value="365" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>🌡️ 셀 운전온도 (15~40 °C)</span><strong id="t1ValTemp" class="mono">25 °C</strong></div>
+            <input id="t1SlTemp" type="range" min="15" max="40" step="1" value="25" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>📉 배터리 가격하락률 (0~10%/yr)</span><strong id="t1ValDrop" class="mono">5.0 %/yr</strong></div>
+            <input id="t1SlDrop" type="range" min="0" max="10" step="0.5" value="5" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>🏦 할인율 WACC (4~12 %)</span><strong id="t1ValWacc" class="mono">7.5 %</strong></div>
+            <input id="t1SlWacc" type="range" min="40" max="120" step="5" value="75" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>📦 초기 과설계율 (10~50 %)</span><strong id="t1ValOb" class="mono">+38 %</strong></div>
+            <input id="t1SlOb" type="range" min="10" max="50" step="2" value="38" />
+          </div>
+        </div>
+
+        <!-- 60fps SVG Site Layout Diagram -->
+        <div class="svg-stage">
+          <svg id="svgTab1Site" viewBox="0 0 980 235" xmlns="http://www.w3.org/2000/svg">
+            <rect x="8" y="8" width="964" height="219" rx="12" fill="#080d18" stroke="#334155" stroke-width="1.6" />
+
+            <!-- 1. Existing 100MW Substation / POI -->
+            <rect x="22" y="42" width="146" height="150" rx="11" fill="#1e293b" stroke="#38bdf8" stroke-width="2.2" />
+            <text x="95" y="68" text-anchor="middle" fill="#38bdf8" font-size="9.4" font-weight="900">⚡ 100MW 변전소</text>
+            <text x="95" y="96" text-anchor="middle" fill="#ffffff" font-size="11.5" font-weight="900" class="mono">154kV POI</text>
+            <text x="95" y="128" text-anchor="middle" fill="#6ee7b7" font-size="8.4" font-weight="900" class="mono">계약: 400 MWh</text>
+            <text x="95" y="156" text-anchor="middle" fill="#94a3b8" font-size="7.8" font-weight="800">20년 장기 운전</text>
+
+            <line x1="168" y1="117" x2="220" y2="117" stroke="#38bdf8" stroke-width="5" />
+
+            <!-- 2. Existing BESS Blocks (4 Blocks with live SOH bars) -->
+            <rect x="220" y="34" width="276" height="166" rx="11" fill="#1e293b" stroke="#10b981" stroke-width="2.2" />
+            <text x="358" y="56" text-anchor="middle" fill="#6ee7b7" font-size="9.4" font-weight="900">🔋 기존 BESS 블록 (Day-1 설치분)</text>
+            <g id="t1SvgExistBlocks"></g>
+            <text id="t1SvgExistSoh" x="358" y="186" text-anchor="middle" fill="#fde047" font-size="8.8" font-weight="900" class="mono">20년차 잔존 SOH: 72.3%</text>
+
+            <!-- 3. Reserved DC Spare Pads (Glows in DC Aug mode) -->
+            <line id="t1LnDcPad" x1="496" y1="117" x2="532" y2="117" stroke="#38bdf8" stroke-width="4" stroke-dasharray="5 3" />
+            <rect id="t1BoxDcPad" x="532" y="34" width="194" height="166" rx="11" fill="#0f172a" stroke="#38bdf8" stroke-width="2.2" />
+            <text x="629" y="56" text-anchor="middle" fill="#38bdf8" font-size="9.2" font-weight="900">📦 DC 증설 예비 패드</text>
+            <g id="t1SvgDcPads"></g>
+            <text id="t1SvgDcNote" x="629" y="186" text-anchor="middle" fill="#38bdf8" font-size="8.2" font-weight="900" class="mono">5·10·15년차 랙/컨테이너 증설</text>
+
+            <!-- 4. Reserved AC Expansion Pad (Glows in AC Aug mode) -->
+            <line id="t1LnAcPad" x1="726" y1="117" x2="762" y2="117" stroke="#a855f7" stroke-width="4" stroke-dasharray="5 3" />
+            <rect id="t1BoxAcPad" x="762" y="34" width="194" height="166" rx="11" fill="#0f172a" stroke="#475569" stroke-width="2" />
+            <text x="859" y="56" text-anchor="middle" fill="#ddd6fe" font-size="9.2" font-weight="900">🏭 AC 증설 독립 블록</text>
+            <g id="t1SvgAcPads"></g>
+            <text id="t1SvgAcNote" x="859" y="186" text-anchor="middle" fill="#94a3b8" font-size="8.2" font-weight="900" class="mono">신규 PCS+변압기+배터리</text>
+
+            <!-- 60fps Energy Flow Particles -->
+            <g id="t1SiteFx"></g>
+          </svg>
+        </div>
+
+        <!-- 5 KPI Cards -->
+        <div class="kpi-5-grid mono">
+          <div class="kpi-card">
+            <span class="kpi-lbl">1. 20년 최저 실효용량</span>
+            <span id="t1KpiMinE" class="kpi-val" style="color:var(--emerald);">408.0 MWh</span>
+            <span class="kpi-sub">계약 하한 400 MWh</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">2. 계약 미달 연수</span>
+            <span id="t1KpiShort" class="kpi-val" style="color:var(--emerald);">0 년</span>
+            <span class="kpi-sub">미달 시 연간 LD 발생</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">3. 20년 TCO 현재가치</span>
+            <span id="t1KpiTco" class="kpi-val" style="color:var(--cyan);">$167.7 M</span>
+            <span id="t1KpiTcoSub" class="kpi-sub">WACC 7.5% 할인 기준</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">4. 보강 LCOS 기여</span>
+            <span id="t1KpiLcos" class="kpi-val" style="color:var(--amber);">+$3.8 /MWh</span>
+            <span class="kpi-sub">20년 총 방전량 기준</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">5. 20년차 잔존 SOH</span>
+            <span id="t1KpiSoh20" class="kpi-val" style="color:var(--violet);">72.3 %</span>
+            <span id="t1KpiKneeSub" class="kpi-sub">기존 Day-1 블록 기준</span>
+          </div>
+        </div>
+
+        <!-- Dual Canvases -->
+        <div class="grid-2-equal">
+          <div class="canvas-card">
+            <div class="canvas-head">
+              <span>📈 Canvas 1: 20년 실효 용량 &amp; 톱니(Sawtooth) 보강 곡선 vs 계약 하한선(400MWh)</span>
+              <span id="t1SawTag" class="badge badge-ok mono">전 기간 400MWh 충족</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="cvTab1Saw"></canvas>
+            </div>
+          </div>
+
+          <div class="canvas-card">
+            <div class="canvas-head">
+              <span>💰 Canvas 2: 3대 전략 20년 할인 TCO ($M) 분해 비교 (초기 · 보강 · O&amp;M · 미달 LD)</span>
+              <span id="t1BestTcoTag" class="badge badge-ok mono">최저 TCO: DC 증설 ($167.7M)</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="cvTab1Tco"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Step-by-Step Math & Analogy Log -->
+        <div class="log-box mono">
+          <div class="log-title">
+            <span>🧮 달력+사이클 열화 수식 (SOH = 1 − k_cal√t·e^(αΔT) − k_cyc·N^0.8) · PV 할인 &amp; 타이어 비유</span>
+          </div>
+          <div id="t1MathLog"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 2] ⚡ 신·구 랙 DC 병렬 연결 · 순환전류 & 스트링 아키텍처 -->
+    <!-- ================================================================= -->
+    <section id="tab2" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">⚡ 2. 신·구 랙 DC 병렬 연결 · 순환전류(Circulating Current) &amp; 스트링 아키텍처</h2>
+          <span id="t2TopBadge" class="badge badge-err mono">🚨 400A DC 퓨즈 용단 위험! (I_circ = 584 A)</span>
+        </div>
+
+        <!-- 4 Presets + Action Buttons -->
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <button type="button" class="btn-pill active-err" data-t2-pre="unbal">1) 미밸런싱 직접 병렬 (ΔV=45V 위험)</button>
+            <button type="button" class="btn-pill" data-t2-pre="match">2) 사전 전압 매칭 후 투입 (ΔV=1.5V 안전)</button>
+            <button type="button" class="btn-pill" data-t2-pre="dcdc">3) DC-DC 컨버터 / 스트링 PCS 독립 제어 (최적)</button>
+            <button type="button" class="btn-pill" data-t2-pre="load1c">4) 1C 고부하 방전 중 신형 랙 전류 쏠림</button>
+          </div>
+          <div class="ctrl-group">
+            <button id="t2BtnClose" type="button" class="btn-pill btn-run">🔌 신규 랙 DC 컨택터 투입 (Close)</button>
+            <button id="t2BtnReset" type="button" class="btn-pill">🔄 리셋</button>
+          </div>
+        </div>
+
+        <!-- Architecture Toggles -->
+        <div class="ctrl-bar" style="background:var(--bg-soft);">
+          <div class="ctrl-group">
+            <button id="t2BtnDcdc" type="button" class="btn-pill">⚡ DC-DC 컨버터 / 스트링 분리 적용: OFF</button>
+            <button id="t2BtnPrechg" type="button" class="btn-pill">🛡️ Pre-charge(초기충전) 저항 회로: OFF</button>
+          </div>
+          <span class="mono" style="font-size:0.74rem; color:var(--text-muted);">DC 1500V 공유 모선 · 랙 퓨즈 정격 400A · 컨택터 용착 한계 600A</span>
+        </div>
+
+        <!-- 3 Sliders -->
+        <div class="sliders-3">
+          <div class="slider-card">
+            <div class="slider-head"><span>🔋 기존 구형 랙 SOH (60 ~ 90 %)</span><strong id="t2ValSoh" class="mono">75 % (R_old 55mΩ)</strong></div>
+            <input id="t2SlSoh" type="range" min="60" max="90" step="1" value="75" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>⚡ 초기 전압차 ΔV (0 ~ 60 V)</span><strong id="t2ValDv" class="mono">45.0 V</strong></div>
+            <input id="t2SlDv" type="range" min="0" max="60" step="0.5" value="45" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>🏭 PCS 방전 부하율 (0 ~ 100 %)</span><strong id="t2ValLoad" class="mono">50 %</strong></div>
+            <input id="t2SlLoad" type="range" min="0" max="100" step="5" value="50" />
+          </div>
+        </div>
+
+        <!-- 60fps SVG Circuit Diagram -->
+        <div class="svg-stage">
+          <svg id="svgTab2Circ" viewBox="0 0 980 235" xmlns="http://www.w3.org/2000/svg">
+            <rect x="8" y="8" width="964" height="219" rx="12" fill="#080d18" stroke="#334155" stroke-width="1.6" />
+
+            <!-- Common DC Bus (Vertical x=680) -->
+            <line x1="680" y1="36" x2="680" y2="198" stroke="#f59e0b" stroke-width="7" stroke-linecap="round" />
+            <text x="680" y="26" text-anchor="middle" fill="#fde047" font-size="9" font-weight="900" class="mono">DC 1500V 모선</text>
+
+            <!-- Top Branch: Old Rack (y=72) -->
+            <rect x="28" y="34" width="210" height="76" rx="10" fill="#1e293b" stroke="#f59e0b" stroke-width="2.2" />
+            <text x="133" y="56" text-anchor="middle" fill="#fcd34d" font-size="9.4" font-weight="900">🔋 기존 구형 랙 (Old Rack)</text>
+            <text id="t2SvgOldMeta" x="133" y="78" text-anchor="middle" fill="#ffffff" font-size="9.2" font-weight="900" class="mono">SOH 75% · R=55mΩ</text>
+            <text id="t2SvgOldV" x="133" y="98" text-anchor="middle" fill="#94a3b8" font-size="8.4" font-weight="800" class="mono">V_old = 1,305.0 V</text>
+            <line x1="238" y1="72" x2="680" y2="72" stroke="#f59e0b" stroke-width="4.5" />
+            <!-- Old Fuse & Contactor -->
+            <rect x="330" y="58" width="76" height="28" rx="6" fill="#0f172a" stroke="#10b981" stroke-width="1.8" />
+            <text x="368" y="76" text-anchor="middle" fill="#6ee7b7" font-size="8.2" font-weight="900" class="mono">400A 퓨즈</text>
+            <rect x="466" y="58" width="84" height="28" rx="6" fill="#064e3b" stroke="#10b981" stroke-width="1.8" />
+            <text x="508" y="76" text-anchor="middle" fill="#ffffff" font-size="8.2" font-weight="900" class="mono">컨택터 ON</text>
+
+            <!-- Bottom Branch: New Rack (y=164) -->
+            <rect x="28" y="126" width="210" height="76" rx="10" fill="#1e293b" stroke="#38bdf8" stroke-width="2.2" />
+            <text x="133" y="148" text-anchor="middle" fill="#38bdf8" font-size="9.4" font-weight="900">✨ 신규 증설 랙 (New Rack)</text>
+            <text id="t2SvgNewMeta" x="133" y="170" text-anchor="middle" fill="#ffffff" font-size="9.2" font-weight="900" class="mono">SOH 100% · R=22mΩ</text>
+            <text id="t2SvgNewV" x="133" y="190" text-anchor="middle" fill="#38bdf8" font-size="8.4" font-weight="800" class="mono">V_new = 1,350.0 V</text>
+            <line id="t2LnNew" x1="238" y1="164" x2="680" y2="164" stroke="#38bdf8" stroke-width="4.5" />
+
+            <!-- New Fuse -->
+            <rect id="t2FuseBox" x="300" y="150" width="82" height="28" rx="6" fill="#0f172a" stroke="#10b981" stroke-width="2" />
+            <text id="t2FuseTxt" x="341" y="168" text-anchor="middle" fill="#6ee7b7" font-size="8.2" font-weight="900" class="mono">400A 퓨즈</text>
+
+            <!-- New Contactor / Pre-charge -->
+            <rect id="t2ContBox" x="410" y="150" width="96" height="28" rx="6" fill="#0f172a" stroke="#94a3b8" stroke-width="2" />
+            <text id="t2ContTxt" x="458" y="168" text-anchor="middle" fill="#cbd5e1" font-size="8.2" font-weight="900" class="mono">컨택터 OPEN</text>
+
+            <!-- Optional DC-DC Converter Block -->
+            <rect id="t2DcdcBox" x="534" y="144" width="118" height="40" rx="7" fill="#0f172a" stroke="#475569" stroke-width="2" opacity="0.3" />
+            <text id="t2DcdcTxt" x="593" y="168" text-anchor="middle" fill="#94a3b8" font-size="8.2" font-weight="900" class="mono">DC-DC 미적용</text>
+
+            <!-- Right: PCS -->
+            <line x1="680" y1="117" x2="754" y2="117" stroke="#f59e0b" stroke-width="5" />
+            <rect x="754" y="54" width="198" height="126" rx="12" fill="#1e293b" stroke="#a855f7" stroke-width="2.2" />
+            <text x="853" y="82" text-anchor="middle" fill="#ddd6fe" font-size="10" font-weight="900">⚡ 중앙 PCS (인버터)</text>
+            <text id="t2SvgPcsLoad" x="853" y="114" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="900" class="mono">방전 부하 50%</text>
+            <text id="t2SvgSplit" x="853" y="146" text-anchor="middle" fill="#fde047" font-size="8.8" font-weight="900" class="mono">전류 분담: 신 71% / 구 29%</text>
+
+            <!-- 60fps Circulating Current & Blown Fuse FX -->
+            <g id="t2CircFx"></g>
+          </svg>
+        </div>
+
+        <!-- Real-Time Calculation Bar -->
+        <div class="kpi-4-grid mono">
+          <div class="kpi-card">
+            <span class="kpi-lbl">1. 피크 순환전류 I_circ</span>
+            <span id="t2KpiIcirc" class="kpi-val" style="color:var(--rose);">584 A</span>
+            <span class="kpi-sub">ΔV / (R_old + R_new)</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">2. 신형 랙 전류 쏠림 비율</span>
+            <span id="t2KpiSplit" class="kpi-val" style="color:var(--amber);">71.4 %</span>
+            <span class="kpi-sub">R_old / (R_old + R_new)</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">3. 400A DC 퓨즈 상태</span>
+            <span id="t2KpiFuse" class="kpi-val" style="color:var(--emerald);">⏳ 투입 대기</span>
+            <span class="kpi-sub">한계 400A / 용착 600A</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">4. 신형 랙 온도 상승 (ΔT)</span>
+            <span id="t2KpiTemp" class="kpi-val" style="color:var(--amber);">+12.5 °C</span>
+            <span class="kpi-sub">전류 쏠림 발열 스트레스</span>
+          </div>
+        </div>
+
+        <!-- Dual Canvases -->
+        <div class="grid-2-equal">
+          <div class="canvas-card">
+            <div class="canvas-head">
+              <span>〰️ Canvas 1: 투입 후 0~60s 순환전류(A) 오실로스코프 vs 400A 퓨즈 &amp; 600A 용착 한계</span>
+              <span id="t2OscTag" class="badge badge-err mono">피크 584 A</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="cvTab2Circ"></canvas>
+            </div>
+          </div>
+
+          <div class="canvas-card">
+            <div class="canvas-head">
+              <span>📊 Canvas 2: 방전 시 신형 랙 vs 구형 랙 부하 전류 분담(%) &amp; 발열 상승(°C) 비교</span>
+              <span id="t2ShareTag" class="badge badge-warn mono">신형 랙 과부하 주의</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="cvTab2Share"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 3] 🛡️ LTSA 자산관리 · SIMOPS 병행 안전 & 1ms SOE 감사 로그 -->
+    <!-- ================================================================= -->
+    <section id="tab3" class="tab-panel">
+      <!-- Part A: Interactive LTSA Performance & LD Calculator -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">📑 3-A. LTSA(장기정비계약) 성능 보증 &amp; 지체상금(LD) 실시간 계산기</h2>
+          <span id="t3LtsaBadge" class="badge badge-ok mono">✅ 보증 유효 (연간 LD $0k)</span>
+        </div>
+
+        <div class="sliders-3">
+          <div class="slider-card">
+            <div class="slider-head"><span>⚡ 연간 가용률 Availability (보증 98.0%)</span><strong id="t3ValAvail" class="mono">98.5 %</strong></div>
+            <input id="t3SlAvail" type="range" min="900" max="1000" step="5" value="985" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>🔄 실측 왕복효율 RTE (보증 86.0%)</span><strong id="t3ValRte" class="mono">86.5 %</strong></div>
+            <input id="t3SlRte" type="range" min="800" max="920" step="5" value="865" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>🔄 연간 사용 사이클 (보증 한도 365회)</span><strong id="t3ValCyc" class="mono">340 회/년</strong></div>
+            <input id="t3SlCyc" type="range" min="200" max="550" step="5" value="340" />
+          </div>
+        </div>
+
+        <div class="kpi-4-grid mono">
+          <div class="kpi-card">
+            <span class="kpi-lbl">가용률 미달 LD</span>
+            <span id="t3KpiLdAv" class="kpi-val" style="color:var(--emerald);">$0 k/yr</span>
+            <span class="kpi-sub">98% 미달 시 1%당 $180k</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">효율(RTE) 미달 LD</span>
+            <span id="t3KpiLdRte" class="kpi-val" style="color:var(--emerald);">$0 k/yr</span>
+            <span class="kpi-sub">86% 미달 시 1%당 $120k</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">연간 총 예상 LD</span>
+            <span id="t3KpiLdTot" class="kpi-val" style="color:var(--emerald);">$0 k/yr</span>
+            <span class="kpi-sub">O&amp;M/OEM 배상 청구액</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">OEM 보증 (Warranty) 상태</span>
+            <span id="t3KpiWar" class="kpi-val" style="color:var(--emerald); font-size:0.88rem;">✅ 보증 유효 (Valid)</span>
+            <span class="kpi-sub">연 365사이클 이내</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Part B: SIMOPS Safety Drills, Parallel Protection & 1ms SOE -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🛡️ 3-B. 활선 사이트(Live Site) SIMOPS 안전 드릴 · 병행 보호 &amp; 1ms SOE 로그</h2>
+          <span id="t3TopBadge" class="badge badge-ok mono">✅ 표준 증설 절차 (물리적 방호벽 &amp; 이중 LOTO)</span>
+        </div>
+
+        <!-- 4 Field Drills -->
+        <div class="drill-4-grid">
+          <button type="button" class="drill-card" data-t3-drill="fuse">
+            <span class="drill-tag">DRILL 1 · 순환전류</span>
+            <span class="drill-title">💥 미밸런싱 투입 → 1,200A &amp; 퓨즈 용단</span>
+            <span class="drill-desc">전압 매칭 누락(ΔV ≈ 92 V ÷ 77 mΩ) → 약 1,200A(정격 3배) 순환전류로 DC 퓨즈 용단!</span>
+          </button>
+          <button type="button" class="drill-card" data-t3-drill="void">
+            <span class="drill-tag">DRILL 2 · 보증 분쟁</span>
+            <span class="drill-title">📜 연간 사이클 초과(480회) → 보증 거절</span>
+            <span class="drill-desc">계약 한도(365회) 이탈 운전 → OEM 용량 보증(Warranty Void) 분쟁!</span>
+          </button>
+          <button type="button" class="drill-card" data-t3-drill="simops">
+            <span class="drill-tag">DRILL 3 · SIMOPS 위험</span>
+            <span class="drill-title">🏗️ 활선 사이트 크레인·굴착 → 케이블 손상</span>
+            <span class="drill-desc">가동 중 1500V DC 구역 인근 굴착·양중 → 지중케이블·접지망 손상!</span>
+          </button>
+          <button type="button" class="drill-card active-ok" data-t3-drill="std">
+            <span class="drill-tag" style="color:var(--emerald);">DRILL 4 · 표준 안전</span>
+            <span class="drill-title">✅ 표준 증설 (매칭+DC-DC+방호벽+이중 LOTO)</span>
+            <span class="drill-desc">물리적 방호벽 격리, 크레인 반경 감시, 이중 LOTO 및 검전 완료!</span>
+          </button>
+        </div>
+
+        <div id="t3AlertBanner" class="alert-panel">
+          <span id="t3AlertTxt">✅ [DRILL 4: 표준 증설 절차] 사전 전압 매칭 + DC-DC 분리 + 물리적 방호벽 격리 및 이중 LOTO로 장비 보호와 사람의 안전을 병행했습니다.</span>
+          <span id="t3AlertTag" class="badge badge-ok mono">SIMOPS SAFE</span>
+        </div>
+
+        <!-- 60fps SIMOPS Site Safety SVG -->
+        <div class="svg-stage">
+          <svg id="svgTab3Simops" viewBox="0 0 980 215" xmlns="http://www.w3.org/2000/svg">
+            <rect x="8" y="8" width="964" height="199" rx="12" fill="#080d18" stroke="#334155" stroke-width="1.6" />
+
+            <!-- Left: Live Operating BESS Zone -->
+            <rect x="24" y="24" width="424" height="166" rx="11" fill="rgba(244,63,94,0.08)" stroke="#f43f5e" stroke-width="2" />
+            <text x="236" y="46" text-anchor="middle" fill="#fda4af" font-size="9.8" font-weight="900">⚡ 활선 운전 구역 (Live Operating BESS Zone)</text>
+            <rect x="44" y="62" width="176" height="84" rx="8" fill="#1e293b" stroke="#f59e0b" stroke-width="2" />
+            <text x="132" y="96" text-anchor="middle" fill="#fde047" font-size="9.5" font-weight="900" class="mono">DC 1500V 활선 가동</text>
+            <text x="132" y="122" text-anchor="middle" fill="#cbd5e1" font-size="8.2" font-weight="800">기존 100MW 상업운전 중</text>
+            <rect x="244" y="62" width="184" height="84" rx="8" fill="#1e293b" stroke="#38bdf8" stroke-width="2" />
+            <text x="336" y="96" text-anchor="middle" fill="#38bdf8" font-size="9.5" font-weight="900" class="mono">22.9kV / 접지망</text>
+            <text id="t3SvgGndSt" x="336" y="122" text-anchor="middle" fill="#6ee7b7" font-size="8.4" font-weight="900">✅ 지중케이블·접지망 보호</text>
+            <text x="236" y="174" text-anchor="middle" fill="#fda4af" font-size="8.2" font-weight="900">무단 진입 금지 · 아크플래시 PPE 구역</text>
+
+            <!-- Center: Physical Barricade & LOTO -->
+            <rect id="t3Barricade" x="468" y="24" width="44" height="166" rx="6" fill="rgba(16,185,129,0.22)" stroke="#10b981" stroke-width="2.6" />
+            <text x="490" y="100" text-anchor="middle" fill="#6ee7b7" font-size="9" font-weight="900" transform="rotate(-90 490 100)">🛡️ 물리적 방호벽 &amp; 🔒 LOTO</text>
+
+            <!-- Right: Expansion Construction Zone -->
+            <rect id="t3ZoneConst" x="532" y="24" width="424" height="166" rx="11" fill="rgba(16,185,129,0.06)" stroke="#10b981" stroke-width="2" />
+            <text x="744" y="46" text-anchor="middle" fill="#6ee7b7" font-size="9.8" font-weight="900">🏗️ 증설 시공 구역 (Expansion Construction Zone)</text>
+            <!-- Crane Swing Radius Monitor -->
+            <circle cx="670" cy="116" r="48" fill="rgba(56,189,248,0.08)" stroke="#38bdf8" stroke-width="1.6" stroke-dasharray="5 3" id="t3CraneRing" />
+            <g id="t3CraneBoom" transform="rotate(-30 670 116)">
+              <line x1="670" y1="116" x2="714" y2="116" stroke="#fde047" stroke-width="5" stroke-linecap="round" />
+              <circle cx="670" cy="116" r="7" fill="#38bdf8" />
+            </g>
+            <text id="t3CraneLbl" x="838" y="96" text-anchor="middle" fill="#6ee7b7" font-size="9.5" font-weight="900" class="mono">크레인 선회 반경 안전</text>
+            <text id="t3LotoLbl" x="838" y="124" text-anchor="middle" fill="#cbd5e1" font-size="8.6" font-weight="800" class="mono">🔒 이중 LOTO &amp; 검전 완료</text>
+            <text x="838" y="152" text-anchor="middle" fill="#94a3b8" font-size="8" font-weight="800">지하 매설물 탐지 완료</text>
+          </svg>
+        </div>
+
+        <!-- Parallel Protection Principle Cards -->
+        <div class="safety-split">
+          <div class="safety-card equip">
+            <h4>🛡️ 설비 보호 (Equipment Protection)</h4>
+            <ul>
+              <li><strong>신·구 랙 순환전류 차단 &amp; DC-DC 전류 분담:</strong> 증설 투입 전 전압 매칭(&lt;2V), Pre-charge 회로 또는 DC-DC 컨버터 분리로 400A 퓨즈 용단과 신형 랙 과부하 열화를 방지합니다.</li>
+              <li><strong>LTSA 보증 운전범위(Operating Envelope) 준수:</strong> 연간 사이클(365회), 온도·SOC 한계를 EMS에 고정해 OEM 용량 보증 무효(Warranty Void) 분쟁을 예방합니다.</li>
+            </ul>
+          </div>
+          <div class="safety-card human">
+            <h4>👷 인명 안전 (Human Safety) — 장비 보호와 사람의 안전을 병행하여 보호</h4>
+            <ul>
+              <li><strong>SIMOPS(동시작업) 물리적 방호벽 &amp; 크레인 이격:</strong> 기존 활선 BESS(1500V DC/22.9kV AC)와 증설 시공 구역을 물리적 방호벽으로 격리하고 크레인 선회 반경 및 지중케이블·접지망 탐지를 필수화합니다.</li>
+              <li><strong>이중 LOTO · 무전압 검전 · 접지 &amp; 아크플래시 PPE:</strong> 연계 지점 작업 시 양측 전원 격리, 개인 LOTO, Live-Dead-Live 검전 및 정격 아크플래시 PPE 착용으로 장비 보호와 사람의 안전을 병행합니다.</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- 1ms SOE Audit Log -->
+        <div class="soe-card mono">
+          <div class="soe-head">
+            <span>📋 통합 1ms SOE 감사 로그 (ALL / AUG / DC / LTSA / SAFETY)</span>
+            <div class="ctrl-group">
+              <button type="button" class="btn-pill active-cyan" data-soe-f="ALL" style="padding:4px 9px; font-size:0.72rem;">ALL</button>
+              <button type="button" class="btn-pill" data-soe-f="AUG" style="padding:4px 9px; font-size:0.72rem;">AUG</button>
+              <button type="button" class="btn-pill" data-soe-f="DC" style="padding:4px 9px; font-size:0.72rem;">DC</button>
+              <button type="button" class="btn-pill" data-soe-f="LTSA" style="padding:4px 9px; font-size:0.72rem;">LTSA</button>
+              <button type="button" class="btn-pill" data-soe-f="SAFETY" style="padding:4px 9px; font-size:0.72rem;">SAFETY</button>
+              <button id="t3BtnCsv" type="button" class="util-btn btn-csv" style="padding:4px 10px; font-size:0.74rem;">📥 CSV</button>
+              <button id="t3BtnClearSoe" type="button" class="util-btn" style="padding:4px 10px; font-size:0.74rem;">🗑️ 초기화</button>
+            </div>
+          </div>
+          <div class="soe-wrap">
+            <table class="soe-table">
+              <thead>
+                <tr><th>Time (1ms)</th><th>Category</th><th>Module</th><th>Level</th><th>Event Message</th></tr>
+              </thead>
+              <tbody id="t3SoeBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 4] 📊 전략 비교표 · LTSA 기준표 · 체크리스트 & 5문제 퀴즈 -->
+    <!-- ================================================================= -->
+    <section id="tab4" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">📊 4. 3대 용량 보강 전략 8대 비교표 &amp; LTSA 핵심 보증(Bankable) 기준표</h2>
+          <span class="badge">Day-1 Overbuild vs DC Aug vs AC Aug · LTSA Benchmarks</span>
+        </div>
+
+        <!-- Table 1: 3 Augmentation Strategies -->
+        <div class="table-wrap">
+          <table class="comp-table">
+            <thead>
+              <tr>
+                <th>비교 기준 (8대 항목)</th>
+                <th>📦 Day-1 Overbuild</th>
+                <th>🔋 DC Augmentation (DC 증설)</th>
+                <th>🏭 AC Augmentation (AC 증설)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>1. 초기 투자비 (Initial CAPEX)</strong></td>
+                <td style="color:#fda4af;">최고 (+30~45% 과투자)</td>
+                <td style="color:#6ee7b7;"><strong>낮음 (초기 400MWh 기준)</strong></td>
+                <td style="color:#6ee7b7;"><strong>낮음 (초기 400MWh 기준)</strong></td>
+              </tr>
+              <tr>
+                <td><strong>2. 배터리 가격하락 혜택</strong></td>
+                <td>없음 (Day-1 고가 매입)</td>
+                <td style="color:#6ee7b7;"><strong>최대 (5·10·15년차 저가 매입)</strong></td>
+                <td style="color:#6ee7b7;"><strong>높음 (신세대 셀·PCS 도입)</strong></td>
+              </tr>
+              <tr>
+                <td><strong>3. 부지 / 패드 면적</strong></td>
+                <td>초기 일괄 확보</td>
+                <td>DC 예비 패드 사전 시공 필요</td>
+                <td>AC 블록·변압기 여유 부지 필요</td>
+              </tr>
+              <tr>
+                <td><strong>4. PCS / 변압기 호환성</strong></td>
+                <td>완벽 (동일 세대)</td>
+                <td style="color:#fcd34d;">기존 PCS·BMS 호환성 제약</td>
+                <td style="color:#6ee7b7;"><strong>독립 블록 (최신 기종 자유)</strong></td>
+              </tr>
+              <tr>
+                <td><strong>5. 신·구 랙 순환전류 리스크</strong></td>
+                <td>없음 (동일 열화)</td>
+                <td style="color:#fda4af;"><strong>높음 (전압매칭/DC-DC 필수)</strong></td>
+                <td style="color:#6ee7b7;"><strong>없음 (AC 모선 독립 병렬)</strong></td>
+              </tr>
+              <tr>
+                <td><strong>6. 세제혜택(ITC) &amp; PF 적격성</strong></td>
+                <td>초기 ITC 일괄 수혜 유리</td>
+                <td>MRA 적립금 확보 시 PF 적격</td>
+                <td>독립 자산·신규 보증 PF 우수</td>
+              </tr>
+              <tr>
+                <td><strong>7. 증설 시 정지(Downtime)</strong></td>
+                <td>없음 (0일)</td>
+                <td>일부 PCS 정지 필요 (중간)</td>
+                <td style="color:#6ee7b7;"><strong>최소 (AC 연계 시점만 정지)</strong></td>
+              </tr>
+              <tr>
+                <td><strong>8. 최적 적용 사례</strong></td>
+                <td>단기(10년)·저금리·ITC 극대화</td>
+                <td><strong>중규모·표준 15~20년 프로젝트</strong></td>
+                <td><strong>초대형(100MW+)·장기 20년+</strong></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Table 2: LTSA Key Guarantee Terms -->
+        <div class="table-wrap">
+          <table class="comp-table">
+            <thead>
+              <tr>
+                <th>LTSA 핵심 보증 항목</th>
+                <th>글로벌 Bankable 벤치마크</th>
+                <th>미달 시 LD / 페널티 구조</th>
+                <th>주요 면책·제외 조건 (Exclusions)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>가용률 보증 (Availability)</strong></td>
+                <td class="mono" style="color:#6ee7b7;"><strong>97.0 ~ 98.5 %</strong> (연간)</td>
+                <td>미달 1%당 연간 용량매출의 1~2% 배상 (Cap 10~20%)</td>
+                <td>계통 정전, 계획 예방정비(연 24~48h), 불가항력</td>
+              </tr>
+              <tr>
+                <td><strong>실효 에너지 용량 (Usable MWh)</strong></td>
+                <td class="mono"><strong>계약 용량 100% 유지</strong> (20년)</td>
+                <td>연간 용량시험 미달 시 보강 의무 또는 부족분 LD</td>
+                <td>보증 운전범위(사이클·온도·SOC) 이탈 운전</td>
+              </tr>
+              <tr>
+                <td><strong>왕복효율 (RTE)</strong></td>
+                <td class="mono"><strong>85 ~ 88 %</strong> (AC-AC 기준)</td>
+                <td>미달 1%당 추가 충전전력비 상당액 배상</td>
+                <td>보조전력(HVAC/칠러) 포함 여부 계약 명시 필수</td>
+              </tr>
+              <tr>
+                <td><strong>응답 시간 (Response SLA)</strong></td>
+                <td class="mono">원격 1시간 / 현장 4~24시간</td>
+                <td>핵심 예비품(Spare Parts) 현장 상시 비치 의무</td>
+                <td>부지 접근 통제, 기상 악화</td>
+              </tr>
+              <tr>
+                <td><strong>운전 한계 (Operating Envelope)</strong></td>
+                <td class="mono"><strong>연 365사이클 · 평균 25°C</strong></td>
+                <td>초과 운전 시 OEM 용량 보증 무효(Warranty Void)</td>
+                <td>BMS/EMS 데이터 로거 20년 보관 의무</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 8-Item Interactive Practical Checklist -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🛠️ BESS 용량 보강(Augmentation) &amp; LTSA 자산관리 체크리스트 (8항목 · 자동 저장)</h2>
+          <div class="ctrl-group">
+            <span id="t4ChkBadge" class="badge badge-ok mono">점검 완료: 0 / 8 (0%)</span>
+            <button id="t4BtnChkReset" type="button" class="btn-pill">🔄 체크 초기화</button>
+          </div>
+        </div>
+        <div class="prog-track"><div id="t4ChkBar" class="prog-fill"></div></div>
+        <div id="t4ChkGrid" class="chk-grid"></div>
+      </div>
+
+      <!-- 5-Question Technical Quiz -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🎯 BESS 용량 보강(Overbuild/DC/AC) · 순환전류 &amp; LTSA 5문제 퀴즈</h2>
+          <span class="badge">즉시 채점 · 상세 해설</span>
+        </div>
+        <div id="t4QuizGrid" class="quiz-grid"></div>
+        <div class="quiz-footer">
+          <span id="t4QuizScore">📝 5문제를 모두 풀어 보세요! (0 / 5 완료)</span>
+          <button id="t4BtnQuizReset" type="button" class="btn-pill">🔄 퀴즈 다시 풀기</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- 단일 DOMContentLoaded & try/catch 보호 60fps 통합 시뮬레이션 엔진 -->
+  <!-- =================================================================== -->
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      'use strict';
+
+      function $(id) {
+        return document.getElementById(id);
+      }
+
+      /* -----------------------------------------------------------------
+       * 1. 정적 데이터 (8항목 체크리스트 & 5문제 퀴즈)
+       * ----------------------------------------------------------------- */
+      const CHK_STORAGE_KEY = 'bess_augmentation_ltsa_checklist_v1';
+
+      const CHK_ITEMS = [
+        '20년 달력+사이클 열화와 WACC·배터리 가격하락률을 반영해 Overbuild vs DC/AC 증설의 할인 TCO를 비교했다',
+        'DC/AC 증설 시 필요한 예비 패드, 덕트, 변전소 예비 피더 및 인허가 용량을 Day-1 설계에 선반영했다',
+        'DC 병렬 증설 시 신·구 랙 간 전압차(ΔV<2V) 사전 매칭 및 Pre-charge 또는 DC-DC 컨버터 분리를 적용했다',
+        'LTSA 계약서에 가용률(98%)·실효용량·RTE(86%) 보증, LD 산식 및 연간 최대 사이클(365회)을 명문화했다',
+        '금융 모델에 5·10·15년차 증설 재원 마련을 위한 MRA(Major Maintenance Reserve Account) 적립금을 반영했다',
+        '🛡️ [장비 보호] BMS/EMS에 보증 운전범위(사이클·온도·C-rate) 리미터를 설정해 Warranty Void를 예방한다',
+        '👷 [사람 안전] 활선 사이트(Live Site) 증설 SIMOPS 시 물리적 방호벽, 크레인 반경 감시 및 지중매설물 탐지를 이행한다',
+        '👷 [사람 안전] 연계 작업 전 이중 LOTO, Live-Dead-Live 검전, 접지 및 아크플래시 PPE로 장비·인명 병행 보호를 준수한다'
+      ];
+
+      const QUIZ_DATA = [
+        {
+          q: 'Q1. WACC(할인율 7.5%)와 연간 배터리 가격 하락률(5%/yr)이 높을 때, 20년 장기 프로젝트에서 "DC/AC 단계별 증설"이 "Day-1 Overbuild"보다 20년 TCO 현재가치에서 유리한 이유는?',
+          opts: [
+            '① 초기 고가 배터리를 과도하게 선매입하지 않고, 5·10·15년차에 더 저렴해진 배터리를 할인된 현재가치(PV)로 나누어 투자할 수 있기 때문',
+            '② Day-1 Overbuild는 배터리가 전혀 열화되지 않기 때문',
+            '③ 단계별 증설은 배터리 가격이 무료이기 때문'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 높은 WACC의 시간가치 할인 효과와 배터리 학습곡선(가격 하락)이 결합해 DC/AC 증설의 20년 할인 TCO가 크게 낮아집니다.',
+          no: '❌ 오답입니다. 탭 1의 Canvas 2(3대 전략 20년 할인 TCO 분해 비교)를 확인해 보세요!'
+        },
+        {
+          q: 'Q2. DC 증설 시 열화된 구형 랙(SOH 75%, R_old=55mΩ)과 신형 랙(SOH 100%, R_new=22mΩ)을 ΔV=45V 차이로 직접 병렬 투입할 때 발생하는 가장 치명적인 위험은?',
+          opts: [
+            '① I_circ = ΔV / (R_old + R_new) ≈ 584A의 순환전류가 흘러 400A DC 퓨즈 정격을 넘고(용단·컨택터 손상 위험), 구형 랙에 약 2C의 과대 충전전류가 걸린다',
+            '② 순환전류가 0A가 되어 자동으로 안전하게 균형을 맞춘다',
+            '③ 구형 랙의 SOH가 즉시 100%로 회복된다'
+          ],
+          ans: 0,
+          ok: '✅ 정확합니다! 내부저항 합(77mΩ)이 매우 작아 수십 V의 전압차만으로도 수백 A의 순환전류가 흐릅니다. 퓨즈는 I²t 특성에 따라 동작 시간이 달라지지만, 셀 정격을 넘는 충전 C-rate·컨택터 아크는 투입 순간부터 위험합니다.',
+          no: '❌ 오답입니다. 탭 2에서 [1) 미밸런싱 직접 병렬 (ΔV=45V)] 프리셋과 [🔌 신규 랙 DC 컨택터 투입]을 눌러 보세요!'
+        },
+        {
+          q: 'Q3. 신형 랙과 구형 랙을 DC-DC 컨버터 없이 직접 병렬로 연결해 1C 고부하 방전을 수행할 때 나타나는 장기적 문제는?',
+          opts: [
+            '① 내부저항이 훨씬 낮은 신형 랙으로 전체 부하 전류의 약 70% 이상이 쏠려(Current Imbalance) 신형 랙이 과열되고 조기 열화된다',
+            '② 구형 랙이 전류의 90%를 부담해 신형 랙을 보호한다',
+            '③ 신·구 랙의 내부저항 차이는 전류 분담에 전혀 영향을 주지 않는다'
+          ],
+          ans: 0,
+          ok: '✅ 완벽합니다! 병렬 회로에서 전류는 저항에 반비례해 분담되므로(R_old/(R_old+R_new)), DC-DC 컨버터나 스트링 PCS로 독립 제어하는 것이 최적입니다.',
+          no: '❌ 오답입니다. 탭 2의 Canvas 2(방전 시 신형 랙 vs 구형 랙 전류 분담 및 발열 비교)를 확인해 보세요!'
+        },
+        {
+          q: 'Q4. LTSA(장기정비계약)에서 연간 보증 사이클 한도(365회/년)를 초과해 연 480회 운전했을 때 발생할 수 있는 가장 큰 사업적 리스크는?',
+          opts: [
+            '① 보증 운전범위(Operating Envelope) 이탈로 인해 OEM이 용량 보증을 거절(Warranty Void)하여 향후 증설 비용 전액을 사업자가 떠안게 된다',
+            '② OEM이 추가 보너스를 지급하고 보증 기간을 10년 연장해 준다',
+            '③ 사이클 한도는 권고 사항일 뿐 법적 효력이 없다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! LTSA 보증은 엄격한 운전범위 준수를 전제로 하므로 EMS/BMS 로거와 사이클 리미터 관리가 자산관리의 핵심입니다.',
+          no: '❌ 오답입니다. 탭 3-A의 LTSA 계산기에서 연간 사이클을 480회로 올려 보증 상태 변화를 확인해 보세요!'
+        },
+        {
+          q: 'Q5. 기존 100MW BESS가 상업운전 중인 활선 사이트(Live Site)에서 증설 공사를 병행(SIMOPS)할 때, 장비 보호와 사람의 안전을 병행하기 위한 필수 조치는?',
+          opts: [
+            '① 활선 구역과 시공 구역을 물리적 방호벽으로 격리하고, 크레인 선회 반경 감시·지중케이블/접지망 탐지·이중 LOTO·검전 및 아크플래시 PPE를 철저히 준수한다',
+            '② 발전 수익 손실을 막기 위해 방호벽 없이 활선 컨테이너 바로 옆에서 굴착·양중을 진행한다',
+            '③ 신규 랙은 전기가 없으므로 연계 지점 LOTO와 검전을 생략한다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! SIMOPS 현장에서는 물리적 격리, 크레인/굴착 통제, 이중 LOTO 및 PPE를 통해 장비 보호와 사람의 안전을 반드시 병행해야 합니다.',
+          no: '❌ 오답입니다. 탭 3-B의 SIMOPS 안전 배치도 SVG와 [🛡️ 설비 보호 + 👷 인명 안전 병행 보호] 카드를 확인해 보세요!'
+        }
+      ];
+
+      // Fisher–Yates: 정답의 원래 인덱스를 보기와 함께 이동합니다.
+      function shuffleQuizOptions(items) {
+        items.forEach(function (item) {
+          const order = item.opts.map(function (text, index) {
+            return { text: text.replace(/^[①②③④⑤⑥⑦⑧⑨⑩]\s*/, ''), correct: index === item.ans };
+          });
+          for (let i = order.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            const temp = order[i]; order[i] = order[j]; order[j] = temp;
+          }
+          item.opts = order.map(function (entry, i) { return '①②③④⑤⑥⑦⑧⑨⑩'[i] + ' ' + entry.text; });
+          item.ans = order.findIndex(function (entry) { return entry.correct; });
+        });
+      }
+
+      shuffleQuizOptions(QUIZ_DATA);
+
+      /* -----------------------------------------------------------------
+       * 2. 전역 시뮬레이션 상태
+       * ----------------------------------------------------------------- */
+      function loadChecklist() {
+        try {
+          const raw = localStorage.getItem(CHK_STORAGE_KEY);
+          if (raw) {
+            const arr = JSON.parse(raw);
+            if (Array.isArray(arr) && arr.length === 8) return arr;
+          }
+        } catch (e) {}
+        return new Array(8).fill(false);
+      }
+
+      function saveChecklist(arr) {
+        try { localStorage.setItem(CHK_STORAGE_KEY, JSON.stringify(arr)); } catch (e) {}
+      }
+
+      const state = {
+        activeTab: 'tab1',
+        lastTs: 0,
+        simTime: 0,
+
+        // Tab 1: SOH & 3 Augmentation Strategies
+        t1Strat: 'DC',     // 'OVERBUILD' | 'DC' | 'AC'
+        t1Cyc: 365,        // 200..600 /yr
+        t1Temp: 25,        // 15..40 °C
+        t1Drop: 5.0,       // 0..10 %/yr
+        t1Wacc: 7.5,       // 4..12 %
+        t1ObPct: 38,       // 10..50 %
+        t1KneeOn: false,
+
+        // Tab 2: New/Old Rack Parallel & Circulating Current
+        t2OldSoh: 75,      // 60..90 %
+        t2Dv: 45.0,        // 0..60 V
+        t2Load: 50,        // 0..100 %
+        t2DcdcOn: false,
+        t2PrechgOn: false,
+        t2Closed: false,
+        t2FuseBlown: false,
+
+        // Tab 3: LTSA & SIMOPS Drills
+        t3Avail: 98.5,     // 90..100 %
+        t3Rte: 86.5,       // 80..92 %
+        t3Cyc: 340,        // 200..550 /yr
+        t3Drill: 'std',
+        soe: [],
+        soeFilter: 'ALL',
+
+        // Tab 4: Checklist & Quiz
+        chk: loadChecklist(),
+        quiz: [null, null, null, null, null]
+      };
+
+      /* -----------------------------------------------------------------
+       * 3. Canvas 참조 & HiDPI 리사이즈 (Hidden Tab width===0 방어)
+       * ----------------------------------------------------------------- */
+      function getCv(id, w, h) {
+        const el = $(id);
+        return { el: el, ctx: el ? el.getContext('2d') : null, w: w, h: h };
+      }
+      const cvs = {
+        t1Saw:   getCv('cvTab1Saw',   580, 280),
+        t1Tco:   getCv('cvTab1Tco',   580, 280),
+        t2Circ:  getCv('cvTab2Circ',  580, 280),
+        t2Share: getCv('cvTab2Share', 580, 280)
+      };
+
+      function resizeActiveCanvases() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const list = state.activeTab === 'tab1' ? [cvs.t1Saw, cvs.t1Tco]
+          : (state.activeTab === 'tab2' ? [cvs.t2Circ, cvs.t2Share] : []);
+        list.forEach(function (c) {
+          if (!c.el || !c.ctx || !c.el.parentElement) return;
+          const r = c.el.parentElement.getBoundingClientRect();
+          if (r.width < 15 || r.height < 15) return;
+          c.w = Math.max(10, r.width);
+          c.h = Math.max(10, r.height);
+          c.el.width = Math.floor(c.w * dpr);
+          c.el.height = Math.floor(c.h * dpr);
+          c.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        });
+      }
+
+      /* -----------------------------------------------------------------
+       * 4. 1ms SOE 감사 로그 & 토스트
+       * ----------------------------------------------------------------- */
+      function renderSoeTable() {
+        const rows = state.soe.filter(function (r) {
+          return state.soeFilter === 'ALL' || r.cat === state.soeFilter;
+        });
+        $('t3SoeBody').innerHTML = rows.map(function (r) {
+          return '<tr><td>' + r.ts + '</td><td>' + r.cat + '</td><td><strong>' + r.mod + '</strong></td><td><span class="sev-pill sev-' + r.sevCls + '">' + r.sevTxt + '</span></td><td>' + r.msg + '</td></tr>';
+        }).join('');
+      }
+
+      function pushSoe(cat, mod, sevCls, sevTxt, msg) {
+        const now = new Date();
+        const ts = now.toTimeString().slice(0, 8) + '.' + String(now.getMilliseconds()).padStart(3, '0');
+        state.soe.unshift({ ts: ts, cat: cat, mod: mod, sevCls: sevCls, sevTxt: sevTxt, msg: msg });
+        if (state.soe.length > 45) state.soe.pop();
+        renderSoeTable();
+      }
+
+      function showToast(msg) {
+        $('toastMsg').textContent = msg;
+        $('toastBar').classList.add('show');
+      }
+
+      /* -----------------------------------------------------------------
+       * 5. [TAB 1] 20년 SOH 열화 & 3대 전략 TCO 계산 엔진
+       * ----------------------------------------------------------------- */
+      function sohAtAge(ageYr, cycPerYr, tempC, kneeOn) {
+        if (ageYr <= 0) return 1.0;
+        const kCal = 0.022;
+        const kCyc = 0.000145;
+        const alpha = 0.045;
+        const calLoss = kCal * Math.sqrt(ageYr) * Math.exp(alpha * (tempC - 25));
+        const cycLoss = kCyc * Math.pow(ageYr * cycPerYr, 0.8);
+        const kneeLoss = (kneeOn && ageYr > 7) ? Math.pow(ageYr - 7, 1.45) * 0.0075 : 0;
+        return Math.max(0.45, 1.0 - calLoss - cycLoss - kneeLoss);
+      }
+
+      function simulateStrategy(strat) {
+        const contractMwh = 400;
+        const baseBatPrice = 160; // $/kWh Day-1 battery pack
+        const baseBosPrice = 95;  // $/kWh PCS + TR + BOP ($38M for 400MWh)
+        const wacc = state.t1Wacc / 100;
+        const drop = state.t1Drop / 100;
+
+        const cohorts = [];
+        let initCapexM = 0;
+
+        if (strat === 'OVERBUILD') {
+          const mwh0 = contractMwh * (1 + state.t1ObPct / 100);
+          cohorts.push({ yr: 0, mwh: mwh0 });
+          initCapexM = (mwh0 * baseBatPrice + contractMwh * baseBosPrice) / 1000;
+        } else {
+          // DC·AC 는 12.5 % 여유(450 MWh)로 시작 — 440 MWh 면 첫 증설(5·6년차) 직전에 400 MWh 아래로 떨어짐
+          cohorts.push({ yr: 0, mwh: 450 });
+          initCapexM = (450 * baseBatPrice + contractMwh * baseBosPrice) / 1000;
+          if (strat === 'DC') initCapexM += 4.5; // DC spare pads pre-investment
+          if (strat === 'AC') initCapexM += 2.5; // AC land/feeder reserve
+        }
+
+        const augYears = strat === 'DC' ? [5, 10, 15] : (strat === 'AC' ? [6, 12] : []);
+        let augPvM = 0, omPvM = 0, ldPvM = 0;
+        let minCap = 9999, shortYrs = 0, totalDisMwh = 0;
+        const capSeries = [];
+
+        for (let yr = 0; yr <= 20; yr++) {
+          // Check if augmentation occurs this year
+          if (augYears.indexOf(yr) !== -1) {
+            // Compute current capacity before aug
+            let curE = 0;
+            cohorts.forEach(function (c) { curE += c.mwh * sohAtAge(yr - c.yr, state.t1Cyc, state.t1Temp, state.t1KneeOn); });
+            const targetTop = strat === 'DC' ? 465 : 485;
+            const addMwh = Math.max(45, targetTop - curE);
+            cohorts.push({ yr: yr, mwh: addMwh });
+            const batPriceYr = baseBatPrice * Math.pow(1 - drop, yr);
+            const unitCost = strat === 'DC' ? (batPriceYr + 28) : (batPriceYr + 72); // AC includes new PCS + TR
+            const costM = (addMwh * unitCost) / 1000;
+            augPvM += costM / Math.pow(1 + wacc, yr);
+          }
+
+          let effMwh = 0;
+          cohorts.forEach(function (c) {
+            if (yr >= c.yr) effMwh += c.mwh * sohAtAge(yr - c.yr, state.t1Cyc, state.t1Temp, state.t1KneeOn);
+          });
+          capSeries.push(effMwh);
+          if (yr >= 1) {
+            if (effMwh < minCap) minCap = effMwh;
+            if (effMwh < contractMwh) {
+              shortYrs++;
+              const deficit = contractMwh - effMwh;
+              const ldM = (deficit * 0.045); // $45k per MWh shortfall/yr
+              ldPvM += ldM / Math.pow(1 + wacc, yr);
+            }
+            // O&M 은 설치된 배터리 용량에 비례(1 MWh당 연 8 k$), AC 증설은 PCS·변압기 블록마다 연 0.2 M$ 추가
+            let instMwh = 0;
+            cohorts.forEach(function (c) { if (yr >= c.yr) instMwh += c.mwh; });
+            const acBlocks = strat === 'AC' ? augYears.filter(function (y) { return yr >= y; }).length : 0;
+            const omM = instMwh * 0.008 + acBlocks * 0.2;
+            omPvM += omM / Math.pow(1 + wacc, yr);
+            totalDisMwh += Math.min(contractMwh, effMwh) * state.t1Cyc;
+          }
+        }
+
+        const totalTcoM = initCapexM + augPvM + omPvM + ldPvM;
+        const lcosAdd = ((augPvM + ldPvM + (strat === 'OVERBUILD' ? (state.t1ObPct / 100 * 400 * baseBatPrice / 1000) : 0)) * 1e6) / Math.max(1, totalDisMwh);
+        const soh20 = sohAtAge(20, state.t1Cyc, state.t1Temp, state.t1KneeOn) * 100;
+
+        return {
+          strat: strat, capSeries: capSeries, minCap: minCap, shortYrs: shortYrs,
+          initCapexM: initCapexM, augPvM: augPvM, omPvM: omPvM, ldPvM: ldPvM,
+          totalTcoM: totalTcoM, lcosAdd: lcosAdd, soh20: soh20
+        };
+      }
+
+      function updateTab1() {
+        $('t1ValCyc').textContent = state.t1Cyc + ' 회/년';
+        $('t1ValTemp').textContent = state.t1Temp + ' °C';
+        $('t1ValDrop').textContent = state.t1Drop.toFixed(1) + ' %/yr';
+        $('t1ValWacc').textContent = state.t1Wacc.toFixed(1) + ' %';
+        $('t1ValOb').textContent = '+' + state.t1ObPct + ' %';
+
+        const rOb = simulateStrategy('OVERBUILD');
+        const rDc = simulateStrategy('DC');
+        const rAc = simulateStrategy('AC');
+        const cur = state.t1Strat === 'OVERBUILD' ? rOb : (state.t1Strat === 'DC' ? rDc : rAc);
+
+        // 5 KPI Cards
+        $('t1KpiMinE').textContent = cur.minCap.toFixed(1) + ' MWh';
+        $('t1KpiMinE').style.color = cur.minCap < 400 ? 'var(--rose)' : 'var(--emerald)';
+        $('t1KpiShort').textContent = cur.shortYrs + ' 년';
+        $('t1KpiShort').style.color = cur.shortYrs > 0 ? 'var(--rose)' : 'var(--emerald)';
+        $('t1KpiTco').textContent = '$' + cur.totalTcoM.toFixed(1) + ' M';
+        $('t1KpiTcoSub').textContent = 'WACC ' + state.t1Wacc.toFixed(1) + '% 현재가치';
+        $('t1KpiLcos').textContent = '+$' + cur.lcosAdd.toFixed(1) + ' /MWh';
+        $('t1KpiSoh20').textContent = cur.soh20.toFixed(1) + ' %';
+        $('t1KpiKneeSub').textContent = state.t1KneeOn ? '⚡ 7년차 Knee-Point 활성!' : '기존 Day-1 블록 기준';
+
+        const bestTco = Math.min(rOb.totalTcoM, rDc.totalTcoM, rAc.totalTcoM);
+        const bestName = bestTco === rDc.totalTcoM ? 'DC 증설' : (bestTco === rAc.totalTcoM ? 'AC 증설' : 'Overbuild');
+        const bCls = cur.shortYrs > 0 ? 'badge-err' : 'badge-ok';
+        $('t1TopBadge').textContent = (cur.shortYrs > 0 ? '⚠️ 계약 용량 미달 발생! ' : '✅ 계약 용량 충족 ') + '(20년 TCO $' + cur.totalTcoM.toFixed(1) + 'M · 최저: ' + bestName + ')';
+        $('t1TopBadge').className = 'badge mono ' + bCls;
+        $('t1SawTag').textContent = cur.shortYrs > 0 ? ('🚨 계약 미달 ' + cur.shortYrs + '년 발생') : '전 기간 400MWh 충족';
+        $('t1SawTag').className = 'badge mono ' + bCls;
+        $('t1BestTcoTag').textContent = '최저 TCO: ' + bestName + ' ($' + bestTco.toFixed(1) + 'M)';
+
+        // Site Layout SVG Sync
+        let exHtml = '';
+        for (let i = 0; i < 4; i++) {
+          const bx = 236 + i * 64;
+          const hSoh = (cur.soh20 / 100) * 86;
+          exHtml += '<rect x="' + bx + '" y="74" width="52" height="90" rx="6" fill="#0f172a" stroke="#334155"/>';
+          exHtml += '<rect x="' + (bx + 3) + '" y="' + (161 - hSoh).toFixed(1) + '" width="46" height="' + hSoh.toFixed(1) + '" rx="4" fill="' + (cur.soh20 < 65 ? '#f59e0b' : '#10b981') + '"/>';
+          exHtml += '<text x="' + (bx + 26) + '" y="122" text-anchor="middle" fill="#ffffff" font-size="8.2" font-weight="900" class="mono">B#' + (i + 1) + '</text>';
+        }
+        $('t1SvgExistBlocks').innerHTML = exHtml;
+        $('t1SvgExistSoh').textContent = '20년차 잔존 SOH: ' + cur.soh20.toFixed(1) + '%';
+
+        const isDc = state.t1Strat === 'DC', isAc = state.t1Strat === 'AC';
+        $('t1BoxDcPad').setAttribute('stroke', isDc ? '#38bdf8' : '#334155');
+        $('t1BoxDcPad').setAttribute('fill', isDc ? 'rgba(56,189,248,0.12)' : '#0f172a');
+        $('t1SvgDcPads').innerHTML = [0, 1, 2].map(function (i) {
+          const px = 548 + i * 56;
+          return '<rect x="' + px + '" y="76" width="46" height="84" rx="6" fill="' + (isDc ? '#0284c7' : '#1e293b') + '" stroke="' + (isDc ? '#38bdf8' : '#475569') + '" stroke-dasharray="' + (isDc ? 'none' : '4 3') + '"/>' +
+            '<text x="' + (px + 23) + '" y="122" text-anchor="middle" fill="' + (isDc ? '#ffffff' : '#64748b') + '" font-size="8" font-weight="900" class="mono">Y' + ((i + 1) * 5) + '</text>';
+        }).join('');
+
+        $('t1BoxAcPad').setAttribute('stroke', isAc ? '#a855f7' : '#334155');
+        $('t1BoxAcPad').setAttribute('fill', isAc ? 'rgba(168,85,247,0.12)' : '#0f172a');
+        $('t1SvgAcPads').innerHTML = [0, 1].map(function (i) {
+          const px = 782 + i * 82;
+          return '<rect x="' + px + '" y="76" width="70" height="84" rx="6" fill="' + (isAc ? '#7c3aed' : '#1e293b') + '" stroke="' + (isAc ? '#a855f7' : '#475569') + '" stroke-dasharray="' + (isAc ? 'none' : '4 3') + '"/>' +
+            '<text x="' + (px + 35) + '" y="112" text-anchor="middle" fill="' + (isAc ? '#ffffff' : '#64748b') + '" font-size="8" font-weight="900" class="mono">AC Y' + ((i + 1) * 6) + '</text>' +
+            '<text x="' + (px + 35) + '" y="132" text-anchor="middle" fill="' + (isAc ? '#ddd6fe' : '#64748b') + '" font-size="7.2" font-weight="800">PCS+TR</text>';
+        }).join('');
+
+        $('t1MathLog').innerHTML =
+          '<div class="log-row"><strong>① 열화 모델 &amp; 현재가치(PV) 할인:</strong> SOH(20yr) = <strong>' + cur.soh20.toFixed(1) + '%</strong> (연 ' + state.t1Cyc + '사이클 · ' + state.t1Temp + '°C) | PV = Cost / (1 + ' + state.t1Wacc.toFixed(1) + '%)^t</div>' +
+          '<div class="log-row ok"><strong>② 타이어·차선 비유:</strong> <strong>Overbuild</strong>는 처음부터 아주 두꺼운 초대형 타이어를 비싸게 사두는 방식이고, <strong>DC 증설</strong>은 5년마다 저렴해진 예비 타이어를 갈아 끼우는 방식, <strong>AC 증설</strong>은 옆에 최신형 새 차선(신규 PCS+변압기)을 증축하는 방식입니다!</div>';
+
+        drawTab1SawCanvas(rOb, rDc, rAc);
+        drawTab1TcoCanvas(rOb, rDc, rAc);
+      }
+
+      function animateTab1Site() {
+        const u = (state.simTime * 0.85) % 1;
+        let fx = '<circle cx="' + (170 + u * 48).toFixed(1) + '" cy="117" r="4.8" fill="#fde047" stroke="#38bdf8" stroke-width="1.2"/>';
+        if (state.t1Strat === 'DC') fx += '<circle cx="' + (530 - u * 32).toFixed(1) + '" cy="117" r="4.5" fill="#38bdf8"/>';
+        if (state.t1Strat === 'AC') fx += '<circle cx="' + (760 - u * 32).toFixed(1) + '" cy="117" r="4.5" fill="#a855f7"/>';
+        $('t1SiteFx').innerHTML = fx;
+      }
+
+      function drawTab1SawCanvas(rOb, rDc, rAc) {
+        const cv = cvs.t1Saw;
+        if (!cv.ctx || cv.w < 20) return;
+        const ctx = cv.ctx, w = cv.w, h = cv.h;
+        ctx.clearRect(0, 0, w, h);
+
+        const pad = { l: 48, r: 16, t: 24, b: 30 };
+        const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+        const maxE = 600, minE = 260;
+        const xOf = function (yr) { return pad.l + (yr / 20) * pw; };
+        const yOf = function (e) { return pad.t + (1 - (Math.max(minE, Math.min(maxE, e)) - minE) / (maxE - minE)) * ph; };
+
+        // Contract Minimum Line 400 MWh (rose dashed)
+        const y400 = yOf(400);
+        ctx.save(); ctx.strokeStyle = '#f43f5e'; ctx.lineWidth = 2.0; ctx.setLineDash([6, 4]);
+        ctx.beginPath(); ctx.moveTo(pad.l, y400); ctx.lineTo(w - pad.r, y400); ctx.stroke(); ctx.restore();
+        ctx.fillStyle = '#fda4af'; ctx.font = '800 8.4px ui-monospace, monospace'; ctx.textAlign = 'right';
+        ctx.fillText('계약 보장 하한 (400 MWh)', w - pad.r - 4, y400 - 4);
+
+        const plot = function (res, col, active) {
+          ctx.strokeStyle = col;
+          ctx.lineWidth = active ? 3.2 : 1.5;
+          ctx.globalAlpha = active ? 1.0 : 0.45;
+          ctx.beginPath();
+          res.capSeries.forEach(function (v, yr) {
+            const px = xOf(yr), py = yOf(v);
+            if (yr === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          });
+          ctx.stroke();
+          ctx.globalAlpha = 1.0;
+        };
+
+        plot(rOb, '#f59e0b', state.t1Strat === 'OVERBUILD');
+        plot(rDc, '#38bdf8', state.t1Strat === 'DC');
+        plot(rAc, '#a855f7', state.t1Strat === 'AC');
+
+        ctx.fillStyle = '#94a3b8'; ctx.font = '800 8.5px ui-monospace, monospace'; ctx.textAlign = 'center';
+        [0, 5, 10, 15, 20].forEach(function (yr) { ctx.fillText('Y' + yr, xOf(yr), h - 9); });
+        ctx.textAlign = 'left'; ctx.fillStyle = '#e2e8f0';
+        ctx.fillText('주황:Overbuild | 파랑:DC증설(톱니) | 보라:AC증설', pad.l + 4, 15);
+      }
+
+      function drawTab1TcoCanvas(rOb, rDc, rAc) {
+        const cv = cvs.t1Tco;
+        if (!cv.ctx || cv.w < 20) return;
+        const ctx = cv.ctx, w = cv.w, h = cv.h;
+        ctx.clearRect(0, 0, w, h);
+
+        const pad = { l: 48, r: 16, t: 28, b: 34 };
+        const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+        const list = [
+          { lbl: 'Overbuild', r: rOb },
+          { lbl: 'DC 증설',   r: rDc },
+          { lbl: 'AC 증설',   r: rAc }
+        ];
+        const maxT = Math.max(rOb.totalTcoM, rDc.totalTcoM, rAc.totalTcoM, 180) * 1.15;
+        const bw = Math.min(72, pw / 4.2);
+
+        list.forEach(function (it, i) {
+          const cx = pad.l + (pw / 3) * (i + 0.5);
+          let curY = h - pad.b;
+          const stack = function (val, col) {
+            if (val <= 0.1) return;
+            const bh = (val / maxT) * ph * 0.9;
+            ctx.fillStyle = col;
+            ctx.fillRect(cx - bw / 2, curY - bh, bw, bh);
+            curY -= bh;
+          };
+          stack(it.r.initCapexM, '#38bdf8');
+          stack(it.r.augPvM, '#10b981');
+          stack(it.r.omPvM, '#a855f7');
+          stack(it.r.ldPvM, '#f43f5e');
+
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 10.5px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText('$' + it.r.totalTcoM.toFixed(1) + 'M', cx, curY - 6);
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '800 9.2px sans-serif';
+          ctx.fillText(it.lbl, cx, h - 10);
+        });
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 8.5px ui-monospace, monospace'; ctx.textAlign = 'left';
+        ctx.fillText('파랑:초기CAPEX | 초록:보강PV | 보라:O&M | 빨강:LD', pad.l + 4, 15);
+      }
+
+      /* -----------------------------------------------------------------
+       * 6. [TAB 2] 신·구 랙 DC 병렬 연결 · 순환전류 & 스트링 분리
+       * ----------------------------------------------------------------- */
+      function calcTab2() {
+        const soh = state.t2OldSoh; // 60..90 %
+        const rNew = 0.022; // 22 mOhm
+        const rOld = 0.022 * (1 + ((100 - soh) / 25) * 1.5); // e.g. 55 mOhm at 75% SOH
+        const dv = state.t2Dv;
+
+        let iCircPeak = 0;
+        if (state.t2DcdcOn) {
+          iCircPeak = 0; // Galvanic/DC-DC decoupling eliminates circulating current
+        } else if (state.t2PrechgOn) {
+          iCircPeak = dv / (rOld + rNew + 2.5); // 2.5 Ohm pre-charge resistor limits current!
+        } else {
+          iCircPeak = dv / (rOld + rNew);
+        }
+
+        const fuseWillBlow = iCircPeak > 400;
+        // Load sharing during discharge
+        const newSharePct = state.t2DcdcOn ? 50.0 : (rOld / (rOld + rNew)) * 100;
+        const oldSharePct = 100 - newSharePct;
+        const totLoadA = (state.t2Load / 100) * 560; // 1C ~ 280A per rack -> 560A pair
+        const iNewLoad = totLoadA * (newSharePct / 100);
+        const iOldLoad = totLoadA * (oldSharePct / 100);
+        const dtNew = 2.0 + Math.pow(iNewLoad / 200, 2) * 10.5;
+        const dtOld = 2.0 + Math.pow(iOldLoad / 200, 2) * 10.5 * (rOld / rNew);
+
+        return {
+          rNew: rNew, rOld: rOld, iCircPeak: iCircPeak, fuseWillBlow: fuseWillBlow,
+          newSharePct: newSharePct, oldSharePct: oldSharePct, dtNew: dtNew, dtOld: dtOld
+        };
+      }
+
+      function updateTab2() {
+        const m = calcTab2();
+
+        $('t2ValSoh').textContent = state.t2OldSoh + ' % (R_old ' + Math.round(m.rOld * 1000) + 'mΩ)';
+        $('t2ValDv').textContent = state.t2Dv.toFixed(1) + ' V';
+        $('t2ValLoad').textContent = state.t2Load + ' %';
+
+        // SVG Sync
+        $('t2SvgOldMeta').textContent = 'SOH ' + state.t2OldSoh + '% · R=' + Math.round(m.rOld * 1000) + 'mΩ';
+        $('t2SvgOldV').textContent = 'V_old = ' + (1350 - state.t2Dv).toFixed(1) + ' V';
+        $('t2SvgPcsLoad').textContent = '방전 부하 ' + state.t2Load + '%';
+        $('t2SvgSplit').textContent = '전류 분담: 신 ' + m.newSharePct.toFixed(0) + '% / 구 ' + m.oldSharePct.toFixed(0) + '%';
+
+        $('t2DcdcBox').setAttribute('opacity', state.t2DcdcOn ? '1' : '0.3');
+        $('t2DcdcBox').setAttribute('stroke', state.t2DcdcOn ? '#10b981' : '#475569');
+        $('t2DcdcTxt').textContent = state.t2DcdcOn ? '✅ DC-DC 독립제어' : 'DC-DC 미적용';
+        $('t2DcdcTxt').setAttribute('fill', state.t2DcdcOn ? '#6ee7b7' : '#94a3b8');
+
+        $('t2ContBox').setAttribute('stroke', state.t2Closed ? '#10b981' : '#94a3b8');
+        $('t2ContBox').setAttribute('fill', state.t2Closed ? '#064e3b' : '#0f172a');
+        $('t2ContTxt').textContent = state.t2Closed ? (state.t2PrechgOn ? 'Pre-chg ON' : '컨택터 CLOSED') : '컨택터 OPEN';
+
+        $('t2FuseBox').setAttribute('stroke', state.t2FuseBlown ? '#f43f5e' : '#10b981');
+        $('t2FuseBox').setAttribute('fill', state.t2FuseBlown ? '#7f1d1d' : '#0f172a');
+        $('t2FuseTxt').textContent = state.t2FuseBlown ? '💥 퓨즈 용단!' : '400A 퓨즈';
+        $('t2FuseTxt').setAttribute('fill', state.t2FuseBlown ? '#fecdd3' : '#6ee7b7');
+
+        // 4 KPI Cards
+        $('t2KpiIcirc').textContent = Math.round(m.iCircPeak) + ' A';
+        $('t2KpiIcirc').style.color = m.fuseWillBlow ? 'var(--rose)' : (m.iCircPeak > 100 ? 'var(--amber)' : 'var(--emerald)');
+        $('t2KpiSplit').textContent = m.newSharePct.toFixed(1) + ' %';
+        $('t2KpiSplit').style.color = m.newSharePct > 65 ? 'var(--amber)' : 'var(--emerald)';
+        $('t2KpiFuse').textContent = state.t2FuseBlown ? '💥 용단 (BLOWN!)' : (state.t2Closed ? '✅ 정상 투입' : '⏳ 투입 대기');
+        $('t2KpiFuse').style.color = state.t2FuseBlown ? 'var(--rose)' : 'var(--emerald)';
+        $('t2KpiTemp').textContent = '+' + m.dtNew.toFixed(1) + ' °C';
+
+        const bCls = m.fuseWillBlow ? 'badge-err' : (m.newSharePct > 65 ? 'badge-warn' : 'badge-ok');
+        $('t2TopBadge').textContent = m.fuseWillBlow ? ('🚨 400A DC 퓨즈 용단 위험! (I_circ = ' + Math.round(m.iCircPeak) + ' A)')
+          : (state.t2DcdcOn ? '✅ DC-DC 독립 제어 최적 (순환전류 0A · 50:50 균등 분담)'
+            : ('✅ 안전 투입 가능 (I_circ = ' + Math.round(m.iCircPeak) + ' A ≤ 400A)'));
+        $('t2TopBadge').className = 'badge mono ' + bCls;
+        $('t2OscTag').textContent = '피크 ' + Math.round(m.iCircPeak) + ' A';
+        $('t2OscTag').className = 'badge mono ' + (m.fuseWillBlow ? 'badge-err' : 'badge-ok');
+        $('t2ShareTag').textContent = state.t2DcdcOn ? '50:50 균등 분담' : ('신형 랙 ' + m.newSharePct.toFixed(0) + '% 쏠림');
+
+        drawTab2CircCanvas(m);
+        drawTab2ShareCanvas(m);
+      }
+
+      function animateTab2Circ() {
+        const m = calcTab2();
+        let fx = '';
+        if (state.t2Closed && !state.t2FuseBlown && m.iCircPeak > 5) {
+          const u = (state.simTime * (m.fuseWillBlow ? 2.2 : 0.9)) % 1;
+          const x = 240 + u * 435;
+          fx += '<circle cx="' + x.toFixed(1) + '" cy="164" r="5" fill="' + (m.fuseWillBlow ? '#f43f5e' : '#38bdf8') + '" stroke="#fde047" stroke-width="1.4"/>';
+          fx += '<circle cx="' + (675 - u * 435).toFixed(1) + '" cy="72" r="5" fill="' + (m.fuseWillBlow ? '#f43f5e' : '#f59e0b') + '" stroke="#fde047" stroke-width="1.4"/>';
+        }
+        if (state.t2FuseBlown && Math.sin(state.simTime * 32) > -0.2) {
+          fx += '<circle cx="341" cy="164" r="20" fill="rgba(244,63,94,0.55)" stroke="#fde047" stroke-width="2.4"/><text x="341" y="172" text-anchor="middle" font-size="20">💥</text>';
+        }
+        $('t2CircFx').innerHTML = fx;
+      }
+
+      function drawTab2CircCanvas(m) {
+        const cv = cvs.t2Circ;
+        if (!cv.ctx || cv.w < 20) return;
+        const ctx = cv.ctx, w = cv.w, h = cv.h;
+        ctx.clearRect(0, 0, w, h);
+
+        const pad = { l: 48, r: 16, t: 24, b: 30 };
+        const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+        const maxA = Math.max(700, m.iCircPeak * 1.15);
+        const xOf = function (s) { return pad.l + (s / 60) * pw; };
+        const yOf = function (a) { return pad.t + (1 - Math.min(maxA, a) / maxA) * ph; };
+
+        // 400A Fuse & 600A Weld Limit lines
+        [
+          { a: 400, col: '#f59e0b', lbl: '400A DC 퓨즈 용단' },
+          { a: 600, col: '#f43f5e', lbl: '600A 컨택터 용착' }
+        ].forEach(function (th) {
+          const y = yOf(th.a);
+          ctx.save(); ctx.strokeStyle = th.col; ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]);
+          ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke(); ctx.restore();
+          ctx.fillStyle = th.col; ctx.font = '800 8.2px ui-monospace, monospace'; ctx.textAlign = 'right';
+          ctx.fillText(th.lbl, w - pad.r - 4, y - 3);
+        });
+
+        // Exponential circulating current decay 0~60s (cuts to 0 at t=2s if fuse blows!)
+        ctx.strokeStyle = m.fuseWillBlow ? '#f43f5e' : '#38bdf8';
+        ctx.lineWidth = 2.8; ctx.beginPath();
+        for (let s = 0; s <= 60; s += 1) {
+          let a = m.iCircPeak * Math.exp(-s / 14);
+          if (m.fuseWillBlow && s > 2) a = 0;
+          const px = xOf(s), py = yOf(a);
+          if (s === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+
+        ctx.fillStyle = '#94a3b8'; ctx.font = '800 8.5px ui-monospace, monospace'; ctx.textAlign = 'center';
+        [0, 15, 30, 45, 60].forEach(function (s) { ctx.fillText(s + 's', xOf(s), h - 9); });
+        ctx.textAlign = 'left'; ctx.fillStyle = '#e2e8f0';
+        ctx.fillText('투입 직후 순환전류 I_circ(t) 감쇠 파형', pad.l + 4, 15);
+      }
+
+      function drawTab2ShareCanvas(m) {
+        const cv = cvs.t2Share;
+        if (!cv.ctx || cv.w < 20) return;
+        const ctx = cv.ctx, w = cv.w, h = cv.h;
+        ctx.clearRect(0, 0, w, h);
+
+        const pad = { l: 46, r: 16, t: 28, b: 34 };
+        const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+        const bars = [
+          { lbl: '신형 전류분담', val: m.newSharePct, max: 100, col: m.newSharePct > 65 ? '#f43f5e' : '#10b981', txt: m.newSharePct.toFixed(1) + '%' },
+          { lbl: '구형 전류분담', val: m.oldSharePct, max: 100, col: '#38bdf8', txt: m.oldSharePct.toFixed(1) + '%' },
+          { lbl: '신형 ΔT (°C)',  val: m.dtNew,       max: 30,  col: m.dtNew > 15 ? '#f59e0b' : '#a855f7', txt: '+' + m.dtNew.toFixed(1) + '°C' },
+          { lbl: '구형 ΔT (°C)',  val: m.dtOld,       max: 30,  col: '#94a3b8', txt: '+' + m.dtOld.toFixed(1) + '°C' }
+        ];
+        const bw = Math.min(58, pw / 5.4);
+        bars.forEach(function (b, i) {
+          const cx = pad.l + (pw / 4) * (i + 0.5);
+          const bh = Math.max(6, (Math.min(b.max, b.val) / b.max) * ph * 0.9);
+          const y = h - pad.b - bh;
+          ctx.fillStyle = b.col; ctx.fillRect(cx - bw / 2, y, bw, bh);
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 9.8px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText(b.txt, cx, y - 6);
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '800 8.6px sans-serif';
+          ctx.fillText(b.lbl, cx, h - 10);
+        });
+      }
+
+      /* -----------------------------------------------------------------
+       * 7. [TAB 3] LTSA LD 계산기 & SIMOPS 안전 드릴
+       * ----------------------------------------------------------------- */
+      function updateTab3Ltsa() {
+        const av = state.t3Avail, rte = state.t3Rte, cyc = state.t3Cyc;
+        $('t3ValAvail').textContent = av.toFixed(1) + ' %';
+        $('t3ValRte').textContent = rte.toFixed(1) + ' %';
+        $('t3ValCyc').textContent = cyc + ' 회/년';
+
+        const ldAv = Math.max(0, 98.0 - av) * 180; // $k/yr
+        const ldRte = Math.max(0, 86.0 - rte) * 120; // $k/yr
+        const ldTot = ldAv + ldRte;
+        const warVoid = cyc > 365;
+
+        $('t3KpiLdAv').textContent = '$' + Math.round(ldAv).toLocaleString() + ' k/yr';
+        $('t3KpiLdAv').style.color = ldAv > 0 ? 'var(--rose)' : 'var(--emerald)';
+        $('t3KpiLdRte').textContent = '$' + Math.round(ldRte).toLocaleString() + ' k/yr';
+        $('t3KpiLdRte').style.color = ldRte > 0 ? 'var(--amber)' : 'var(--emerald)';
+        $('t3KpiLdTot').textContent = '$' + Math.round(ldTot).toLocaleString() + ' k/yr';
+        $('t3KpiLdTot').style.color = ldTot > 0 ? 'var(--rose)' : 'var(--emerald)';
+        $('t3KpiWar').textContent = warVoid ? '🚨 보증 거절 (VOID!)' : '✅ 보증 유효 (Valid)';
+        $('t3KpiWar').style.color = warVoid ? 'var(--rose)' : 'var(--emerald)';
+
+        const bCls = warVoid || ldTot > 200 ? 'badge-err' : (ldTot > 0 ? 'badge-warn' : 'badge-ok');
+        $('t3LtsaBadge').textContent = warVoid ? ('🚨 보증 운전범위 이탈 (' + cyc + '회 > 365회 · Warranty Void!)')
+          : (ldTot > 0 ? ('⚠️ 성능 미달 LD 발생 ($' + Math.round(ldTot) + 'k/yr)') : '✅ 보증 유효 (연간 LD $0k)');
+        $('t3LtsaBadge').className = 'badge mono ' + bCls;
+      }
+
+      function applyTab3Drill(d) {
+        state.t3Drill = d;
+        const pnl = $('t3AlertBanner');
+        $('t3Barricade').setAttribute('stroke', '#10b981');
+        $('t3ZoneConst').setAttribute('stroke', '#10b981');
+        $('t3SvgGndSt').textContent = '✅ 지중케이블·접지망 보호'; $('t3SvgGndSt').setAttribute('fill', '#6ee7b7');
+        $('t3CraneLbl').textContent = '크레인 선회 반경 안전'; $('t3CraneLbl').setAttribute('fill', '#6ee7b7');
+        $('t3LotoLbl').textContent = '🔒 이중 LOTO & 검전 완료';
+
+        if (d === 'fuse') {
+          pnl.className = 'alert-panel err';
+          $('t3AlertTxt').textContent = '💥 [DRILL 1: 미밸런싱 투입 퓨즈 용단!] ΔV ≈ 92 V 미매칭 투입(R_old 55 + R_new 22 mΩ)으로 약 1,200A(정격 3배) 순환전류 발생 → 400A DC 퓨즈 용단!';
+          $('t3AlertTag').textContent = 'FUSE BLOWN'; $('t3AlertTag').className = 'badge badge-err mono';
+          pushSoe('DC', 'FUSE-400A', 'err', '1,200A', '미밸런싱 신·구 랙 투입 → 1,200A 순환전류 & DC 퓨즈 용단!');
+        } else if (d === 'void') {
+          state.t3Cyc = 480; $('t3SlCyc').value = 480; updateTab3Ltsa();
+          pnl.className = 'alert-panel warn';
+          $('t3AlertTxt').textContent = '📜 [DRILL 2: 보증 거절 분쟁!] 연간 사이클 480회(한도 365회 초과) 운전 → OEM 용량 보증 거절(Warranty Void) 통보!';
+          $('t3AlertTag').textContent = 'WARRANTY VOID'; $('t3AlertTag').className = 'badge badge-warn mono';
+          pushSoe('LTSA', 'WARRANTY', 'err', 'VOID', '연간 사이클 초과(480회 > 365회) → OEM 보증 거절 분쟁 발생');
+        } else if (d === 'simops') {
+          $('t3Barricade').setAttribute('stroke', '#f43f5e');
+          $('t3ZoneConst').setAttribute('stroke', '#f43f5e');
+          $('t3SvgGndSt').textContent = '🚨 지중케이블 손상 위험!'; $('t3SvgGndSt').setAttribute('fill', '#fda4af');
+          $('t3CraneLbl').textContent = '🚨 크레인 활선 침범 경고!'; $('t3CraneLbl').setAttribute('fill', '#fda4af');
+          $('t3LotoLbl').textContent = '⚠️ 방호벽·매설물 미확인!';
+          pnl.className = 'alert-panel err';
+          $('t3AlertTxt').textContent = '🏗️ [DRILL 3: 활선 사이트 SIMOPS 위험!] 가동 중 1500V DC 구역 인근 무단 굴착·크레인 선회 → 지중케이블·접지망 손상 및 감전 경고!';
+          $('t3AlertTag').textContent = 'SIMOPS ALARM'; $('t3AlertTag').className = 'badge badge-err mono';
+          pushSoe('SAFETY', 'SIMOPS', 'err', 'DANGER', '활선 사이트 크레인·굴착 이격 위반 → 지중케이블/접지망 손상 경보');
+        } else {
+          state.t3Cyc = 340; $('t3SlCyc').value = 340; updateTab3Ltsa();
+          pnl.className = 'alert-panel';
+          $('t3AlertTxt').textContent = '✅ [DRILL 4: 표준 증설 절차] 사전 전압 매칭 + DC-DC 분리 + 물리적 방호벽 격리 및 이중 LOTO로 장비 보호와 사람의 안전을 병행했습니다.';
+          $('t3AlertTag').textContent = 'SIMOPS SAFE'; $('t3AlertTag').className = 'badge badge-ok mono';
+          pushSoe('SAFETY', 'SIMOPS-OK', 'ok', 'SAFE', '표준 증설(전압매칭+DC-DC+방호벽+이중 LOTO) 완료');
+        }
+      }
+
+      /* -----------------------------------------------------------------
+       * 8. [TAB 4] 체크리스트(localStorage) & 5문제 퀴즈 + CSV 내보내기
+       * ----------------------------------------------------------------- */
+      function renderChecklist() {
+        $('t4ChkGrid').innerHTML = CHK_ITEMS.map(function (t, i) {
+          const on = state.chk[i];
+          return '<label class="chk-item ' + (on ? 'done' : '') + '"><input type="checkbox" data-chk="' + i + '"' + (on ? ' checked' : '') + ' /><span>' + t + '</span></label>';
+        }).join('');
+        $('t4ChkGrid').querySelectorAll('input').forEach(function (cb) {
+          cb.addEventListener('change', function () {
+            state.chk[Number(cb.dataset.chk)] = cb.checked;
+            saveChecklist(state.chk);
+            renderChecklist();
+          });
+        });
+        const done = state.chk.filter(Boolean).length;
+        const pct = Math.round((done / CHK_ITEMS.length) * 100);
+        $('t4ChkBadge').textContent = '점검 완료: ' + done + ' / ' + CHK_ITEMS.length + ' (' + pct + '%)';
+        $('t4ChkBar').style.width = pct + '%';
+      }
+
+      function renderQuiz() {
+        $('t4QuizGrid').innerHTML = QUIZ_DATA.map(function (item, qi) {
+          const picked = state.quiz[qi];
+          const done = picked !== null;
+          const isOk = picked === item.ans;
+          const opts = item.opts.map(function (txt, oi) {
+            let cls = 'quiz-opt';
+            if (done) {
+              if (oi === item.ans) cls += ' correct';
+              else if (oi === picked) cls += ' wrong';
+            }
+            return '<button type="button" class="' + cls + '" data-q="' + qi + '" data-o="' + oi + '"' + (done ? ' disabled' : '') + '>' + txt + '</button>';
+          }).join('');
+          return '<div class="quiz-card ' + (qi === 4 ? 'span-2' : '') + '"><div class="quiz-q">' + item.q + '</div><div class="quiz-opts">' + opts + '</div><div class="quiz-fb ' + (done ? (isOk ? 'show ok' : 'show no') : '') + '">' + (done ? (isOk ? item.ok : item.no) : '') + '</div></div>';
+        }).join('');
+
+        $('t4QuizGrid').querySelectorAll('.quiz-opt').forEach(function (b) {
+          b.addEventListener('click', function () {
+            const qi = Number(b.dataset.q), oi = Number(b.dataset.o);
+            if (state.quiz[qi] !== null) return;
+            state.quiz[qi] = oi;
+            renderQuiz();
+          });
+        });
+
+        const doneCnt = state.quiz.filter(function (v) { return v !== null; }).length;
+        const score = state.quiz.reduce(function (a, v, i) { return a + (v === QUIZ_DATA[i].ans ? 1 : 0); }, 0);
+        $('t4QuizScore').textContent = doneCnt < 5
+          ? '📝 5문제를 모두 풀어 보세요! (' + doneCnt + ' / 5 완료 · 현재 ' + score + '점)'
+          : (score === 5 ? '🏆 5 / 5점 만점! [S등급] BESS 용량 보강 & LTSA 자산관리 마스터! 🎉' : '🥇 최종 점수: ' + score + ' / 5점!');
+      }
+
+      function exportCsvReport() {
+        try {
+          const esc = function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; };
+          const rows = [['Time (1ms)', 'Category', 'Module', 'Level', 'Event Message']];
+          state.soe.forEach(function (r) { rows.push([r.ts, r.cat, r.mod, r.sevTxt, r.msg]); });
+          const csv = '\uFEFF' + rows.map(function (r) { return r.map(esc).join(','); }).join('\r\n');
+          const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url; a.download = 'bess_augmentation_ltsa_soe.csv';
+          document.body.appendChild(a); a.click(); document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast('📥 BESS 용량 보강 & LTSA 1ms SOE 감사 로그 CSV 파일을 다운로드했습니다.');
+          pushSoe('SAFETY', 'REPORT', 'ok', 'EXPORT', '1ms SOE 감사 로그 CSV 내보내기 완료');
+        } catch (err) {
+          console.error('CSV Export Error:', err);
+        }
+      }
+
+      /* -----------------------------------------------------------------
+       * 9. try/catch 보호 60fps 메인 루프 & 이벤트 바인딩
+       * ----------------------------------------------------------------- */
+      function mainLoop(ts) {
+        try {
+          if (!state.lastTs) state.lastTs = ts;
+          const dt = Math.min((ts - state.lastTs) / 1000, 0.05);
+          state.lastTs = ts;
+          state.simTime += dt;
+
+          if (state.activeTab === 'tab1') animateTab1Site();
+          else if (state.activeTab === 'tab2') animateTab2Circ();
+          else if (state.activeTab === 'tab3') {
+            const ang = state.t3Drill === 'simops'
+              ? (-165 + Math.sin(state.simTime * 3.5) * 20)
+              : (-20 + Math.sin(state.simTime * 1.4) * 35);
+            $('t3CraneBoom').setAttribute('transform', 'rotate(' + ang.toFixed(1) + ' 670 116)');
+          }
+        } catch (err) {
+          console.error('Augmentation Sim Loop Error:', err);
+        }
+        requestAnimationFrame(mainLoop);
+      }
+
+      $('btnExportCsv').addEventListener('click', exportCsvReport);
+      $('t3BtnCsv').addEventListener('click', exportCsvReport);
+      $('btnCloseToast').addEventListener('click', function () { $('toastBar').classList.remove('show'); });
+
+      $('btnResetAll').addEventListener('click', function () {
+        state.t1Strat = 'DC'; state.t1Cyc = 365; state.t1Temp = 25; state.t1Drop = 5.0; state.t1Wacc = 7.5; state.t1ObPct = 38; state.t1KneeOn = false;
+        state.t2OldSoh = 75; state.t2Dv = 45.0; state.t2Load = 50; state.t2DcdcOn = false; state.t2PrechgOn = false; state.t2Closed = false; state.t2FuseBlown = false;
+        state.t3Avail = 98.5; state.t3Rte = 86.5; state.t3Cyc = 340;
+        $('t1SlCyc').value = 365; $('t1SlTemp').value = 25; $('t1SlDrop').value = 5; $('t1SlWacc').value = 75; $('t1SlOb').value = 38;
+        $('t2SlSoh').value = 75; $('t2SlDv').value = 45; $('t2SlLoad').value = 50;
+        $('t3SlAvail').value = 985; $('t3SlRte').value = 865; $('t3SlCyc').value = 340;
+        syncTab1Btns(); syncTab2Btns(); applyTab3Drill('std');
+        pushSoe('AUG', 'SYSTEM', 'info', 'RESET', '전 탭 용량 보강·LTSA 파라미터 초기화 완료');
+        updateTab1(); updateTab2(); updateTab3Ltsa();
+      });
+
+      document.querySelectorAll('.tab-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const target = btn.dataset.tab;
+          state.activeTab = target;
+          document.querySelectorAll('.tab-btn').forEach(function (b) {
+            const on = b.dataset.tab === target;
+            b.classList.remove('active-tab1', 'active-tab2', 'active-tab3', 'active-tab4');
+            if (on) b.classList.add('active-' + target);
+            b.setAttribute('aria-selected', String(on));
+          });
+          document.querySelectorAll('.tab-panel').forEach(function (p) {
+            p.classList.toggle('active', p.id === target);
+          });
+          resizeActiveCanvases();
+          if (target === 'tab1') updateTab1();
+          else if (target === 'tab2') updateTab2();
+        });
+      });
+
+      // Tab 1 Controls
+      function syncTab1Btns() {
+        document.querySelectorAll('[data-t1-strat]').forEach(function (b) { b.classList.toggle('active-cyan', b.dataset.t1Strat === state.t1Strat); });
+        $('t1BtnKnee').textContent = '⚡ 7년차 열화 가속(Knee-Point) 주입: ' + (state.t1KneeOn ? 'ON!' : 'OFF');
+        $('t1BtnKnee').className = 'btn-pill ' + (state.t1KneeOn ? 'btn-inject' : '');
+      }
+      document.querySelectorAll('[data-t1-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const p = btn.dataset.t1Pre;
+          document.querySelectorAll('[data-t1-pre]').forEach(function (b) { b.classList.remove('active-ok', 'active-err'); });
+          if (p === 'overbuild') { state.t1Strat = 'OVERBUILD'; state.t1Cyc = 365; state.t1Temp = 25; state.t1ObPct = 38; state.t1KneeOn = false; btn.classList.add('active-ok'); }
+          else if (p === 'dc') { state.t1Strat = 'DC'; state.t1Cyc = 365; state.t1Temp = 25; state.t1KneeOn = false; btn.classList.add('active-ok'); }
+          else if (p === 'ac') { state.t1Strat = 'AC'; state.t1Cyc = 365; state.t1Temp = 25; state.t1KneeOn = false; btn.classList.add('active-ok'); }
+          else { state.t1Strat = 'OVERBUILD'; state.t1Cyc = 500; state.t1Temp = 34; state.t1KneeOn = true; btn.classList.add('active-err'); }
+          $('t1SlCyc').value = state.t1Cyc; $('t1SlTemp').value = state.t1Temp; $('t1SlOb').value = state.t1ObPct;
+          syncTab1Btns(); updateTab1();
+          pushSoe('AUG', 'PRESET', p === 'knee' ? 'warn' : 'ok', p.toUpperCase(), '보강 전략 프리셋 적용: ' + btn.textContent.trim());
+        });
+      });
+      document.querySelectorAll('[data-t1-strat]').forEach(function (b) { b.addEventListener('click', function () { state.t1Strat = b.dataset.t1Strat; syncTab1Btns(); updateTab1(); }); });
+      $('t1BtnKnee').addEventListener('click', function () { state.t1KneeOn = !state.t1KneeOn; syncTab1Btns(); updateTab1(); pushSoe('AUG', 'KNEE-PT', state.t1KneeOn ? 'warn' : 'info', state.t1KneeOn ? 'ON' : 'OFF', '7년차 열화 가속(Knee-Point) ' + (state.t1KneeOn ? '주입' : '해제')); });
+      $('t1SlCyc').addEventListener('input', function () { state.t1Cyc = Number(this.value); updateTab1(); });
+      $('t1SlTemp').addEventListener('input', function () { state.t1Temp = Number(this.value); updateTab1(); });
+      $('t1SlDrop').addEventListener('input', function () { state.t1Drop = Number(this.value); updateTab1(); });
+      $('t1SlWacc').addEventListener('input', function () { state.t1Wacc = Number(this.value) / 10; updateTab1(); });
+      $('t1SlOb').addEventListener('input', function () { state.t1ObPct = Number(this.value); updateTab1(); });
+
+      // Tab 2 Controls
+      function syncTab2Btns() {
+        $('t2BtnDcdc').textContent = '⚡ DC-DC 컨버터 / 스트링 분리 적용: ' + (state.t2DcdcOn ? 'ON' : 'OFF');
+        $('t2BtnDcdc').className = 'btn-pill ' + (state.t2DcdcOn ? 'active-ok' : '');
+        $('t2BtnPrechg').textContent = '🛡️ Pre-charge(초기충전) 저항 회로: ' + (state.t2PrechgOn ? 'ON' : 'OFF');
+        $('t2BtnPrechg').className = 'btn-pill ' + (state.t2PrechgOn ? 'active-cyan' : '');
+      }
+      document.querySelectorAll('[data-t2-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const p = btn.dataset.t2Pre;
+          state.t2Closed = false; state.t2FuseBlown = false;
+          document.querySelectorAll('[data-t2-pre]').forEach(function (b) { b.classList.remove('active-ok', 'active-amber', 'active-err'); });
+          if (p === 'unbal') { state.t2OldSoh = 75; state.t2Dv = 45; state.t2Load = 50; state.t2DcdcOn = false; state.t2PrechgOn = false; btn.classList.add('active-err'); }
+          else if (p === 'match') { state.t2OldSoh = 75; state.t2Dv = 1.5; state.t2Load = 50; state.t2DcdcOn = false; state.t2PrechgOn = true; btn.classList.add('active-ok'); }
+          else if (p === 'dcdc') { state.t2OldSoh = 70; state.t2Dv = 45; state.t2Load = 80; state.t2DcdcOn = true; state.t2PrechgOn = false; btn.classList.add('active-ok'); }
+          else { state.t2OldSoh = 68; state.t2Dv = 2.0; state.t2Load = 100; state.t2DcdcOn = false; state.t2PrechgOn = false; btn.classList.add('active-amber'); }
+          $('t2SlSoh').value = state.t2OldSoh; $('t2SlDv').value = state.t2Dv; $('t2SlLoad').value = state.t2Load;
+          syncTab2Btns(); updateTab2();
+        });
+      });
+      $('t2BtnDcdc').addEventListener('click', function () { state.t2DcdcOn = !state.t2DcdcOn; state.t2FuseBlown = false; syncTab2Btns(); updateTab2(); });
+      $('t2BtnPrechg').addEventListener('click', function () { state.t2PrechgOn = !state.t2PrechgOn; state.t2FuseBlown = false; syncTab2Btns(); updateTab2(); });
+      $('t2BtnClose').addEventListener('click', function () {
+        const m = calcTab2();
+        state.t2Closed = true;
+        state.t2FuseBlown = m.fuseWillBlow;
+        updateTab2();
+        pushSoe('DC', 'CONTACTOR', m.fuseWillBlow ? 'err' : 'ok', m.fuseWillBlow ? 'FUSE-BLOWN' : 'CLOSED',
+          m.fuseWillBlow ? ('💥 신규 랙 투입 → 순환전류 ' + Math.round(m.iCircPeak) + 'A 초과로 400A DC 퓨즈 용단!') : ('✅ 신규 랙 안전 투입 완료 (순환전류 ' + Math.round(m.iCircPeak) + 'A)'));
+      });
+      $('t2BtnReset').addEventListener('click', function () { state.t2Closed = false; state.t2FuseBlown = false; updateTab2(); });
+      $('t2SlSoh').addEventListener('input', function () { state.t2OldSoh = Number(this.value); updateTab2(); });
+      $('t2SlDv').addEventListener('input', function () { state.t2Dv = Number(this.value); updateTab2(); });
+      $('t2SlLoad').addEventListener('input', function () { state.t2Load = Number(this.value); updateTab2(); });
+
+      // Tab 3 Controls & Drills
+      $('t3SlAvail').addEventListener('input', function () { state.t3Avail = Number(this.value) / 10; updateTab3Ltsa(); });
+      $('t3SlRte').addEventListener('input', function () { state.t3Rte = Number(this.value) / 10; updateTab3Ltsa(); });
+      $('t3SlCyc').addEventListener('input', function () { state.t3Cyc = Number(this.value); updateTab3Ltsa(); });
+
+      document.querySelectorAll('[data-t3-drill]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const d = btn.dataset.t3Drill;
+          document.querySelectorAll('[data-t3-drill]').forEach(function (b) { b.classList.remove('active-err', 'active-warn', 'active-ok'); });
+          btn.classList.add(d === 'std' ? 'active-ok' : (d === 'void' ? 'active-warn' : 'active-err'));
+          applyTab3Drill(d);
+        });
+      });
+
+      document.querySelectorAll('[data-soe-f]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          state.soeFilter = btn.dataset.soeF;
+          document.querySelectorAll('[data-soe-f]').forEach(function (b) { b.classList.toggle('active-cyan', b === btn); });
+          renderSoeTable();
+        });
+      });
+
+      $('t3BtnClearSoe').addEventListener('click', function () {
+        state.soe = [];
+        renderSoeTable();
+        pushSoe('SAFETY', 'SOE', 'info', 'CLEAR', '1ms SOE 감사 로그 초기화');
+      });
+
+      // Tab 4 Checklist & Quiz Reset
+      $('t4BtnChkReset').addEventListener('click', function () {
+        state.chk = new Array(8).fill(false);
+        saveChecklist(state.chk);
+        renderChecklist();
+      });
+
+      $('t4BtnQuizReset').addEventListener('click', function () {
+        shuffleQuizOptions(QUIZ_DATA);
+        state.quiz = [null, null, null, null, null];
+        renderQuiz();
+      });
+
+      window.addEventListener('resize', function () {
+        resizeActiveCanvases();
+        if (state.activeTab === 'tab1') updateTab1();
+        else if (state.activeTab === 'tab2') updateTab2();
+      });
+
+      // 초기 실행
+      pushSoe('AUG', 'INIT', 'ok', 'READY', '[고급 28] BESS 용량 보강(Overbuild vs DC/AC 증설) & LTSA 자산관리 체험실 가동');
+      syncTab1Btns();
+      syncTab2Btns();
+      renderChecklist();
+      renderQuiz();
+      resizeActiveCanvases();
+      updateTab1();
+      updateTab2();
+      updateTab3Ltsa();
+      requestAnimationFrame(mainLoop);
+    });
+  </script>
+</body>
+</html>
