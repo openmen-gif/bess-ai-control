@@ -1,0 +1,1907 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>🔍 [EPC 실무 2] 통합관제(ROC) 경보 홍수(Alarm Flood) 대응 &amp; 근본원인분석(RCA) 체험실</title>
+  <style>
+    /* =====================================================================
+     * 1. 다크/블루 SCADA·ROC HMI 디자인 토큰 & 기본 리셋 (외부 CDN 0%)
+     * ===================================================================== */
+    :root {
+      --bg-page: #0a101d;
+      --bg-card: #111a2e;
+      --bg-panel: #16223a;
+      --bg-soft: #0d1526;
+      --border: #1e2d4a;
+      --border-hi: #2f456e;
+
+      --text-main: #f8fafc;
+      --text-sub: #cbd5e1;
+      --text-muted: #94a3b8;
+
+      --cyan: #38bdf8;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --purple: #a855f7;
+
+      --radius-lg: 18px;
+      --radius-md: 12px;
+      --shadow-card: 0 12px 30px -8px rgba(0, 0, 0, 0.7);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Pretendard', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, -apple-system, sans-serif;
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      line-height: 1.55;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .container {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 14px 16px 56px;
+    }
+
+    /* =====================================================================
+     * 2. 상단 고정(Sticky) 히어로 헤더 & 글로벌 컨트롤 바
+     * ===================================================================== */
+    .sticky-header-wrap {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(10, 16, 29, 0.93);
+      backdrop-filter: blur(8px);
+      padding-top: 4px;
+      padding-bottom: 10px;
+      margin-bottom: 10px;
+      border-bottom: 1px solid rgba(30, 45, 74, 0.7);
+    }
+
+    .hero-header {
+      background: linear-gradient(135deg, #0d1526 0%, #111a2e 54%, #1e1b4b 100%);
+      border: 1.5px solid var(--border-hi);
+      border-radius: 18px;
+      padding: 14px 18px;
+      box-shadow: var(--shadow-card);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .hero-left { display: flex; align-items: center; gap: 13px; }
+
+    .hero-icon {
+      width: 52px; height: 52px; border-radius: 15px;
+      background: linear-gradient(135deg, #0284c7, #ef4444);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 26px; box-shadow: 0 6px 18px rgba(56, 189, 248, 0.35);
+      flex-shrink: 0;
+    }
+
+    .header-badges {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+      margin-bottom: 4px;
+    }
+
+    .module-pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 0.72rem; font-weight: 900;
+      padding: 2px 10px; border-radius: 999px;
+      background: rgba(56, 189, 248, 0.16);
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      color: var(--cyan);
+    }
+
+    .status-pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 0.72rem; font-weight: 900;
+      padding: 2px 10px; border-radius: 999px;
+      background: rgba(34, 197, 94, 0.18);
+      border: 1px solid rgba(34, 197, 94, 0.55);
+      color: #86efac;
+    }
+    .status-pill.warn  { background: rgba(245, 158, 11, 0.18); border-color: var(--amber); color: #fde047; }
+    .status-pill.flood { background: rgba(239, 68, 68, 0.24);  border-color: var(--red);   color: #fca5a5; }
+
+    .hero-title {
+      font-size: clamp(1.0rem, 1.9vw, 1.35rem);
+      font-weight: 900; letter-spacing: -0.02em; color: #ffffff;
+    }
+
+    .hero-sub { font-size: 0.78rem; color: var(--text-sub); margin-top: 2px; }
+
+    .global-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+    .safety-pill {
+      background: rgba(34, 197, 94, 0.15);
+      border: 1.5px solid rgba(34, 197, 94, 0.5);
+      color: #86efac;
+      padding: 7px 11px; border-radius: 11px;
+      font-size: 0.73rem; font-weight: 800;
+      display: inline-flex; align-items: center; gap: 5px;
+    }
+
+    .util-btn {
+      appearance: none; border: 1.5px solid var(--border-hi);
+      background: rgba(13, 21, 38, 0.88); color: #f8fafc;
+      font-family: inherit; font-size: 0.79rem; font-weight: 800;
+      padding: 8px 13px; border-radius: 11px; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px;
+      transition: all 0.15s ease;
+    }
+    .util-btn:hover { border-color: var(--cyan); background: rgba(56, 189, 248, 0.18); }
+    .util-btn.btn-csv {
+      background: rgba(34, 197, 94, 0.2);
+      border-color: rgba(34, 197, 94, 0.65);
+      color: #bbf7d0;
+    }
+    .util-btn.btn-csv:hover { background: rgba(34, 197, 94, 0.34); }
+
+    /* 인라인 토스트 알림 바 (alert 대체) */
+    .toast-bar {
+      display: none;
+      margin-bottom: 12px;
+      padding: 10px 16px;
+      border-radius: 12px;
+      background: rgba(34, 197, 94, 0.16);
+      color: #86efac;
+      border: 1.5px solid var(--green);
+      font-size: 0.82rem;
+      font-weight: 800;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .toast-bar.show { display: flex; }
+
+    /* =====================================================================
+     * 3. 4-Tab 네비게이션
+     * ===================================================================== */
+    .tab-bar {
+      display: grid; grid-template-columns: repeat(4, 1fr);
+      gap: 10px; margin-bottom: 16px;
+    }
+
+    .tab-btn {
+      appearance: none; background: var(--bg-card);
+      border: 1.8px solid var(--border); border-radius: 14px;
+      padding: 12px 10px; font-family: inherit;
+      font-size: 0.83rem; font-weight: 800; color: var(--text-sub);
+      cursor: pointer; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 3px;
+      text-align: center; line-height: 1.3;
+      transition: all 0.15s ease;
+    }
+    .tab-btn:hover { border-color: var(--cyan); color: #ffffff; transform: translateY(-1px); }
+    .tab-btn .tab-sub { font-size: 0.69rem; font-weight: 700; opacity: 0.85; }
+
+    .tab-btn.active-tab1 { background: linear-gradient(135deg, #b91c1c, #ef4444); border-color: var(--red);    color: #ffffff; }
+    .tab-btn.active-tab2 { background: linear-gradient(135deg, #0369a1, #0284c7); border-color: var(--cyan);   color: #ffffff; }
+    .tab-btn.active-tab3 { background: linear-gradient(135deg, #b45309, #d97706); border-color: var(--amber);  color: #ffffff; }
+    .tab-btn.active-tab4 { background: linear-gradient(135deg, #6d28d9, #7c3aed); border-color: var(--purple); color: #ffffff; }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* =====================================================================
+     * 4. 공통 카드, 컨트롤 바, 버튼, 배지, 슬라이더
+     * ===================================================================== */
+    .card {
+      background: var(--bg-card); border: 1.5px solid var(--border);
+      border-radius: var(--radius-lg); padding: 18px 20px;
+      box-shadow: var(--shadow-card); margin-bottom: 16px;
+    }
+
+    .card-head {
+      display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 10px; margin-bottom: 14px;
+    }
+
+    .card-title {
+      font-size: 1.03rem; font-weight: 900; color: #ffffff;
+      display: flex; align-items: center; gap: 8px;
+    }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 0.74rem; font-weight: 800; padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.14); color: var(--cyan);
+      border: 1.5px solid rgba(56, 189, 248, 0.45);
+    }
+    .badge-ok     { background: rgba(34, 197, 94, 0.16);  color: #86efac; border-color: rgba(34, 197, 94, 0.5); }
+    .badge-warn   { background: rgba(245, 158, 11, 0.16); color: #fcd34d; border-color: rgba(245, 158, 11, 0.5); }
+    .badge-err    { background: rgba(239, 68, 68, 0.18);  color: #fca5a5; border-color: rgba(239, 68, 68, 0.55); }
+    .badge-purple { background: rgba(168, 85, 247, 0.18); color: #d8b4fe; border-color: rgba(168, 85, 247, 0.5); }
+
+    .ctrl-bar {
+      display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 10px;
+      padding: 11px 14px; background: var(--bg-panel);
+      border: 1.5px solid var(--border); border-radius: 14px;
+      margin-bottom: 12px;
+    }
+
+    .ctrl-group { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+    .ctrl-label { font-size: 0.75rem; font-weight: 900; color: var(--text-muted); margin-right: 2px; }
+
+    .btn-pill {
+      appearance: none; border: 1.5px solid var(--border-hi);
+      background: var(--bg-soft); color: var(--text-sub);
+      font-family: inherit; font-size: 0.78rem; font-weight: 800;
+      padding: 8px 12px; border-radius: 10px; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px;
+      transition: all 0.14s ease;
+    }
+    .btn-pill:hover { border-color: var(--cyan); color: #ffffff; transform: translateY(-1px); }
+    .btn-pill.active-cyan   { background: rgba(56, 189, 248, 0.22); border-color: var(--cyan);   color: #e0f2fe; }
+    .btn-pill.active-ok     { background: rgba(34, 197, 94, 0.22);  border-color: var(--green);  color: #dcfce7; }
+    .btn-pill.active-amber  { background: rgba(245, 158, 11, 0.22); border-color: var(--amber);  color: #fef3c7; }
+    .btn-pill.active-err    { background: rgba(239, 68, 68, 0.24);  border-color: var(--red);    color: #fee2e2; }
+    .btn-pill.active-purple { background: rgba(168, 85, 247, 0.24); border-color: var(--purple); color: #f3e8ff; }
+    .btn-pill.btn-flood {
+      background: linear-gradient(135deg, #dc2626, #ea580c);
+      border-color: #f87171; color: #ffffff;
+    }
+
+    .slider-inline {
+      display: inline-flex; align-items: center; gap: 8px;
+      font-size: 0.75rem; font-weight: 800; color: var(--text-sub);
+    }
+    .slider-inline input[type="range"] { width: 110px; accent-color: var(--cyan); cursor: pointer; }
+
+    /* =====================================================================
+     * 5. SVG 무대, KPI, 캔버스, 경보 콘솔 테이블
+     * ===================================================================== */
+    .svg-stage {
+      width: 100%; border-radius: 16px; border: 1.8px solid var(--border);
+      background: #070b14; overflow: hidden; padding: 6px; margin-bottom: 12px;
+    }
+    .svg-stage svg { width: 100%; height: auto; display: block; user-select: none; }
+
+    .kpi-5-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 10px; margin-bottom: 14px; }
+    .kpi-card {
+      background: var(--bg-panel); border: 1.5px solid var(--border);
+      border-radius: 13px; padding: 11px 13px;
+      display: flex; flex-direction: column; gap: 3px;
+    }
+    .kpi-lbl { font-size: 0.7rem; font-weight: 800; color: var(--text-muted); }
+    .kpi-val { font-size: 0.96rem; font-weight: 900; color: #ffffff; }
+    .kpi-sub { font-size: 0.69rem; font-weight: 700; color: var(--text-sub); }
+
+    .grid-2-equal { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+
+    .canvas-card {
+      background: var(--bg-panel); border: 1.5px solid var(--border);
+      border-radius: 15px; padding: 12px 14px;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .canvas-head {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 8px; font-size: 0.83rem; font-weight: 900; color: #ffffff;
+    }
+    .canvas-wrap {
+      width: 100%; height: 265px;
+      background: #070b14; border-radius: 11px; overflow: hidden;
+      border: 1px solid var(--border-hi);
+    }
+    .canvas-wrap canvas { width: 100%; height: 100%; display: block; }
+
+    /* 실시간 경보 콘솔 & 1ms SOE 테이블 */
+    .console-card {
+      background: #070b14; color: #e2e8f0;
+      border: 1.6px solid var(--border-hi); border-radius: 15px;
+      overflow: hidden; margin-bottom: 14px;
+    }
+    .console-head {
+      padding: 10px 14px; background: var(--bg-panel); border-bottom: 1px solid var(--border);
+      font-size: 0.82rem; font-weight: 900; color: var(--cyan);
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .console-wrap { max-height: 235px; overflow: auto; }
+    .alarm-table { width: 100%; border-collapse: collapse; min-width: 680px; font-size: 0.74rem; }
+    .alarm-table th, .alarm-table td { padding: 7px 10px; border-bottom: 1px solid rgba(30, 45, 74, 0.85); text-align: left; }
+    .alarm-table th { background: #0d1526; color: #94a3b8; position: sticky; top: 0; font-weight: 800; }
+    .alarm-table tr.row-click { cursor: pointer; transition: background 0.12s; }
+    .alarm-table tr.row-click:hover { background: rgba(56, 189, 248, 0.12); }
+    .alarm-table tr.row-ack { opacity: 0.55; }
+
+    .prio-pill { display: inline-block; padding: 2px 7px; border-radius: 6px; font-weight: 900; font-size: 0.67rem; color: #fff; }
+    .p-crit { background: #dc2626; }
+    .p-high { background: #d97706; }
+    .p-med  { background: #0284c7; }
+    .p-low  { background: #475569; }
+    .p-ok   { background: #16a34a; }
+
+    /* =====================================================================
+     * 6. TAB 2: First-Out 미션 & 5-Whys RCA 빌더
+     * ===================================================================== */
+    .mission-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 10px; }
+    .mission-btn {
+      appearance: none; text-align: left; cursor: pointer;
+      background: var(--bg-soft); border: 1.6px solid var(--border-hi);
+      border-radius: 11px; padding: 9px 12px; font-family: inherit;
+      color: var(--text-sub); font-size: 0.77rem;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      transition: all 0.14s ease;
+    }
+    .mission-btn:hover { border-color: var(--cyan); color: #ffffff; }
+    .mission-btn.picked-ok  { background: rgba(34, 197, 94, 0.2); border-color: var(--green); color: #bbf7d0; }
+    .mission-btn.picked-err { background: rgba(239, 68, 68, 0.2); border-color: var(--red);   color: #fecaca; }
+
+    .mission-fb {
+      display: none; padding: 10px 14px; border-radius: 11px;
+      font-size: 0.8rem; font-weight: 700; margin-bottom: 14px;
+    }
+    .mission-fb.show { display: block; }
+    .mission-fb.ok  { background: rgba(34, 197, 94, 0.15); border: 1.5px solid var(--green); color: #86efac; }
+    .mission-fb.err { background: rgba(239, 68, 68, 0.16); border: 1.5px solid var(--red);   color: #fca5a5; }
+
+    .whys-stack { display: flex; flex-direction: column; gap: 8px; }
+    .why-card {
+      background: var(--bg-panel); border: 1.5px solid var(--border-hi);
+      border-radius: 12px; overflow: hidden;
+    }
+    .why-head {
+      width: 100%; appearance: none; background: transparent; border: none;
+      color: #ffffff; font-family: inherit; font-size: 0.83rem; font-weight: 900;
+      padding: 10px 14px; text-align: left; cursor: pointer;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .why-head:hover { background: rgba(56, 189, 248, 0.08); }
+    .why-body {
+      display: none; padding: 10px 14px 12px; border-top: 1px solid var(--border);
+      background: #0d1526; font-size: 0.79rem; color: var(--text-sub); line-height: 1.55;
+    }
+    .why-card.open .why-body { display: block; }
+
+    /* =====================================================================
+     * 7. TAB 3: 드릴 카드, 경보 배너 & 병행 안전
+     * ===================================================================== */
+    .drill-4-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 12px; }
+    .drill-card {
+      appearance: none; text-align: left; cursor: pointer;
+      background: var(--bg-panel); border: 1.8px solid var(--border);
+      border-radius: 13px; padding: 12px 13px; font-family: inherit;
+      display: flex; flex-direction: column; gap: 4px;
+      transition: all 0.15s ease;
+    }
+    .drill-card:hover { border-color: var(--cyan); transform: translateY(-1px); }
+    .drill-card.active-err  { background: rgba(239, 68, 68, 0.16);  border-color: var(--red); }
+    .drill-card.active-warn { background: rgba(245, 158, 11, 0.16); border-color: var(--amber); }
+    .drill-card.active-ok   { background: rgba(34, 197, 94, 0.16);  border-color: var(--green); }
+    .drill-tag { font-size: 0.69rem; font-weight: 900; color: var(--amber); }
+    .drill-title { font-size: 0.82rem; font-weight: 900; color: #ffffff; line-height: 1.35; }
+    .drill-desc { font-size: 0.71rem; color: var(--text-sub); line-height: 1.4; }
+
+    .alert-panel {
+      background: #070b14; border: 1.6px solid var(--green);
+      border-radius: 13px; padding: 11px 15px; margin-bottom: 12px;
+      font-size: 0.83rem; font-weight: 800; color: #bbf7d0;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+    }
+    .alert-panel.warn { border-color: var(--amber); background: rgba(245, 158, 11, 0.14); color: #fef3c7; }
+    .alert-panel.err  { border-color: var(--red);   background: rgba(239, 68, 68, 0.18);  color: #fecaca; }
+
+    .safety-split { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; margin-bottom: 16px; }
+    .safety-card {
+      border-radius: 14px; padding: 15px 17px;
+      border: 1.8px solid var(--border); font-size: 0.81rem; line-height: 1.58;
+    }
+    .safety-card.equip { border-color: rgba(56, 189, 248, 0.5); background: rgba(56, 189, 248, 0.08); color: #e0f2fe; }
+    .safety-card.human { border-color: rgba(34, 197, 94, 0.5);  background: rgba(34, 197, 94, 0.08);  color: #dcfce7; }
+    .safety-card h4 { font-size: 0.94rem; font-weight: 900; margin-bottom: 8px; }
+    .safety-card ul { padding-left: 17px; display: flex; flex-direction: column; gap: 6px; }
+
+    /* =====================================================================
+     * 8. TAB 4: 기준표, 체크리스트 & 5문제 퀴즈
+     * ===================================================================== */
+    .table-wrap { width: 100%; overflow-x: auto; border-radius: 14px; border: 1.5px solid var(--border-hi); margin-bottom: 14px; }
+    .table-wrap:last-child { margin-bottom: 0; }
+    .comp-table { width: 100%; border-collapse: collapse; min-width: 820px; font-size: 0.81rem; }
+    .comp-table th, .comp-table td { padding: 10px 12px; border-bottom: 1px solid #1e2d4a; text-align: left; vertical-align: top; }
+    .comp-table th { background: var(--bg-panel); font-weight: 900; color: var(--cyan); }
+    .comp-table tr:nth-child(even) td { background: rgba(255, 255, 255, 0.02); }
+    .comp-table tr:last-child td { border-bottom: none; }
+
+    .prog-track { width: 100%; height: 14px; border-radius: 999px; background: #16223a; overflow: hidden; margin-bottom: 14px; }
+    .prog-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, var(--cyan), var(--green)); transition: width 0.25s ease; }
+
+    .chk-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; }
+    .chk-item {
+      display: flex; align-items: flex-start; gap: 9px;
+      padding: 10px 12px; border-radius: 12px;
+      background: var(--bg-panel); border: 1.5px solid var(--border);
+      font-size: 0.8rem; color: var(--text-sub); cursor: pointer;
+    }
+    .chk-item input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--green); flex-shrink: 0; }
+    .chk-item.done { background: rgba(34, 197, 94, 0.14); border-color: var(--green); color: #bbf7d0; font-weight: 700; }
+
+    .quiz-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+    .quiz-card {
+      background: var(--bg-panel); border: 1.5px solid var(--border-hi);
+      border-radius: 16px; padding: 15px;
+      display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+    }
+    .quiz-card.span-2 { grid-column: span 2; }
+    .quiz-q { font-size: 0.9rem; font-weight: 800; line-height: 1.48; color: #ffffff; }
+    .quiz-opts { display: flex; flex-direction: column; gap: 7px; }
+    .quiz-opt {
+      appearance: none; width: 100%; text-align: left;
+      padding: 9px 12px; border-radius: 10px;
+      border: 1.5px solid #2f456e; background: #0d1526;
+      color: #e2e8f0; font-family: inherit; font-size: 0.81rem; font-weight: 700; cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .quiz-opt:hover:not(:disabled) { border-color: var(--cyan); background: rgba(56, 189, 248, 0.15); }
+    .quiz-opt.correct { background: rgba(34, 197, 94, 0.22); border-color: var(--green); color: #bbf7d0; }
+    .quiz-opt.wrong   { background: rgba(239, 68, 68, 0.22); border-color: var(--red);   color: #fecaca; }
+    .quiz-fb { display: none; font-size: 0.79rem; font-weight: 600; padding: 9px 12px; border-radius: 10px; }
+    .quiz-fb.show { display: block; }
+    .quiz-fb.ok { background: rgba(34, 197, 94, 0.15); color: #86efac; border: 1.5px solid rgba(34, 197, 94, 0.45); }
+    .quiz-fb.no { background: rgba(239, 68, 68, 0.15); color: #fca5a5; border: 1.5px solid rgba(239, 68, 68, 0.45); }
+    .quiz-footer {
+      margin-top: 14px; padding: 14px 18px; border-radius: 14px;
+      background: var(--bg-panel); border: 1.5px solid var(--border-hi);
+      display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 10px; font-size: 0.92rem; font-weight: 900; color: #fde047;
+    }
+
+    @media (max-width: 1180px) {
+      .kpi-5-grid { grid-template-columns: repeat(3, 1fr); }
+      .drill-4-grid { grid-template-columns: repeat(2, 1fr); }
+      .grid-2-equal, .mission-list { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 780px) {
+      .tab-bar, .drill-4-grid, .safety-split, .chk-grid, .quiz-grid { grid-template-columns: 1fr; }
+      .quiz-card.span-2 { grid-column: span 1; }
+      .kpi-5-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+      /* 공통 모바일 방어 블록 */
+    html, body { max-width: 100%; overflow-x: hidden; }
+    *, *::before, *::after { box-sizing: border-box; }
+    .container, .card, .tab-panel, .kpi-card, .canvas-card, .console-card, .safety-card, .quiz-card, .drill-card, .alert-panel { min-width: 0; }
+    svg, canvas { max-width: 100%; }
+    .table-wrap, .console-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .education-note { padding: 12px; margin: 12px 0; border: 1px solid #f59e0b; border-radius: 10px; background: #fffbeb; color: #78350f; font-size: .85rem; line-height: 1.6; overflow-wrap: anywhere; }
+    @media (max-width: 640px) { .container { padding: 10px 10px 36px; } .ctrl-bar, .ctrl-group, .card-head, .canvas-head, .console-head, .header-badges, .global-controls { flex-wrap: wrap; } .badge, .btn-pill, .module-pill, .safety-pill, .status-pill { white-space: normal; } .card-title { font-size: .98rem; } }
+    @media (max-width: 480px) { .hero-title { font-size: 1rem; } .kpi-5-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+<!-- 기준일자: 2026-12-03 · 기준 커밋: 5b8c8f46 -->
+<aside class="education-note">교육용 단순화: 경보 관리 수치는 ANSI/ISA-18.2(국제판 IEC 62682)의 운전원 1명(콘솔 1석) 기준 성능 지표를 따릅니다 — 평균 경보율은 10분당 약 1건이 수용 가능, 약 2건이 최대 관리 가능이고, 10분 동안 10건을 넘으면 경보 홍수가 시작되어 10분당 5건 미만으로 내려오면 끝난 것으로 봅니다. 홍수 시간 비중 1 % 미만, 우선순위 분포 약 5 %·15 %·80 %(표준은 3단계 높음·중간·낮음, 이 화면은 CRIT·HIGH·MED/LOW 로 바꿔 표시), 채터링 0건, 고착 경보 하루 5건 미만도 표준 목표값입니다. 탭 4 표의 "최대 관리 가능"·"위험" 열 가운데 10~20건, 1~5 %, 10 %·20 %·70 %, 20 % 는 이 체험실이 정한 예시 구간입니다. 원본은 평균 경보율 최대 관리 가능 구간을 2~5건으로 적어 표준(약 2건)보다 넓었고, 초록 판정을 "목표 달성(≤1)"으로 적었으나 실제 판정선은 2건이어서 고쳤습니다. 관제사 인지 부하율(%)과 권장 45 % 는 표준 지표가 아니라 경보 수로 만든 학습용 척도입니다. 우선순위 필터링은 화면 표시 도구일 뿐 경보 합리화(불필요한 경보 삭제·우선순위 재설정)를 대신하지 못하고, 표준의 Shelving 은 운전원이 승인 절차를 거쳐 잠시 숨기는 것으로 정비용 서비스 제외(Out-of-Service)와 구분됩니다. NTP ±45 ms 는 설정이 나쁜 경우를 보여 주는 예시이고, 잘 구성한 구내 LAN NTP 는 보통 1 ms 안팎까지 맞습니다 — 다만 1 ms 분해능 SOE 로 수 ms 간격 트립 순서를 가리려면 PTP(IEEE 1588)·IRIG-B 처럼 그보다 정밀한 동기가 필요합니다. 원본의 세 시나리오 사실도 고쳤습니다: 냉각 펌프 정지 뒤 수백 ms 만에 셀 온도가 46 °C·ΔT 6.8 °C 로 오를 수 없어 유량 상실 인터록 동작으로, DC 1500 V 절연저항 42 kΩ 저하의 누설전류(약 36 mA)로는 퓨즈가 끊어지지 않아 IMD 트립 연동 컨택터 개방으로, 저전압(27) 계전기가 전압강하 26 ms 만에 트립하면 LVRT(저전압 유지) 요건 위반이라 픽업 후 시한 대기로 바꿨습니다. 전압강하 시나리오의 "DC 링크 과전압 트립"은 배터리와 인버터 사이에 DC-DC 단이 있는 구성을 가정한 단순화이고, 배터리가 DC 링크에 바로 붙은 PCS 에서는 과전류·위상 추종(PLL) 이탈·보호 설정 부적합이 더 흔한 원인입니다. IMD 50 kΩ 판정선·복구 기준 10 MΩ·셀 46 °C 등 수치와 4대 시나리오의 경보 건수·SOE 시각은 예시입니다. 5 Whys·특성요인도(Fishbone, 4M)·결함수 분석(FTA)·방벽 분석은 공개 RCA 기법의 일반 설명이며, 실제 경보 관리는 표준 원문(ISA-18.2·IEC 62682·EEMUA 191)과 현장 경보 철학(Alarm Philosophy) 문서를 따릅니다. SOE 시각은 브라우저 시계 기준입니다.</aside>
+  <div class="container">
+    <!-- ================================================================= -->
+    <!-- 상단 고정(Sticky) 히어로 헤더 & 글로벌 컨트롤 -->
+    <!-- ================================================================= -->
+    <div class="sticky-header-wrap">
+      <header class="hero-header">
+        <div class="hero-left">
+          <div class="hero-icon" aria-hidden="true">🔍</div>
+          <div>
+            <div class="header-badges">
+              <span class="module-pill">[EPC 실무 2] ISA-18.2 · EEMUA 191 · 1ms SOE · RCA</span>
+              <span id="hdrRocPill" class="status-pill flood mono">● ALARM FLOOD (52건)</span>
+            </div>
+            <h1 class="hero-title">🔍 [EPC 실무 2] 통합관제(ROC) 경보 홍수(Alarm Flood) 대응 &amp; 근본원인분석(RCA) 체험실</h1>
+            <p class="hero-sub">ISA-18.2 경보 합리화 · PTP(±1µs) vs NTP(±45ms) 1ms SOE 역추적 &amp; First-Out · 5-Whys RCA · 관제-현장 병행 안전</p>
+          </div>
+        </div>
+        <div class="global-controls">
+          <span class="safety-pill">🛡️ 장비 보호 + 👷 사람 안전 병행 보호</span>
+          <button id="btnExportCsv" type="button" class="util-btn btn-csv">📥 SOE CSV 내보내기</button>
+          <button id="btnResetAll" type="button" class="util-btn">🔄 초기화</button>
+        </div>
+      </header>
+    </div>
+
+    <!-- 인라인 알림 토스트 -->
+    <div id="toastBar" class="toast-bar" role="status" aria-live="polite">
+      <span id="toastMsg">📥 ROC 경보 홍수 &amp; 1ms SOE 감사 로그 CSV 파일을 다운로드했습니다.</span>
+      <button id="btnCloseToast" type="button" class="util-btn" style="padding:4px 10px; font-size:0.74rem;">닫기</button>
+    </div>
+
+    <!-- 4-Tab 네비게이션 -->
+    <nav class="tab-bar" role="tablist" aria-label="통합관제 ROC 경보 홍수 및 RCA 학습 탭">
+      <button type="button" class="tab-btn active-tab1" role="tab" aria-selected="true" data-tab="tab1">
+        <span>🚨 1. ROC 경보 홍수 &amp; ISA-18.2</span>
+        <span class="tab-sub">4대 홍수 시나리오 · 합리화 필터 · 트렌드</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab2">
+        <span>🔍 2. 1ms SOE · First-Out &amp; 5-Whys</span>
+        <span class="tab-sub">PTP vs NTP 시각역전 · 최초 유발점 미션</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab3">
+        <span>🛡️ 3. 관제 오조작 · 병행 안전 &amp; SOE</span>
+        <span class="tab-sub">4종 위기 드릴 · 원격재투입 인터록 · 로그</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab4">
+        <span>📊 4. ISA-18.2 기준 · 체크 &amp; 5문제 퀴즈</span>
+        <span class="tab-sub">EEMUA 191 · RCA 기법 · 8항목 · 5문제</span>
+      </button>
+    </nav>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 1] 🚨 ROC 경보 홍수(Alarm Flood) & ISA-18.2 합리화 -->
+    <!-- ================================================================= -->
+    <section id="tab1" class="tab-panel active">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🚨 1. ROC 경보 홍수(Alarm Flood) 시뮬레이터 &amp; ISA-18.2 경보 합리화</h2>
+          <span id="t1TopBadge" class="badge badge-err mono">🔴 경보 홍수 FLOOD (표시 52 / 전체 52건 · 10분당 52건)</span>
+        </div>
+
+        <!-- 4 Alarm Flood Scenario Presets -->
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <button type="button" class="btn-pill active-err" data-t1-sc="sag">⚡ 154kV 순간전압강하(Sag) → LVRT 실패 &amp; PCS 연쇄 트립 (52건)</button>
+            <button type="button" class="btn-pill" data-t1-sc="cool">❄️ 액체냉각 순환펌프 고장 → 셀 ΔT 과열 → BMS/PCS 연쇄 차단 (44건)</button>
+            <button type="button" class="btn-pill" data-t1-sc="net">📡 OT 네트워크 루프(Broadcast Storm) → 통신두절 동시 폭주 (48건)</button>
+            <button type="button" class="btn-pill" data-t1-sc="imd">🔋 DC 1500V 지락(IMD &lt; 50kΩ) → 랙 컨택터 개방 연쇄 (39건)</button>
+          </div>
+        </div>
+
+        <!-- Action Buttons & Speed Slider -->
+        <div class="ctrl-bar" style="background:var(--bg-soft);">
+          <div class="ctrl-group">
+            <button id="t1BtnInject" type="button" class="btn-pill btn-flood">💥 경보 홍수 주입 (30초 연쇄 발생)</button>
+            <button id="t1BtnClear" type="button" class="btn-pill">🔄 관제 화면 초기화</button>
+          </div>
+          <div class="slider-inline">
+            <span>⚡ 경보 발생 속도:</span>
+            <input id="t1SlSpd" type="range" min="1" max="5" step="1" value="2" />
+            <strong id="t1ValSpd" class="mono" style="color:var(--cyan);">2x</strong>
+          </div>
+        </div>
+
+        <!-- 4 ISA-18.2 Alarm Rationalization Toggles -->
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <span class="ctrl-label">ISA-18.2 경보 합리화:</span>
+            <button id="t1TogPrio" type="button" class="btn-pill">🎯 Priority Filtering (CRIT/HIGH만): OFF</button>
+            <button id="t1TogChat" type="button" class="btn-pill">🔇 Chattering Suppression (2s 지연): OFF</button>
+            <button id="t1TogCons" type="button" class="btn-pill">🔗 Consequential Suppression (파생 억제): OFF</button>
+            <button id="t1TogShel" type="button" class="btn-pill">📦 Alarm Shelving (정비 보류): OFF</button>
+          </div>
+        </div>
+
+        <!-- 5 Real-time KPI Cards -->
+        <div class="kpi-5-grid mono">
+          <div class="kpi-card">
+            <span class="kpi-lbl">1. 활성 경보 수 (표시 / 전체)</span>
+            <span id="t1KpiCnt" class="kpi-val" style="color:var(--red);">52 / 52 건</span>
+            <span class="kpi-sub">클릭 시 개별 ACK 가능</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">2. 10분당 경보율 (Alarms/10m)</span>
+            <span id="t1KpiRate" class="kpi-val" style="color:var(--red);">52.0 건/10분</span>
+            <span class="kpi-sub">ISA-18.2 홍수 기준 &gt; 10건</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">3. 경보 상태 판정</span>
+            <span id="t1KpiStat" class="kpi-val" style="color:var(--red); font-size:0.88rem;">🔴 경보 홍수 FLOOD</span>
+            <span class="kpi-sub">🟢정상 · 🟡주의 · 🔴홍수</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">4. 관제사 인지 부하율 (%)</span>
+            <span id="t1KpiLoad" class="kpi-val" style="color:var(--red);">98 %</span>
+            <span class="kpi-sub">권장 인지 부하 ≤ 45%</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">5. 합리화 억제 절감률 (%)</span>
+            <span id="t1KpiRed" class="kpi-val" style="color:var(--cyan);">0.0 %</span>
+            <span class="kpi-sub">ISA-18.2 노이즈 제거</span>
+          </div>
+        </div>
+
+        <!-- 60fps ROC SCADA Overview SVG -->
+        <div class="svg-stage">
+          <svg id="svgTab1Roc" viewBox="0 0 980 230" xmlns="http://www.w3.org/2000/svg">
+            <rect x="8" y="8" width="964" height="214" rx="12" fill="#070b14" stroke="#1e2d4a" stroke-width="1.6" />
+
+            <!-- Power Train Connections -->
+            <line x1="126" y1="78" x2="178" y2="78" stroke="#38bdf8" stroke-width="4" />
+            <line x1="292" y1="78" x2="344" y2="78" stroke="#38bdf8" stroke-width="4" />
+            <line x1="464" y1="78" x2="516" y2="78" stroke="#38bdf8" stroke-width="4" />
+            <line x1="704" y1="78" x2="754" y2="78" stroke="#38bdf8" stroke-width="4" />
+
+            <!-- Auxiliary Connections -->
+            <line x1="590" y1="124" x2="590" y2="150" stroke="#a855f7" stroke-width="2.5" stroke-dasharray="4 3" />
+            <line x1="850" y1="124" x2="850" y2="150" stroke="#38bdf8" stroke-width="2.5" stroke-dasharray="4 3" />
+
+            <!-- 1. 154kV POI -->
+            <rect id="rocPoi" x="22" y="38" width="104" height="80" rx="10" fill="#16223a" stroke="#38bdf8" stroke-width="2.2" />
+            <text x="74" y="68" text-anchor="middle" fill="#38bdf8" font-size="9" font-weight="900">🌐 154kV POI</text>
+            <text id="rocPoiSt" x="74" y="96" text-anchor="middle" fill="#86efac" font-size="8.4" font-weight="900" class="mono">정상</text>
+
+            <!-- 2. MTr -->
+            <rect id="rocMtr" x="178" y="38" width="114" height="80" rx="10" fill="#16223a" stroke="#38bdf8" stroke-width="2.2" />
+            <text x="235" y="68" text-anchor="middle" fill="#fcd34d" font-size="9" font-weight="900">🔄 주변압기 MTr</text>
+            <text id="rocMtrSt" x="235" y="96" text-anchor="middle" fill="#86efac" font-size="8.4" font-weight="900" class="mono">정상</text>
+
+            <!-- 3. VCB / IED -->
+            <rect id="rocIed" x="344" y="38" width="120" height="80" rx="10" fill="#16223a" stroke="#38bdf8" stroke-width="2.2" />
+            <text x="404" y="68" text-anchor="middle" fill="#38bdf8" font-size="9" font-weight="900">🛡️ VCB / IED</text>
+            <text id="rocIedSt" x="404" y="96" text-anchor="middle" fill="#86efac" font-size="8.4" font-weight="900" class="mono">CLOSED</text>
+
+            <!-- 4. PCS #1~#4 -->
+            <rect id="rocPcs" x="516" y="34" width="188" height="88" rx="10" fill="#16223a" stroke="#38bdf8" stroke-width="2.2" />
+            <text x="610" y="58" text-anchor="middle" fill="#fde047" font-size="9.4" font-weight="900">⚡ PCS #1 ~ #4</text>
+            <text id="rocPcsSt" x="610" y="88" text-anchor="middle" fill="#86efac" font-size="8.8" font-weight="900" class="mono">4/4 운전 중</text>
+
+            <!-- 5. BESS Racks -->
+            <rect id="rocBess" x="754" y="34" width="202" height="88" rx="10" fill="#16223a" stroke="#22c55e" stroke-width="2.2" />
+            <text x="855" y="58" text-anchor="middle" fill="#86efac" font-size="9.4" font-weight="900">🔋 BESS 랙 &amp; BMS</text>
+            <text id="rocBessSt" x="855" y="88" text-anchor="middle" fill="#86efac" font-size="8.8" font-weight="900" class="mono">IMD 정상 · ΔT 2°C</text>
+
+            <!-- Bottom Row: Chiller/HVAC, OT Switch, FACP -->
+            <rect id="rocCool" x="754" y="148" width="202" height="58" rx="9" fill="#16223a" stroke="#38bdf8" stroke-width="2" />
+            <text x="855" y="172" text-anchor="middle" fill="#38bdf8" font-size="9" font-weight="900">❄️ 액체냉각 칠러 / 펌프</text>
+            <text id="rocCoolSt" x="855" y="192" text-anchor="middle" fill="#86efac" font-size="8.2" font-weight="900" class="mono">유량 정상</text>
+
+            <rect id="rocNet" x="456" y="148" width="248" height="58" rx="9" fill="#16223a" stroke="#a855f7" stroke-width="2" />
+            <text x="580" y="172" text-anchor="middle" fill="#d8b4fe" font-size="9" font-weight="900">📡 OT 스위치 / PRP 네트워크</text>
+            <text id="rocNetSt" x="580" y="192" text-anchor="middle" fill="#86efac" font-size="8.2" font-weight="900" class="mono">통신 트래픽 정상</text>
+
+            <rect id="rocFacp" x="22" y="148" width="380" height="58" rx="9" fill="#16223a" stroke="#22c55e" stroke-width="2" />
+            <text x="212" y="172" text-anchor="middle" fill="#86efac" font-size="9" font-weight="900">🔥 소방수신반 (FACP) &amp; ROC 통합관제 경보 콘솔</text>
+            <text id="rocFacpSt" x="212" y="192" text-anchor="middle" fill="#cbd5e1" font-size="8.2" font-weight="800" class="mono">화재/가스 감시 정상 · 1ms PTP 동기</text>
+
+            <!-- 60fps Cascade Propagation FX -->
+            <g id="t1RocFx"></g>
+          </svg>
+        </div>
+
+        <!-- Live Streaming Alarm Console Table -->
+        <div class="console-card mono">
+          <div class="console-head">
+            <span>📟 실시간 ROC 경보 콘솔 (행 클릭 시 개별 ACK 확인 처리)</span>
+            <span id="t1ConsoleCount" style="font-size:0.75rem; color:#fde047;">표시: 52건</span>
+          </div>
+          <div class="console-wrap">
+            <table class="alarm-table">
+              <thead>
+                <tr><th>Timestamp</th><th>Priority</th><th>Source</th><th>Alarm Message</th><th>Type</th><th>Status</th></tr>
+              </thead>
+              <tbody id="t1AlarmBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Dual HTML5 Canvases -->
+        <div class="grid-2-equal">
+          <div class="canvas-card">
+            <div class="canvas-head">
+              <span>📈 Canvas 1: 10분당 경보율 트렌드 vs ISA-18.2 목표(≈1) · 최대 관리(≈2) · 홍수(&gt;10)</span>
+              <span id="t1TrendTag" class="badge badge-err mono">FLOOD 구역</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="cvTab1Trend"></canvas>
+            </div>
+          </div>
+
+          <div class="canvas-card">
+            <div class="canvas-head">
+              <span>📊 Canvas 2: 경보 우선순위 분포 (현재 홍수 vs ISA-18.2 이상적 5% / 15% / 80%)</span>
+              <span class="badge mono">CRIT 5% · HIGH 15% · MED/LOW 80%</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="cvTab1Prio"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 2] 🔍 1ms SOE 역추적 · First-Out & RCA(5-Whys) -->
+    <!-- ================================================================= -->
+    <section id="tab2" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🔍 2-A. 1ms SOE 타임라인 역추적 &amp; PTP(±1µs) vs NTP(±45ms) 시각 역전 체험</h2>
+          <span id="t2SyncBadge" class="badge badge-ok mono">⏱️ PTP (IEEE 1588, ±1µs 정밀 동기 — 순서 정확)</span>
+        </div>
+
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <span class="ctrl-label">시각 동기화 모드:</span>
+            <button id="t2BtnPtp" type="button" class="btn-pill active-ok">⏱️ PTP (IEEE 1588, ±1µs 정밀 동기)</button>
+            <button id="t2BtnNtp" type="button" class="btn-pill">⚠️ NTP (±45ms 오차 — 시각 뒤바뀜 발생!)</button>
+          </div>
+          <span id="t2ScLbl" class="badge badge-purple mono">현재 분석 시나리오: 154kV 순간전압강하(Sag)</span>
+        </div>
+
+        <!-- Interactive 1ms SOE Timeline Canvas -->
+        <div class="canvas-card" style="margin-bottom:14px;">
+          <div class="canvas-head">
+            <span>📊 1ms SOE 서브시스템별 타임라인 (T+0ms ~ T+2500ms · 점 클릭 시 상세 확인)</span>
+            <span id="t2HoverInfo" class="badge mono">타임라인 이벤트를 클릭해 보세요</span>
+          </div>
+          <div class="canvas-wrap" style="height:255px;">
+            <canvas id="cvTab2Soe"></canvas>
+          </div>
+        </div>
+
+        <!-- Interactive First-Out Mission -->
+        <div class="card-head" style="margin-bottom:8px;">
+          <h3 style="font-size:0.96rem; font-weight:900; color:#ffffff;">🎯 First-Out(최초 유발점) 찾기 미션 — 아래 8개 핵심 이벤트 중 진짜 1차 근본 원인을 클릭하세요!</h3>
+          <button id="t2BtnResetMission" type="button" class="btn-pill" style="padding:5px 10px; font-size:0.74rem;">🔄 다시 선택</button>
+        </div>
+        <div id="t2MissionList" class="mission-list"></div>
+        <div id="t2MissionFb" class="mission-fb"></div>
+
+        <!-- Interactive 5-Whys & CAPA Builder -->
+        <div class="card-head" style="margin-bottom:8px; margin-top:6px;">
+          <h3 style="font-size:0.96rem; font-weight:900; color:#38bdf8;">🧩 시나리오 맞춤형 5-Whys 근본원인분석(RCA) &amp; 재발방지대책(CAPA)</h3>
+          <button id="t2BtnExpandAll" type="button" class="btn-pill" style="padding:5px 10px; font-size:0.74rem;">📂 전체 펼치기 / 접기</button>
+        </div>
+        <div id="t2WhysStack" class="whys-stack"></div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 3] 🛡️ 관제 오조작 드릴 · 병행 안전 & 1ms SOE 감사 로그 -->
+    <!-- ================================================================= -->
+    <section id="tab3" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🛡️ 3. 관제 오조작 위기 드릴 · 병행 안전(설비+인명) &amp; 1ms SOE 감사 로그</h2>
+          <span id="t3TopBadge" class="badge badge-ok mono">✅ 모범 관제 절차 (ISA-18.2 → First-Out → 현장 LOTO)</span>
+        </div>
+
+        <!-- 4 Interactive ROC Operator Crisis Drills -->
+        <div class="drill-4-grid">
+          <button type="button" class="drill-card" data-t3-drill="reclose">
+            <span class="drill-tag">DRILL 1 · 원격 오조작</span>
+            <span class="drill-title">💥 [위험] 경보 홍수 중 '일괄 리셋 &amp; 원격 재투입' 강행</span>
+            <span class="drill-desc">1차 고장 미제거 상태 재투입 → 2차 아크 폭발 &amp; 현장 인명 위험!</span>
+          </button>
+          <button type="button" class="drill-card" data-t3-drill="chatter">
+            <span class="drill-tag">DRILL 2 · 경보 피로</span>
+            <span class="drill-title">🔥 [위험] 채터링 알람 방치 → FACP 열폭주 초기 경보 누락</span>
+            <span class="drill-desc">반복 노이즈에 묻힌 오프가스/화재 경보 미인지 → 대형 화재 확산!</span>
+          </button>
+          <button type="button" class="drill-card" data-t3-drill="ntp">
+            <span class="drill-tag">DRILL 3 · 시각 오진</span>
+            <span class="drill-title">🧭 [오진] NTP 45ms 오차로 정상 PCS 교체 지시</span>
+            <span class="drill-desc">뒤바뀐 SOE 보고 정상 PCS 분해 → 장시간 발전 손실 &amp; 비용 낭비!</span>
+          </button>
+          <button type="button" class="drill-card active-ok" data-t3-drill="best">
+            <span class="drill-tag" style="color:var(--green);">DRILL 4 · 모범 대응</span>
+            <span class="drill-title">✅ [모범] ISA-18.2 필터링 → First-Out → 현장 LOTO 복구</span>
+            <span class="drill-desc">합리화 필터·PTP First-Out 확보 → 현장 가스/열화상 점검 &amp; LOTO!</span>
+          </button>
+        </div>
+
+        <div id="t3AlertBanner" class="alert-panel">
+          <span id="t3AlertTxt">✅ [DRILL 4: 모범 대응] ISA-18.2 합리화로 핵심 경보를 추려 First-Out을 확인하고, 현장 가스·열화상 진단 및 LOTO 완료 후 안전 복구했습니다.</span>
+          <span id="t3AlertTag" class="badge badge-ok mono">SAFE RECOVERY</span>
+        </div>
+
+        <!-- 60fps ROC-to-Field Safety Interlock SVG -->
+        <div class="svg-stage">
+          <svg id="svgTab3Interlock" viewBox="0 0 980 205" xmlns="http://www.w3.org/2000/svg">
+            <rect x="8" y="8" width="964" height="189" rx="12" fill="#070b14" stroke="#1e2d4a" stroke-width="1.6" />
+
+            <!-- Connectors -->
+            <line x1="176" y1="102" x2="212" y2="102" stroke="#38bdf8" stroke-width="4" />
+            <line x1="372" y1="102" x2="408" y2="102" stroke="#22c55e" stroke-width="4" id="t3Ln2" />
+            <line x1="568" y1="102" x2="604" y2="102" stroke="#22c55e" stroke-width="4" id="t3Ln3" />
+            <line x1="764" y1="102" x2="800" y2="102" stroke="#22c55e" stroke-width="4" id="t3Ln4" />
+
+            <!-- 1. ROC HMI -->
+            <rect id="t3Box1" x="22" y="34" width="154" height="136" rx="10" fill="#16223a" stroke="#38bdf8" stroke-width="2.2" />
+            <text x="99" y="62" text-anchor="middle" fill="#38bdf8" font-size="9.2" font-weight="900">🖥️ ROC 통합관제</text>
+            <text id="t3Val1" x="99" y="102" text-anchor="middle" fill="#86efac" font-size="11" font-weight="900" class="mono">ISA-18.2 필터 ON</text>
+            <text x="99" y="136" text-anchor="middle" fill="#94a3b8" font-size="7.8" font-weight="800">First-Out 분석 완료</text>
+
+            <!-- 2. Remote/Local Key Switch -->
+            <rect id="t3Box2" x="212" y="34" width="160" height="136" rx="10" fill="#16223a" stroke="#22c55e" stroke-width="2.2" />
+            <text x="292" y="62" text-anchor="middle" fill="#fde047" font-size="9.2" font-weight="900">🔑 Local/Remote 키</text>
+            <text id="t3Val2" x="292" y="102" text-anchor="middle" fill="#86efac" font-size="11.5" font-weight="900" class="mono">🔒 LOCAL (잠금)</text>
+            <text x="292" y="136" text-anchor="middle" fill="#94a3b8" font-size="7.8" font-weight="800">원격 재투입 물리 차단</text>
+
+            <!-- 3. Hardwired First-Out Latch (86) -->
+            <rect id="t3Box3" x="408" y="34" width="160" height="136" rx="10" fill="#16223a" stroke="#22c55e" stroke-width="2.2" />
+            <text x="488" y="62" text-anchor="middle" fill="#38bdf8" font-size="9.2" font-weight="900">🛡️ 86 First-Out 래치</text>
+            <text id="t3Val3" x="488" y="102" text-anchor="middle" fill="#86efac" font-size="11" font-weight="900" class="mono">인터록 정상 유지</text>
+            <text x="488" y="136" text-anchor="middle" fill="#94a3b8" font-size="7.8" font-weight="800">원인 제거 전 투입금지</text>
+
+            <!-- 4. Field Engineer PPE/Thermal/Gas -->
+            <rect id="t3Box4" x="604" y="34" width="160" height="136" rx="10" fill="#16223a" stroke="#22c55e" stroke-width="2.2" />
+            <text x="684" y="62" text-anchor="middle" fill="#86efac" font-size="9.2" font-weight="900">👷 현장 점검 (PPE)</text>
+            <text id="t3Val4" x="684" y="102" text-anchor="middle" fill="#86efac" font-size="11" font-weight="900" class="mono">가스·열화상 정상</text>
+            <text x="684" y="136" text-anchor="middle" fill="#94a3b8" font-size="7.8" font-weight="800">개방 전 원격 진단</text>
+
+            <!-- 5. LOTO Padlock -->
+            <rect id="t3Box5" x="800" y="34" width="156" height="136" rx="10" fill="#16223a" stroke="#22c55e" stroke-width="2.2" />
+            <text x="878" y="62" text-anchor="middle" fill="#86efac" font-size="9.2" font-weight="900">🔒 개인 LOTO</text>
+            <text id="t3Val5" x="878" y="102" text-anchor="middle" fill="#86efac" font-size="11.5" font-weight="900" class="mono">✅ 격리·검전 완료</text>
+            <text x="878" y="136" text-anchor="middle" fill="#94a3b8" font-size="7.8" font-weight="800">안전 확인 후 복구</text>
+
+            <!-- 60fps Interlock Signal FX -->
+            <g id="t3IntFx"></g>
+          </svg>
+        </div>
+
+        <!-- Parallel Safety Principle Card -->
+        <div class="safety-split">
+          <div class="safety-card equip">
+            <h4>🛡️ 설비 보호 — 장비 보호와 사람의 안전을 병행하여 보호</h4>
+            <ul>
+              <li><strong>First-Out 래치(86 Lockout) 해제 전 재투입 인터록:</strong> 근본 원인이 제거되지 않은 상태에서 원격 일괄 리셋·재투입을 강행하면 변압기·PCS 2차 단락 및 대형 소손이 발생하므로 86 Lockout을 반드시 준수합니다.</li>
+              <li><strong>채터링 합리화 및 Consequential 억제:</strong> 반복 노이즈에 묻혀 진짜 보호 트립(FACP·IMD·87T)을 놓치지 않도록 ISA-18.2 합리화를 상시 유지합니다.</li>
+            </ul>
+          </div>
+          <div class="safety-card human">
+            <h4>👷 인명 안전 — 장비 보호와 사람의 안전을 병행하여 보호</h4>
+            <ul>
+              <li><strong>원격 재투입 전 현장 출입자 확인 &amp; Local/Remote LOTO:</strong> ROC 관제사는 현장 작업자의 철수 및 개인 LOTO 회수가 확인되기 전 절대 원격 투입 명령을 내려서는 안 됩니다.</li>
+              <li><strong>BESS 컨테이너 개방 전 가스·열화상 원격 진단:</strong> 트립된 컨테이너에 무작정 접근하지 말고 원격 오프가스(H₂/CO)·온도 확인 후 정격 아크플래시 PPE를 착용하고 접근합니다.</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- 1ms SOE Audit Log Panel -->
+        <div class="console-card mono" style="margin-bottom:0;">
+          <div class="console-head">
+            <span>📋 통합 1ms SOE 감사 로그 (전체 / 경보홍수 / 합리화 / RCA / 안전드릴)</span>
+            <div class="ctrl-group">
+              <button type="button" class="btn-pill active-cyan" data-soe-f="전체" style="padding:4px 9px; font-size:0.72rem;">전체</button>
+              <button type="button" class="btn-pill" data-soe-f="경보홍수" style="padding:4px 9px; font-size:0.72rem;">경보홍수</button>
+              <button type="button" class="btn-pill" data-soe-f="합리화" style="padding:4px 9px; font-size:0.72rem;">합리화</button>
+              <button type="button" class="btn-pill" data-soe-f="RCA" style="padding:4px 9px; font-size:0.72rem;">RCA</button>
+              <button type="button" class="btn-pill" data-soe-f="안전드릴" style="padding:4px 9px; font-size:0.72rem;">안전드릴</button>
+              <button id="t3BtnCsv" type="button" class="util-btn btn-csv" style="padding:4px 10px; font-size:0.74rem;">📥 CSV</button>
+              <button id="t3BtnClearSoe" type="button" class="util-btn" style="padding:4px 10px; font-size:0.74rem;">🗑️ 초기화</button>
+            </div>
+          </div>
+          <div class="console-wrap">
+            <table class="alarm-table">
+              <thead>
+                <tr><th>Time (1ms)</th><th>Category</th><th>Module</th><th>Level</th><th>Audit Message</th></tr>
+              </thead>
+              <tbody id="t3SoeBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 4] 📊 ISA-18.2 / EEMUA 191 기준표 · 체크리스트 & 5문제 퀴즈 -->
+    <!-- ================================================================= -->
+    <section id="tab4" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">📊 4. ISA-18.2 / EEMUA 191 경보 관리 기준표 &amp; RCA 방법론 비교표</h2>
+          <span class="badge">ANSI/ISA-18.2 · EEMUA 191 · IEC 62682</span>
+        </div>
+
+        <!-- Table 1: ISA-18.2 & EEMUA 191 Benchmarks -->
+        <div class="table-wrap">
+          <table class="comp-table">
+            <thead>
+              <tr>
+                <th>경보 관리 성능 지표</th>
+                <th>목표 기준 (Target · 이상적)</th>
+                <th>최대 관리 가능 (Manageable)</th>
+                <th>위험 / 홍수 (Alarm Flood)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>평균 경보 발생률 (10분당)</strong></td>
+                <td class="mono" style="color:#86efac;"><strong>≈ 1 건 / 10분</strong> (하루 약 150건)</td>
+                <td class="mono">≈ 2 건 / 10분 (하루 약 300건)</td>
+                <td class="mono" style="color:#fca5a5;"><strong>&gt; 10 건 / 10분 (경보 홍수!)</strong></td>
+              </tr>
+              <tr>
+                <td><strong>피크 10분 경보율 (사고 시)</strong></td>
+                <td class="mono" style="color:#86efac;"><strong>≤ 10 건 / 10분</strong></td>
+                <td class="mono">10 ~ 20 건 (단기)</td>
+                <td class="mono" style="color:#fca5a5;"><strong>&gt; 10 건 지속 (인지 마비)</strong></td>
+              </tr>
+              <tr>
+                <td><strong>경보 홍수 시간 비중</strong></td>
+                <td class="mono"><strong>&lt; 1 %</strong> (전체 운전시간 대비)</td>
+                <td class="mono">1 ~ 5 %</td>
+                <td class="mono" style="color:#fca5a5;">&gt; 5 % (설계 재합리화 필수)</td>
+              </tr>
+              <tr>
+                <td><strong>우선순위 분포 (CRIT/HIGH/LOW)</strong></td>
+                <td class="mono" style="color:#86efac;"><strong>5% Critical · 15% High · 80% Med/Low</strong></td>
+                <td class="mono">10% · 20% · 70%</td>
+                <td class="mono" style="color:#fca5a5;">Critical 비중 &gt; 20% (중요도 희석)</td>
+              </tr>
+              <tr>
+                <td><strong>채터링(Chattering) · 고착 경보</strong></td>
+                <td class="mono"><strong>채터링·순간 경보 0 건</strong> (Deadband / On-Delay 적용)</td>
+                <td class="mono">고착(Stale) 경보 하루 &lt; 5 건</td>
+                <td class="mono" style="color:#fca5a5;">방치 시 진짜 화재/지락 경보 누락!</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Table 2: RCA Methodologies Comparison -->
+        <div class="table-wrap">
+          <table class="comp-table">
+            <thead>
+              <tr>
+                <th>RCA 방법론</th>
+                <th>최적 적용 사례</th>
+                <th>핵심 장점</th>
+                <th>BESS / 발전소 한계점</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>5-Whys (5회 왜)</strong></td>
+                <td>단일 인과관계가 뚜렷한 설비 트립·작업 실수</td>
+                <td>빠르고 직관적, 즉각적인 CAPA 도출 용이</td>
+                <td>복합 다중 원인(계통+통신+열) 누락 가능</td>
+              </tr>
+              <tr>
+                <td><strong>Fishbone (특성요인도)</strong></td>
+                <td>4M(사람·설비·자재·방법) 브레인스토밍</td>
+                <td>다양한 잠재 원인을 시각적으로 빠짐없이 나열</td>
+                <td>시간 순서(1ms SOE) 및 논리 게이트 표현 불가</td>
+              </tr>
+              <tr>
+                <td><strong>FTA (결함수 분석)</strong></td>
+                <td>대형 열폭주·변전소 광역 정전·안전도(SIL)</td>
+                <td>AND/OR 게이트로 복합 확률·정량적 신뢰도 계산</td>
+                <td>전문 지식과 작성 시간 많이 소요</td>
+              </tr>
+              <tr>
+                <td><strong>Barrier Analysis (방벽 분석)</strong></td>
+                <td>인명 안전사고·관제 오조작·LOTO 위반</td>
+                <td>실패한 물리적/절차적 방호벽(Interlock) 명확 식별</td>
+                <td>단독 사용보다 1ms SOE·5-Whys와 병행 권장</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 8-Item Interactive Checklist -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🛠️ ROC 경보 홍수 대응 · 1ms SOE &amp; RCA 실무 체크리스트 (8항목 · 자동 저장)</h2>
+          <div class="ctrl-group">
+            <span id="t4ChkBadge" class="badge badge-ok mono">점검 완료: 0 / 8 (0%)</span>
+            <button id="t4BtnChkReset" type="button" class="btn-pill">🔄 체크 초기화</button>
+          </div>
+        </div>
+        <div class="prog-track"><div id="t4ChkBar" class="prog-fill"></div></div>
+        <div id="t4ChkGrid" class="chk-grid"></div>
+      </div>
+
+      <!-- 5-Question Quiz -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🎯 통합관제(ROC) 경보 홍수 · ISA-18.2 &amp; 1ms SOE RCA 5문제 퀴즈</h2>
+          <span class="badge">즉시 채점 · 상세 해설</span>
+        </div>
+        <div id="t4QuizGrid" class="quiz-grid"></div>
+        <div class="quiz-footer">
+          <span id="t4QuizScore">📝 5문제를 모두 풀어 보세요! (0 / 5 완료)</span>
+          <button id="t4BtnQuizReset" type="button" class="btn-pill">🔄 퀴즈 다시 풀기</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- 단일 DOMContentLoaded & try/catch 보호 60fps 통합 시뮬레이션 엔진 -->
+  <!-- =================================================================== -->
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      'use strict';
+
+      function $(id) {
+        return document.getElementById(id);
+      }
+
+      /* -----------------------------------------------------------------
+       * 1. 정적 데이터 (4대 시나리오, 체크리스트 8항목, 5문제 퀴즈)
+       * ----------------------------------------------------------------- */
+      const CHK_STORAGE_KEY = 'roc_alarm_flood_rca_checklist_v1';
+
+      const SCENARIOS = {
+        sag: {
+          name: '154kV 순간전압강하(Sag) → LVRT 실패 & PCS 연쇄 트립',
+          total: 52,
+          nodes: ['rocPoi', 'rocMtr', 'rocIed', 'rocPcs', 'rocBess'],
+          events: [
+            { ms: 0,    ntpErr: +38, sub: 'Grid/Relay', src: '154kV POI PQM',  prio: 'CRIT', type: 'ROOT', msg: '154kV A-B상 순간전압강하(Sag -42%, 120ms) 발생', isRoot: true },
+            { ms: 14,   ntpErr: -28, sub: 'PCS',        src: 'PCS #1~#4',      prio: 'CRIT', type: 'CONS', msg: 'PCS LVRT 전압추종 실패 → DC 링크 과전압 트립' },
+            { ms: 26,   ntpErr: +15, sub: 'Grid/Relay', src: 'VCB / IED 27',   prio: 'HIGH', type: 'CONS', msg: '22.9kV 저전압(27) 계전기 픽업 — LVRT 협조 시한 대기(트립 없음)' },
+            { ms: 48,   ntpErr: -18, sub: 'BMS',        src: 'BESS MBMS',      prio: 'HIGH', type: 'CONS', msg: 'PCS 비상정지 연동 → DC 랙 컨택터 일괄 개방' },
+            { ms: 120,  ntpErr: +22, sub: 'Cooling',    src: 'Chiller #1',     prio: 'MED',  type: 'CONS', msg: '소내전압 강하로 칠러 컴프레서 일시 정지' },
+            { ms: 340,  ntpErr: -12, sub: 'SCADA',      src: 'ROC EMS',        prio: 'MED',  type: 'CHAT', msg: 'PCS #2 상태 접점 채터링 (10회/5초 반복)' },
+            { ms: 850,  ntpErr: +30, sub: 'SCADA',      src: 'PPC Controller', prio: 'LOW',  type: 'CONS', msg: '유효전력 급전 추종 오차 초과 경보' },
+            { ms: 1620, ntpErr: -20, sub: 'Cooling',    src: 'HVAC Fan #3',    prio: 'LOW',  type: 'SHEL', msg: '정비 중 예비 팬 필터 차압 경보 (비핵심)' }
+          ],
+          whys: [
+            ['Why 1: 왜 PCS #1~#4가 동시에 트립되었는가?', '154kV 계통 순간전압강하(-42%) 중 DC 링크 전압이 1,550V를 초과해 과전압 보호가 동작함.'],
+            ['Why 2: 왜 LVRT(저전압 라이드스루)가 실패했는가?', 'PCS 펌웨어의 LVRT 무효전력(Q) 주입 게인이 낮고 DC Chopper 임계치가 과전압 트립보다 높게 설정됨.'],
+            ['Why 3: 왜 52건의 경보 홍수가 동시에 쏟아졌는가?', '1차 트립 이후 발생하는 연쇄 파생 경보(Consequential)와 접점 채터링 억제 로직이 미적용됨.'],
+            ['Why 4: 왜 시운전(SAT) 단계에서 발견되지 않았는가?', 'EMT/LVRT 모의시험 시 실제 42% 비대칭 전압강하 조건을 검증 항목에서 누락함.'],
+            ['Why 5 (근본원인 & CAPA):', '<strong>[CAPA]</strong> ① PCS LVRT 게인 및 DC Chopper 임계치 재정정, ② ISA-18.2 파생경보 억제·2초 채터링 지연 적용, ③ PTP(±1µs) 시각동기 상시 감시.']
+          ]
+        },
+        cool: {
+          name: '액체냉각 순환펌프 고장 → 셀 ΔT 과열 → BMS/PCS 연쇄 차단',
+          total: 44,
+          nodes: ['rocCool', 'rocBess', 'rocPcs', 'rocIed'],
+          events: [
+            { ms: 0,    ntpErr: +42, sub: 'Cooling',    src: 'Chiller Pump #1', prio: 'CRIT', type: 'ROOT', msg: '순환펌프 #1 인버터 과전류 트립 → 유량 0 L/min', isRoot: true },
+            { ms: 18,   ntpErr: -35, sub: 'Cooling',    src: 'Flow Switch',     prio: 'HIGH', type: 'CONS', msg: '냉각수 유량 저하(Flow Low) 접점 개방' },
+            { ms: 420,  ntpErr: +18, sub: 'BMS',        src: 'Rack #5~#6 BMS',  prio: 'CRIT', type: 'CONS', msg: '냉각 유량 상실 인터록 수신 → 충방전 전류 0 A 제한(Derate)' },
+            { ms: 780,  ntpErr: -25, sub: 'BMS',        src: 'BESS MBMS',       prio: 'CRIT', type: 'CONS', msg: '냉각 상실 보호(유량 0 지속 0.5 s) → DC 컨택터 개방' },
+            { ms: 840,  ntpErr: +14, sub: 'PCS',        src: 'PCS #3~#4',       prio: 'HIGH', type: 'CONS', msg: 'BMS 트립 신호 수신 → PCS 출력 0MW 비상 정지' },
+            { ms: 1120, ntpErr: -15, sub: 'Cooling',    src: 'Dew Sensor',      prio: 'MED',  type: 'CHAT', msg: '배관 온도센서 채터링 노이즈 (반복 경보)' },
+            { ms: 1560, ntpErr: +20, sub: 'SCADA',      src: 'ROC EMS',         prio: 'MED',  type: 'CONS', msg: '단지 출력 급감(50MW→25MW) 급전 오차 경보' },
+            { ms: 2100, ntpErr: -10, sub: 'SCADA',      src: 'Aux Meter',       prio: 'LOW',  type: 'SHEL', msg: '정비 중 예비 펌프 #2 통신 점검 보류 경보' }
+          ],
+          whys: [
+            ['Why 1: 왜 BMS가 DC 컨택터를 차단하고 PCS가 정지했는가?', '냉각수 유량 0 이 0.5초 넘게 이어져 BMS 냉각 상실 보호가 동작함(유량 없이 운전을 이어 가면 수 분 안에 말단 랙 ΔT 5°C·과온에 도달하므로 선제 차단).'],
+            ['Why 2: 왜 냉각수 유량이 0 이 되었는가?', '순환펌프 #1이 트립되어 냉각수 유량이 0 L/min으로 중단됨.'],
+            ['Why 3: 왜 예비 펌프 #2가 자동 절체되지 않았는가?', '예비 펌프 #2가 정비 후 Local 수동 모드에 방치되어 Auto 절체가 차단됨.'],
+            ['Why 4: 왜 ROC 관제사가 펌프 고장을 즉시 인지하지 못했는가?', '채터링 알람과 44건의 연쇄 BMS·PCS 경보가 한꺼번에 쏟아져 최초 유량 경보가 묻힘.'],
+            ['Why 5 (근본원인 & CAPA):', '<strong>[CAPA]</strong> ① 정비 후 Local/Remote 복귀 체크리스트 의무화, ② 예비 펌프 Auto 미복귀(Local) 상태를 ROC 상시 경보로 감시, ③ BMS 파생 경보 그룹화.']
+          ]
+        },
+        net: {
+          name: 'OT 네트워크 루프(Broadcast Storm) → 통신두절 동시 폭주',
+          total: 48,
+          nodes: ['rocNet', 'rocPcs', 'rocBess', 'rocIed', 'rocFacp'],
+          events: [
+            { ms: 0,    ntpErr: +44, sub: 'SCADA',      src: 'OT Switch #2',    prio: 'CRIT', type: 'ROOT', msg: 'OT 스위치 #2 포트 루프 결선 → Broadcast Storm (CPU 99%)', isRoot: true },
+            { ms: 22,   ntpErr: -32, sub: 'SCADA',      src: 'PRP RedBox',      prio: 'HIGH', type: 'CONS', msg: 'Station Bus 패킷 손실률 85% 급증' },
+            { ms: 160,  ntpErr: +12, sub: 'PCS',        src: 'PCS #1~#4',       prio: 'CRIT', type: 'CONS', msg: 'PPC-PCS 간 Heartbeat 타임아웃 (통신 두절)' },
+            { ms: 280,  ntpErr: -20, sub: 'BMS',        src: 'BESS MBMS',       prio: 'HIGH', type: 'CONS', msg: 'EMS-MBMS Modbus TCP 링크 다운' },
+            { ms: 410,  ntpErr: +18, sub: 'Grid/Relay', src: 'IED 87T/51',      prio: 'HIGH', type: 'CONS', msg: 'IEC 61850 MMS 감시 링크 단절 (보호는 정상)' },
+            { ms: 690,  ntpErr: -14, sub: 'SCADA',      src: 'HMI Server',      prio: 'MED',  type: 'CHAT', msg: '다수 포인트 Bad Quality 채터링 폭주' },
+            { ms: 1200, ntpErr: +24, sub: 'Cooling',    src: 'Chiller PLC',     prio: 'MED',  type: 'CONS', msg: '칠러 원격 감시 통신 지연 경보' },
+            { ms: 1950, ntpErr: -16, sub: 'SCADA',      src: 'Printer/Log',     prio: 'LOW',  type: 'SHEL', msg: '비핵심 로그 서버 버퍼 경고 (정비 보류 대상)' }
+          ],
+          whys: [
+            ['Why 1: 왜 전 설비에서 48건의 통신 두절 경보가 동시 폭주했는가?', 'Station Bus OT 스위치의 CPU가 99%로 포화되어 모든 Modbus/61850 패킷이 드롭됨.'],
+            ['Why 2: 왜 스위치 CPU가 갑자기 포화되었는가?', '점검 중 OT 스위치 #2의 미사용 포트 2개가 패치코드로 루프(Loop) 연결되어 Broadcast Storm이 발생함.'],
+            ['Why 3: 왜 스위치 자체가 루프를 자동 차단하지 못했는가?', '스위치 포트의 Storm Control 및 미사용 포트 Shutdown(Port Security) 설정이 누락됨.'],
+            ['Why 4: 왜 통신 두절에도 화재·보호 사고가 나지 않았는가?', 'Hardwired E-Stop과 보호계전기(IED)가 통신망과 독립되어 Fail-Safe로 동작했기 때문.'],
+            ['Why 5 (근본원인 & CAPA):', '<strong>[CAPA]</strong> ① 전 OT 스위치 미사용 포트 물리적 잠금 및 Storm Control 활성화, ② 통신 두절 시 하위 파생 경보 자동 억제(Parent-Child) 구성.']
+          ]
+        },
+        imd: {
+          name: 'DC 1500V 지락(IMD < 50kΩ) → 랙 컨택터 개방 연쇄',
+          total: 39,
+          nodes: ['rocBess', 'rocPcs', 'rocCool', 'rocIed'],
+          events: [
+            { ms: 0,    ntpErr: +36, sub: 'BMS',        src: 'DC 1500V IMD',    prio: 'CRIT', type: 'ROOT', msg: '랙 #3 하부 결로/누수 → DC 절연저항 42kΩ 급락 (지락 트립)', isRoot: true },
+            { ms: 16,   ntpErr: -30, sub: 'BMS',        src: 'Rack #3 BMS',     prio: 'CRIT', type: 'CONS', msg: '랙 #3 DC 컨택터 개방 (IMD 트립 연동, 퓨즈는 정상)' },
+            { ms: 34,   ntpErr: +14, sub: 'PCS',        src: 'PCS #2',          prio: 'HIGH', type: 'CONS', msg: 'DC 지락 트립 인터록 수신 → PCS #2 비상 정지' },
+            { ms: 110,  ntpErr: -18, sub: 'Cooling',    src: 'Leak Sensor #3',  prio: 'HIGH', type: 'CONS', msg: '컨테이너 #2 바닥 누수 감지선 WET 경보' },
+            { ms: 380,  ntpErr: +20, sub: 'BMS',        src: 'Rack #1~#2 BMS',  prio: 'MED',  type: 'CONS', msg: '병렬 랙 탈락에 따른 잔여 랙 전류 상승 주의' },
+            { ms: 720,  ntpErr: -15, sub: 'Cooling',    src: 'Dew Point Ctrl',  prio: 'MED',  type: 'CHAT', msg: '습도 센서 경계치 채터링 (반복 경보)' },
+            { ms: 1280, ntpErr: +16, sub: 'SCADA',      src: 'PPC Controller',  prio: 'LOW',  type: 'CONS', msg: '단지 가용 용량 12.5% 감소 통보' },
+            { ms: 1890, ntpErr: -12, sub: 'SCADA',      src: 'Aux Lighting',    prio: 'LOW',  type: 'SHEL', msg: '컨테이너 도어 스위치 점검 보류 경보' }
+          ],
+          whys: [
+            ['Why 1: 왜 PCS #2와 랙 #3이 긴급 차단되었는가?', 'DC 1500V 절연감시장치(IMD)가 42kΩ(<50kΩ) 지락을 감지해 즉시 트립함.'],
+            ['Why 2: 왜 랙 #3 하부에서 절연저항이 급락했는가?', '냉각수 배관 이음부 미세 누수 및 장마철 결로수가 DC 버스바 하부로 유입됨.'],
+            ['Why 3: 왜 결로와 누수가 사전에 차단되지 않았는가?', '칠러 Dew-Point 자동 추종 제어가 수동 모드로 해제되어 있었음.'],
+            ['Why 4: 왜 현장 점검 시 바로 컨테이너 문을 열면 안 되는가?', 'DC 1500V 누전 및 아크 위험이 있으므로 원격 격리·LOTO·가스/열화상 확인이 선행되어야 함.'],
+            ['Why 5 (근본원인 & CAPA):', '<strong>[CAPA]</strong> ① Dew-Point 자동 추종 제어 잠금, ② 바닥 누수센서 1단 경보 시 선제 디레이팅, ③ 누수 랙 격리·건조·절연저항(>10MΩ) 확인 후 복구.']
+          ]
+        }
+      };
+
+      const CHK_ITEMS = [
+        '10분당 경보 발생률이 ISA-18.2 홍수 한계(10건/10분)를 초과할 때 우선순위 필터링으로 Critical 경보부터 분리했다',
+        '반복 채터링(Chattering) 경보에 Deadband 및 2초 On-Delay를 적용해 관제사 경보 피로를 제거했다',
+        '1차 트립에 따른 연쇄 파생 경보(Consequential Alarm) 자동 억제 로직을 SCADA에 구성했다',
+        '모든 IED·PCS·BMS·SCADA 장비에 IEEE 1588 PTP(±1µs) 시각 동기화를 적용해 SOE 역전을 방지했다',
+        '사고 후 1ms SOE 타임라인에서 First-Out(최초 유발점)을 특정하고 5-Whys 기반 CAPA를 수립했다',
+        '🛡️ [장비 보호] 보호계전기 86 Lockout 및 First-Out 래치 해제 전 무리한 원격 재투입을 금지한다',
+        '👷 [사람 안전] 원격 재투입 전 현장 출입자 철수 확인, Local/Remote 키 잠금 및 개인 LOTO를 확인한다',
+        '👷 [사람 안전] 트립된 BESS 컨테이너 개방 전 원격 오프가스·열화상 진단 및 정격 아크 PPE를 착용한다'
+      ];
+
+      const QUIZ_DATA = [
+        {
+          q: 'Q1. 국제 경보 관리 표준(ANSI/ISA-18.2 · IEC 62682)에서 관제사의 인지 능력을 초과하는 "경보 홍수(Alarm Flood)"의 정의 기준은?',
+          opts: [
+            '① 10분당 10건을 초과하는 경보가 발생할 때 (> 10 alarms / 10 min)',
+            '② 하루에 1건의 경보가 발생할 때',
+            '③ 10분당 100건 이상일 때만 경보 홍수로 본다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! ISA-18.2는 10분당 10건 초과를 경보 홍수(Alarm Flood)로 정의하며, 10분당 5건 미만으로 내려오면 홍수가 끝난 것으로 봅니다. 평상시 평균 목표는 10분당 약 1건(최대 관리 가능 약 2건)입니다.',
+          no: '❌ 오답입니다. 탭 1의 KPI 2번 및 탭 4의 ISA-18.2 / EEMUA 191 성능 기준표를 확인해 보세요!'
+        },
+        {
+          q: 'Q2. 1ms SOE 근본원인분석(RCA) 시 PTP(±1µs) 대신 NTP(±45ms) 시각 동기화를 사용했을 때 발생하는 가장 치명적인 문제는?',
+          opts: [
+            '① 10~30ms 간격으로 연쇄 발생하는 보호 트립의 타임스탬프 순서가 뒤바뀌어, 파생 경보가 최초 유발점(First-Out)보다 먼저 찍히는 오진이 발생한다',
+            '② NTP는 시간이 1시간 단위로만 표시된다',
+            '③ NTP를 쓰면 경보 개수가 절반으로 줄어든다'
+          ],
+          ans: 0,
+          ok: '✅ 정확합니다! 14ms 뒤에 발생한 PCS 트립이 -28ms 오차를 가진 NTP 때문에 1차 원인보다 먼저 기록되어 정상 설비를 교체하는 오진으로 이어집니다.',
+          no: '❌ 오답입니다. 탭 2에서 [⚠️ NTP (±45ms 오차)] 토글을 켜고 First-Out 미션의 타임스탬프 순서를 확인해 보세요!'
+        },
+        {
+          q: 'Q3. ISA-18.2 경보 합리화 기법 중 1차 핵심 트립(예: 154kV Sag 또는 펌프 정지)에 의해 연쇄적으로 뒤따르는 수십 개의 부수적 경보를 자동으로 숨겨주는 기법은?',
+          opts: [
+            '① Consequential Alarm Suppression (파생 경보 억제)',
+            '② Alarm Flooding (경보 홍수 유발)',
+            '③ Force I/O (강제 입출력)'
+          ],
+          ans: 0,
+          ok: '✅ 완벽합니다! Consequential Suppression은 원인과 파생 관계를 묶어 관제사가 최초 유발점(First-Out)에만 집중할 수 있게 해줍니다.',
+          no: '❌ 오답입니다. 탭 1의 ISA-18.2 합리화 토글 4종을 하나씩 켜고 끄며 경보 콘솔 변화를 확인해 보세요!'
+        },
+        {
+          q: 'Q4. 경보 홍수 상황에서 관제사가 근본 원인(First-Out)을 파악하지 않은 채 "일괄 리셋 & 원격 재투입"을 강행할 때 발생하는 위험은?',
+          opts: [
+            '① 1차 고장(지락·단락·과열)이 제거되지 않은 상태에서 재가압되어 2차 아크 폭발, 대형 설비 소손 및 현장 작업자 인명 사고로 이어진다',
+            '② 모든 고장이 자동으로 치유되어 정상 운전으로 돌아간다',
+            '③ 원격 재투입은 86 Lockout보다 항상 우선한다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 원인 미제거 상태의 맹목적 재투입은 대형 2차 사고의 주범이므로 86 First-Out 래치와 현장 점검 인터록을 반드시 지켜야 합니다.',
+          no: '❌ 오답입니다. 탭 3의 [DRILL 1: 일괄 리셋 & 원격 재투입 강행]을 확인해 보세요!'
+        },
+        {
+          q: 'Q5. ROC 통합관제와 현장 정비팀이 협업해 트립된 BESS를 복구할 때 "장비 보호와 사람의 안전을 병행하여 보호"하기 위한 올바른 절차는?',
+          opts: [
+            '① ISA-18.2 필터링과 PTP First-Out으로 원인을 특정하고, 현장 Local/Remote 키 잠금·개인 LOTO·원격 가스/열화상 진단 및 PPE 착용 후 안전 점검을 거쳐 복구한다',
+            '② 경보가 많이 떴으므로 일단 컨테이너 문을 활짝 열고 맨손으로 내부를 확인한다',
+            '③ 현장 작업자가 안에 있어도 관제실 판단으로 원격 재투입을 진행한다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 관제의 정확한 First-Out 분석과 현장의 Local 잠금·LOTO·가스/열화상 원격 진단·PPE가 결합되어야 장비와 사람 모두를 완벽히 보호할 수 있습니다.',
+          no: '❌ 오답입니다. 탭 3의 [DRILL 4: 모범 대응]과 병행 안전 원칙 카드를 다시 확인해 보세요!'
+        }
+      ];
+
+      // Fisher–Yates: 정답의 원래 인덱스를 보기와 함께 이동합니다.
+      function shuffleQuizOptions(items) {
+        items.forEach(function (item) {
+          const order = item.opts.map(function (text, index) {
+            return { text: text.replace(/^[①②③④⑤⑥⑦⑧⑨⑩]\s*/, ''), correct: index === item.ans };
+          });
+          for (let i = order.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            const temp = order[i]; order[i] = order[j]; order[j] = temp;
+          }
+          item.opts = order.map(function (entry, i) { return '①②③④⑤⑥⑦⑧⑨⑩'[i] + ' ' + entry.text; });
+          item.ans = order.findIndex(function (entry) { return entry.correct; });
+        });
+      }
+
+      shuffleQuizOptions(QUIZ_DATA);
+
+      /* -----------------------------------------------------------------
+       * 2. 전역 시뮬레이션 상태
+       * ----------------------------------------------------------------- */
+      function loadChecklist() {
+        try {
+          const raw = localStorage.getItem(CHK_STORAGE_KEY);
+          if (raw) {
+            const arr = JSON.parse(raw);
+            if (Array.isArray(arr) && arr.length === 8) return arr;
+          }
+        } catch (e) {}
+        return new Array(8).fill(false);
+      }
+
+      function saveChecklist(arr) {
+        try { localStorage.setItem(CHK_STORAGE_KEY, JSON.stringify(arr)); } catch (e) {}
+      }
+
+      const state = {
+        activeTab: 'tab1',
+        lastTs: 0,
+        simTime: 0,
+
+        // Tab 1: Alarm Flood & ISA-18.2 Rationalization
+        scKey: 'sag',       // 'sag' | 'cool' | 'net' | 'imd'
+        floodActive: true,
+        speed: 2,           // 1..5
+        fPrio: false,       // Priority Filtering (CRIT/HIGH only)
+        fChat: false,       // Chattering Suppression
+        fCons: false,       // Consequential Suppression
+        fShel: false,       // Alarm Shelving
+        alarms: [],         // Generated alarm rows
+        rateHist: [],       // Rolling 10-min rate history for Canvas 1
+
+        // Tab 2: 1ms SOE & First-Out Mission
+        syncMode: 'PTP',    // 'PTP' | 'NTP'
+        missionPicked: null,
+        selectedSoeIdx: 0,
+        whysOpen: [true, false, false, false, false],
+
+        // Tab 3: Drills & 1ms SOE Audit Log
+        t3Drill: 'best',
+        soe: [],
+        soeFilter: '전체',
+
+        // Tab 4: Checklist & Quiz
+        chk: loadChecklist(),
+        quiz: [null, null, null, null, null]
+      };
+
+      /* -----------------------------------------------------------------
+       * 3. Canvas 참조 & HiDPI 리사이즈 (Hidden Tab width===0 방어)
+       * ----------------------------------------------------------------- */
+      function getCv(id, w, h) {
+        const el = $(id);
+        return { el: el, ctx: el ? el.getContext('2d') : null, w: w, h: h };
+      }
+      const cvs = {
+        t1Trend: getCv('cvTab1Trend', 580, 265),
+        t1Prio:  getCv('cvTab1Prio',  580, 265),
+        t2Soe:   getCv('cvTab2Soe',   920, 255)
+      };
+
+      function resizeActiveCanvases() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const list = state.activeTab === 'tab1' ? [cvs.t1Trend, cvs.t1Prio]
+          : (state.activeTab === 'tab2' ? [cvs.t2Soe] : []);
+        list.forEach(function (c) {
+          if (!c.el || !c.ctx || !c.el.parentElement) return;
+          const r = c.el.parentElement.getBoundingClientRect();
+          if (r.width < 15 || r.height < 15) return;
+          c.w = Math.max(10, r.width);
+          c.h = Math.max(10, r.height);
+          c.el.width = Math.floor(c.w * dpr);
+          c.el.height = Math.floor(c.h * dpr);
+          c.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        });
+      }
+
+      /* -----------------------------------------------------------------
+       * 4. 1ms SOE 감사 로그 & 토스트
+       * ----------------------------------------------------------------- */
+      function renderSoeTable() {
+        const rows = state.soe.filter(function (r) {
+          return state.soeFilter === '전체' || r.cat === state.soeFilter;
+        });
+        $('t3SoeBody').innerHTML = rows.map(function (r) {
+          return '<tr><td>' + r.ts + '</td><td>' + r.cat + '</td><td><strong>' + r.mod + '</strong></td><td><span class="prio-pill ' + r.sevCls + '">' + r.sevTxt + '</span></td><td>' + r.msg + '</td></tr>';
+        }).join('');
+      }
+
+      function pushSoe(cat, mod, sevCls, sevTxt, msg) {
+        const now = new Date();
+        const ts = now.toTimeString().slice(0, 8) + '.' + String(now.getMilliseconds()).padStart(3, '0');
+        state.soe.unshift({ ts: ts, cat: cat, mod: mod, sevCls: sevCls, sevTxt: sevTxt, msg: msg });
+        if (state.soe.length > 50) state.soe.pop();
+        renderSoeTable();
+      }
+
+      function showToast(msg) {
+        $('toastMsg').textContent = msg;
+        $('toastBar').classList.add('show');
+      }
+
+      /* -----------------------------------------------------------------
+       * 5. [TAB 1] 경보 홍수 생성 & ISA-18.2 합리화 엔진
+       * ----------------------------------------------------------------- */
+      function buildFloodAlarms(scKey) {
+        const sc = SCENARIOS[scKey];
+        const list = [];
+        const baseNow = new Date();
+        // Start with the 8 core events
+        sc.events.forEach(function (ev, idx) {
+          const d = new Date(baseNow.getTime() + ev.ms);
+          const ts = d.toTimeString().slice(0, 8) + '.' + String(d.getMilliseconds()).padStart(3, '0');
+          list.push({ id: idx, ts: ts, prio: ev.prio, src: ev.src, msg: ev.msg, type: ev.type, ack: false });
+        });
+        // Expand to realistic flood count (39~52) with chattering, consequential & shelved alarms
+        const extraN = sc.total - sc.events.length;
+        for (let i = 0; i < extraN; i++) {
+          const r = i % 10;
+          const d = new Date(baseNow.getTime() + 180 + i * 240);
+          const ts = d.toTimeString().slice(0, 8) + '.' + String(d.getMilliseconds()).padStart(3, '0');
+          let type = 'CONS', prio = 'MED', src = 'PCS #' + ((i % 4) + 1), msg = '1차 트립 연쇄 파생 경보 #' + (i + 1);
+          if (r < 4) { type = 'CHAT'; prio = 'LOW'; src = 'DI Contact #' + ((i % 6) + 1); msg = '접점 채터링 반복 신호 (Deadband 미적용)'; }
+          else if (r === 9) { type = 'SHEL'; prio = 'LOW'; src = 'Aux Maint #' + ((i % 3) + 1); msg = '정비 중 비핵심 설비 보류 가능 경보'; }
+          else if (r === 5) { type = 'CONS'; prio = 'HIGH'; src = 'BMS Rack #' + ((i % 8) + 1); msg = '상위 차단 연동 랙 상태 경보'; }
+          list.push({ id: 100 + i, ts: ts, prio: prio, src: src, msg: msg, type: type, ack: false });
+        }
+        state.alarms = list;
+        state.floodActive = true;
+        // Initialize rate history
+        state.rateHist = [];
+        for (let k = 0; k < 40; k++) state.rateHist.push(k < 8 ? 1.5 : sc.total);
+      }
+
+      function getFilteredAlarms() {
+        return state.alarms.filter(function (a) {
+          if (state.fPrio && (a.prio === 'MED' || a.prio === 'LOW')) return false;
+          if (state.fChat && a.type === 'CHAT') return false;
+          if (state.fCons && a.type === 'CONS') return false;
+          if (state.fShel && a.type === 'SHEL') return false;
+          return true;
+        });
+      }
+
+      function updateTab1() {
+        const total = state.alarms.length;
+        const vis = getFilteredAlarms();
+        const visCnt = vis.length;
+        const rate10m = state.floodActive ? visCnt : 0.8;
+        const redPct = total > 0 ? ((total - visCnt) / total) * 100 : 0;
+        const cogLoad = Math.min(100, Math.round(12 + rate10m * 1.9));
+
+        $('t1ValSpd').textContent = state.speed + 'x';
+        $('t1KpiCnt').textContent = visCnt + ' / ' + total + ' 건';
+        $('t1KpiCnt').style.color = visCnt > 10 ? 'var(--red)' : (visCnt > 4 ? 'var(--amber)' : 'var(--green)');
+        $('t1KpiRate').textContent = rate10m.toFixed(1) + ' 건/10분';
+        $('t1KpiRate').style.color = rate10m > 10 ? 'var(--red)' : (rate10m > 2 ? 'var(--amber)' : 'var(--green)');
+
+        let statTxt = '🟢 정상 (Normal)', bCls = 'badge-ok', pillCls = 'status-pill mono';
+        if (rate10m > 10) { statTxt = '🔴 경보 홍수 FLOOD'; bCls = 'badge-err'; pillCls = 'status-pill flood mono'; }
+        else if (rate10m > 2) { statTxt = '🟡 주의 (과다 2~10)'; bCls = 'badge-warn'; pillCls = 'status-pill warn mono'; }
+
+        $('t1KpiStat').textContent = statTxt;
+        $('t1KpiStat').style.color = rate10m > 10 ? 'var(--red)' : (rate10m > 2 ? 'var(--amber)' : 'var(--green)');
+        $('t1KpiLoad').textContent = cogLoad + ' %';
+        $('t1KpiLoad').style.color = cogLoad > 70 ? 'var(--red)' : (cogLoad > 45 ? 'var(--amber)' : 'var(--green)');
+        $('t1KpiRed').textContent = redPct.toFixed(1) + ' %';
+
+        $('t1TopBadge').textContent = statTxt + ' (표시 ' + visCnt + ' / 전체 ' + total + '건 · 10분당 ' + rate10m.toFixed(0) + '건)';
+        $('t1TopBadge').className = 'badge mono ' + bCls;
+        $('hdrRocPill').textContent = rate10m > 10 ? ('● ALARM FLOOD (' + visCnt + '건)') : (rate10m > 2 ? ('● OVERLOADED (' + visCnt + '건)') : '● ROC NORMAL');
+        $('hdrRocPill').className = pillCls;
+        $('t1ConsoleCount').textContent = '표시: ' + visCnt + '건 / 억제됨: ' + (total - visCnt) + '건';
+        $('t1TrendTag').textContent = rate10m > 10 ? '🔴 FLOOD 구역 (>10)' : (rate10m > 2 ? '🟡 과다 (2~10)' : '🟢 관리 가능 (≤2)');
+        $('t1TrendTag').className = 'badge mono ' + bCls;
+
+        // Render Live Alarm Console Table (Top 25 visible)
+        const prioCls = { CRIT: 'p-crit', HIGH: 'p-high', MED: 'p-med', LOW: 'p-low' };
+        const typeLbl = { ROOT: '1차 근본원인', CONS: '파생(Cons)', CHAT: '채터링', SHEL: '보류가능' };
+        $('t1AlarmBody').innerHTML = vis.slice(0, 28).map(function (a) {
+          return '<tr class="row-click ' + (a.ack ? 'row-ack' : '') + '" data-aid="' + a.id + '">' +
+            '<td>' + a.ts + '</td>' +
+            '<td><span class="prio-pill ' + prioCls[a.prio] + '">' + a.prio + '</span></td>' +
+            '<td><strong>' + a.src + '</strong></td>' +
+            '<td>' + a.msg + '</td>' +
+            '<td>' + typeLbl[a.type] + '</td>' +
+            '<td>' + (a.ack ? '<span class="prio-pill p-ok">ACK</span>' : '<span class="prio-pill p-crit">ACTIVE</span>') + '</td></tr>';
+        }).join('');
+
+        $('t1AlarmBody').querySelectorAll('[data-aid]').forEach(function (tr) {
+          tr.addEventListener('click', function () {
+            const id = Number(tr.dataset.aid);
+            const item = state.alarms.find(function (x) { return x.id === id; });
+            if (item && !item.ack) {
+              item.ack = true;
+              pushSoe('합리화', item.src, 'p-ok', 'ACK', '관제사 경보 확인(ACK): ' + item.msg);
+              updateTab1();
+            }
+          });
+        });
+
+        // Update ROC SVG Node colors
+        const activeNodes = state.floodActive ? SCENARIOS[state.scKey].nodes : [];
+        ['rocPoi', 'rocMtr', 'rocIed', 'rocPcs', 'rocBess', 'rocCool', 'rocNet', 'rocFacp'].forEach(function (nid) {
+          const hit = activeNodes.indexOf(nid) !== -1;
+          $(nid).setAttribute('stroke', hit ? '#ef4444' : '#22c55e');
+          $(nid + 'St').textContent = hit ? '🚨 경보 발생!' : '정상';
+          $(nid + 'St').setAttribute('fill', hit ? '#fca5a5' : '#86efac');
+        });
+
+        if (state.rateHist.length > 0) {
+          state.rateHist[state.rateHist.length - 1] = rate10m;
+        }
+        drawTab1TrendCanvas();
+        drawTab1PrioCanvas(vis);
+      }
+
+      function animateTab1Roc() {
+        if (!state.floodActive) { $('t1RocFx').innerHTML = ''; return; }
+        const u = (state.simTime * (0.5 + state.speed * 0.25)) % 1;
+        let fx = '';
+        // Cascade arrows along Power Train
+        for (let i = 0; i < 4; i++) {
+          const x = 130 + ((u + i / 4) % 1) * 620;
+          fx += '<circle cx="' + x.toFixed(1) + '" cy="78" r="5" fill="#ef4444" stroke="#fde047" stroke-width="1.4"/>';
+        }
+        $('t1RocFx').innerHTML = fx;
+      }
+
+      function drawTab1TrendCanvas() {
+        const cv = cvs.t1Trend;
+        if (!cv.ctx || cv.w < 20) return;
+        const ctx = cv.ctx, w = cv.w, h = cv.h;
+        ctx.clearRect(0, 0, w, h);
+
+        const pad = { l: 44, r: 16, t: 22, b: 26 };
+        const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+        const maxR = 60;
+        const yOf = function (v) { return pad.t + (1 - Math.min(maxR, v) / maxR) * ph; };
+
+        // Flood Red Zone (>10)
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.14)';
+        ctx.fillRect(pad.l, pad.t, pw, yOf(10) - pad.t);
+
+        // 10/10min Flood threshold line
+        const y10 = yOf(10);
+        ctx.save(); ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 1.6; ctx.setLineDash([5, 4]);
+        ctx.beginPath(); ctx.moveTo(pad.l, y10); ctx.lineTo(w - pad.r, y10); ctx.stroke(); ctx.restore();
+        ctx.fillStyle = '#fca5a5'; ctx.font = '800 8.2px ui-monospace, monospace'; ctx.textAlign = 'right';
+        ctx.fillText('ISA-18.2 홍수 한계 (10건/10분)', w - pad.r - 4, y10 - 4);
+
+        // Rate history line
+        ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.8; ctx.beginPath();
+        state.rateHist.forEach(function (v, i) {
+          const px = pad.l + (i / Math.max(1, state.rateHist.length - 1)) * pw;
+          const py = yOf(v);
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        });
+        ctx.stroke();
+
+        ctx.fillStyle = '#e2e8f0'; ctx.textAlign = 'left';
+        ctx.fillText('실시간 10분당 경보 발생률 트렌드', pad.l + 4, 14);
+      }
+
+      function drawTab1PrioCanvas(vis) {
+        const cv = cvs.t1Prio;
+        if (!cv.ctx || cv.w < 20) return;
+        const ctx = cv.ctx, w = cv.w, h = cv.h;
+        ctx.clearRect(0, 0, w, h);
+
+        const pad = { l: 44, r: 16, t: 24, b: 34 };
+        const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+        const n = Math.max(1, vis.length);
+        const cCrit = (vis.filter(function (a) { return a.prio === 'CRIT'; }).length / n) * 100;
+        const cHigh = (vis.filter(function (a) { return a.prio === 'HIGH'; }).length / n) * 100;
+        const cLow  = 100 - cCrit - cHigh;
+
+        const groups = [
+          { lbl: 'Critical', cur: cCrit, ideal: 5,  col: '#ef4444' },
+          { lbl: 'High',     cur: cHigh, ideal: 15, col: '#f59e0b' },
+          { lbl: 'Med/Low',  cur: cLow,  ideal: 80, col: '#38bdf8' }
+        ];
+        const grpW = pw / 3, bw = Math.min(34, grpW * 0.28);
+
+        groups.forEach(function (g, i) {
+          const cx = pad.l + grpW * (i + 0.5);
+          const hCur = (g.cur / 100) * ph * 0.9;
+          const hId  = (g.ideal / 100) * ph * 0.9;
+
+          ctx.fillStyle = g.col; ctx.fillRect(cx - bw - 3, h - pad.b - hCur, bw, hCur);
+          ctx.fillStyle = 'rgba(34, 197, 94, 0.55)'; ctx.fillRect(cx + 3, h - pad.b - hId, bw, hId);
+
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 8.8px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText(g.cur.toFixed(0) + '%', cx - bw / 2 - 3, h - pad.b - hCur - 5);
+          ctx.fillStyle = '#86efac';
+          ctx.fillText(g.ideal + '%', cx + bw / 2 + 3, h - pad.b - hId - 5);
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '800 9px sans-serif';
+          ctx.fillText(g.lbl, cx, h - 10);
+        });
+        ctx.textAlign = 'left'; ctx.fillStyle = '#e2e8f0'; ctx.font = '800 8.5px ui-monospace, monospace';
+        ctx.fillText('좌(색상): 현재 경보 분포 | 우(초록): ISA-18.2 이상 분포', pad.l + 4, 14);
+      }
+
+      /* -----------------------------------------------------------------
+       * 6. [TAB 2] 1ms SOE 역추적 · First-Out 미션 & 5-Whys
+       * ----------------------------------------------------------------- */
+      function getOrderedSoeEvents() {
+        const raw = SCENARIOS[state.scKey].events;
+        return raw.map(function (ev, idx) {
+          const shownMs = state.syncMode === 'PTP' ? ev.ms : Math.max(0, ev.ms + ev.ntpErr);
+          return {
+            origIdx: idx, trueMs: ev.ms, shownMs: shownMs,
+            sub: ev.sub, src: ev.src, prio: ev.prio, msg: ev.msg, isRoot: !!ev.isRoot
+          };
+        }).sort(function (a, b) { return a.shownMs - b.shownMs; });
+      }
+
+      function updateTab2() {
+        const sc = SCENARIOS[state.scKey];
+        $('t2ScLbl').textContent = '현재 분석 시나리오: ' + sc.name;
+        const isPtp = state.syncMode === 'PTP';
+        $('t2SyncBadge').textContent = isPtp ? '⏱️ PTP (IEEE 1588, ±1µs 정밀 동기 — 순서 정확)' : '⚠️ NTP (±45ms 오차 — 시각 뒤바뀜 발생!)';
+        $('t2SyncBadge').className = 'badge mono ' + (isPtp ? 'badge-ok' : 'badge-err');
+
+        // Render First-Out Mission Buttons
+        const ordered = getOrderedSoeEvents();
+        $('t2MissionList').innerHTML = ordered.map(function (ev, i) {
+          let cls = 'mission-btn';
+          if (state.missionPicked === ev.origIdx) {
+            cls += ev.isRoot ? ' picked-ok' : ' picked-err';
+          }
+          return '<button type="button" class="' + cls + '" data-midx="' + ev.origIdx + '">' +
+            '<span><strong class="mono" style="color:var(--cyan);">T+' + String(ev.shownMs).padStart(4, '0') + 'ms</strong> · [' + ev.src + '] ' + ev.msg + '</span>' +
+            '<span class="prio-pill ' + (ev.prio === 'CRIT' ? 'p-crit' : (ev.prio === 'HIGH' ? 'p-high' : 'p-med')) + '">' + ev.prio + '</span></button>';
+        }).join('');
+
+        $('t2MissionList').querySelectorAll('[data-midx]').forEach(function (b) {
+          b.addEventListener('click', function () {
+            const idx = Number(b.dataset.midx);
+            state.missionPicked = idx;
+            const pickedEv = SCENARIOS[state.scKey].events[idx];
+            const fb = $('t2MissionFb');
+            if (pickedEv.isRoot) {
+              fb.className = 'mission-fb show ok';
+              fb.innerHTML = '✅ <strong>정답입니다! First-Out(최초 유발점)을 정확히 찾아냈습니다!</strong> [' + pickedEv.src + '] "' + pickedEv.msg + '"이(가) 전체 연쇄 트립의 1차 근본 원인입니다.' + (!isPtp ? ' (NTP 오차로 순서가 뒤바뀌어 있었는데도 잘 찾아내셨습니다!)' : '');
+              pushSoe('RCA', 'FIRST-OUT', 'p-ok', 'PASS', 'First-Out 최초 유발점 정확히 식별: ' + pickedEv.src);
+            } else {
+              fb.className = 'mission-fb show err';
+              fb.innerHTML = '❌ <strong>오답입니다!</strong> 선택한 [' + pickedEv.src + '] 이벤트는 1차 원인의 결과로 발생한 파생(Consequential) 경보입니다.' + (!isPtp ? ' ⚠️ <strong>현재 NTP(±45ms 오차) 모드 때문에 타임스탬프가 뒤바뀌어 함정에 빠졌습니다!</strong> PTP 모드로 전환해 다시 확인해 보세요!' : ' T+0000ms 최초 발생 이벤트를 확인해 보세요.');
+              pushSoe('RCA', 'FIRST-OUT', 'p-crit', 'MISS', 'First-Out 오답 선택 (' + state.syncMode + ' 모드): ' + pickedEv.src);
+            }
+            updateTab2();
+          });
+        });
+
+        // Render 5-Whys Accordion
+        $('t2WhysStack').innerHTML = sc.whys.map(function (pair, wi) {
+          const open = state.whysOpen[wi];
+          return '<div class="why-card ' + (open ? 'open' : '') + '">' +
+            '<button type="button" class="why-head" data-widx="' + wi + '"><span>' + pair[0] + '</span><span>' + (open ? '▲' : '▼') + '</span></button>' +
+            '<div class="why-body">' + pair[1] + '</div></div>';
+        }).join('');
+
+        $('t2WhysStack').querySelectorAll('[data-widx]').forEach(function (b) {
+          b.addEventListener('click', function () {
+            const wi = Number(b.dataset.widx);
+            state.whysOpen[wi] = !state.whysOpen[wi];
+            updateTab2();
+          });
+        });
+
+        drawTab2SoeCanvas(ordered);
+      }
+
+      function drawTab2SoeCanvas(ordered) {
+        const cv = cvs.t2Soe;
+        if (!cv.ctx || cv.w < 20) return;
+        const ctx = cv.ctx, w = cv.w, h = cv.h;
+        ctx.clearRect(0, 0, w, h);
+
+        const subs = ['Grid/Relay', 'PCS', 'BMS', 'Cooling', 'SCADA'];
+        const pad = { l: 86, r: 22, t: 24, b: 30 };
+        const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+        const rowH = ph / subs.length;
+        const xOf = function (ms) { return pad.l + (Math.min(2500, Math.max(0, ms)) / 2500) * pw; };
+
+        // Subsystem swimlanes
+        subs.forEach(function (s, i) {
+          const y = pad.t + rowH * (i + 0.5);
+          ctx.strokeStyle = 'rgba(30, 45, 74, 0.8)'; ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
+          ctx.fillStyle = '#94a3b8'; ctx.font = '800 8.8px ui-monospace, monospace'; ctx.textAlign = 'right';
+          ctx.fillText(s, pad.l - 8, y + 3);
+        });
+
+        // Plot cascade events
+        ordered.forEach(function (ev, i) {
+          const si = subs.indexOf(ev.sub);
+          const y = pad.t + rowH * ((si >= 0 ? si : 4) + 0.5);
+          const x = xOf(ev.shownMs);
+          ctx.fillStyle = ev.isRoot ? '#22c55e' : (ev.prio === 'CRIT' ? '#ef4444' : (ev.prio === 'HIGH' ? '#f59e0b' : '#38bdf8'));
+          ctx.beginPath(); ctx.arc(x, y, ev.isRoot ? 8.5 : 6, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.8; ctx.stroke();
+          if (i === 0) {
+            ctx.fillStyle = state.syncMode === 'PTP' ? '#86efac' : '#fca5a5';
+            ctx.font = '900 8.5px ui-monospace, monospace'; ctx.textAlign = 'left';
+            ctx.fillText(state.syncMode === 'PTP' ? '★ First-Out (T+0ms)' : '⚠️ NTP 1위 (역전!)', x + 10, y - 6);
+          }
+        });
+
+        ctx.fillStyle = '#94a3b8'; ctx.font = '800 8.5px ui-monospace, monospace'; ctx.textAlign = 'center';
+        [0, 500, 1000, 1500, 2000, 2500].forEach(function (ms) { ctx.fillText('+' + ms + 'ms', xOf(ms), h - 9); });
+        ctx.textAlign = 'left'; ctx.fillStyle = '#e2e8f0';
+        ctx.fillText('초록 큰 점: 실제 First-Out | 빨강: CRIT | 주황: HIGH | 파랑: MED/LOW', pad.l + 4, 15);
+      }
+
+      /* -----------------------------------------------------------------
+       * 7. [TAB 3] 4종 관제 위기 드릴 & 인터록 SVG
+       * ----------------------------------------------------------------- */
+      function applyTab3Drill(d) {
+        state.t3Drill = d;
+        const pnl = $('t3AlertBanner');
+        ['t3Box1', 't3Box2', 't3Box3', 't3Box4', 't3Box5'].forEach(function (id) { $(id).setAttribute('stroke', '#22c55e'); });
+        $('t3Val1').textContent = 'ISA-18.2 필터 ON'; $('t3Val1').setAttribute('fill', '#86efac');
+        $('t3Val2').textContent = '🔒 LOCAL (잠금)'; $('t3Val2').setAttribute('fill', '#86efac');
+        $('t3Val3').textContent = '인터록 정상 유지'; $('t3Val3').setAttribute('fill', '#86efac');
+        $('t3Val4').textContent = '가스·열화상 정상'; $('t3Val4').setAttribute('fill', '#86efac');
+        $('t3Val5').textContent = '✅ 격리·검전 완료'; $('t3Val5').setAttribute('fill', '#86efac');
+
+        if (d === 'reclose') {
+          $('t3Box1').setAttribute('stroke', '#ef4444'); $('t3Box3').setAttribute('stroke', '#ef4444');
+          $('t3Val1').textContent = '💥 일괄 리셋 강행!'; $('t3Val1').setAttribute('fill', '#fca5a5');
+          $('t3Val3').textContent = '🛑 86 래치 무시 시도!'; $('t3Val3').setAttribute('fill', '#fca5a5');
+          pnl.className = 'alert-panel err';
+          $('t3AlertTxt').textContent = '💥 [DRILL 1: 원격 재투입 강행!] 1차 고장 미제거 상태 일괄 리셋·재투입 → 2차 아크 폭발 및 현장 작업자 감전 위험!';
+          $('t3AlertTag').textContent = '2ND ARC RISK'; $('t3AlertTag').className = 'badge badge-err mono';
+          pushSoe('안전드릴', 'DRILL-RECLOSE', 'p-crit', 'DANGER', '경보 홍수 중 일괄 리셋 & 원격 재투입 강행 → 2차 아크 폭발 경고');
+        } else if (d === 'chatter') {
+          $('t3Box1').setAttribute('stroke', '#f59e0b'); $('t3Box4').setAttribute('stroke', '#ef4444');
+          $('t3Val1').textContent = '⚠️ 채터링 방치!'; $('t3Val1').setAttribute('fill', '#fcd34d');
+          $('t3Val4').textContent = '🔥 FACP 화재 누락!'; $('t3Val4').setAttribute('fill', '#fca5a5');
+          pnl.className = 'alert-panel err';
+          $('t3AlertTxt').textContent = '🔥 [DRILL 2: 채터링 방치!] 반복 노이즈 알람에 묻혀 진짜 FACP 열폭주 초기 경보를 놓쳤습니다 → ISA-18.2 합리화 필수!';
+          $('t3AlertTag').textContent = 'MISSED FIRE'; $('t3AlertTag').className = 'badge badge-err mono';
+          pushSoe('안전드릴', 'DRILL-CHAT', 'p-crit', 'MISSED', '채터링 알람 방치 → 진짜 FACP 열폭주 초기 경보 누락');
+        } else if (d === 'ntp') {
+          $('t3Box1').setAttribute('stroke', '#f59e0b');
+          $('t3Val1').textContent = '🧭 NTP 45ms 오진!'; $('t3Val1').setAttribute('fill', '#fcd34d');
+          pnl.className = 'alert-panel warn';
+          $('t3AlertTxt').textContent = '🧭 [DRILL 3: NTP 오차 오진!] ±45ms 시각 역전으로 정상 PCS 교체를 지시해 장시간 발전 손실이 발생했습니다 → PTP(±1µs) 필수!';
+          $('t3AlertTag').textContent = 'NTP MISDIAG'; $('t3AlertTag').className = 'badge badge-warn mono';
+          pushSoe('안전드릴', 'DRILL-NTP', 'p-high', 'MISDIAG', 'NTP 45ms 오차로 정상 PCS 교체 오진 → 장시간 발전 손실');
+        } else {
+          pnl.className = 'alert-panel';
+          $('t3AlertTxt').textContent = '✅ [DRILL 4: 모범 대응] ISA-18.2 합리화로 First-Out을 확보하고, 현장 가스·열화상 진단 및 LOTO 완료 후 안전 복구했습니다.';
+          $('t3AlertTag').textContent = 'SAFE RECOVERY'; $('t3AlertTag').className = 'badge badge-ok mono';
+          pushSoe('안전드릴', 'DRILL-BEST', 'p-ok', 'SAFE', 'ISA-18.2 필터링 → First-Out → 현장 가스/열화상 & LOTO 복구 완료');
+        }
+      }
+
+      function animateTab3Interlock() {
+        const u = (state.simTime * 0.85) % 1;
+        const col = state.t3Drill === 'best' ? '#22c55e' : '#ef4444';
+        const x = 180 + u * 615;
+        $('t3IntFx').innerHTML = '<circle cx="' + x.toFixed(1) + '" cy="102" r="5" fill="' + col + '" stroke="#fde047" stroke-width="1.4"/>';
+      }
+
+      /* -----------------------------------------------------------------
+       * 8. [TAB 4] 체크리스트(localStorage) & 5문제 퀴즈 + CSV 내보내기
+       * ----------------------------------------------------------------- */
+      function renderChecklist() {
+        $('t4ChkGrid').innerHTML = CHK_ITEMS.map(function (t, i) {
+          const on = state.chk[i];
+          return '<label class="chk-item ' + (on ? 'done' : '') + '"><input type="checkbox" data-chk="' + i + '"' + (on ? ' checked' : '') + ' /><span>' + t + '</span></label>';
+        }).join('');
+        $('t4ChkGrid').querySelectorAll('input').forEach(function (cb) {
+          cb.addEventListener('change', function () {
+            state.chk[Number(cb.dataset.chk)] = cb.checked;
+            saveChecklist(state.chk);
+            renderChecklist();
+          });
+        });
+        const done = state.chk.filter(Boolean).length;
+        const pct = Math.round((done / CHK_ITEMS.length) * 100);
+        $('t4ChkBadge').textContent = '점검 완료: ' + done + ' / ' + CHK_ITEMS.length + ' (' + pct + '%)';
+        $('t4ChkBar').style.width = pct + '%';
+      }
+
+      function renderQuiz() {
+        $('t4QuizGrid').innerHTML = QUIZ_DATA.map(function (item, qi) {
+          const picked = state.quiz[qi];
+          const done = picked !== null;
+          const isOk = picked === item.ans;
+          const opts = item.opts.map(function (txt, oi) {
+            let cls = 'quiz-opt';
+            if (done) {
+              if (oi === item.ans) cls += ' correct';
+              else if (oi === picked) cls += ' wrong';
+            }
+            return '<button type="button" class="' + cls + '" data-q="' + qi + '" data-o="' + oi + '"' + (done ? ' disabled' : '') + '>' + txt + '</button>';
+          }).join('');
+          return '<div class="quiz-card ' + (qi === 4 ? 'span-2' : '') + '"><div class="quiz-q">' + item.q + '</div><div class="quiz-opts">' + opts + '</div><div class="quiz-fb ' + (done ? (isOk ? 'show ok' : 'show no') : '') + '">' + (done ? (isOk ? item.ok : item.no) : '') + '</div></div>';
+        }).join('');
+
+        $('t4QuizGrid').querySelectorAll('.quiz-opt').forEach(function (b) {
+          b.addEventListener('click', function () {
+            const qi = Number(b.dataset.q), oi = Number(b.dataset.o);
+            if (state.quiz[qi] !== null) return;
+            state.quiz[qi] = oi;
+            renderQuiz();
+          });
+        });
+
+        const doneCnt = state.quiz.filter(function (v) { return v !== null; }).length;
+        const score = state.quiz.reduce(function (a, v, i) { return a + (v === QUIZ_DATA[i].ans ? 1 : 0); }, 0);
+        $('t4QuizScore').textContent = doneCnt < 5
+          ? '📝 5문제를 모두 풀어 보세요! (' + doneCnt + ' / 5 완료 · 현재 ' + score + '점)'
+          : (score === 5 ? '🏆 5 / 5점 만점! [S등급] 통합관제(ROC) 경보 홍수 & RCA 마스터! 🎉' : '🥇 최종 점수: ' + score + ' / 5점!');
+      }
+
+      function exportCsvReport() {
+        try {
+          const esc = function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; };
+          const rows = [['Time (1ms)', 'Category', 'Module', 'Level', 'Audit Message']];
+          state.soe.forEach(function (r) { rows.push([r.ts, r.cat, r.mod, r.sevTxt, r.msg]); });
+          const csv = '\uFEFF' + rows.map(function (r) { return r.map(esc).join(','); }).join('\r\n');
+          const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url; a.download = 'roc_alarm_flood_soe_log.csv';
+          document.body.appendChild(a); a.click(); document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast('📥 ROC 경보 홍수 & 1ms SOE 감사 로그 CSV 파일(roc_alarm_flood_soe_log.csv)을 다운로드했습니다.');
+          pushSoe('안전드릴', 'REPORT', 'p-ok', 'EXPORT', '1ms SOE 감사 로그 CSV 내보내기 완료');
+        } catch (err) {
+          console.error('CSV Export Error:', err);
+        }
+      }
+
+      /* -----------------------------------------------------------------
+       * 9. try/catch 보호 60fps 메인 루프 & 이벤트 바인딩
+       * ----------------------------------------------------------------- */
+      function mainLoop(ts) {
+        try {
+          if (!state.lastTs) state.lastTs = ts;
+          const dt = Math.min((ts - state.lastTs) / 1000, 0.05);
+          state.lastTs = ts;
+          state.simTime += dt;
+
+          if (state.activeTab === 'tab1') animateTab1Roc();
+          else if (state.activeTab === 'tab3') animateTab3Interlock();
+        } catch (err) {
+          console.error('ROC Alarm Flood Loop Error:', err);
+        }
+        requestAnimationFrame(mainLoop);
+      }
+
+      $('btnExportCsv').addEventListener('click', exportCsvReport);
+      $('t3BtnCsv').addEventListener('click', exportCsvReport);
+      $('btnCloseToast').addEventListener('click', function () { $('toastBar').classList.remove('show'); });
+
+      $('btnResetAll').addEventListener('click', function () {
+        state.scKey = 'sag'; state.fPrio = false; state.fChat = false; state.fCons = false; state.fShel = false;
+        state.syncMode = 'PTP'; state.missionPicked = null;
+        buildFloodAlarms('sag'); syncTab1Toggles(); syncTab2Btns(); applyTab3Drill('best');
+        pushSoe('경보홍수', 'SYSTEM', 'p-med', 'RESET', '전 탭 ROC 관제 파라미터 초기화 완료');
+        updateTab1(); updateTab2();
+      });
+
+      document.querySelectorAll('.tab-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const target = btn.dataset.tab;
+          state.activeTab = target;
+          document.querySelectorAll('.tab-btn').forEach(function (b) {
+            const on = b.dataset.tab === target;
+            b.classList.remove('active-tab1', 'active-tab2', 'active-tab3', 'active-tab4');
+            if (on) b.classList.add('active-' + target);
+            b.setAttribute('aria-selected', String(on));
+          });
+          document.querySelectorAll('.tab-panel').forEach(function (p) {
+            p.classList.toggle('active', p.id === target);
+          });
+          resizeActiveCanvases();
+          if (target === 'tab1') updateTab1();
+          else if (target === 'tab2') updateTab2();
+        });
+      });
+
+      // Tab 1 Controls
+      function syncTab1Toggles() {
+        $('t1TogPrio').textContent = '🎯 Priority Filtering (CRIT/HIGH만): ' + (state.fPrio ? 'ON' : 'OFF');
+        $('t1TogPrio').className = 'btn-pill ' + (state.fPrio ? 'active-ok' : '');
+        $('t1TogChat').textContent = '🔇 Chattering Suppression (2s 지연): ' + (state.fChat ? 'ON' : 'OFF');
+        $('t1TogChat').className = 'btn-pill ' + (state.fChat ? 'active-ok' : '');
+        $('t1TogCons').textContent = '🔗 Consequential Suppression (파생 억제): ' + (state.fCons ? 'ON' : 'OFF');
+        $('t1TogCons').className = 'btn-pill ' + (state.fCons ? 'active-ok' : '');
+        $('t1TogShel').textContent = '📦 Alarm Shelving (정비 보류): ' + (state.fShel ? 'ON' : 'OFF');
+        $('t1TogShel').className = 'btn-pill ' + (state.fShel ? 'active-cyan' : '');
+      }
+
+      document.querySelectorAll('[data-t1-sc]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          state.scKey = btn.dataset.t1Sc;
+          state.missionPicked = null;
+          $('t2MissionFb').classList.remove('show');
+          document.querySelectorAll('[data-t1-sc]').forEach(function (b) { b.classList.toggle('active-err', b === btn); });
+          buildFloodAlarms(state.scKey);
+          updateTab1(); updateTab2();
+          pushSoe('경보홍수', state.scKey.toUpperCase(), 'p-crit', 'FLOOD', '경보 홍수 시나리오 주입: ' + SCENARIOS[state.scKey].name);
+        });
+      });
+
+      $('t1BtnInject').addEventListener('click', function () {
+        buildFloodAlarms(state.scKey);
+        updateTab1();
+        pushSoe('경보홍수', 'INJECT', 'p-crit', SCENARIOS[state.scKey].total + '건', '💥 30초 연쇄 경보 홍수 주입 완료');
+      });
+
+      $('t1BtnClear').addEventListener('click', function () {
+        state.alarms = []; state.floodActive = false; state.rateHist = new Array(40).fill(0.5);
+        updateTab1();
+        pushSoe('합리화', 'CLEAR', 'p-ok', 'NORMAL', '관제 화면 경보 초기화 완료');
+      });
+
+      $('t1SlSpd').addEventListener('input', function () { state.speed = Number(this.value); $('t1ValSpd').textContent = state.speed + 'x'; });
+      $('t1TogPrio').addEventListener('click', function () { state.fPrio = !state.fPrio; syncTab1Toggles(); updateTab1(); pushSoe('합리화', 'PRIO-FILT', 'p-ok', state.fPrio ? 'ON' : 'OFF', 'Priority Filtering ' + (state.fPrio ? '활성화' : '해제')); });
+      $('t1TogChat').addEventListener('click', function () { state.fChat = !state.fChat; syncTab1Toggles(); updateTab1(); pushSoe('합리화', 'CHAT-SUPP', 'p-ok', state.fChat ? 'ON' : 'OFF', 'Chattering Suppression ' + (state.fChat ? '활성화' : '해제')); });
+      $('t1TogCons').addEventListener('click', function () { state.fCons = !state.fCons; syncTab1Toggles(); updateTab1(); pushSoe('합리화', 'CONS-SUPP', 'p-ok', state.fCons ? 'ON' : 'OFF', 'Consequential Suppression ' + (state.fCons ? '활성화' : '해제')); });
+      $('t1TogShel').addEventListener('click', function () { state.fShel = !state.fShel; syncTab1Toggles(); updateTab1(); pushSoe('합리화', 'SHELVING', 'p-med', state.fShel ? 'ON' : 'OFF', 'Alarm Shelving ' + (state.fShel ? '활성화' : '해제')); });
+
+      // Tab 2 Controls
+      function syncTab2Btns() {
+        $('t2BtnPtp').className = 'btn-pill ' + (state.syncMode === 'PTP' ? 'active-ok' : '');
+        $('t2BtnNtp').className = 'btn-pill ' + (state.syncMode === 'NTP' ? 'active-err' : '');
+      }
+      $('t2BtnPtp').addEventListener('click', function () { state.syncMode = 'PTP'; syncTab2Btns(); updateTab2(); pushSoe('RCA', 'SYNC-PTP', 'p-ok', '±1µs', 'PTP(IEEE 1588) 정밀 시각 동기 모드 전환'); });
+      $('t2BtnNtp').addEventListener('click', function () { state.syncMode = 'NTP'; syncTab2Btns(); updateTab2(); pushSoe('RCA', 'SYNC-NTP', 'p-high', '±45ms', 'NTP 오차 모드 전환 → SOE 타임스탬프 역전 발생!'); });
+      $('t2BtnResetMission').addEventListener('click', function () { state.missionPicked = null; $('t2MissionFb').classList.remove('show'); updateTab2(); });
+      $('t2BtnExpandAll').addEventListener('click', function () {
+        const allOpen = state.whysOpen.every(Boolean);
+        state.whysOpen = new Array(5).fill(!allOpen);
+        updateTab2();
+      });
+
+      // Tab 3 Drills & SOE Filter
+      document.querySelectorAll('[data-t3-drill]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const d = btn.dataset.t3Drill;
+          document.querySelectorAll('[data-t3-drill]').forEach(function (b) { b.classList.remove('active-err', 'active-warn', 'active-ok'); });
+          btn.classList.add(d === 'best' ? 'active-ok' : (d === 'ntp' ? 'active-warn' : 'active-err'));
+          applyTab3Drill(d);
+        });
+      });
+
+      document.querySelectorAll('[data-soe-f]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          state.soeFilter = btn.dataset.soeF;
+          document.querySelectorAll('[data-soe-f]').forEach(function (b) { b.classList.toggle('active-cyan', b === btn); });
+          renderSoeTable();
+        });
+      });
+
+      $('t3BtnClearSoe').addEventListener('click', function () {
+        state.soe = [];
+        renderSoeTable();
+        pushSoe('안전드릴', 'SOE', 'p-med', 'CLEAR', '1ms SOE 감사 로그 초기화');
+      });
+
+      // Tab 4 Checklist & Quiz Reset
+      $('t4BtnChkReset').addEventListener('click', function () {
+        state.chk = new Array(8).fill(false);
+        saveChecklist(state.chk);
+        renderChecklist();
+      });
+
+      $('t4BtnQuizReset').addEventListener('click', function () {
+        shuffleQuizOptions(QUIZ_DATA);
+        state.quiz = [null, null, null, null, null];
+        renderQuiz();
+      });
+
+      window.addEventListener('resize', function () {
+        resizeActiveCanvases();
+        if (state.activeTab === 'tab1') updateTab1();
+        else if (state.activeTab === 'tab2') updateTab2();
+      });
+
+      // 초기 실행
+      pushSoe('경보홍수', 'INIT', 'p-ok', 'READY', '[EPC 실무 2] 통합관제(ROC) 경보 홍수 대응 & RCA 체험실 가동');
+      buildFloodAlarms('sag');
+      syncTab1Toggles();
+      syncTab2Btns();
+      renderChecklist();
+      renderQuiz();
+      resizeActiveCanvases();
+      updateTab1();
+      updateTab2();
+      requestAnimationFrame(mainLoop);
+    });
+  </script>
+</body>
+</html>
