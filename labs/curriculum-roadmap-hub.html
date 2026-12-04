@@ -411,6 +411,39 @@
     mark.lab-hit { background: #fde68a; color: inherit; padding: 0 1px; border-radius: 3px; }
     svg.st-search .st-node.sq-dim { opacity: 0.18; }
     svg.st-search .st-node.sq-hit .st-ring { stroke: #f59e0b; stroke-width: 5; }
+    /* 스킬 트리 검색 결과 목록(2026-12-04): 일치 체험실을 정렬해 트리 위에 모으고, 누르면 그 노드로 이동 */
+    .st-results { margin: 0 0 10px; border: 1.8px solid #fcd34d; border-radius: 12px; background: #fffbeb; padding: 8px 10px; }
+    .st-results[hidden] { display: none; }
+    .st-results-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 6px; }
+    .st-results-title { font-size: 0.82rem; font-weight: 900; color: #92400e; }
+    .st-results-count { font-size: 0.8rem; font-weight: 900; color: #1e293b; }
+    .st-results-hint { font-size: 0.72rem; font-weight: 700; color: #78716c; }
+    .st-results-list { list-style: none; margin: 0; padding: 0; max-height: 228px; overflow-y: auto; display: grid; gap: 4px; }
+    .st-res-item {
+      display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 8px;
+      width: 100%; min-width: 0; text-align: left; cursor: pointer;
+      background: #ffffff; border: 1.5px solid #e7e5e4; border-radius: 9px; padding: 6px 9px;
+      font: inherit; font-size: 0.8rem; color: var(--text-main);
+    }
+    .st-res-item:hover, .st-res-item.active { border-color: #f59e0b; background: #fef3c7; }
+    .st-res-item:focus-visible { outline: 2.5px solid #f59e0b; outline-offset: 1px; }
+    .st-res-code { font-weight: 900; }
+    .st-res-title { font-weight: 800; min-width: 0; overflow-wrap: anywhere; }
+    .st-res-meta { display: inline-flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; align-items: center; }
+    .st-res-trk { font-size: 0.68rem; font-weight: 900; border-radius: 99px; padding: 1px 7px; color: #ffffff; white-space: nowrap; }
+    svg.st-search .st-node.sq-path { opacity: 0.92; }
+    svg.st-search .st-node.sq-path .st-ring { stroke: #fbbf24; stroke-width: 4; }
+    svg.st-search .st-edge.sq-path { stroke: #fbbf24; stroke-opacity: 1; opacity: 1; stroke-width: 3.2; }
+    .st-node.sq-blink .st-halo { animation: stBlink 0.45s ease-in-out 2; stroke: #f59e0b; }
+    @keyframes stBlink { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
+    @media (max-width: 640px) {
+      .st-res-item { grid-template-columns: auto minmax(0, 1fr); }
+      .st-res-meta { grid-column: 1 / -1; justify-content: flex-start; }
+      .st-results-list { max-height: 260px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .st-node.sq-blink .st-halo { animation: none; opacity: 1; }
+    }
 
     .prog-track {
       width: 100%;
@@ -1131,6 +1164,15 @@
         <div class="card-head">
           <h2 class="card-title">🌳 스킬 트리 — 입문에서 고급 심화까지 성장 경로</h2>
           <span id="stCountBadge" class="badge badge-beg mono">완료 0</span>
+        </div>
+        <!-- 검색 결과 목록(2026-12-04): 검색어가 있을 때만 보인다. 폰에서도 검색창 가까이 오도록 카드 맨 위에 둔다. -->
+        <div id="stResults" class="st-results" hidden>
+          <div class="st-results-head">
+            <span class="st-results-title">🔎 검색 결과</span>
+            <span id="stResultsCount" class="st-results-count mono" aria-live="polite"></span>
+            <span class="st-results-hint">누르면 트리에서 그 노드로 이동 · 검색창에서 Enter = 고른 결과(처음엔 1위) · ↑↓ 로 고르기</span>
+          </div>
+          <ol id="stResultList" class="st-results-list" role="listbox" aria-label="스킬 트리 검색 결과(일치도 → 트랙 → 트랙 안 번호 순)"></ol>
         </div>
         <p class="st-lead">체험실 하나가 노드 하나예요. 선으로 이어진 앞 체험실(선수·권장)을 모두 완료하면 다음 노드가 밝아져요. 흐린 노드도 눌러서 바로 열 수 있어요.</p>
 
@@ -1858,15 +1900,38 @@
         C3: 'epc-commissioning-fat-ifat-sat-punch-list-pesr-energization',
         C4: 'epc-eol-battery-second-life-recycling-eu-battery-passport'
       };
-      // 검색(정규화·매칭·강조) — scripts/labs_search.mjs 가 만든다. 4개 화면 공통 규칙
+      // 검색(정규화·매칭·정렬·강조) — scripts/labs_search.mjs 가 만든다. 4개 화면 공통 규칙
       var LAB_SEARCH_NORM = new RegExp("[\\s·・‧•∙\\-–—_/\\\\.,:;()\\[\\]{}'\"`~!?&+*%#@|<>=]+", 'g');
+      // 정렬 순번: 코드 → 트랙 순서·트랙 안 번호 자리
+      var LAB_SEARCH_ORDER = {B1:0,B2:1,B3:2,B4:3,B5:4,B6:5,B7:6,B8:7,B9:8,B10:9,B11:10,B12:11,B13:12,B14:13,B15:14,B16:15,B17:16,B18:17,B19:18,I1:19,I2:20,I3:21,I4:22,I5:23,I6:24,I7:25,I8:26,I9:27,I10:28,I11:29,I12:30,I13:31,I14:32,I15:33,I16:34,E1:35,E2:36,E3:37,E4:38,E5:39,E6:40,E7:41,E8:42,E9:43,P1:44,P2:45,P3:46,P4:47,P5:48,O1:49,O2:50,O3:51,O4:52,O5:53,O6:54,A1:55,A2:56,A3:57,A4:58,A5:59,A6:60,A7:61,A8:62,A9:63,A10:64,A11:65,A12:66,A13:67,A14:68,A15:69,A16:70,A17:71,A18:72,A19:73,A20:74,A21:75,A22:76,A23:77,A24:78,A25:79,D1:80,D2:81,D3:82,D4:83,D5:84,D6:85,S1:86,S2:87,C1:88,C2:89,C3:90,C4:91,C5:92,C6:93,C7:94,C8:95,C9:96};
       function labSearchNorm(s) { return String(s == null ? '' : s).normalize('NFKC').toLowerCase().replace(LAB_SEARCH_NORM, ''); }
+      // 일치도: 0 번호·코드 정확 > 1 제목·짧은 이름 > 2 부제 > 3 그 밖 색인 > 4 색인 밖 보조 일치
+      function labSearchTier(e, qn) {
+        if (/^\d{1,3}$/.test(qn) && e.no === Number(qn)) return 0;
+        if (e.code && String(e.code).toLowerCase() === qn) return 0;
+        var f = String(e.search || '').split("¦");
+        if ((f[1] || '').indexOf(qn) !== -1 || (f[2] || '').indexOf(qn) !== -1) return 1;
+        if ((f[3] || '').indexOf(qn) !== -1) return 2;
+        if (String(e.search || '').indexOf(qn) !== -1) return 3;
+        return 4;
+      }
+      // 일치도 → 트랙 순서 → 트랙 안 번호 → 원래 자리(안정 정렬, 원본 불변). 검색어가 없으면 그대로.
+      function labSearchSort(list, query) {
+        var qn = labSearchNorm(query);
+        if (!qn) return list.slice();
+        var big = Number.MAX_SAFE_INTEGER;
+        return list.map(function (e, i) { return { e: e, i: i, t: labSearchTier(e, qn), o: e.code != null && LAB_SEARCH_ORDER.hasOwnProperty(e.code) ? LAB_SEARCH_ORDER[e.code] : big }; })
+          .sort(function (a, b) { return a.t - b.t || a.o - b.o || a.i - b.i; })
+          .map(function (x) { return x.e; });
+      }
       function labSearchFilter(list, query) {
         var qn = labSearchNorm(query);
         if (!qn) return list.slice();
-        if (/^\d{1,3}$/.test(qn)) return list.filter(function (e) { return e.no === Number(qn); });
-        if (/^[a-z]\d{1,2}$/.test(qn) && list.some(function (e) { return String(e.code).toLowerCase() === qn; })) return list.filter(function (e) { return String(e.code).toLowerCase() === qn; });
-        return list.filter(function (e) { return e.search.indexOf(qn) !== -1; });
+        var hit;
+        if (/^\d{1,3}$/.test(qn)) hit = list.filter(function (e) { return e.no === Number(qn); });
+        else if (/^[a-z]\d{1,2}$/.test(qn) && list.some(function (e) { return String(e.code).toLowerCase() === qn; })) hit = list.filter(function (e) { return String(e.code).toLowerCase() === qn; });
+        else hit = list.filter(function (e) { return e.search.indexOf(qn) !== -1; });
+        return labSearchSort(hit, query);
       }
       function labSearchHighlight(text, query) {
         var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
@@ -2095,15 +2160,30 @@
         });
       }
 
-      function searchHitSet() {
+      // 검색 결과 코드 목록 — 일치도 → 트랙 순서 → 트랙 안 번호(labSearchFilter 가 정렬까지 한다). 검색어가 없으면 null.
+      function searchRanked() {
         if (!labSearchNorm(state.query)) return null;
         const entries = MODULES.map(function (m) { return { id: m.id, code: m.id, no: LAB_SEARCH[m.id].no, search: LAB_SEARCH[m.id].search }; });
-        return new Set(labSearchFilter(entries, state.query).map(function (e) { return e.id; }));
+        return labSearchFilter(entries, state.query).map(function (e) { return e.id; });
+      }
+
+      function searchHitSet() {
+        const ranked = searchRanked();
+        return ranked ? new Set(ranked) : null;
+      }
+
+      // 검색 중이면 표·카드도 같은 정렬 순서로 늘어놓는다(검색어가 없으면 원래 트랙 순서)
+      function searchOrdered(list) {
+        const ranked = searchRanked();
+        if (!ranked) return list;
+        const at = {};
+        ranked.forEach(function (id, i) { at[id] = i; });
+        return list.filter(function (m) { return at.hasOwnProperty(m.id); }).sort(function (a, b) { return at[a.id] - at[b.id]; });
       }
 
       function renderTable() {
         const hits = searchHitSet();
-        const filtered = MODULES.filter(function (m) {
+        const filtered = searchOrdered(MODULES).filter(function (m) {
           if (state.t1Trk !== 'all' && m.trk !== state.t1Trk) return false;
           const isDone = !!state.doneMap[m.id];
           if (state.t1Stat === 'done' && !isDone) return false;
@@ -2144,7 +2224,7 @@
        * ----------------------------------------------------------------- */
       function renderCardHub() {
         const hits = searchHitSet();
-        const filtered = MODULES.filter(function (m) {
+        const filtered = searchOrdered(MODULES).filter(function (m) {
           return (state.t2Trk === 'all' || m.trk === state.t2Trk) && (!hits || hits.has(m.id));
         });
 
@@ -3185,16 +3265,161 @@
         applyTreeSearch();
       }
 
-      function applyTreeSearch() {
+      // ── 검색(2026-12-04): 결과 목록 · 누르면 그 노드로 이동 · 선수 경로 강조. 트리 배치(학습 경로)는 그대로 둔다 ──
+      // focus = 이동한 노드, active = 목록에서 고른 자리, saved = 검색으로 옮기기 전 보기(검색을 지우면 되돌린다)
+      const treeSearch = { focus: null, active: 0, saved: null, auto: '', query: '' };
+      const TREE_RES_STATE = { done: '✅ 완료', open: '🔓 해금 가능', locked: '🔒 잠김' };
+
+      // 해금 경로: 선수·권장을 거슬러 올라간 앞 체험실 전부(자기 포함)
+      function treeAncestors(id) {
+        const seen = {};
+        const stack = [id];
+        while (stack.length) {
+          const c = stack.pop();
+          if (seen[c] || !TREE_NODES[c]) continue;
+          seen[c] = true;
+          treePrereqs(TREE_NODES, c).forEach(function (p) { if (!seen[p]) stack.push(p); });
+        }
+        return seen;
+      }
+
+      function treePaintSearch() {
         const svg = $('stSvg');
         if (!svg) return;
         const hits = searchHitSet();
         svg.classList.toggle('st-search', !!hits);
+        const path = hits && treeSearch.focus ? treeAncestors(treeSearch.focus) : null;
         svg.querySelectorAll('.st-node').forEach(function (el) {
-          const on = !!hits && hits.has(el.dataset.id);
+          const id = el.dataset.id;
+          const on = !!hits && hits.has(id);
           el.classList.toggle('sq-hit', on);
           el.classList.toggle('sq-dim', !!hits && !on);
+          el.classList.toggle('sq-path', !!path && !!path[id]);
         });
+        svg.querySelectorAll('.st-edge').forEach(function (el) {
+          el.classList.toggle('sq-path', !!path && !el.classList.contains('rel') && !!path[el.dataset.from] && !!path[el.dataset.to]);
+        });
+      }
+
+      function treeMarkActive() {
+        const list = $('stResultList');
+        const items = list.querySelectorAll('[data-res-id]');
+        items.forEach(function (b, i) {
+          const on = i === treeSearch.active;
+          b.classList.toggle('active', on);
+          b.setAttribute('aria-selected', String(on));
+          if (on && list.clientHeight) {
+            // 목록 안에서만 보이게 옮긴다(페이지는 움직이지 않음)
+            const top = b.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop;
+            if (top < list.scrollTop) list.scrollTop = top;
+            else if (top + b.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = top + b.offsetHeight - list.clientHeight;
+          }
+        });
+        const cur = items[treeSearch.active];
+        if (cur && state.activeTab === 'tabTree') $('hubSearch').setAttribute('aria-activedescendant', cur.id);
+        else $('hubSearch').removeAttribute('aria-activedescendant');
+      }
+
+      function renderTreeResults() {
+        const box = $('stResults');
+        const list = $('stResultList');
+        const ranked = searchRanked();
+        if (!ranked) {
+          box.hidden = true;
+          list.innerHTML = '';
+          $('hubSearch').removeAttribute('aria-activedescendant');
+          return;
+        }
+        box.hidden = false;
+        $('stResultsCount').textContent = ranked.length + ' / ' + MODULES.length;
+        if (treeSearch.active >= ranked.length) treeSearch.active = 0;
+        if (!ranked.length) {
+          list.innerHTML = '<li class="st-res-empty st-results-hint">일치하는 체험실이 없어요.</li>';
+          $('hubSearch').removeAttribute('aria-activedescendant');
+          return;
+        }
+        list.innerHTML = ranked.map(function (id) {
+          const m = treeModule(id);
+          const t = TRACKS[m.trk];
+          const st = treeNodeState(TREE_NODES, state.doneMap, id);
+          return '<li role="none"><button type="button" role="option" id="stRes-' + id + '" class="st-res-item" aria-selected="false" data-res-id="' + id + '">' +
+            '<span class="st-res-code mono" style="color:' + t.color + ';">' + id + '</span>' +
+            '<span class="st-res-title">' + labSearchHighlight(m.title, state.query) + '</span>' +
+            '<span class="st-res-meta"><span class="st-res-trk" style="background:' + t.color + ';">' + esc(t.short) + '</span><span class="st-state ' + st + '">' + TREE_RES_STATE[st] + '</span></span>' +
+          '</button></li>';
+        }).join('');
+        list.querySelectorAll('[data-res-id]').forEach(function (b, i) {
+          b.addEventListener('click', function () {
+            treeSearch.active = i;
+            treeGoSearch(b.dataset.resId, { scroll: true });
+          });
+        });
+        treeMarkActive();
+      }
+
+      function applyTreeSearch() {
+        treePaintSearch();
+        renderTreeResults();
+      }
+
+      // 검색 결과 노드로 이동: 접힌·숨긴 가지는 펼치고, PC 는 그 노드를 가운데로 확대(최소 100%), 폰은 페이지를 그 노드로 옮긴다.
+      // opts.scroll=false(결과 1건 자동 이동)는 페이지를 움직이지 않는다 — 검색창에 입력하는 중이라서.
+      function treeGoSearch(id, opts) {
+        opts = opts || {};
+        if (!TREE_NODES[id]) return;
+        if (!treeSearch.saved) {
+          treeSearch.saved = {
+            view: treeUi.view, atFit: treeUi.atFit, picked: treeUi.picked,
+            collapsed: Object.assign({}, treeUi.collapsed), hidden: Object.assign({}, treeUi.hidden)
+          };
+        }
+        const trk = TREE_TRACK_OF[id];
+        if (treeUi.hidden[trk] || treeUi.collapsed[trk]) {
+          delete treeUi.hidden[trk];
+          delete treeUi.collapsed[trk];
+          renderTreeFilter();
+          renderSkillTree();
+        }
+        treeSearch.focus = id;
+        treeUi.picked = id;
+        treePaintSearch();
+        treeMarkActive();
+        renderTreeDetail();
+        const el = treeNodeEl(id);
+        const stage = $('stStage');
+        const lay = treeUi.lay;
+        if (!el || !stage.clientWidth) return;
+        if (lay.vertical) {
+          if (opts.scroll) el.scrollIntoView({ block: 'center', inline: 'nearest' });
+        } else {
+          treeUi.atFit = false;
+          treeSetView(treeViewCenter(lay.pos[id], Math.max(treeUi.view.k, 1), stage.clientWidth, stage.clientHeight));
+          if (opts.scroll) {
+            const box = stage.getBoundingClientRect();
+            if (box.top < 0 || box.bottom > window.innerHeight) stage.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+          }
+        }
+        // 깜빡임 1회(움직임 줄이기 설정이면 테두리만 켠다)
+        el.classList.remove('sq-blink');
+        void el.getBoundingClientRect();
+        el.classList.add('sq-blink');
+        setTimeout(function () { el.classList.remove('sq-blink'); }, 1000);
+      }
+
+      // 검색을 지우면 검색으로 옮기기 전 보기(배율·위치·접힘·고른 노드)로 되돌린다
+      function treeSearchReset() {
+        treeSearch.focus = null;
+        treeSearch.active = 0;
+        treeSearch.auto = '';
+        const s = treeSearch.saved;
+        treeSearch.saved = null;
+        if (!s) return;
+        treeUi.collapsed = s.collapsed;
+        treeUi.hidden = s.hidden;
+        treeUi.picked = s.picked;
+        renderTreeFilter();
+        renderSkillTree();
+        if (s.atFit) treeFitView(); else { treeUi.atFit = false; treeSetView(s.view); }
       }
 
       // ── 조작: 끌기 · 핀치 · 휠 · 키보드 · 단추 ──
@@ -3383,20 +3608,49 @@
       let searchTimer = 0;
       function runSearch() {
         state.query = $('hubSearch').value;
+        const qn = labSearchNorm(state.query);
+        const changed = qn !== treeSearch.query;
+        treeSearch.query = qn;
+        if (changed) {
+          treeSearch.focus = null;
+          treeSearch.active = 0;
+          treeUi.picked = null;
+        }
+        if (!qn) treeSearchReset();
         renderTable();
         renderCardHub();
         applyTreeSearch();
-        const hits = searchHitSet();
-        const n = hits ? hits.size : MODULES.length;
+        if (changed && qn) renderTreeDetail();
+        const ranked = searchRanked();
+        const n = ranked ? ranked.length : MODULES.length;
         $('hubSearchCount').textContent = n + ' / ' + MODULES.length;
-        $('hubSearchEmpty').hidden = !(hits && hits.size === 0);
+        $('hubSearchEmpty').hidden = !(ranked && ranked.length === 0);
+        // 스킬 트리 탭에서 결과가 1건이면 그 노드로 바로 옮긴다(페이지는 그대로 — 입력 중이라서)
+        if (ranked && ranked.length === 1 && state.activeTab === 'tabTree') {
+          if (treeSearch.auto !== ranked[0]) { treeSearch.auto = ranked[0]; treeGoSearch(ranked[0], { scroll: false }); }
+        } else {
+          treeSearch.auto = '';
+        }
       }
       $('hubSearch').addEventListener('input', function () {
         clearTimeout(searchTimer);
         searchTimer = setTimeout(runSearch, 150);
       });
       $('hubSearch').addEventListener('keydown', function (e) {
-        if (e.key === 'Escape') { this.value = ''; clearTimeout(searchTimer); runSearch(); }
+        if (e.key === 'Escape') { this.value = ''; clearTimeout(searchTimer); runSearch(); return; }
+        if (state.activeTab !== 'tabTree') return;
+        if (e.key !== 'Enter' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+        // 입력 직후(디바운스 대기 중)여도 지금 입력값으로 결과를 맞춘 뒤 움직인다
+        if (labSearchNorm(this.value) !== treeSearch.query || this.value !== state.query) { clearTimeout(searchTimer); runSearch(); }
+        const ranked = searchRanked();
+        if (!ranked || !ranked.length) return;
+        e.preventDefault();
+        if (e.key === 'Enter') {
+          treeGoSearch(ranked[Math.min(treeSearch.active, ranked.length - 1)], { scroll: true });
+          return;
+        }
+        treeSearch.active = (treeSearch.active + (e.key === 'ArrowDown' ? 1 : -1) + ranked.length) % ranked.length;
+        treeMarkActive();
       });
       document.addEventListener('keydown', function (e) {
         if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
