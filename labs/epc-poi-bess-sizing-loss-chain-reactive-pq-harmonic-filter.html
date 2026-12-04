@@ -1,0 +1,2112 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>[EPC 실무 9] 📐 POI 기준 BESS 용량 역산(P·Q·MWh) · 손실 체인(Cable/TR/PCS/AUX) &amp; 무효전력·고조파 필터 설계 체험실</title>
+  <style>
+    /* =====================================================================
+     * 1. 다크 네이비/블루 테크니컬 엔지니어링 대시보드 토큰 (외부 CDN 0%)
+     * ===================================================================== */
+    :root {
+      --bg-page: #0b1220;
+      --bg-card: #111c33;
+      --bg-panel: #162440;
+      --bg-soft: #0d1629;
+      --border: #1e2f50;
+      --border-hi: #2d4673;
+
+      --text-main: #f8fafc;
+      --text-sub: #cbd5e1;
+      --text-muted: #94a3b8;
+
+      --cyan: #38bdf8;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --violet: #a78bfa;
+
+      --radius-lg: 18px;
+      --radius-md: 12px;
+      --shadow-card: 0 12px 30px -8px rgba(0, 0, 0, 0.72);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Pretendard', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, -apple-system, sans-serif;
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      line-height: 1.55;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .container {
+      max-width: 1460px;
+      margin: 0 auto;
+      padding: 14px 16px 56px;
+    }
+
+    /* =====================================================================
+     * 2. 상단 고정(Sticky) 히어로 헤더 & 글로벌 컨트롤 바
+     * ===================================================================== */
+    .sticky-header-wrap {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(11, 18, 32, 0.93);
+      backdrop-filter: blur(8px);
+      padding-top: 4px;
+      padding-bottom: 10px;
+      margin-bottom: 10px;
+      border-bottom: 1px solid rgba(45, 70, 115, 0.55);
+    }
+
+    .hero-header {
+      background: linear-gradient(135deg, #0d1629 0%, #111c33 52%, #0c4a6e 100%);
+      border: 1.5px solid var(--border-hi);
+      border-radius: 18px;
+      padding: 14px 18px;
+      box-shadow: var(--shadow-card);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .hero-left { display: flex; align-items: center; gap: 13px; }
+
+    .hero-icon {
+      width: 52px; height: 52px; border-radius: 15px;
+      background: linear-gradient(135deg, #0284c7, #22c55e);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 26px; box-shadow: 0 6px 18px rgba(56, 189, 248, 0.35);
+      flex-shrink: 0;
+    }
+
+    .header-badges {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+      margin-bottom: 4px;
+    }
+
+    .module-pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 0.72rem; font-weight: 900;
+      padding: 2px 10px; border-radius: 999px;
+      background: rgba(56, 189, 248, 0.16);
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      color: var(--cyan);
+    }
+
+    .spec-pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 0.7rem; font-weight: 800;
+      padding: 2px 10px; border-radius: 999px;
+      background: rgba(34, 197, 94, 0.15);
+      border: 1px solid rgba(34, 197, 94, 0.45);
+      color: #86efac;
+    }
+
+    .hero-title {
+      font-size: clamp(1.0rem, 1.9vw, 1.34rem);
+      font-weight: 900; letter-spacing: -0.02em; color: #ffffff;
+    }
+
+    .hero-sub { font-size: 0.78rem; color: var(--text-sub); margin-top: 2px; }
+
+    .global-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+    .safety-pill {
+      background: rgba(34, 197, 94, 0.15);
+      border: 1.5px solid rgba(34, 197, 94, 0.5);
+      color: #86efac;
+      padding: 7px 11px; border-radius: 11px;
+      font-size: 0.73rem; font-weight: 800;
+      display: inline-flex; align-items: center; gap: 5px;
+    }
+
+    .util-btn {
+      appearance: none; border: 1.5px solid var(--border-hi);
+      background: rgba(13, 22, 41, 0.88); color: #f8fafc;
+      font-family: inherit; font-size: 0.79rem; font-weight: 800;
+      padding: 8px 13px; border-radius: 11px; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px;
+      transition: all 0.15s ease;
+    }
+    .util-btn:hover { border-color: var(--cyan); background: rgba(56, 189, 248, 0.18); }
+    .util-btn.btn-csv {
+      background: rgba(34, 197, 94, 0.22);
+      border-color: rgba(34, 197, 94, 0.65);
+      color: #bbf7d0;
+    }
+    .util-btn.btn-csv:hover { background: rgba(34, 197, 94, 0.36); }
+
+    /* 인라인 토스트 바 (alert 대체) */
+    .toast-bar {
+      display: none;
+      margin-bottom: 12px;
+      padding: 10px 16px;
+      border-radius: 12px;
+      background: rgba(34, 197, 94, 0.16);
+      color: #86efac;
+      border: 1.5px solid var(--green);
+      font-size: 0.82rem;
+      font-weight: 800;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .toast-bar.show { display: flex; }
+
+    /* =====================================================================
+     * 3. 4-Tab 네비게이션
+     * ===================================================================== */
+    .tab-bar {
+      display: grid; grid-template-columns: repeat(4, 1fr);
+      gap: 10px; margin-bottom: 16px;
+    }
+
+    .tab-btn {
+      appearance: none; background: var(--bg-card);
+      border: 1.8px solid var(--border-hi); border-radius: 14px;
+      padding: 12px 10px; font-family: inherit;
+      font-size: 0.83rem; font-weight: 800; color: var(--text-sub);
+      cursor: pointer; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 3px;
+      text-align: center; line-height: 1.3;
+      transition: all 0.15s ease;
+    }
+    .tab-btn:hover { border-color: var(--cyan); color: #ffffff; transform: translateY(-1px); }
+    .tab-btn .tab-sub { font-size: 0.69rem; font-weight: 700; opacity: 0.85; }
+
+    .tab-btn.active-tab1 { background: linear-gradient(135deg, #0369a1, #0284c7); border-color: var(--cyan);   color: #ffffff; }
+    .tab-btn.active-tab2 { background: linear-gradient(135deg, #b45309, #d97706); border-color: var(--amber);  color: #ffffff; }
+    .tab-btn.active-tab3 { background: linear-gradient(135deg, #b91c1c, #ef4444); border-color: var(--red);    color: #ffffff; }
+    .tab-btn.active-tab4 { background: linear-gradient(135deg, #15803d, #22c55e); border-color: var(--green);  color: #ffffff; }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* =====================================================================
+     * 4. 공통 카드, 컨트롤 바, 버튼, 배지, 슬라이더
+     * ===================================================================== */
+    .card {
+      background: var(--bg-card); border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-lg); padding: 18px 20px;
+      box-shadow: var(--shadow-card); margin-bottom: 16px;
+    }
+
+    .card-head {
+      display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 10px; margin-bottom: 14px;
+    }
+
+    .card-title {
+      font-size: 1.03rem; font-weight: 900; color: #ffffff;
+      display: flex; align-items: center; gap: 8px;
+    }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 0.74rem; font-weight: 800; padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.14); color: var(--cyan);
+      border: 1.5px solid rgba(56, 189, 248, 0.45);
+    }
+    .badge-ok     { background: rgba(34, 197, 94, 0.16);  color: #86efac; border-color: rgba(34, 197, 94, 0.5); }
+    .badge-warn   { background: rgba(245, 158, 11, 0.16); color: #fcd34d; border-color: rgba(245, 158, 11, 0.5); }
+    .badge-err    { background: rgba(239, 68, 68, 0.18);  color: #fca5a5; border-color: rgba(239, 68, 68, 0.55); }
+    .badge-violet { background: rgba(167, 139, 250, 0.18); color: #ddd6fe; border-color: rgba(167, 139, 250, 0.5); }
+
+    .ctrl-bar {
+      display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 10px;
+      padding: 11px 14px; background: var(--bg-panel);
+      border: 1.5px solid var(--border); border-radius: 14px;
+      margin-bottom: 12px;
+    }
+
+    .ctrl-group { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+    .ctrl-label { font-size: 0.75rem; font-weight: 900; color: var(--text-muted); margin-right: 2px; }
+
+    .btn-pill {
+      appearance: none; border: 1.5px solid var(--border-hi);
+      background: var(--bg-soft); color: var(--text-sub);
+      font-family: inherit; font-size: 0.78rem; font-weight: 800;
+      padding: 8px 12px; border-radius: 10px; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px;
+      transition: all 0.14s ease;
+    }
+    .btn-pill:hover { border-color: var(--cyan); color: #ffffff; transform: translateY(-1px); }
+    .btn-pill.active-cyan   { background: rgba(56, 189, 248, 0.22); border-color: var(--cyan);   color: #e0f2fe; }
+    .btn-pill.active-ok     { background: rgba(34, 197, 94, 0.22);  border-color: var(--green);  color: #dcfce7; }
+    .btn-pill.active-amber  { background: rgba(245, 158, 11, 0.22); border-color: var(--amber);  color: #fef3c7; }
+    .btn-pill.active-err    { background: rgba(239, 68, 68, 0.24);  border-color: var(--red);    color: #fee2e2; }
+    .btn-pill.active-violet { background: rgba(167, 139, 250, 0.24); border-color: var(--violet); color: #ede9fe; }
+
+    .sliders-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 9px; margin-bottom: 10px; }
+    .sliders-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px; margin-bottom: 10px; }
+    .sliders-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; margin-bottom: 12px; }
+
+    .slider-card {
+      background: var(--bg-panel); border: 1.5px solid var(--border);
+      border-radius: 12px; padding: 9px 11px;
+      display: flex; flex-direction: column; gap: 5px;
+    }
+    .slider-head {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 0.72rem; font-weight: 800; color: var(--text-sub); gap: 4px;
+    }
+    .slider-head strong { color: var(--cyan); font-size: 0.83rem; white-space: nowrap; }
+    .slider-card input[type="range"] { width: 100%; height: 7px; cursor: pointer; accent-color: var(--cyan); }
+
+    /* =====================================================================
+     * 5. SVG 무대, KPI, 캔버스, 투명 수식 로그
+     * ===================================================================== */
+    .svg-stage {
+      width: 100%; border-radius: 16px; border: 1.8px solid var(--border-hi);
+      background: #070d19; overflow: hidden; padding: 6px; margin-bottom: 12px;
+    }
+    .svg-stage svg { width: 100%; height: auto; display: block; user-select: none; }
+
+    .kpi-5-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 10px; margin-bottom: 14px; }
+    .kpi-4-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 10px; margin-bottom: 14px; }
+    .kpi-card {
+      background: var(--bg-panel); border: 1.5px solid var(--border);
+      border-radius: 13px; padding: 11px 13px;
+      display: flex; flex-direction: column; gap: 3px;
+    }
+    .kpi-lbl { font-size: 0.7rem; font-weight: 800; color: var(--text-muted); }
+    .kpi-val { font-size: 0.94rem; font-weight: 900; color: #ffffff; }
+    .kpi-sub { font-size: 0.68rem; font-weight: 700; color: var(--text-sub); }
+
+    .grid-2-equal { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+
+    .canvas-card {
+      background: var(--bg-panel); border: 1.5px solid var(--border);
+      border-radius: 15px; padding: 12px 14px;
+      display: flex; flex-direction: column; gap: 8px;
+      margin-bottom: 12px;
+    }
+    .canvas-head {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 8px; font-size: 0.83rem; font-weight: 900; color: #ffffff;
+    }
+    .canvas-wrap {
+      width: 100%; height: 280px;
+      background: #070d19; border-radius: 11px; overflow: hidden;
+      border: 1px solid #334155;
+    }
+    .canvas-wrap canvas { width: 100%; height: 100%; display: block; }
+
+    .log-box {
+      background: #070d19; color: #e2e8f0;
+      border: 1.5px solid var(--border-hi); border-radius: 15px;
+      padding: 14px 16px; font-size: 0.79rem; line-height: 1.62;
+      margin-top: 8px;
+    }
+    .log-title {
+      color: var(--cyan); font-size: 0.86rem; font-weight: 900;
+      margin-bottom: 8px; display: flex; flex-wrap: wrap;
+      justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .log-row {
+      padding: 7px 11px; border-radius: 8px;
+      background: rgba(255, 255, 255, 0.04);
+      border-left: 3.5px solid var(--cyan); margin-bottom: 6px;
+    }
+    .log-row:last-child { margin-bottom: 0; }
+    .log-row strong { color: #fde047; }
+    .log-row.ok   { border-left-color: var(--green); background: rgba(34, 197, 94, 0.12); }
+    .log-row.warn { border-left-color: var(--amber); background: rgba(245, 158, 11, 0.12); }
+    .log-row.err  { border-left-color: var(--red);   background: rgba(239, 68, 68, 0.15); }
+
+    /* =====================================================================
+     * 6. TAB 3: 드릴 카드, 경보 배너, 병행 안전 & 1ms SOE 로그
+     * ===================================================================== */
+    .drill-4-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 12px; }
+    .drill-card {
+      appearance: none; text-align: left; cursor: pointer;
+      background: var(--bg-panel); border: 1.8px solid var(--border);
+      border-radius: 13px; padding: 12px 13px; font-family: inherit;
+      display: flex; flex-direction: column; gap: 4px;
+      transition: all 0.15s ease;
+    }
+    .drill-card:hover { border-color: var(--cyan); transform: translateY(-1px); }
+    .drill-card.active-err  { background: rgba(239, 68, 68, 0.16);  border-color: var(--red); }
+    .drill-card.active-warn { background: rgba(245, 158, 11, 0.16); border-color: var(--amber); }
+    .drill-card.active-ok   { background: rgba(34, 197, 94, 0.16);  border-color: var(--green); }
+    .drill-tag { font-size: 0.69rem; font-weight: 900; color: var(--amber); }
+    .drill-title { font-size: 0.82rem; font-weight: 900; color: #ffffff; line-height: 1.35; }
+    .drill-desc { font-size: 0.71rem; color: var(--text-sub); line-height: 1.4; }
+
+    .alert-panel {
+      background: #070d19; border: 1.6px solid var(--green);
+      border-radius: 13px; padding: 11px 15px; margin-bottom: 12px;
+      font-size: 0.83rem; font-weight: 800; color: #bbf7d0;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+    }
+    .alert-panel.warn { border-color: var(--amber); background: rgba(245, 158, 11, 0.14); color: #fef3c7; }
+    .alert-panel.err  { border-color: var(--red);   background: rgba(239, 68, 68, 0.18);  color: #fecaca; }
+
+    .safety-split { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; margin-bottom: 16px; }
+    .safety-card {
+      border-radius: 14px; padding: 15px 17px;
+      border: 1.8px solid var(--border); font-size: 0.81rem; line-height: 1.58;
+    }
+    .safety-card.equip { border-color: rgba(56, 189, 248, 0.5); background: rgba(56, 189, 248, 0.08); color: #e0f2fe; }
+    .safety-card.human { border-color: rgba(34, 197, 94, 0.5);  background: rgba(34, 197, 94, 0.08);  color: #dcfce7; }
+    .safety-card h4 { font-size: 0.94rem; font-weight: 900; margin-bottom: 8px; }
+    .safety-card ul { padding-left: 17px; display: flex; flex-direction: column; gap: 6px; }
+
+    .soe-card {
+      background: #070d19; color: #e2e8f0;
+      border: 1.6px solid var(--border-hi); border-radius: 15px; overflow: hidden;
+    }
+    .soe-head {
+      padding: 10px 14px; background: var(--bg-panel); border-bottom: 1px solid var(--border);
+      font-size: 0.82rem; font-weight: 900; color: var(--cyan);
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .soe-wrap { max-height: 245px; overflow: auto; }
+    .soe-table { width: 100%; border-collapse: collapse; min-width: 600px; font-size: 0.74rem; }
+    .soe-table th, .soe-table td { padding: 7px 11px; border-bottom: 1px solid rgba(30, 47, 80, 0.85); text-align: left; }
+    .soe-table th { background: #0d1629; color: #94a3b8; position: sticky; top: 0; font-weight: 800; }
+    .sev-pill { display: inline-block; padding: 2px 7px; border-radius: 6px; font-weight: 900; font-size: 0.67rem; color: #fff; }
+    .sev-ok   { background: #16a34a; }
+    .sev-info { background: #0284c7; }
+    .sev-warn { background: #d97706; }
+    .sev-err  { background: #dc2626; }
+
+    /* =====================================================================
+     * 7. TAB 4: 기준표, 체크리스트 & 5문제 퀴즈
+     * ===================================================================== */
+    .table-wrap { width: 100%; overflow-x: auto; border-radius: 14px; border: 1.5px solid var(--border-hi); margin-bottom: 14px; }
+    .table-wrap:last-child { margin-bottom: 0; }
+    .comp-table { width: 100%; border-collapse: collapse; min-width: 840px; font-size: 0.81rem; }
+    .comp-table th, .comp-table td { padding: 10px 12px; border-bottom: 1px solid #1e2f50; text-align: left; vertical-align: top; }
+    .comp-table th { background: var(--bg-panel); font-weight: 900; color: var(--cyan); }
+    .comp-table tr:nth-child(even) td { background: rgba(255, 255, 255, 0.02); }
+    .comp-table tr:last-child td { border-bottom: none; }
+
+    .prog-track { width: 100%; height: 14px; border-radius: 999px; background: #162440; overflow: hidden; margin-bottom: 14px; }
+    .prog-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, var(--cyan), var(--green)); transition: width 0.25s ease; }
+
+    .chk-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; }
+    .chk-item {
+      display: flex; align-items: flex-start; gap: 9px;
+      padding: 10px 12px; border-radius: 12px;
+      background: var(--bg-panel); border: 1.5px solid var(--border);
+      font-size: 0.8rem; color: var(--text-sub); cursor: pointer;
+    }
+    .chk-item input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--green); flex-shrink: 0; }
+    .chk-item.done { background: rgba(34, 197, 94, 0.14); border-color: var(--green); color: #bbf7d0; font-weight: 700; }
+
+    .quiz-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+    .quiz-card {
+      background: var(--bg-panel); border: 1.5px solid var(--border-hi);
+      border-radius: 16px; padding: 15px;
+      display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+    }
+    .quiz-card.span-2 { grid-column: span 2; }
+    .quiz-q { font-size: 0.9rem; font-weight: 800; line-height: 1.48; color: #ffffff; }
+    .quiz-opts { display: flex; flex-direction: column; gap: 7px; }
+    .quiz-opt {
+      appearance: none; width: 100%; text-align: left;
+      padding: 9px 12px; border-radius: 10px;
+      border: 1.5px solid #2d4673; background: #0d1629;
+      color: #e2e8f0; font-family: inherit; font-size: 0.81rem; font-weight: 700; cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .quiz-opt:hover:not(:disabled) { border-color: var(--cyan); background: rgba(56, 189, 248, 0.15); }
+    .quiz-opt.correct { background: rgba(34, 197, 94, 0.22); border-color: var(--green); color: #bbf7d0; }
+    .quiz-opt.wrong   { background: rgba(239, 68, 68, 0.22); border-color: var(--red);   color: #fecaca; }
+    .quiz-fb { display: none; font-size: 0.79rem; font-weight: 600; padding: 9px 12px; border-radius: 10px; }
+    .quiz-fb.show { display: block; }
+    .quiz-fb.ok { background: rgba(34, 197, 94, 0.15); color: #86efac; border: 1.5px solid rgba(34, 197, 94, 0.45); }
+    .quiz-fb.no { background: rgba(239, 68, 68, 0.15); color: #fca5a5; border: 1.5px solid rgba(239, 68, 68, 0.45); }
+    .quiz-footer {
+      margin-top: 14px; padding: 14px 18px; border-radius: 14px;
+      background: var(--bg-panel); border: 1.5px solid var(--border-hi);
+      display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 10px; font-size: 0.92rem; font-weight: 900; color: #fde047;
+    }
+
+    @media (max-width: 1180px) {
+      .kpi-5-grid, .sliders-5 { grid-template-columns: repeat(3, 1fr); }
+      .kpi-4-grid, .sliders-4, .drill-4-grid { grid-template-columns: repeat(2, 1fr); }
+      .grid-2-equal, .sliders-3 { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 780px) {
+      .tab-bar, .kpi-4-grid, .sliders-4, .drill-4-grid, .safety-split, .chk-grid, .quiz-grid { grid-template-columns: 1fr; }
+      .quiz-card.span-2 { grid-column: span 1; }
+      .kpi-5-grid, .sliders-5 { grid-template-columns: repeat(2, 1fr); }
+    }
+      /* 공통 모바일 방어 블록 */
+    html, body { max-width: 100%; overflow-x: hidden; }
+    *, *::before, *::after { box-sizing: border-box; }
+    .container, .card, .tab-panel, .kpi-card, .canvas-card, .safety-card, .quiz-card, .drill-card, .alert-panel, .log-box { min-width: 0; }
+    svg, canvas { max-width: 100%; }
+    .table-wrap, .soe-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .education-note { padding: 12px; margin: 12px 0; border: 1px solid #f59e0b; border-radius: 10px; background: #fffbeb; color: #78350f; font-size: .85rem; line-height: 1.6; overflow-wrap: anywhere; }
+    @media (max-width: 640px) { .container { padding: 10px 10px 36px; } .ctrl-bar, .ctrl-group, .card-head, .canvas-head, .header-badges, .global-controls { flex-wrap: wrap; } .badge, .btn-pill, .module-pill, .safety-pill, .status-pill { white-space: normal; } .card-title { font-size: .98rem; } }
+    @media (max-width: 480px) { .hero-title { font-size: 1rem; } .kpi-5-grid, .kpi-4-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+<!-- 기준일자: 2026-12-04 · 기준 커밋: 34430a9c -->
+<aside class="education-note">교육용 단순화: 손실 체인은 POI 에서 배터리 쪽으로 구간 효율을 차례로 나누어 거슬러 올라가고(P_구간입력 = P_구간출력 ÷ η), 자가소비 AUX 는 MV 모선에서 더합니다. 기본값 손계산은 100 ÷ 0.992 ÷ 0.994 = 101.41 MW, +AUX 2.5 = 103.91 MW, ÷ 0.993 ÷ 0.991 ÷ 0.985 ÷ 0.995 = 107.74 MW, × 4 h = 431.0 MWh, ÷ DoD 0.90 ÷ EoL SOH 0.80 = 598.6 MWh(POI 대비 1.50배)이고 화면과 같습니다. 구간 효율(MPT 99.3~99.6 %·MVT 98.9~99.3 %·PCS 98.2~99.0 %)과 셀 왕복효율 94.5 %·AUX 비율은 공개 제품·사업 자료의 전형 범위를 쓴 예시이며 실제 값은 시험성적·보증서가 우선입니다. 원본의 RTE 는 충전 쪽 AUX 를 빼고 계산해 차트 문구의 충전 소요 에너지와 맞지 않아, POI 방전량 ÷ POI 충전 소요량(양쪽 AUX 포함)으로 통일했습니다(기본 81.7 %). POI 역률 ±0.95(정격 유효전력의 ±0.329 pu)는 IEEE 2800-2022 의 무효전력 능력 요구와 같은 크기이고, 국내 154 kV 연계 요구치는 한전 송·배전용 전기설비 이용규정과 계통 연계 기술 검토 조건을 따로 확인해야 합니다. 충전용량 Q_c = ω·C·V²·L 의 154 kV 기준 가공선 0.085 Mvar/km, XLPE 지중케이블 1.85 Mvar/km(C ≈ 0.21 µF/km)는 전형값입니다. 원본의 선로 리액턴스(가공 0.009·지중 0.004 pu/km)는 154 kV·100 MVA 기준 임피던스 237 Ω 로 환산하면 가공 2.1 Ω/km·지중 0.95 Ω/km 로 실제(가공 약 0.4·지중 약 0.15 Ω/km)의 5~6배라서 0.0017·0.0006 pu/km 로 고쳤습니다. 변압기 %Z 는 100 MVA 기준으로 바꿨다고 보고 그대로 더하며, 첫 화면은 활성 표시된 표준 프리셋(PCS MVA 1.15 pu)과 같게 맞췄습니다. IEEE 519-2022 에서 69 kV 초과 161 kV 이하 연계점의 전압 THD 한계는 2.5 %(개별 1.5 %)이고, 발전 설비는 Isc/IL 과 관계없이 가장 낮은 줄(Isc/IL < 20)을 써서 전류 TDD 2.5 %·개별 차수 3~11차 2.0 %·11~17차 1.0 %·17~23차 0.75 % 입니다. 원본의 154 kV TDD 5.0 %·개별 4.0 % 는 69 kV 이하 표의 값이라 고쳤고, 그에 따라 3-Level + C-Type 만으로는 케이블 공진 시 TDD 2.89 % 로 한계를 넘으므로 DRILL 4 모범 대책을 LCL 내장 PCS + C-Type 으로 바꿨습니다. BESS 같은 인버터 기반 설비(IBR)의 전류 고조파는 IEEE 2800·1547 등 적용 규격을 먼저 확인합니다(47번 체험실과 같은 기준). 고조파 전류 크기·필터 감쇠율·THD_V 근사식(I_h × h ÷ SCR × 0.28)은 교육용 가정이고 정식 적합 판정이 아닙니다. 과전압 1.12 pu·AUX 누락 시 방전시간(기본 손실에서 AUX 5 % 를 빠뜨리면 4 h ÷ (106.4 ÷ 101.4) ≈ 3.8 h, EoL 시점)은 예시이고, 원본 DRILL 1 의 3.6 h 는 손계산과 달라 맞췄습니다. 커패시터·필터 잔류전하 방전 대기 시간은 기종별 예시이며 제조사 매뉴얼과 현장 안전절차가 우선합니다. 감사 로그 시각은 브라우저 시계 기준입니다.</aside>
+  <div class="container">
+    <!-- ================================================================= -->
+    <!-- 상단 고정(Sticky) 히어로 헤더 & 글로벌 컨트롤 -->
+    <!-- ================================================================= -->
+    <div class="sticky-header-wrap">
+      <header class="hero-header">
+        <div class="hero-left">
+          <div class="hero-icon" aria-hidden="true">📐</div>
+          <div>
+            <div class="header-badges">
+              <span class="module-pill">[EPC 실무 9]</span>
+              <span class="spec-pill mono">EPC System Design · IEEE 2800 · IEEE 519 · IEC 62933</span>
+            </div>
+            <h1 class="hero-title">[EPC 실무 9] 📐 POI 기준 BESS 용량 역산(P·Q·MWh) · 손실 체인(Cable/TR/PCS/AUX) &amp; 무효전력·고조파 필터 설계 체험실</h1>
+            <p class="hero-sub">POI 보장 P·Q·MWh에서 DC 명판 BoL 용량까지 역산 · 무효전력 P-Q Capability &amp; 보상기 · 고조파 필터 &amp; 병행 안전</p>
+          </div>
+        </div>
+        <div class="global-controls">
+          <span class="safety-pill">🛡️ 장비 보호 + 👷 사람 안전 병행 보호</span>
+          <button id="btnExportCsv" type="button" class="util-btn btn-csv">📥 SOE CSV 내보내기</button>
+          <button id="btnResetAll" type="button" class="util-btn">🔄 전체 초기화</button>
+        </div>
+      </header>
+    </div>
+
+    <!-- 인라인 토스트 바 (alert 대체) -->
+    <div id="toastBar" class="toast-bar" role="status" aria-live="polite">
+      <span id="toastMsg">📥 BESS POI 용량 설계 1ms SOE 감사 로그 CSV 파일을 다운로드했습니다.</span>
+      <button id="btnCloseToast" type="button" class="util-btn" style="padding:4px 10px; font-size:0.74rem;">닫기</button>
+    </div>
+
+    <!-- 4-Tab 네비게이션 -->
+    <nav class="tab-bar" role="tablist" aria-label="BESS POI 용량 역산 및 계통 보상 설계 탭">
+      <button type="button" class="tab-btn active-tab1" role="tab" aria-selected="true" data-tab="tab1">
+        <span>📐 1. POI → 배터리 용량 역산</span>
+        <span class="tab-sub">P·MWh 손실 체인 · AUX · DoD/SOH</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab2">
+        <span>🧭 2. POI 무효전력(Q) &amp; 보상기</span>
+        <span class="tab-sub">P-Q Capability · Qc/QL · STATCOM</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab3">
+        <span>🌊 3. 고조파 필터 · 드릴 &amp; 1ms SOE</span>
+        <span class="tab-sub">Passive/C-Type/APF · 병행 안전</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab4">
+        <span>📊 4. 설계 기준표 · 체크 &amp; 5문제 퀴즈</span>
+        <span class="tab-sub">손실표 · 보상기/필터 7대비교 · 5문제</span>
+      </button>
+    </nav>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 1] 📐 POI → 배터리 용량 역산 (P · MWh 손실 체인 & AUX/열화) -->
+    <!-- ================================================================= -->
+    <section id="tab1" class="tab-panel active">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">📐 1. POI 보장 출력(P·MWh) → 배터리 DC 명판 용량(BoL) 역산 시뮬레이터</h2>
+          <span id="t1TopBadge" class="badge badge-ok mono">✅ POI 100MW/400MWh → BoL DC 598.6 MWh (1.50배)</span>
+        </div>
+
+        <!-- 4종 프리셋 -->
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <button type="button" class="btn-pill active-ok" data-t1-pre="std">1) 표준 100MW/400MWh (4h · 154kV)</button>
+            <button type="button" class="btn-pill" data-t1-pre="hv20">2) 장거리 20km HV 지중케이블 (손실 과다)</button>
+            <button type="button" class="btn-pill" data-t1-pre="desert">3) 고온 사막 45°C (HVAC AUX 5% + 급격 열화)</button>
+            <button type="button" class="btn-pill" data-t1-pre="eol20">4) 20년 EoL 100% 보장 (BoL Overbuild)</button>
+          </div>
+          <div class="ctrl-group">
+            <button id="t1BtnAuxMode" type="button" class="btn-pill active-amber">⚡ AUX 분기: 자가소비 (MV 모선 인출)</button>
+          </div>
+        </div>
+
+        <!-- 10개 슬라이더 (5 + 5) -->
+        <div class="sliders-5">
+          <div class="slider-card">
+            <div class="slider-head"><span>🎯 POI 보장 P_POI</span><strong id="t1ValPpoi" class="mono">100 MW</strong></div>
+            <input id="t1SlPpoi" type="range" min="10" max="200" step="5" value="100" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>⏱️ 방전시간 T</span><strong id="t1ValT" class="mono">4.0 h</strong></div>
+            <input id="t1SlT" type="range" min="1" max="6" step="0.5" value="4" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>🔌 HV 송전손실</span><strong id="t1ValHv" class="mono">0.8 %</strong></div>
+            <input id="t1SlHv" type="range" min="2" max="30" step="1" value="8" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>🔄 MPT 효율</span><strong id="t1ValMpt" class="mono">99.4 %</strong></div>
+            <input id="t1SlMpt" type="range" min="988" max="997" step="1" value="994" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>🔌 MV 집전손실</span><strong id="t1ValMv" class="mono">0.7 %</strong></div>
+            <input id="t1SlMv" type="range" min="3" max="20" step="1" value="7" />
+          </div>
+        </div>
+
+        <div class="sliders-5">
+          <div class="slider-card">
+            <div class="slider-head"><span>🔄 MVT 효율</span><strong id="t1ValMvt" class="mono">99.1 %</strong></div>
+            <input id="t1SlMvt" type="range" min="985" max="995" step="1" value="991" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>⚡ PCS 효율</span><strong id="t1ValPcs" class="mono">98.5 %</strong></div>
+            <input id="t1SlPcs" type="range" min="975" max="992" step="1" value="985" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>🔋 DC 케이블손실</span><strong id="t1ValDc" class="mono">0.5 %</strong></div>
+            <input id="t1SlDc" type="range" min="2" max="15" step="1" value="5" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>❄️ AUX 소내부하율</span><strong id="t1ValAux" class="mono">2.5 %</strong></div>
+            <input id="t1SlAux" type="range" min="10" max="60" step="1" value="25" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>📊 DoD / EoL SOH</span><strong id="t1ValDodSoh" class="mono">90% / 80%</strong></div>
+            <div style="display:flex; gap:6px;">
+              <input id="t1SlDod" type="range" min="80" max="95" step="1" value="90" title="DoD %" />
+              <input id="t1SlSoh" type="range" min="70" max="85" step="1" value="80" title="EoL SOH %" />
+            </div>
+          </div>
+        </div>
+
+        <!-- 5종 KPI 카드 -->
+        <div class="kpi-5-grid mono">
+          <div class="kpi-card">
+            <span class="kpi-lbl">1. POI 보장 전력 / 에너지</span>
+            <span id="t1KpiPoi" class="kpi-val" style="color:var(--cyan);">100 MW / 400 MWh</span>
+            <span class="kpi-sub">계약 수전점 보장 기준</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">2. 방전경로 효율 / RTE</span>
+            <span id="t1KpiEff" class="kpi-val" style="color:var(--green);">95.1% / 81.7%</span>
+            <span class="kpi-sub">DC→POI 단방향 / AC-AC RTE</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">3. PCS 요구출력 / AUX</span>
+            <span id="t1KpiPcs" class="kpi-val" style="color:var(--amber);">105.6 MW / 2.5 MW</span>
+            <span id="t1KpiAuxSub" class="kpi-sub">AUX 10.0 MWh (자가소비)</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">4. 필요 DC 가용 용량 (EoL)</span>
+            <span id="t1KpiEol" class="kpi-val" style="color:var(--violet);">431.0 MWh</span>
+            <span class="kpi-sub">손실+AUX 반영 순수 방전량</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">5. 최종 설치 DC 명판 (BoL)</span>
+            <span id="t1KpiBol" class="kpi-val" style="color:var(--green);">598.6 MWh</span>
+            <span id="t1KpiMultSub" class="kpi-sub">POI 대비 1.50배 (DoD 90% · SOH 80%)</span>
+          </div>
+        </div>
+
+        <!-- 60fps 인터랙티브 SLD SVG -->
+        <div class="svg-stage">
+          <svg id="svgTab1Sld" viewBox="0 0 980 245" xmlns="http://www.w3.org/2000/svg">
+            <rect x="8" y="8" width="964" height="229" rx="12" fill="#070d19" stroke="#1e2f50" stroke-width="1.6" />
+            <text x="490" y="26" text-anchor="middle" fill="#38bdf8" font-size="9.6" font-weight="900" class="mono">📐 DC → POI 실시간 전력/에너지 손실 체인 (좌→우 방전 에너지 흐름 &amp; MV 모선 AUX 분기)</text>
+
+            <!-- Main Power Line y=106 -->
+            <line x1="120" y1="106" x2="870" y2="106" stroke="#38bdf8" stroke-width="5" />
+
+            <!-- Nodes: Battery(DC) -> DC Cab -> PCS -> MVT -> MV Bus(+AUX) -> MPT -> HV Line -> POI -->
+            <g id="t1SldNodes"></g>
+
+            <!-- AUX Branch from MV Bus (x=548, y=106..196) -->
+            <line id="t1AuxLine" x1="548" y1="138" x2="548" y2="176" stroke="#f59e0b" stroke-width="4" stroke-dasharray="5 3" />
+            <rect id="t1AuxBox" x="454" y="176" width="188" height="48" rx="9" fill="#162440" stroke="#f59e0b" stroke-width="2" />
+            <text id="t1SvgAuxTitle" x="548" y="196" text-anchor="middle" fill="#fcd34d" font-size="8.6" font-weight="900">❄️ AUX 소내부하 (자가소비)</text>
+            <text id="t1SvgAuxVal" x="548" y="214" text-anchor="middle" fill="#ffffff" font-size="9.2" font-weight="900" class="mono">2.5 MW · 10.0 MWh</text>
+
+            <!-- 60fps Energy Particles Layer -->
+            <g id="t1SldFx"></g>
+          </svg>
+        </div>
+
+        <!-- Canvas 차트 2종 -->
+        <div class="grid-2-equal">
+          <div class="canvas-card">
+            <div class="canvas-head">
+              <span>📊 차트 A: POI 보장(400MWh) → 최종 BoL DC 명판 용량 역산 Waterfall 차트</span>
+              <span id="t1WfTag" class="badge badge-ok mono">BoL 598.6 MWh (1.50x)</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="cvTab1Wf"></canvas>
+            </div>
+          </div>
+
+          <div class="canvas-card">
+            <div class="canvas-head">
+              <span>📉 차트 B: 구간별 방전 손실 비중(MW) &amp; 방전 vs 충전(왕복 RTE) 에너지 비교</span>
+              <span id="t1LossTag" class="badge mono">총 경로손실 5.24 MW</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="cvTab1Loss"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- 단계별 수학적 계산 로그 + 양동이 물 나르기 비유 -->
+        <div class="log-box mono">
+          <div class="log-title"><span>🧮 POI → BoL DC 용량 역산 단계별 공식 로그 &amp; '양동이 물 나르기' 직관 비유</span></div>
+          <div id="t1MathLog"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 2] 🧭 POI 무효전력(Q) 보장 · P-Q Capability & 보상기 -->
+    <!-- ================================================================= -->
+    <section id="tab2" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🧭 2. POI 무효전력(Q) 보장 · P-Q Capability 곡선 &amp; 보상기(Reactor/MSC/STATCOM)</h2>
+          <span id="t2TopBadge" class="badge badge-ok mono">✅ Grid Code PASS (S_req 119.3 vs 정격 121.4 MVA)</span>
+        </div>
+
+        <!-- 4종 프리셋 -->
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <button type="button" class="btn-pill active-ok" data-t2-pre="std">1) 표준 Grid Code (PF ±0.95 · 가공선로)</button>
+            <button type="button" class="btn-pill" data-t2-pre="cable15">2) 장거리 15km HV 지중케이블 (충전전류 과다 · 진상 포화)</button>
+            <button type="button" class="btn-pill" data-t2-pre="pf90">3) 엄격 Grid Code (PF ±0.90 · Q 우선)</button>
+            <button type="button" class="btn-pill" data-t2-pre="opt">4) 분로리액터 + STATCOM 최적 보상</button>
+          </div>
+        </div>
+
+        <!-- 운전점 토글 & HV 선로 유형 -->
+        <div class="ctrl-bar" style="background:var(--bg-soft);">
+          <div class="ctrl-group">
+            <span class="ctrl-label">POI 운전점:</span>
+            <button type="button" class="btn-pill active-cyan" data-t2-qdir="LAG">지상 Q+ 공급 (Lagging · 전압상승)</button>
+            <button type="button" class="btn-pill" data-t2-qdir="LEAD">진상 Q− 흡수 (Leading · 전압억제)</button>
+          </div>
+          <div class="ctrl-group">
+            <span class="ctrl-label">HV 선로 유형:</span>
+            <button type="button" class="btn-pill active-ok" data-t2-line="OHL">가공선로 (OHL · C 낮음)</button>
+            <button type="button" class="btn-pill" data-t2-line="UG">지중 XLPE 케이블 (충전전류 20배!)</button>
+          </div>
+        </div>
+
+        <!-- 8개 슬라이더 (4 + 4) -->
+        <div class="sliders-4">
+          <div class="slider-card">
+            <div class="slider-head"><span>📐 POI 요구 역률 PF</span><strong id="t2ValPf" class="mono">0.95 (±32.9 Mvar)</strong></div>
+            <input id="t2SlPf" type="range" min="85" max="100" step="1" value="95" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>📏 HV 선로 길이 L (1~30km)</span><strong id="t2ValLen" class="mono">5 km</strong></div>
+            <input id="t2SlLen" type="range" min="1" max="30" step="1" value="5" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>🔄 MPT %Z / MVT %Z</span><strong id="t2ValZ" class="mono">12% / 8%</strong></div>
+            <div style="display:flex; gap:6px;">
+              <input id="t2SlZmpt" type="range" min="8" max="16" step="1" value="12" title="MPT %Z" />
+              <input id="t2SlZmvt" type="range" min="6" max="10" step="1" value="8" title="MVT %Z" />
+            </div>
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>⚡ PCS MVA 여유율</span><strong id="t2ValOvr" class="mono">1.15 pu</strong></div>
+            <input id="t2SlOvr" type="range" min="100" max="125" step="1" value="115" />
+          </div>
+        </div>
+
+        <div class="sliders-3">
+          <div class="slider-card">
+            <div class="slider-head"><span>🌀 분로리액터 Shunt Reactor (진상 Q− 흡수)</span><strong id="t2ValSr" class="mono">0 Mvar</strong></div>
+            <input id="t2SlSr" type="range" min="0" max="40" step="2" value="0" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>🔋 진상 커패시터 MSC (지상 Q+ 공급)</span><strong id="t2ValMsc" class="mono">0 Mvar</strong></div>
+            <input id="t2SlMsc" type="range" min="0" max="40" step="2" value="0" />
+          </div>
+          <div class="slider-card">
+            <div class="slider-head"><span>⚡ 동적 STATCOM (±Q 양방향 자동 보상)</span><strong id="t2ValStat" class="mono">±0 Mvar</strong></div>
+            <input id="t2SlStat" type="range" min="0" max="40" step="2" value="0" />
+          </div>
+        </div>
+
+        <!-- 5종 KPI 카드 -->
+        <div class="kpi-5-grid mono">
+          <div class="kpi-card">
+            <span class="kpi-lbl">1. POI 요구 Q_POI</span>
+            <span id="t2KpiQpoi" class="kpi-val" style="color:var(--cyan);">+32.9 Mvar</span>
+            <span id="t2KpiPfSub" class="kpi-sub">PF 0.95 지상 공급</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">2. 충전 Q_c / 직렬소비 Q_L</span>
+            <span id="t2KpiQcQl" class="kpi-val" style="color:var(--amber);">+0.4 / -23.1</span>
+            <span class="kpi-sub">Mvar (케이블 vs 변압기)</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">3. 보상기 순기여 Q_comp</span>
+            <span id="t2KpiQcomp" class="kpi-val" style="color:var(--violet);">0.0 Mvar</span>
+            <span class="kpi-sub">Reactor·MSC·STATCOM</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">4. PCS 요구 Q / S_req</span>
+            <span id="t2KpiSpcs" class="kpi-val" style="color:var(--green);">55.5 / 119.3 MVA</span>
+            <span id="t2KpiSratSub" class="kpi-sub">정격 S_PCS: 121.4 MVA</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">5. Grid Code 판정</span>
+            <span id="t2KpiJudge" class="kpi-val" style="color:var(--green); font-size:0.88rem;">✅ PASS</span>
+            <span id="t2KpiDerSub" class="kpi-sub">유효전력 감발 없음</span>
+          </div>
+        </div>
+
+        <!-- 60fps 무효전력 수지 밸런스 SLD SVG -->
+        <div class="svg-stage">
+          <svg id="svgTab2Q" viewBox="0 0 980 230" xmlns="http://www.w3.org/2000/svg">
+            <rect x="8" y="8" width="964" height="214" rx="12" fill="#070d19" stroke="#1e2f50" stroke-width="1.6" />
+            <text x="490" y="26" text-anchor="middle" fill="#f59e0b" font-size="9.6" font-weight="900" class="mono">🧭 무효전력(Q) 수지 밸런스: Q_PCS + Q_comp + Q_c − Q_L = Q_POI</text>
+            <g id="t2QNodes"></g>
+            <g id="t2QFx"></g>
+          </svg>
+        </div>
+
+        <!-- Canvas 차트 2종 -->
+        <div class="grid-2-equal">
+          <div class="canvas-card">
+            <div class="canvas-head">
+              <span>🎯 차트 A: P-Q Capability 곡선 (PCS 단자 반원 vs POI 왜곡 곡선 &amp; Grid Code 요구 사각형)</span>
+              <span id="t2PqTag" class="badge badge-ok mono">Grid Code 충족</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="cvTab2Pq"></canvas>
+            </div>
+          </div>
+
+          <div class="canvas-card">
+            <div class="canvas-head">
+              <span>📊 차트 B: 구간별 무효전력 수지 분해 (Q_POI · Q_L · Q_c · 보상기 · Q_PCS)</span>
+              <span id="t2BalTag" class="badge mono">Mvar 밸런스</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="cvTab2Bal"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- 단계별 무효전력 수지 계산 로그 -->
+        <div class="log-box mono">
+          <div class="log-title"><span>🧮 무효전력 수지 계산 로그 (Q_c = ω·C·V²·L · Q_L = I²·X · S_req = √(P²+Q²))</span></div>
+          <div id="t2MathLog"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 3] 🌊 고조파 필터(Passive/C-Type/APF) · 드릴 · 병행 안전 & 1ms SOE -->
+    <!-- ================================================================= -->
+    <section id="tab3" class="tab-panel">
+      <!-- Part A: 고조파 필터 시뮬레이터 -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🌊 3-A. 고조파 필터(Passive · C-Type · APF) &amp; IEEE 519 적합성 시뮬레이터</h2>
+          <span id="t3HarmBadge" class="badge badge-ok mono">✅ IEEE 519 PASS (THD_V 0.94% · TDD 1.60%)</span>
+        </div>
+
+        <!-- PCS 토폴로지, 필터 방식, 공진 토글 -->
+        <div class="ctrl-bar" style="background:var(--bg-soft);">
+          <div class="ctrl-group">
+            <span class="ctrl-label">PCS 토폴로지:</span>
+            <button type="button" class="btn-pill" data-t3-pcs="2L">2-Level IGBT</button>
+            <button type="button" class="btn-pill active-cyan" data-t3-pcs="3L">3-Level NPC</button>
+            <button type="button" class="btn-pill" data-t3-pcs="LCL">3L + LCL 내장</button>
+          </div>
+          <div class="ctrl-group">
+            <span class="ctrl-label">고조파 필터:</span>
+            <button type="button" class="btn-pill" data-t3-flt="NONE">필터 없음</button>
+            <button type="button" class="btn-pill" data-t3-flt="ST">5·7차 수동 동조필터</button>
+            <button type="button" class="btn-pill active-ok" data-t3-flt="CTYPE">C-Type 감쇠필터</button>
+            <button type="button" class="btn-pill" data-t3-flt="APF">능동 필터 (APF)</button>
+          </div>
+        </div>
+
+        <div class="ctrl-bar">
+          <div class="slider-card" style="flex:1; min-width:240px; border:none; padding:2px 6px;">
+            <div class="slider-head"><span>💪 계통 단락비 SCR (1.5 ~ 10.0 · 낮을수록 THD_V 급증)</span><strong id="t3ValScr" class="mono">4.0</strong></div>
+            <input id="t3SlScr" type="range" min="15" max="100" step="5" value="40" />
+          </div>
+          <button id="t3BtnRes" type="button" class="btn-pill">🌀 지중케이블 병렬공진 유발 (h≈5차): OFF</button>
+        </div>
+
+        <!-- 4종 고조파 KPI -->
+        <div class="kpi-4-grid mono">
+          <div class="kpi-card">
+            <span class="kpi-lbl">1. 전압 왜형률 THD_V (%)</span>
+            <span id="t3KpiThdv" class="kpi-val" style="color:var(--green);">0.94 %</span>
+            <span class="kpi-sub">IEEE 519 (154kV) ≤ 2.5%</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">2. 전류 종합왜형률 TDD (%)</span>
+            <span id="t3KpiTdd" class="kpi-val" style="color:var(--cyan);">1.60 %</span>
+            <span class="kpi-sub">IEEE 519 한계 ≤ 2.5% (69~161kV 발전)</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">3. 지배 고조파 차수</span>
+            <span id="t3KpiDom" class="kpi-val" style="color:var(--amber);">5차 (1.0%)</span>
+            <span class="kpi-sub">최대 개별 고조파</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">4. IEEE 519 종합 판정</span>
+            <span id="t3KpiPass" class="kpi-val" style="color:var(--green); font-size:0.9rem;">✅ PASS</span>
+            <span id="t3KpiFltSub" class="kpi-sub">C-Type 감쇠필터 활성</span>
+          </div>
+        </div>
+
+        <!-- 고조파 FFT 스펙트럼 & 병렬공진 임피던스 Canvas -->
+        <div class="canvas-card" style="margin-bottom:0;">
+          <div class="canvas-head">
+            <span>📊 고조파 전류 FFT 스펙트럼 (3·5·7·11·13·17·19차 · 필터 전 회색 vs 후 색상) &amp; 병렬공진 임피던스 곡선</span>
+            <span id="t3FftTag" class="badge badge-ok mono">필터 감쇠 효과 확인</span>
+          </div>
+          <div class="canvas-wrap" style="height:255px;">
+            <canvas id="cvTab3Fft"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Part B: 현장 설계 오류 드릴 · 병행 안전 & 1ms SOE -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🛡️ 3-B. 현장 설계 오류 트러블슈팅 드릴 · 병행 안전 원칙 &amp; 1ms SOE 감사 로그</h2>
+          <span id="t3DrillBadge" class="badge badge-ok mono">✅ 모범 대책 활성</span>
+        </div>
+
+        <!-- 4종 드릴 버튼 -->
+        <div class="drill-4-grid">
+          <button type="button" class="drill-card" data-t3-drill="aux">
+            <span class="drill-tag">DRILL 1 · AUX 누락</span>
+            <span class="drill-title">❄️ AUX 부하 누락 → 피크 약 3.8h 조기 방전 &amp; LD</span>
+            <span class="drill-desc">사막 45°C HVAC 5% 누락 → 계약 4h 미달로 위약금 발생!</span>
+          </button>
+          <button type="button" class="drill-card" data-t3-drill="ov112">
+            <span class="drill-tag">DRILL 2 · 케이블 과전압</span>
+            <span class="drill-title">⚡ 15km 지중케이블 Q_c 미반영 → 1.12 pu 트립</span>
+            <span class="drill-desc">심야 경부하 시 충전전류 Q_c로 POI 과전압(59) 트립!</span>
+          </button>
+          <button type="button" class="drill-card" data-t3-drill="pderate">
+            <span class="drill-tag">DRILL 3 · PCS 정격부족</span>
+            <span class="drill-title">📉 PCS PF 1.0 설계 → 지상 Q 요구 시 P 강제 감발</span>
+            <span class="drill-desc">MVA 여유(1.15pu) 미반영 → 계통 Q 요구 시 유효전력 강제 축소!</span>
+          </button>
+          <button type="button" class="drill-card active-ok" data-t3-drill="ctype">
+            <span class="drill-tag" style="color:var(--green);">DRILL 4 · 공진/모범대책</span>
+            <span class="drill-title">✅ 5차 수동필터 공진 소손 → LCL + C-Type 감쇠필터 대책</span>
+            <span class="drill-desc">지중케이블 병렬공진을 C-Type 감쇠필터로 안전 억제!</span>
+          </button>
+        </div>
+
+        <div id="t3AlertBanner" class="alert-panel">
+          <span id="t3AlertTxt">✅ [DRILL 4: 모범 대책] 5차 수동필터와 지중케이블의 병렬공진(커패시터 소손)을 LCL 내장 PCS + C-Type 감쇠필터로 억제해 154kV IEEE 519 한계(TDD 2.5%)를 충족합니다.</span>
+          <span id="t3AlertTag" class="badge badge-ok mono">IEEE 519 SAFE</span>
+        </div>
+
+        <!-- 병행 안전 원칙 카드 -->
+        <div class="safety-split">
+          <div class="safety-card equip">
+            <h4>🛡️ 설비 보호 — 장비 보호와 사람의 안전을 병행하여 보호</h4>
+            <ul>
+              <li><strong>변압기 과여자(24)·과전압(59) 차단 &amp; 고조파 필터 공진 방지:</strong> 심야 경부하 지중케이블 충전전류 과전압과 수동필터 병렬공진에 의한 커패시터 팽창·케이블 과열 화재를 사전에 차단합니다.</li>
+              <li><strong>PCS MVA 여유율 &amp; AUX 이중화 보호:</strong> 무효전력 우선(Q-Priority) 모드에서의 과전류 트립과 냉방 AUX 정지에 의한 배터리 열폭주를 원천 예방합니다.</li>
+            </ul>
+          </div>
+          <div class="safety-card human">
+            <h4>👷 인명 안전 — 장비 보호와 사람의 안전을 병행하여 보호</h4>
+            <ul>
+              <li><strong>고조파 필터 / MSC 커패시터 뱅크 잔류전하 완전방전 &amp; 이중 LOTO:</strong> 차단 후에도 수 kV 잔류정전하가 남으므로 최소 5분 방전 대기, Live-Dead-Live 검전, 단락접지봉 방전 및 개인 LOTO를 이행합니다.</li>
+              <li><strong>아크플래시 PPE &amp; 고조파 화재 인명 대피 인터록:</strong> 고압 보상기·필터실 점검 시 정격 방염복·절연장갑(PPE)을 착용하고, 고조파 과열·연기 감지 시 즉각 차단 및 인명 대피 경보를 연동합니다.</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- 1ms SOE 감사 로그 콘솔 -->
+        <div class="soe-card mono">
+          <div class="soe-head">
+            <span>📋 통합 1ms SOE 감사 로그 (전체 / 용량역산 / P-Q/보상 / 고조파/필터 / 드릴/안전)</span>
+            <div class="ctrl-group">
+              <button type="button" class="btn-pill active-cyan" data-soe-f="전체" style="padding:4px 9px; font-size:0.72rem;">전체</button>
+              <button type="button" class="btn-pill" data-soe-f="용량역산" style="padding:4px 9px; font-size:0.72rem;">용량역산</button>
+              <button type="button" class="btn-pill" data-soe-f="P-Q/보상" style="padding:4px 9px; font-size:0.72rem;">P-Q/보상</button>
+              <button type="button" class="btn-pill" data-soe-f="고조파/필터" style="padding:4px 9px; font-size:0.72rem;">고조파/필터</button>
+              <button type="button" class="btn-pill" data-soe-f="드릴/안전" style="padding:4px 9px; font-size:0.72rem;">드릴/안전</button>
+              <button id="t3BtnCsv" type="button" class="util-btn btn-csv" style="padding:4px 10px; font-size:0.74rem;">📥 CSV (UTF-8 BOM)</button>
+              <button id="t3BtnClearSoe" type="button" class="util-btn" style="padding:4px 10px; font-size:0.74rem;">🗑️ 초기화</button>
+            </div>
+          </div>
+          <div class="soe-wrap">
+            <table class="soe-table">
+              <thead>
+                <tr><th>Time (HH:MM:SS.mmm)</th><th>Category</th><th>Module</th><th>Level</th><th>Event Message</th></tr>
+              </thead>
+              <tbody id="t3SoeBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 4] 📊 설계 기준표 · 실무 체크리스트 & 5문제 퀴즈 -->
+    <!-- ================================================================= -->
+    <section id="tab4" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">📊 4. BESS 손실 체인 설계 기준표 &amp; 무효전력 보상기 · 고조파 필터 7대 비교표</h2>
+          <span class="badge">IEEE 519-2022 · IEEE 2800 · IEC 62933</span>
+        </div>
+
+        <!-- 기준표 1: 손실 체인 -->
+        <div class="table-wrap">
+          <table class="comp-table">
+            <thead>
+              <tr>
+                <th>구간 / 설계 인자</th>
+                <th>전형적 설계 기준치</th>
+                <th>설계 누락 시 리스크</th>
+                <th>EPC 최적화 포인트</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>HV 송전선로 (154kV+)</strong></td><td class="mono">0.3 ~ 1.2 % (거리 비례)</td><td>장거리 지중케이블 시 손실·충전전류 과다</td><td>도체 단면적 상향 및 분로리액터 검토</td></tr>
+              <tr><td><strong>주변압기 (MPT)</strong></td><td class="mono">효율 99.3 ~ 99.6 % (%Z 10~14%)</td><td>무부하 손실 및 직렬 무효소비($I^2X$) 과다</td><td>저손실 방향성 전기강판·OLTC 탭 범위 확보</td></tr>
+              <tr><td><strong>MV 집전케이블 (22.9/34.5kV)</strong></td><td class="mono">0.4 ~ 1.0 %</td><td>말단 블록 전압상승 및 손실 편차</td><td>최적 피더 분기·단면적 균형 설계</td></tr>
+              <tr><td><strong>승압변압기 (MVT)</strong></td><td class="mono">효율 98.9 ~ 99.3 % (%Z 6~9%)</td><td>고조파 와전류 발열(K-Factor 미반영)</td><td>인버터 전용 멀티권선 변압기 선정</td></tr>
+              <tr><td><strong>PCS (인버터)</strong></td><td class="mono">효율 98.2 ~ 99.0 % (MVA 1.1pu)</td><td>Q 요구 시 유효전력 P 강제 감발</td><td>3-Level NPC/SiC 적용 및 MVA 여유 확보</td></tr>
+              <tr><td><strong>DC 케이블 / 퓨즈</strong></td><td class="mono">0.3 ~ 0.8 %</td><td>전압강하 및 접속부 과열</td><td>DC 1500V/2000V 승압·최단 배선</td></tr>
+              <tr><td><strong>AUX 소내부하 (HVAC/칠러)</strong></td><td class="mono" style="color:#fcd34d;"><strong>1.5 ~ 5.0 % of P_POI</strong></td><td><strong>여름철 피크 조기 방전 &amp; 용량 LD!</strong></td><td>자가소비 vs 외부수전 계약 명확화</td></tr>
+              <tr><td><strong>가용 DoD / EoL SOH</strong></td><td class="mono" style="color:#86efac;"><strong>DoD 90% · EoL SOH 75~80%</strong></td><td>계약 기간 후반 용량 미달</td><td>BoL Overbuild 또는 5·10년차 DC 증설</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- 기준표 2: 무효전력 보상기 & 고조파 필터 7대 비교 -->
+        <div class="table-wrap">
+          <table class="comp-table">
+            <thead>
+              <tr>
+                <th>구분 / 설비</th>
+                <th>보상 범위 / 역할</th>
+                <th>응답 속도</th>
+                <th>공진 리스크 / 손실</th>
+                <th>대표 BESS 적용처</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>PCS Oversizing (1.1~1.2pu)</strong></td><td>±Q 연속 양방향 (P와 동시)</td><td class="mono" style="color:#86efac;"><strong>&lt; 20 ms</strong></td><td>공진 없음 · 추가 부지 0</td><td>표준 PF ±0.95 BESS 최우선 방안</td></tr>
+              <tr><td><strong>분로리액터 (Shunt Reactor)</strong></td><td>진상(Q−) 연속 흡수 전용</td><td class="mono">고정 / CB 수 초</td><td>매우 안전 · 저손실</td><td><strong>장거리 HV 지중케이블 Q_c 상쇄 필수</strong></td></tr>
+              <tr><td><strong>진상 커패시터 (MSC)</strong></td><td>지상(Q+) 단계별 공급</td><td class="mono">수 초 (CB 투입)</td><td>고조파 공진 주의 (SR 6% 필수)</td><td>지상 역률 대용량 경제적 보강</td></tr>
+              <tr><td><strong>STATCOM</strong></td><td>±Q 고속 연속 동적 보상</td><td class="mono" style="color:#86efac;"><strong>&lt; 10 ms</strong></td><td>공진 없음 · 고가</td><td>엄격 Grid Code(PF ±0.90) · 약계통</td></tr>
+              <tr><td><strong>수동 동조필터 (5·7차)</strong></td><td>특정 차수(5·7차) 집중 제거</td><td class="mono">상시 수동</td><td style="color:#fca5a5;"><strong>동조차수 하부 병렬공진 위험!</strong></td><td>강계통 정류기 부하 (공진 검토 필수)</td></tr>
+              <tr><td><strong>C-Type 감쇠필터</strong></td><td>광대역 고조파 감쇠 + 공진 억제</td><td class="mono">상시 수동</td><td style="color:#86efac;"><strong>기본파 저항손실 ≈ 0 · 공진 안전</strong></td><td><strong>지중케이블 연계 BESS/HVDC 표준</strong></td></tr>
+              <tr><td><strong>능동 필터 (APF)</strong></td><td>역위상 전류 주입 다차수 제거</td><td class="mono" style="color:#86efac;"><strong>&lt; 1 ms</strong></td><td>공진 없음 · 고가 (저압/MV 위주)</td><td>정밀 설비 · 변동 고조파 억제</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 실무 체크리스트 8항목 -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🛠️ POI 기준 BESS 용량 설계 · P-Q 보상 &amp; 고조파 필터 체크리스트 (8항목 · 자동 저장)</h2>
+          <div class="ctrl-group">
+            <span id="t4ChkBadge" class="badge badge-ok mono">점검 완료: 0 / 8 (0%)</span>
+            <button id="t4BtnChkReset" type="button" class="btn-pill">🔄 체크 초기화</button>
+          </div>
+        </div>
+        <div class="prog-track"><div id="t4ChkBar" class="prog-fill"></div></div>
+        <div id="t4ChkGrid" class="chk-grid"></div>
+      </div>
+
+      <!-- 4지선다 5문제 퀴즈 -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🎯 POI 기준 BESS 용량 역산 · 무효전력(Q) &amp; 고조파 필터 5문제 실무 퀴즈</h2>
+          <span class="badge">4지선다 · 즉시 채점 · 상세 해설</span>
+        </div>
+        <div id="t4QuizGrid" class="quiz-grid"></div>
+        <div class="quiz-footer">
+          <span id="t4QuizScore">📝 5문제를 모두 풀어 보세요! (0 / 5 완료)</span>
+          <button id="t4BtnQuizReset" type="button" class="btn-pill">🔄 퀴즈 다시 풀기</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- 단일 DOMContentLoaded & try/catch 보호 60fps 통합 시뮬레이션 엔진 -->
+  <!-- =================================================================== -->
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      'use strict';
+
+      function $(id) {
+        return document.getElementById(id);
+      }
+
+      /* -----------------------------------------------------------------
+       * 1. 정적 데이터 (체크리스트 8항목 & 4지선다 5문제 퀴즈)
+       * ----------------------------------------------------------------- */
+      const CHK_STORAGE_KEY = 'bess_poi_sizing_pq_filter_checklist_v1';
+
+      const CHK_ITEMS = [
+        'POI 보장 P·MWh에서 HV·MPT·MV·MVT·PCS·DC 손실 체인을 역산해 BoL DC 명판 용량을 산정했다',
+        'AUX 소내부하(HVAC/칠러)의 자가소비(MV 인출) vs 외부수전 여부를 계약서 및 용량 계산에 반영했다',
+        '가용 SOC 윈도우(DoD)와 계약 종료 시점 EoL SOH를 고려한 초기 Overbuild 또는 증설 계획을 수립했다',
+        '장거리 HV 지중케이블의 충전전류(Q_c)와 변압기 직렬소비(Q_L)를 반영한 POI 단자 P-Q Capability를 검증했다',
+        '지상/진상 Grid Code(PF ±0.95/±0.90) 충족을 위해 PCS MVA 여유율 또는 분로리액터·STATCOM을 선정했다',
+        'IEEE 519 기준(154kV THD_V ≤ 2.5%, TDD ≤ 2.5%·개별 2.0%) 충족 및 케이블 병렬공진 방지를 위해 C-Type/APF를 검토했다',
+        '🛡️ [설비 보호] 심야 경부하 과전압(59)·과여자(24) 보호 및 필터 커패시터 과열 차단 인터록을 반영했다',
+        '👷 [인명 안전] 커패시터/필터 뱅크 정비 전 완전방전(5분 대기)·이중 LOTO·검전·아크 PPE를 준수한다'
+      ];
+
+      const QUIZ_DATA = [
+        {
+          q: 'Q1. POI에서 100MW / 400MWh(4h)를 보장해야 하는 BESS의 최종 설치 DC 명판 용량(BoL)이 통상 550~620MWh(약 1.4~1.55배)로 크게 커지는 이유로 옳은 것은?',
+          opts: [
+            '① HV·MPT·MV·MVT·PCS·DC 경로 손실과 AUX 자가소비에 더해, 가용 SOC 윈도우(DoD 90%)와 계약 말기 열화(EoL SOH 80%) 마진을 모두 역산 반영해야 하기 때문',
+            '② 배터리 제조사가 명판 용량을 임의로 1.5배 부풀려 표기하기 때문',
+            '③ 방전 시 변압기와 케이블에서 전력이 추가로 생성되기 때문',
+            '④ POI 용량과 DC 배터리 명판 용량은 항상 1:1로 동일하게 설계한다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 모든 경로 손실(≈4~6%) + AUX 자가소비 + DoD(÷0.9) + EoL SOH(÷0.8)를 순차 역산하면 BoL DC 명판은 POI 대비 약 1.45~1.55배가 필요합니다.',
+          no: '❌ 오답입니다. 탭 1의 역산 Waterfall 차트(차트 A)와 단계별 계산 로그를 확인해 보세요!'
+        },
+        {
+          q: 'Q2. 고온 사막(45°C) 현장에서 HVAC/칠러 소내부하(AUX 5%)를 "자가소비(MV 모선 인출)"로 운전하는데, 이를 배터리 용량 산정에서 누락했을 때 발생하는 문제는?',
+          opts: [
+            '① 방전 중 배터리가 POI 출력 외에 AUX 부하까지 추가로 떠안아 계약 방전시간(4h)을 채우지 못하고 약 3.6~3.8h에 조기 방전되어 LD 위약금이 발생한다',
+            '② HVAC가 꺼져도 배터리는 사막 45°C에서 효율이 더 높아진다',
+            '③ AUX 부하는 충전 중에만 소비되고 방전 중에는 0kW가 된다',
+            '④ AUX 누락 시 PCS 효율이 자동으로 100%로 보정된다'
+          ],
+          ans: 0,
+          ok: '✅ 정확합니다! 자가소비(Self-consumption) 구조에서는 AUX 전력도 배터리에서 인출되므로 용량 역산 시 반드시 MV 모선 단계에서 가산해야 합니다.',
+          no: '❌ 오답입니다. 탭 1에서 AUX 분기 토글(자가소비 vs 외부수전)을 전환하고 탭 3의 DRILL 1을 확인해 보세요!'
+        },
+        {
+          q: 'Q3. 154kV 15km 지중 XLPE 케이블로 연계된 BESS에서 심야 경부하 시 POI 과전압(1.12 pu)을 일으키는 주원인과 가장 대표적인 보상 설비는?',
+          opts: [
+            '① 지중케이블의 큰 대지정전용량에 의한 충전 무효전력(Q_c = ωCV²L)이 과도하게 발생하며, 이를 상쇄하기 위해 분로리액터(Shunt Reactor)를 설치해 진상(Q−)으로 흡수한다',
+            '② 케이블 저항이 너무 커서 전압이 상승하며, 진상 커패시터(MSC)를 추가해 해결한다',
+            '③ 변압기 직렬 리액턴스가 전압을 무한대로 올리므로 변압기를 제거한다',
+            '④ 지중케이블은 가공선로보다 충전전류가 1/20로 작아 과전압이 생기지 않는다'
+          ],
+          ans: 0,
+          ok: '✅ 완벽합니다! 154kV 지중 XLPE 케이블은 km당 약 1.5~2.0 Mvar의 큰 충전전류(Q_c)를 발생시키므로 분로리액터로 상쇄해야 심야 과전압과 PCS 진상 포화를 막을 수 있습니다.',
+          no: '❌ 오답입니다. 탭 2에서 [2) 장거리 15km HV 지중케이블]과 [4) 분로리액터 + STATCOM 최적 보상] 프리셋을 비교해 보세요!'
+        },
+        {
+          q: 'Q4. POI에서 P=100MW와 지상 PF 0.95(+32.9 Mvar)를 동시에 보장해야 할 때, 변압기·선로 직렬 소비(Q_L ≈ 23 Mvar)까지 감당하기 위해 PCS를 "PF 1.0(MVA 여유 1.00 pu)"으로만 설계하면 어떤 일이 벌어지나요?',
+          opts: [
+            '① PCS 요구 피상전력 S_req = √(P² + Q_PCS²)가 정격(100 MVA)을 크게 초과하므로, Grid Code Q 우선 모드에서 유효전력 P가 강제 감발(Derating)된다',
+            '② PCS는 피상전력 한계 없이 무한대의 무효전력을 공짜로 출력한다',
+            '③ 변압기 직렬 리액턴스가 무효전력을 대신 발전해 준다',
+            '④ 유효전력 P가 오히려 114MW로 자동 증가한다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! PCS 단자에서는 Q_POI뿐 아니라 변압기 소비분(Q_L)까지 추가 공급해야 하므로 PCS MVA 여유율(1.15~1.20pu) 또는 별도 보상기가 필수입니다.',
+          no: '❌ 오답입니다. 탭 2의 P-Q Capability 곡선(차트 A)에서 PCS MVA 여유율을 1.00 pu로 낮춰 확인해 보세요!'
+        },
+        {
+          q: 'Q5. 지중케이블이 연계된 BESS에서 단순 5차 수동 동조필터 대신 "C-Type 감쇠필터"를 채택하는 핵심 이유와 필터 정비 시 필수 안전 수칙은?',
+          opts: [
+            '① C-Type 필터는 60Hz 기본파에서 저항 손실이 거의 없으면서도 동조차수 하부 병렬공진을 감쇠시키며, 정비 시 커패시터 잔류전하 완전방전·이중 LOTO·검전·PPE로 장비와 인명을 병행 보호한다',
+            '② C-Type 필터는 커패시터를 전혀 쓰지 않아 잔류전하 방전이 필요 없다',
+            '③ 5차 수동필터는 지중케이블과 병렬공진을 절대 일으키지 않는다',
+            '④ 고조파 필터는 운전 중 활선 상태로 맨손 점검하는 것이 표준이다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! C-Type 필터는 기본파 저손실과 광대역 공진 감쇠를 동시에 달성하며, 정비 시 잔류전하 방전과 이중 LOTO로 장비·인명 병행 안전을 지켜야 합니다.',
+          no: '❌ 오답입니다. 탭 3의 고조파 필터 시뮬레이터와 DRILL 4 · 병행 안전 카드를 확인해 보세요!'
+        }
+      ];
+
+      // Fisher–Yates: 정답의 원래 인덱스를 보기와 함께 이동합니다.
+      function shuffleQuizOptions(items) {
+        items.forEach(function (item) {
+          const order = item.opts.map(function (text, index) {
+            return { text: text.replace(/^[①②③④⑤⑥⑦⑧⑨⑩]\s*/, ''), correct: index === item.ans };
+          });
+          for (let i = order.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            const temp = order[i]; order[i] = order[j]; order[j] = temp;
+          }
+          item.opts = order.map(function (entry, i) { return '①②③④⑤⑥⑦⑧⑨⑩'[i] + ' ' + entry.text; });
+          item.ans = order.findIndex(function (entry) { return entry.correct; });
+        });
+      }
+
+      shuffleQuizOptions(QUIZ_DATA);
+
+      /* -----------------------------------------------------------------
+       * 2. 전역 시뮬레이션 상태
+       * ----------------------------------------------------------------- */
+      function loadChecklist() {
+        try {
+          const raw = localStorage.getItem(CHK_STORAGE_KEY);
+          if (raw) {
+            const arr = JSON.parse(raw);
+            if (Array.isArray(arr) && arr.length === 8) return arr;
+          }
+        } catch (e) {}
+        return new Array(8).fill(false);
+      }
+
+      function saveChecklist(arr) {
+        try { localStorage.setItem(CHK_STORAGE_KEY, JSON.stringify(arr)); } catch (e) {}
+      }
+
+      const state = {
+        activeTab: 'tab1',
+        lastTs: 0,
+        simTime: 0,
+
+        // Tab 1: POI -> DC Capacity Backward Sizing
+        t1Ppoi: 100,       // 10..200 MW
+        t1T: 4.0,          // 1..6 h
+        t1HvLoss: 0.8,     // 0.2..3.0 %
+        t1MptEff: 99.4,    // 98.8..99.7 %
+        t1MvLoss: 0.7,     // 0.3..2.0 %
+        t1MvtEff: 99.1,    // 98.5..99.5 %
+        t1PcsEff: 98.5,    // 97.5..99.2 %
+        t1DcLoss: 0.5,     // 0.2..1.5 %
+        t1AuxPct: 2.5,     // 1.0..6.0 %
+        t1AuxSelf: true,   // true: MV 모선 자가소비, false: 외부 별도 수전
+        t1Dod: 90,         // 80..95 %
+        t1Soh: 80,         // 70..85 %
+
+        // Tab 2: POI Reactive Power (Q) & P-Q Capability
+        t2Pf: 0.95,        // 0.85..1.00
+        t2Qdir: 'LAG',     // 'LAG' (+Q) | 'LEAD' (-Q)
+        t2Line: 'OHL',     // 'OHL' | 'UG'
+        t2Len: 5,          // 1..30 km
+        t2Zmpt: 12,        // 8..16 %
+        t2Zmvt: 8,         // 6..10 %
+        t2Ovr: 1.15,       // 1.00..1.25 pu (표준 프리셋과 같게)
+        t2Sr: 0,           // 0..40 Mvar (absorbs Q -> -)
+        t2Msc: 0,          // 0..40 Mvar (supplies Q -> +)
+        t2Stat: 0,         // 0..40 Mvar (bidirectional auto)
+
+        // Tab 3: Harmonic Filter, Drills & 1ms SOE
+        t3Pcs: '3L',       // '2L' | '3L' | 'LCL'
+        t3Flt: 'CTYPE',    // 'NONE' | 'ST' | 'CTYPE' | 'APF'
+        t3Scr: 4.0,        // 1.5..10.0
+        t3ResOn: false,
+        t3Drill: 'ctype',
+        soe: [],
+        soeFilter: '전체',
+
+        // Tab 4: Checklist & Quiz
+        chk: loadChecklist(),
+        quiz: [null, null, null, null, null]
+      };
+
+      /* -----------------------------------------------------------------
+       * 3. Canvas 참조 & HiDPI 리사이즈 (Hidden Tab width===0 방어)
+       * ----------------------------------------------------------------- */
+      function getCv(id, w, h) {
+        const el = $(id);
+        return { el: el, ctx: el ? el.getContext('2d') : null, w: w, h: h };
+      }
+      const cvs = {
+        t1Wf:   getCv('cvTab1Wf',   580, 280),
+        t1Loss: getCv('cvTab1Loss', 580, 280),
+        t2Pq:   getCv('cvTab2Pq',   580, 280),
+        t2Bal:  getCv('cvTab2Bal',  580, 280),
+        t3Fft:  getCv('cvTab3Fft',  920, 255)
+      };
+
+      function resizeActiveCanvases() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const list = state.activeTab === 'tab1' ? [cvs.t1Wf, cvs.t1Loss]
+          : (state.activeTab === 'tab2' ? [cvs.t2Pq, cvs.t2Bal]
+          : (state.activeTab === 'tab3' ? [cvs.t3Fft] : []));
+        list.forEach(function (c) {
+          if (!c.el || !c.ctx || !c.el.parentElement) return;
+          const r = c.el.parentElement.getBoundingClientRect();
+          if (r.width < 15 || r.height < 15) return;
+          c.w = Math.max(10, r.width);
+          c.h = Math.max(10, r.height);
+          c.el.width = Math.floor(c.w * dpr);
+          c.el.height = Math.floor(c.h * dpr);
+          c.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        });
+      }
+
+      /* -----------------------------------------------------------------
+       * 4. 1ms SOE 감사 로그 & 토스트
+       * ----------------------------------------------------------------- */
+      function renderSoeTable() {
+        const rows = state.soe.filter(function (r) {
+          return state.soeFilter === '전체' || r.cat === state.soeFilter;
+        });
+        $('t3SoeBody').innerHTML = rows.map(function (r) {
+          return '<tr><td>' + r.ts + '</td><td>' + r.cat + '</td><td><strong>' + r.mod + '</strong></td><td><span class="sev-pill sev-' + r.sevCls + '">' + r.sevTxt + '</span></td><td>' + r.msg + '</td></tr>';
+        }).join('');
+      }
+
+      function pushSoe(cat, mod, sevCls, sevTxt, msg) {
+        const now = new Date();
+        const ts = now.toTimeString().slice(0, 8) + '.' + String(now.getMilliseconds()).padStart(3, '0');
+        state.soe.unshift({ ts: ts, cat: cat, mod: mod, sevCls: sevCls, sevTxt: sevTxt, msg: msg });
+        if (state.soe.length > 50) state.soe.pop();
+        renderSoeTable();
+      }
+
+      function showToast(msg) {
+        $('toastMsg').textContent = msg;
+        $('toastBar').classList.add('show');
+      }
+
+      /* -----------------------------------------------------------------
+       * 5. [TAB 1] POI → 배터리 용량 역산 물리 엔진
+       * ----------------------------------------------------------------- */
+      function calcTab1() {
+        const Ppoi = state.t1Ppoi;
+        const T = state.t1T;
+        const Epoi = Ppoi * T;
+
+        const etaHv  = 1 - state.t1HvLoss / 100;
+        const etaMpt = state.t1MptEff / 100;
+        const etaMv  = 1 - state.t1MvLoss / 100;
+        const etaMvt = state.t1MvtEff / 100;
+        const etaPcs = state.t1PcsEff / 100;
+        const etaDc  = 1 - state.t1DcLoss / 100;
+
+        // Backward calculation from POI to Battery DC terminals
+        const pMptOut = Ppoi / etaHv;            const lHv  = pMptOut - Ppoi;
+        const pMptIn  = pMptOut / etaMpt;        const lMpt = pMptIn - pMptOut;
+        const pAux    = Ppoi * (state.t1AuxPct / 100);
+        const pMvBus  = pMptIn + (state.t1AuxSelf ? pAux : 0);
+        const pMvtOut = pMvBus / etaMv;          const lMv  = pMvtOut - pMvBus;
+        const pPcsAc  = pMvtOut / etaMvt;        const lMvt = pPcsAc - pMvtOut;
+        const pPcsDc  = pPcsAc / etaPcs;         const lPcs = pPcsDc - pPcsAc;
+        const pBattDc = pPcsDc / etaDc;          const lDc  = pBattDc - pPcsDc;
+
+        const pathEff = etaHv * etaMpt * etaMv * etaMvt * etaPcs * etaDc; // pure path efficiency
+                const eAuxMwh = pAux * T;
+        const eDcEol  = pBattDc * T;
+        const eAfterDod = eDcEol / (state.t1Dod / 100);
+        const eDcBol  = eAfterDod / (state.t1Soh / 100);
+        const bolMult = eDcBol / Epoi;
+
+        // Charge energy required at POI to refill eDcEol (cell eff 94.5% -> 97.2% one-way)
+        const eChgPoi = (eDcEol / 0.945) / pathEff + (state.t1AuxSelf ? eAuxMwh : 0);
+        // AC-AC RTE(POI 기준) = POI 방전 에너지 ÷ POI 충전 소요 에너지 — 차트 문구의 충전 소요량과 같은 식
+        const rtePct = (Epoi / eChgPoi) * 100;
+
+        return {
+          Ppoi: Ppoi, T: T, Epoi: Epoi,
+          pMptOut: pMptOut, pMptIn: pMptIn, pAux: pAux, pMvBus: pMvBus, pMvtOut: pMvtOut, pPcsAc: pPcsAc, pPcsDc: pPcsDc, pBattDc: pBattDc,
+          lHv: lHv, lMpt: lMpt, lMv: lMv, lMvt: lMvt, lPcs: lPcs, lDc: lDc,
+          pathEffPct: pathEff * 100, rtePct: rtePct,
+          eAuxMwh: eAuxMwh, eDcEol: eDcEol, eAfterDod: eAfterDod, eDcBol: eDcBol, bolMult: bolMult, eChgPoi: eChgPoi
+        };
+      }
+
+      function updateTab1() {
+        const m = calcTab1();
+
+        $('t1ValPpoi').textContent = state.t1Ppoi + ' MW';
+        $('t1ValT').textContent = state.t1T.toFixed(1) + ' h';
+        $('t1ValHv').textContent = state.t1HvLoss.toFixed(1) + ' %';
+        $('t1ValMpt').textContent = state.t1MptEff.toFixed(1) + ' %';
+        $('t1ValMv').textContent = state.t1MvLoss.toFixed(1) + ' %';
+        $('t1ValMvt').textContent = state.t1MvtEff.toFixed(1) + ' %';
+        $('t1ValPcs').textContent = state.t1PcsEff.toFixed(1) + ' %';
+        $('t1ValDc').textContent = state.t1DcLoss.toFixed(1) + ' %';
+        $('t1ValAux').textContent = state.t1AuxPct.toFixed(1) + ' %';
+        $('t1ValDodSoh').textContent = state.t1Dod + '% / ' + state.t1Soh + '%';
+
+        // 5 KPI Cards
+        $('t1KpiPoi').textContent = m.Ppoi + ' MW / ' + m.Epoi.toFixed(0) + ' MWh';
+        $('t1KpiEff').textContent = m.pathEffPct.toFixed(1) + '% / ' + m.rtePct.toFixed(1) + '%';
+        $('t1KpiPcs').textContent = m.pPcsAc.toFixed(1) + ' MW / ' + m.pAux.toFixed(1) + ' MW';
+        $('t1KpiAuxSub').textContent = 'AUX ' + m.eAuxMwh.toFixed(1) + ' MWh (' + (state.t1AuxSelf ? '자가소비' : '외부수전') + ')';
+        $('t1KpiEol').textContent = m.eDcEol.toFixed(1) + ' MWh';
+        $('t1KpiBol').textContent = m.eDcBol.toFixed(1) + ' MWh';
+        $('t1KpiMultSub').textContent = 'POI 대비 ' + m.bolMult.toFixed(2) + '배 (DoD ' + state.t1Dod + '% · SOH ' + state.t1Soh + '%)';
+
+        const totLossMw = m.lHv + m.lMpt + m.lMv + m.lMvt + m.lPcs + m.lDc;
+        $('t1TopBadge').textContent = '✅ POI ' + m.Ppoi + 'MW/' + m.Epoi.toFixed(0) + 'MWh → BoL DC ' + m.eDcBol.toFixed(1) + ' MWh (' + m.bolMult.toFixed(2) + '배)';
+        $('t1WfTag').textContent = 'BoL ' + m.eDcBol.toFixed(1) + ' MWh (' + m.bolMult.toFixed(2) + 'x)';
+        $('t1LossTag').textContent = '총 경로손실 ' + totLossMw.toFixed(2) + ' MW';
+
+        // Render SLD Nodes SVG
+        const nodes = [
+          { x: 24,  w: 112, t: '🔋 배터리 랙',  v: m.pBattDc.toFixed(1) + 'MW', s: m.eDcBol.toFixed(0) + 'MWh BoL', col: '#22c55e' },
+          { x: 152, w: 94,  t: 'DC 케이블',     v: '-' + m.lDc.toFixed(2) + 'MW', s: state.t1DcLoss.toFixed(1) + '% 손실', col: '#94a3b8' },
+          { x: 262, w: 102, t: '⚡ PCS',        v: m.pPcsAc.toFixed(1) + 'MW', s: '-' + m.lPcs.toFixed(2) + 'MW', col: '#38bdf8' },
+          { x: 380, w: 96,  t: '🔄 MVT',        v: m.pMvtOut.toFixed(1) + 'MW', s: '-' + m.lMvt.toFixed(2) + 'MW', col: '#a78bfa' },
+          { x: 492, w: 112, t: 'MV 모선/케이블', v: m.pMptIn.toFixed(1) + 'MW', s: '-' + m.lMv.toFixed(2) + 'MW', col: '#f59e0b' },
+          { x: 620, w: 96,  t: '🔄 MPT',        v: m.pMptOut.toFixed(1) + 'MW', s: '-' + m.lMpt.toFixed(2) + 'MW', col: '#a78bfa' },
+          { x: 732, w: 98,  t: 'HV 송전선',     v: '-' + m.lHv.toFixed(2) + 'MW', s: state.t1HvLoss.toFixed(1) + '% 손실', col: '#f59e0b' },
+          { x: 846, w: 110, t: '🌐 POI 수전점', v: m.Ppoi.toFixed(1) + 'MW', s: m.Epoi.toFixed(0) + 'MWh 보장', col: '#38bdf8' }
+        ];
+        let nSvg = '';
+        nodes.forEach(function (n) {
+          nSvg += '<rect x="' + n.x + '" y="68" width="' + n.w + '" height="74" rx="9" fill="#162440" stroke="' + n.col + '" stroke-width="2"/>';
+          nSvg += '<text x="' + (n.x + n.w / 2) + '" y="88" text-anchor="middle" fill="' + n.col + '" font-size="8.4" font-weight="900">' + n.t + '</text>';
+          nSvg += '<text x="' + (n.x + n.w / 2) + '" y="110" text-anchor="middle" fill="#ffffff" font-size="10.2" font-weight="900" class="mono">' + n.v + '</text>';
+          nSvg += '<text x="' + (n.x + n.w / 2) + '" y="130" text-anchor="middle" fill="#94a3b8" font-size="7.6" font-weight="800" class="mono">' + n.s + '</text>';
+        });
+        $('t1SldNodes').innerHTML = nSvg;
+
+        $('t1AuxLine').setAttribute('opacity', state.t1AuxSelf ? '1' : '0.2');
+        $('t1AuxBox').setAttribute('stroke', state.t1AuxSelf ? '#f59e0b' : '#475569');
+        $('t1SvgAuxTitle').textContent = state.t1AuxSelf ? '❄️ AUX 소내부하 (MV 자가소비)' : '❄️ AUX 소내부하 (외부 별도수전)';
+        $('t1SvgAuxVal').textContent = m.pAux.toFixed(1) + ' MW · ' + m.eAuxMwh.toFixed(1) + ' MWh';
+
+        // Math Log + Water Bucket Analogy
+        $('t1MathLog').innerHTML =
+          '<div class="log-row"><strong>① 송전·변압기 역산:</strong> P_MPT_out = ' + m.Ppoi + '/(1−' + (state.t1HvLoss / 100).toFixed(3) + ') = <strong>' + m.pMptOut.toFixed(2) + ' MW</strong> → P_MPT_in = ' + m.pMptIn.toFixed(2) + ' MW → MV모선(+AUX ' + (state.t1AuxSelf ? m.pAux.toFixed(1) : '0.0') + 'MW) = <strong>' + m.pMvBus.toFixed(2) + ' MW</strong></div>' +
+          '<div class="log-row"><strong>② PCS·DC 역산:</strong> P_PCS_AC = <strong>' + m.pPcsAc.toFixed(2) + ' MW</strong> → P_PCS_DC = ' + m.pPcsDc.toFixed(2) + ' MW → P_Batt_DC = <strong>' + m.pBattDc.toFixed(2) + ' MW</strong> → EoL 가용 E_DC = ' + m.pBattDc.toFixed(2) + '×' + m.T + 'h = <strong>' + m.eDcEol.toFixed(1) + ' MWh</strong></div>' +
+          '<div class="log-row ok"><strong>③ BoL 명판 용량 산출:</strong> E_DC_BoL = E_DC_EoL(' + m.eDcEol.toFixed(1) + ') ÷ DoD(' + (state.t1Dod / 100).toFixed(2) + ') ÷ SOH(' + (state.t1Soh / 100).toFixed(2) + ') = <strong>' + m.eDcBol.toFixed(1) + ' MWh (POI 대비 ' + m.bolMult.toFixed(2) + '배!)</strong></div>' +
+          '<div class="log-row warn"><strong>🪣 ' + "'양동이 물 나르기'" + ' 직관 비유:</strong> 결승점(POI)에 물 400L를 정확히 채우려면, 가는 길에 튀어나가는 물(케이블·변압기·PCS 손실)과 목마른 일꾼이 마시는 물(AUX), 그리고 바닥에 남기는 여유(DoD 10%)와 15년 뒤 찌그러질 양동이 크기(SOH 80%)까지 모두 더해 출발선에서 <strong>' + m.eDcBol.toFixed(0) + 'L짜리 초대형 양동이(BoL)</strong>를 준비해야 합니다!</div>';
+
+        drawTab1WfCanvas(m);
+        drawTab1LossCanvas(m);
+      }
+
+      function animateTab1Sld() {
+        const u = (state.simTime * 0.75) % 1;
+        let fx = '';
+        for (let i = 0; i < 4; i++) {
+          const x = 136 + ((u + i / 4) % 1) * 710;
+          fx += '<circle cx="' + x.toFixed(1) + '" cy="106" r="4.5" fill="#fde047" stroke="#22c55e" stroke-width="1.2"/>';
+        }
+        if (state.t1AuxSelf) {
+          const ay = 142 + u * 32;
+          fx += '<circle cx="548" cy="' + ay.toFixed(1) + '" r="4.2" fill="#f59e0b" stroke="#fff" stroke-width="1"/>';
+        }
+        $('t1SldFx').innerHTML = fx;
+      }
+
+      function drawTab1WfCanvas(m) {
+        const cv = cvs.t1Wf;
+        if (!cv.ctx || cv.w < 20) return;
+        const ctx = cv.ctx, w = cv.w, h = cv.h;
+        ctx.clearRect(0, 0, w, h);
+
+        const pad = { l: 48, r: 12, t: 26, b: 36 };
+        const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+        const maxE = m.eDcBol * 1.14;
+        const yOf = function (v) { return pad.t + (1 - Math.min(maxE, v) / maxE) * ph; };
+
+        const T = m.T;
+        const eAuxAdd = state.t1AuxSelf ? m.eAuxMwh : 0;
+        const ePathLoss = (m.lHv + m.lMpt + m.lMv + m.lMvt + m.lPcs + m.lDc) * T;
+        const eDodAdd = m.eAfterDod - m.eDcEol;
+        const eSohAdd = m.eDcBol - m.eAfterDod;
+
+        const steps = [
+          { lbl: 'POI보장', b: 0,                  t: m.Epoi,              col: '#38bdf8', txt: m.Epoi.toFixed(0) },
+          { lbl: '+경로손실', b: m.Epoi,            t: m.Epoi + ePathLoss,  col: '#f59e0b', txt: '+' + ePathLoss.toFixed(1) },
+          { lbl: '+AUX',    b: m.Epoi + ePathLoss, t: m.eDcEol,            col: '#ef4444', txt: '+' + eAuxAdd.toFixed(1) },
+          { lbl: '+DoD',    b: m.eDcEol,           t: m.eAfterDod,         col: '#a78bfa', txt: '+' + eDodAdd.toFixed(1) },
+          { lbl: '+SOH',    b: m.eAfterDod,        t: m.eDcBol,            col: '#f97316', txt: '+' + eSohAdd.toFixed(1) },
+          { lbl: 'BoL명판', b: 0,                  t: m.eDcBol,            col: '#22c55e', txt: m.eDcBol.toFixed(0) }
+        ];
+        const bw = Math.min(54, (pw / 6) * 0.65);
+
+        steps.forEach(function (st, i) {
+          const cx = pad.l + (pw / 6) * (i + 0.5);
+          const y1 = yOf(st.t), y2 = yOf(st.b);
+          ctx.fillStyle = st.col;
+          ctx.fillRect(cx - bw / 2, y1, bw, Math.max(3, y2 - y1));
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 8.5px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText(st.txt, cx, y1 - 5);
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '800 8.2px sans-serif';
+          ctx.fillText(st.lbl, cx, h - 10);
+        });
+      }
+
+      function drawTab1LossCanvas(m) {
+        const cv = cvs.t1Loss;
+        if (!cv.ctx || cv.w < 20) return;
+        const ctx = cv.ctx, w = cv.w, h = cv.h;
+        ctx.clearRect(0, 0, w, h);
+
+        const pad = { l: 44, r: 14, t: 26, b: 34 };
+        const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+        const items = [
+          { lbl: 'HV선로', v: m.lHv,  col: '#f59e0b' },
+          { lbl: 'MPT',   v: m.lMpt, col: '#a78bfa' },
+          { lbl: 'MV선로', v: m.lMv,  col: '#38bdf8' },
+          { lbl: 'MVT',   v: m.lMvt, col: '#818cf8' },
+          { lbl: 'PCS',   v: m.lPcs, col: '#ef4444' },
+          { lbl: 'DC선로', v: m.lDc,  col: '#94a3b8' },
+          { lbl: 'AUX',   v: state.t1AuxSelf ? m.pAux : 0, col: '#f97316' }
+        ];
+        const maxV = Math.max(2.0, Math.max.apply(null, items.map(function (it) { return it.v; })) * 1.18);
+        const bw = Math.min(40, (pw / 7) * 0.64);
+
+        items.forEach(function (it, i) {
+          const cx = pad.l + (pw / 7) * (i + 0.5);
+          const bh = Math.max(3, (it.v / maxV) * ph * 0.9);
+          const y = h - pad.b - bh;
+          ctx.fillStyle = it.col; ctx.fillRect(cx - bw / 2, y, bw, bh);
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 8.2px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText(it.v.toFixed(2), cx, y - 4);
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '800 8px sans-serif';
+          ctx.fillText(it.lbl, cx, h - 10);
+        });
+        ctx.textAlign = 'left'; ctx.fillStyle = '#e2e8f0'; ctx.font = '800 8.3px ui-monospace, monospace';
+        ctx.fillText('구간별 방전 손실(MW) | 충전 시 POI 소요 ' + m.eChgPoi.toFixed(0) + 'MWh (RTE ' + m.rtePct.toFixed(1) + '%)', pad.l + 4, 15);
+      }
+
+      /* -----------------------------------------------------------------
+       * 6. [TAB 2] POI 무효전력(Q) 보장 · P-Q Capability & 보상기 엔진
+       * ----------------------------------------------------------------- */
+      function calcTab2() {
+        const m1 = calcTab1();
+        const Ppoi = m1.Ppoi;
+        const Ppcs = m1.pPcsAc;
+        const pf = state.t2Pf;
+        const qMagPoi = Ppoi * Math.tan(Math.acos(pf));
+        const qPoi = state.t2Qdir === 'LAG' ? qMagPoi : -qMagPoi; // + = Lagging supply, - = Leading absorb
+
+        // HV Line charging Qc = w * C * V^2 * L (154kV: OHL ~ 0.085 Mvar/km, UG XLPE ~ 1.85 Mvar/km)
+        const cMvarPerKm = state.t2Line === 'UG' ? 1.85 : 0.085;
+        const qC = cMvarPerKm * state.t2Len; // always capacitive (+Mvar injected to grid)
+
+        // Series reactive consumption QL = I^2 * X (MPT + MVT + Line)
+        const xTotPu = (state.t2Zmpt + state.t2Zmvt) / 100 + (state.t2Line === 'UG' ? 0.0006 : 0.0017) * state.t2Len; // 154 kV·100 MVA 기준(Z_base 237 Ω)
+        const sPu = Math.hypot(Ppoi, qPoi) / Math.max(10, Ppoi);
+        const qL = Ppoi * xTotPu * sPu * sPu; // inductive consumption (magnitude > 0)
+
+        // Compensators: Shunt Reactor (-), MSC (+), STATCOM (± auto towards deficit)
+        const qFixedComp = state.t2Msc - state.t2Sr;
+        const qNeedBeforeStat = qPoi + qL - qC - qFixedComp;
+        const qStatUsed = Math.max(-state.t2Stat, Math.min(state.t2Stat, qNeedBeforeStat));
+        const qCompNet = qFixedComp + qStatUsed;
+
+        // Required PCS Q & Apparent Power
+        const qPcsReq = qPoi + qL - qC - qCompNet;
+        const sReqMva = Math.hypot(Ppcs, qPcsReq);
+        const sRatedMva = Ppcs * state.t2Ovr;
+        const pass = sReqMva <= sRatedMva + 0.05;
+        const pDeratedMw = pass ? Ppcs : Math.sqrt(Math.max(0, sRatedMva * sRatedMva - qPcsReq * qPcsReq));
+        const deratePct = pass ? 0 : ((Ppcs - pDeratedMw) / Ppcs) * 100;
+
+        return {
+          Ppoi: Ppoi, Ppcs: Ppcs, qMagPoi: qMagPoi, qPoi: qPoi, qC: qC, qL: qL,
+          qFixedComp: qFixedComp, qStatUsed: qStatUsed, qCompNet: qCompNet,
+          qPcsReq: qPcsReq, sReqMva: sReqMva, sRatedMva: sRatedMva,
+          pass: pass, deratePct: deratePct, xTotPu: xTotPu
+        };
+      }
+
+      function updateTab2() {
+        const m = calcTab2();
+
+        $('t2ValPf').textContent = state.t2Pf.toFixed(2) + ' (±' + m.qMagPoi.toFixed(1) + ' Mvar)';
+        $('t2ValLen').textContent = state.t2Len + ' km';
+        $('t2ValZ').textContent = state.t2Zmpt + '% / ' + state.t2Zmvt + '%';
+        $('t2ValOvr').textContent = state.t2Ovr.toFixed(2) + ' pu';
+        $('t2ValSr').textContent = state.t2Sr + ' Mvar';
+        $('t2ValMsc').textContent = state.t2Msc + ' Mvar';
+        $('t2ValStat').textContent = '±' + state.t2Stat + ' Mvar';
+
+        // 5 KPI Cards
+        $('t2KpiQpoi').textContent = (m.qPoi >= 0 ? '+' : '') + m.qPoi.toFixed(1) + ' Mvar';
+        $('t2KpiPfSub').textContent = 'PF ' + state.t2Pf.toFixed(2) + ' ' + (state.t2Qdir === 'LAG' ? '지상 공급' : '진상 흡수');
+        $('t2KpiQcQl').textContent = '+' + m.qC.toFixed(1) + ' / -' + m.qL.toFixed(1);
+        $('t2KpiQcomp').textContent = (m.qCompNet >= 0 ? '+' : '') + m.qCompNet.toFixed(1) + ' Mvar';
+        $('t2KpiSpcs').textContent = m.qPcsReq.toFixed(1) + ' / ' + m.sReqMva.toFixed(1) + ' MVA';
+        $('t2KpiSpcs').style.color = m.pass ? 'var(--green)' : 'var(--red)';
+        $('t2KpiSratSub').textContent = '정격 S_PCS: ' + m.sRatedMva.toFixed(1) + ' MVA';
+        $('t2KpiJudge').textContent = m.pass ? '✅ PASS' : '🚨 FAIL (감발!)';
+        $('t2KpiJudge').style.color = m.pass ? 'var(--green)' : 'var(--red)';
+        $('t2KpiDerSub').textContent = m.pass ? '유효전력 감발 없음' : ('P 강제 감발 -' + m.deratePct.toFixed(1) + '%!');
+
+        const bCls = m.pass ? 'badge-ok' : 'badge-err';
+        $('t2TopBadge').textContent = (m.pass ? '✅ Grid Code PASS ' : '🚨 PCS MVA 초과! ') + '(S_req ' + m.sReqMva.toFixed(1) + ' vs 정격 ' + m.sRatedMva.toFixed(1) + ' MVA)';
+        $('t2TopBadge').className = 'badge mono ' + bCls;
+        $('t2PqTag').textContent = m.pass ? 'Grid Code 충족' : ('🚨 P 감발 -' + m.deratePct.toFixed(1) + '%');
+        $('t2PqTag').className = 'badge mono ' + bCls;
+
+        // Render Q-Balance SLD SVG
+        let svg = '';
+        svg += '<line x1="164" y1="106" x2="816" y2="106" stroke="' + (m.pass ? '#38bdf8' : '#ef4444') + '" stroke-width="5"/>';
+        // 1. PCS
+        svg += '<rect x="24" y="54" width="144" height="104" rx="10" fill="' + (m.pass ? '#162440' : '#7f1d1d') + '" stroke="' + (m.pass ? '#22c55e' : '#ef4444') + '" stroke-width="2.4"/>';
+        svg += '<text x="96" y="80" text-anchor="middle" fill="#86efac" font-size="9.2" font-weight="900">⚡ PCS 출력</text>';
+        svg += '<text x="96" y="108" text-anchor="middle" fill="#ffffff" font-size="11.5" font-weight="900" class="mono">Q=' + (m.qPcsReq >= 0 ? '+' : '') + m.qPcsReq.toFixed(1) + '</text>';
+        svg += '<text x="96" y="136" text-anchor="middle" fill="#fde047" font-size="8.4" font-weight="900" class="mono">' + m.sReqMva.toFixed(1) + '/' + m.sRatedMva.toFixed(1) + 'MVA</text>';
+
+        // 2. Transformers QL (-Mvar)
+        svg += '<rect x="234" y="64" width="148" height="84" rx="10" fill="#162440" stroke="#f59e0b" stroke-width="2"/>';
+        svg += '<text x="308" y="92" text-anchor="middle" fill="#fcd34d" font-size="9" font-weight="900">🔄 MVT+MPT 직렬소비</text>';
+        svg += '<text x="308" y="124" text-anchor="middle" fill="#fca5a5" font-size="11.5" font-weight="900" class="mono">Q_L = −' + m.qL.toFixed(1) + ' Mvar</text>';
+
+        // 3. Compensators Branch (Center Bottom)
+        svg += '<line x1="490" y1="106" x2="490" y2="152" stroke="#a78bfa" stroke-width="4"/>';
+        svg += '<rect x="394" y="152" width="192" height="58" rx="9" fill="#162440" stroke="#a78bfa" stroke-width="2.2"/>';
+        svg += '<text x="490" y="174" text-anchor="middle" fill="#ddd6fe" font-size="8.6" font-weight="900">🛡️ 보상기 (SR/MSC/STATCOM)</text>';
+        svg += '<text x="490" y="196" text-anchor="middle" fill="#ffffff" font-size="10.5" font-weight="900" class="mono">Q_comp = ' + (m.qCompNet >= 0 ? '+' : '') + m.qCompNet.toFixed(1) + ' Mvar</text>';
+
+        // 4. HV Line / Cable Qc (+Mvar)
+        svg += '<rect x="600" y="64" width="154" height="84" rx="10" fill="#162440" stroke="#38bdf8" stroke-width="2"/>';
+        svg += '<text x="677" y="92" text-anchor="middle" fill="#38bdf8" font-size="9" font-weight="900">🔌 HV ' + (state.t2Line === 'UG' ? '지중케이블' : '가공선로') + '</text>';
+        svg += '<text x="677" y="124" text-anchor="middle" fill="#86efac" font-size="11.5" font-weight="900" class="mono">Q_c = +' + m.qC.toFixed(1) + ' Mvar</text>';
+
+        // 5. POI
+        svg += '<rect x="816" y="54" width="140" height="104" rx="10" fill="#162440" stroke="#38bdf8" stroke-width="2.4"/>';
+        svg += '<text x="886" y="80" text-anchor="middle" fill="#38bdf8" font-size="9.4" font-weight="900">🌐 POI 목표</text>';
+        svg += '<text x="886" y="110" text-anchor="middle" fill="#fde047" font-size="12" font-weight="900" class="mono">' + (m.qPoi >= 0 ? '+' : '') + m.qPoi.toFixed(1) + ' Mvar</text>';
+        svg += '<text x="886" y="138" text-anchor="middle" fill="#cbd5e1" font-size="8.2" font-weight="800" class="mono">PF ' + state.t2Pf.toFixed(2) + '</text>';
+        $('t2QNodes').innerHTML = svg;
+
+        $('t2MathLog').innerHTML =
+          '<div class="log-row"><strong>① 케이블 충전전류 &amp; 변압기 소비:</strong> Q_c = ω·C·V²·L(' + state.t2Len + 'km) = <strong>+' + m.qC.toFixed(1) + ' Mvar</strong> | Q_L = I²·X_tot(' + (m.xTotPu * 100).toFixed(1) + '%) = <strong>−' + m.qL.toFixed(1) + ' Mvar</strong></div>' +
+          '<div class="log-row ' + (m.pass ? 'ok' : 'err') + '"><strong>② PCS 요구 피상전력:</strong> Q_PCS = Q_POI(' + m.qPoi.toFixed(1) + ') + Q_L(' + m.qL.toFixed(1) + ') − Q_c(' + m.qC.toFixed(1) + ') − Q_comp(' + m.qCompNet.toFixed(1) + ') = <strong>' + m.qPcsReq.toFixed(1) + ' Mvar</strong> → S_req = √(' + m.Ppcs.toFixed(1) + '² + ' + m.qPcsReq.toFixed(1) + '²) = <strong>' + m.sReqMva.toFixed(1) + ' MVA</strong> (정격 ' + m.sRatedMva.toFixed(1) + ' MVA)</div>';
+
+        drawTab2PqCanvas(m);
+        drawTab2BalCanvas(m);
+      }
+
+      function animateTab2Q() {
+        const m = calcTab2();
+        const u = (state.simTime * 0.9) % 1;
+        const x = m.qPcsReq >= 0 ? (170 + u * 640) : (810 - u * 640);
+        $('t2QFx').innerHTML = '<circle cx="' + x.toFixed(1) + '" cy="106" r="5" fill="' + (m.pass ? '#fde047' : '#ef4444') + '" stroke="#fff" stroke-width="1.2"/>';
+      }
+
+      function drawTab2PqCanvas(m) {
+        const cv = cvs.t2Pq;
+        if (!cv.ctx || cv.w < 20) return;
+        const ctx = cv.ctx, w = cv.w, h = cv.h;
+        ctx.clearRect(0, 0, w, h);
+
+        const padL = 44, padR = 16, padT = 22, padB = 28;
+        const pw = w - padL - padR, ph = h - padT - padB;
+        const maxQ = Math.max(85, m.sRatedMva * 0.85, Math.abs(m.qPcsReq) * 1.2);
+        const maxP = Math.max(140, m.sRatedMva * 1.15);
+        const xOfQ = function (q) { return padL + ((q + maxQ) / (2 * maxQ)) * pw; };
+        const yOfP = function (p) { return padT + (1 - Math.max(0, Math.min(maxP, p)) / maxP) * ph; };
+
+        // Zero Q axis
+        ctx.strokeStyle = 'rgba(148,163,184,0.28)';
+        ctx.beginPath(); ctx.moveTo(xOfQ(0), padT); ctx.lineTo(xOfQ(0), h - padB); ctx.stroke();
+
+        // 1) PCS Terminal Capability Semicircle (dashed cyan)
+        ctx.save(); ctx.strokeStyle = 'rgba(56,189,248,0.55)'; ctx.lineWidth = 1.8; ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        for (let a = 0; a <= 180; a += 3) {
+          const rad = (a * Math.PI) / 180;
+          const q = m.sRatedMva * Math.cos(rad);
+          const p = m.sRatedMva * Math.sin(rad);
+          const px = xOfQ(q), py = yOfP(p);
+          if (a === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.stroke(); ctx.restore();
+
+        // 2) POI Terminal Shifted Capability Curve (solid emerald)
+        ctx.strokeStyle = '#22c55e'; ctx.lineWidth = 2.8; ctx.beginPath();
+        for (let a = 0; a <= 180; a += 3) {
+          const rad = (a * Math.PI) / 180;
+          const qPcs = m.sRatedMva * Math.cos(rad);
+          const pPcs = m.sRatedMva * Math.sin(rad);
+          const qNetShift = m.qC + m.qCompNet - m.qL * Math.pow(pPcs / Math.max(10, m.Ppcs), 1.5);
+          const px = xOfQ(qPcs + qNetShift), py = yOfP(pPcs * 0.95);
+          if (a === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+
+        // 3) Grid Code Requirement Box (±Q_POI @ P_POI, amber dashed)
+        const x1 = xOfQ(-m.qMagPoi), x2 = xOfQ(m.qMagPoi), yTop = yOfP(m.Ppoi), yBot = yOfP(0);
+        ctx.save(); ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 2.0; ctx.setLineDash([5, 4]);
+        ctx.strokeRect(x1, yTop, x2 - x1, yBot - yTop); ctx.restore();
+
+        // Current POI Operating Point
+        const ox = xOfQ(m.qPoi), oy = yOfP(m.Ppoi);
+        ctx.fillStyle = m.pass ? '#22c55e' : '#ef4444';
+        ctx.beginPath(); ctx.arc(ox, oy, 7, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.stroke();
+
+        ctx.fillStyle = '#94a3b8'; ctx.font = '800 8.2px ui-monospace, monospace'; ctx.textAlign = 'center';
+        ctx.fillText('진상 (−Q)', padL + 36, h - 8); ctx.fillText('0', xOfQ(0), h - 8); ctx.fillText('지상 (+Q)', w - padR - 36, h - 8);
+        ctx.textAlign = 'left'; ctx.fillStyle = '#e2e8f0';
+        ctx.fillText('점선: PCS 반원 | 초록: POI 실제 곡선 | 주황박스: Grid Code', padL + 4, 14);
+      }
+
+      function drawTab2BalCanvas(m) {
+        const cv = cvs.t2Bal;
+        if (!cv.ctx || cv.w < 20) return;
+        const ctx = cv.ctx, w = cv.w, h = cv.h;
+        ctx.clearRect(0, 0, w, h);
+
+        const pad = { l: 44, r: 16, t: 24, b: 30 };
+        const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+        const midY = pad.t + ph / 2;
+        const bars = [
+          { lbl: 'Q_POI',  v: m.qPoi,     col: '#38bdf8' },
+          { lbl: 'Q_L',    v: -m.qL,      col: '#ef4444' },
+          { lbl: 'Q_c',    v: m.qC,       col: '#22c55e' },
+          { lbl: 'Q_comp', v: m.qCompNet, col: '#a78bfa' },
+          { lbl: 'Q_PCS',  v: m.qPcsReq,  col: m.pass ? '#f59e0b' : '#ef4444' }
+        ];
+        const maxQ = Math.max(40, Math.max.apply(null, bars.map(function (b) { return Math.abs(b.v); })) * 1.25);
+
+        ctx.strokeStyle = 'rgba(148,163,184,0.3)';
+        ctx.beginPath(); ctx.moveTo(pad.l, midY); ctx.lineTo(w - pad.r, midY); ctx.stroke();
+
+        const bw = Math.min(48, pw / 6.2);
+        bars.forEach(function (b, i) {
+          const cx = pad.l + (pw / 5) * (i + 0.5);
+          const bh = (Math.abs(b.v) / maxQ) * (ph * 0.44);
+          const y = b.v >= 0 ? (midY - bh) : midY;
+          ctx.fillStyle = b.col; ctx.fillRect(cx - bw / 2, y, bw, Math.max(2, bh));
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 8.6px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText((b.v >= 0 ? '+' : '') + b.v.toFixed(1), cx, b.v >= 0 ? (y - 5) : (y + bh + 11));
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '800 8.5px sans-serif';
+          ctx.fillText(b.lbl, cx, h - 8);
+        });
+      }
+
+      /* -----------------------------------------------------------------
+       * 7. [TAB 3] 고조파 필터 (IEEE 519) & 4종 현장 드릴 엔진
+       * ----------------------------------------------------------------- */
+      const TDD_LIMIT = 2.5;
+      function harmIndLimit(h) { return h < 11 ? 2.0 : (h < 17 ? 1.0 : 0.75); }
+
+      function calcTab3Harm() {
+        const orders = [3, 5, 7, 11, 13, 17, 19];
+        // Base PCS harmonic currents (% of rated I)
+        const baseMap = state.t3Pcs === '2L'
+          ? { 3: 1.2, 5: 5.8, 7: 4.1, 11: 2.8, 13: 2.2, 17: 1.5, 19: 1.2 }
+          : (state.t3Pcs === '3L'
+            ? { 3: 0.8, 5: 3.6, 7: 2.5, 11: 2.1, 13: 1.6, 17: 1.1, 19: 0.9 }
+            : { 3: 0.5, 5: 2.2, 7: 1.5, 11: 1.2, 13: 0.9, 17: 0.5, 19: 0.4 });
+
+        const raw = {}, filt = {};
+        let sumSqI = 0, sumSqV = 0, maxOrd = 5, maxVal = 0;
+
+        orders.forEach(function (h) {
+          let ihRaw = baseMap[h];
+          // Underground cable parallel resonance boost around 5th/7th
+          if (state.t3ResOn && (h === 5 || h === 7)) ihRaw *= (h === 5 ? 2.4 : 1.7);
+          raw[h] = ihRaw;
+
+          // Filter attenuation factor
+          let att = 1.0;
+          if (state.t3Flt === 'ST') {
+            if (h === 5 || h === 7) att = state.t3ResOn ? 1.45 : 0.22; // ST filter can amplify if cable parallel resonance!
+            else att = 0.78;
+          } else if (state.t3Flt === 'CTYPE') {
+            att = h >= 5 ? 0.28 : 0.75; // Broadband damping suppresses resonance safely!
+          } else if (state.t3Flt === 'APF') {
+            att = 0.16; // Active cancellation across all orders
+          }
+          const ihFilt = ihRaw * att;
+          filt[h] = ihFilt;
+          sumSqI += ihFilt * ihFilt;
+
+          // Voltage harmonic V_h ≈ I_h * (h / SCR) * 0.42
+          const vh = ihFilt * (h / Math.max(1.5, state.t3Scr)) * 0.28;
+          sumSqV += vh * vh;
+          if (ihFilt > maxVal) { maxVal = ihFilt; maxOrd = h; }
+        });
+
+        const tdd = Math.sqrt(sumSqI);
+        const thdv = Math.sqrt(sumSqV);
+        // IEEE 519-2022 Table 3(69 kV 초과 161 kV 이하) · 발전 설비는 Isc/IL < 20 줄: TDD 2.5 %, 개별 차수 한계
+        const indOver = orders.filter(function (h) { return filt[h] > harmIndLimit(h); });
+        const pass = thdv <= 2.5 && tdd <= TDD_LIMIT && indOver.length === 0;
+
+        return { orders: orders, raw: raw, filt: filt, tdd: tdd, thdv: thdv, maxOrd: maxOrd, maxVal: maxVal, pass: pass, indOver: indOver };
+      }
+
+      function updateTab3Harm() {
+        const m = calcTab3Harm();
+        $('t3ValScr').textContent = state.t3Scr.toFixed(1);
+
+        $('t3KpiThdv').textContent = m.thdv.toFixed(2) + ' %';
+        $('t3KpiThdv').style.color = m.thdv > 2.5 ? 'var(--red)' : 'var(--green)';
+        $('t3KpiTdd').textContent = m.tdd.toFixed(2) + ' %';
+        $('t3KpiTdd').style.color = m.tdd > TDD_LIMIT ? 'var(--red)' : 'var(--cyan)';
+        $('t3KpiDom').textContent = m.maxOrd + '차 (' + m.maxVal.toFixed(1) + '%)';
+        $('t3KpiPass').textContent = m.pass ? '✅ PASS' : (m.indOver.length ? '🚨 FAIL (' + m.indOver.join('·') + '차 개별 초과)' : '🚨 FAIL (초과!)');
+        $('t3KpiPass').style.color = m.pass ? 'var(--green)' : 'var(--red)';
+        const fNames = { NONE: '필터 미설치', ST: '5·7차 수동 동조필터', CTYPE: 'C-Type 감쇠필터', APF: '능동 필터 (APF)' };
+        $('t3KpiFltSub').textContent = fNames[state.t3Flt];
+
+        const bCls = m.pass ? 'badge-ok' : 'badge-err';
+        $('t3HarmBadge').textContent = (m.pass ? '✅ IEEE 519 PASS ' : '🚨 IEEE 519 초과! ') + '(THD_V ' + m.thdv.toFixed(2) + '% · TDD ' + m.tdd.toFixed(2) + '%)';
+        $('t3HarmBadge').className = 'badge mono ' + bCls;
+        $('t3FftTag').textContent = m.pass ? '필터 감쇠 PASS' : '🚨 고조파/공진 초과!';
+        $('t3FftTag').className = 'badge mono ' + bCls;
+
+        drawTab3FftCanvas(m);
+      }
+
+      function drawTab3FftCanvas(m) {
+        const cv = cvs.t3Fft;
+        if (!cv.ctx || cv.w < 20) return;
+        const ctx = cv.ctx, w = cv.w, h = cv.h;
+        ctx.clearRect(0, 0, w, h);
+
+        const pad = { l: 46, r: 18, t: 24, b: 30 };
+        const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+        const maxI = Math.max(8, Math.max.apply(null, m.orders.map(function (o) { return Math.max(m.raw[o], m.filt[o]); })) * 1.15);
+        const yOf = function (v) { return pad.t + (1 - Math.min(maxI, v) / maxI) * ph; };
+
+        // IEEE 519 개별 한계(154 kV 발전): 3~11차 미만 2.0 %, 11~17차 미만 1.0 %, 17~23차 미만 0.75 %
+        const grpW0 = pw / m.orders.length;
+        ctx.save(); ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 1.6; ctx.setLineDash([5, 4]);
+        m.orders.forEach(function (ord, i) {
+          const yl = yOf(harmIndLimit(ord));
+          ctx.beginPath(); ctx.moveTo(pad.l + grpW0 * i, yl); ctx.lineTo(pad.l + grpW0 * (i + 1), yl); ctx.stroke();
+        });
+        ctx.restore();
+        ctx.fillStyle = '#fca5a5'; ctx.font = '800 8.2px ui-monospace, monospace'; ctx.textAlign = 'right';
+        ctx.fillText('IEEE 519 개별 한계 (2.0 / 1.0 / 0.75%)', w - pad.r - 4, yOf(2.0) - 4);
+
+        // Parallel Resonance Impedance Curve Overlay (purple)
+        ctx.save(); ctx.strokeStyle = 'rgba(167,139,250,0.75)'; ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        for (let i = 0; i <= 100; i++) {
+          const ord = 3 + (i / 100) * 16;
+          const resPk = state.t3ResOn ? Math.exp(-Math.pow((ord - 5.2) / 1.1, 2)) * (state.t3Flt === 'CTYPE' ? 1.8 : 5.5) : 0.4;
+          const px = pad.l + (i / 100) * pw;
+          const py = yOf(0.8 + resPk);
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.stroke(); ctx.restore();
+
+        // Grouped Bars: Raw (gray) vs Filtered (cyan/red)
+        const grpW = pw / m.orders.length, bw = Math.min(22, grpW * 0.28);
+        m.orders.forEach(function (ord, i) {
+          const cx = pad.l + grpW * (i + 0.5);
+          const yRaw = yOf(m.raw[ord]), yFlt = yOf(m.filt[ord]);
+
+          ctx.fillStyle = 'rgba(148,163,184,0.42)';
+          ctx.fillRect(cx - bw - 2, yRaw, bw, h - pad.b - yRaw);
+
+          ctx.fillStyle = m.filt[ord] > harmIndLimit(ord) ? '#ef4444' : '#38bdf8';
+          ctx.fillRect(cx + 2, yFlt, bw, h - pad.b - yFlt);
+
+          ctx.fillStyle = '#ffffff'; ctx.font = '800 8px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText(m.filt[ord].toFixed(1) + '%', cx + bw / 2 + 2, yFlt - 4);
+          ctx.fillStyle = '#cbd5e1'; ctx.fillText('h=' + ord, cx, h - 9);
+        });
+        ctx.textAlign = 'left'; ctx.fillStyle = '#e2e8f0'; ctx.font = '800 8.4px ui-monospace, monospace';
+        ctx.fillText('회색: 필터 전 | 파랑/빨강: 필터 후 | 보라곡선: 병렬공진 임피던스', pad.l + 4, 15);
+      }
+
+      /* -----------------------------------------------------------------
+       * 8. [TAB 4] 체크리스트(localStorage) & 5문제 퀴즈 + CSV 내보내기
+       * ----------------------------------------------------------------- */
+      function renderChecklist() {
+        $('t4ChkGrid').innerHTML = CHK_ITEMS.map(function (t, i) {
+          const on = state.chk[i];
+          return '<label class="chk-item ' + (on ? 'done' : '') + '"><input type="checkbox" data-chk="' + i + '"' + (on ? ' checked' : '') + ' /><span>' + t + '</span></label>';
+        }).join('');
+        $('t4ChkGrid').querySelectorAll('input').forEach(function (cb) {
+          cb.addEventListener('change', function () {
+            state.chk[Number(cb.dataset.chk)] = cb.checked;
+            saveChecklist(state.chk);
+            renderChecklist();
+          });
+        });
+        const done = state.chk.filter(Boolean).length;
+        const pct = Math.round((done / CHK_ITEMS.length) * 100);
+        $('t4ChkBadge').textContent = '점검 완료: ' + done + ' / ' + CHK_ITEMS.length + ' (' + pct + '%)';
+        $('t4ChkBar').style.width = pct + '%';
+      }
+
+      function renderQuiz() {
+        $('t4QuizGrid').innerHTML = QUIZ_DATA.map(function (item, qi) {
+          const picked = state.quiz[qi];
+          const done = picked !== null;
+          const isOk = picked === item.ans;
+          const opts = item.opts.map(function (txt, oi) {
+            let cls = 'quiz-opt';
+            if (done) {
+              if (oi === item.ans) cls += ' correct';
+              else if (oi === picked) cls += ' wrong';
+            }
+            return '<button type="button" class="' + cls + '" data-q="' + qi + '" data-o="' + oi + '"' + (done ? ' disabled' : '') + '>' + txt + '</button>';
+          }).join('');
+          return '<div class="quiz-card ' + (qi === 4 ? 'span-2' : '') + '"><div class="quiz-q">' + item.q + '</div><div class="quiz-opts">' + opts + '</div><div class="quiz-fb ' + (done ? (isOk ? 'show ok' : 'show no') : '') + '">' + (done ? (isOk ? item.ok : item.no) : '') + '</div></div>';
+        }).join('');
+
+        $('t4QuizGrid').querySelectorAll('.quiz-opt').forEach(function (b) {
+          b.addEventListener('click', function () {
+            const qi = Number(b.dataset.q), oi = Number(b.dataset.o);
+            if (state.quiz[qi] !== null) return;
+            state.quiz[qi] = oi;
+            renderQuiz();
+          });
+        });
+
+        const doneCnt = state.quiz.filter(function (v) { return v !== null; }).length;
+        const score = state.quiz.reduce(function (a, v, i) { return a + (v === QUIZ_DATA[i].ans ? 1 : 0); }, 0);
+        $('t4QuizScore').textContent = doneCnt < 5
+          ? '📝 5문제를 모두 풀어 보세요! (' + doneCnt + ' / 5 완료 · 현재 ' + score + '점)'
+          : (score === 5 ? '🏆 5 / 5점 만점! [S등급] BESS POI 용량 역산 · 무효전력 & 고조파 필터 설계 마스터! 🎉' : '🥇 최종 점수: ' + score + ' / 5점!');
+      }
+
+      function exportCsvReport() {
+        try {
+          const esc = function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; };
+          const rows = [['Time (HH:MM:SS.mmm)', 'Category', 'Module', 'Level', 'Event Message']];
+          state.soe.forEach(function (r) { rows.push([r.ts, r.cat, r.mod, r.sevTxt, r.msg]); });
+          const csv = '\uFEFF' + rows.map(function (r) { return r.map(esc).join(','); }).join('\r\n');
+          const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url; a.download = 'bess_poi_sizing_pq_filter_soe_log.csv';
+          document.body.appendChild(a); a.click(); document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast('📥 BESS POI 용량 설계 1ms SOE 감사 로그 CSV 파일(bess_poi_sizing_pq_filter_soe_log.csv)을 다운로드했습니다.');
+          pushSoe('드릴/안전', 'REPORT', 'ok', 'EXPORT', '1ms SOE 감사 로그 CSV 내보내기 완료');
+        } catch (err) {
+          console.error('CSV Export Error:', err);
+        }
+      }
+
+      /* -----------------------------------------------------------------
+       * 9. try/catch 보호 60fps 메인 루프 & 이벤트 바인딩
+       * ----------------------------------------------------------------- */
+      function mainLoop(ts) {
+        try {
+          if (!state.lastTs) state.lastTs = ts;
+          const dt = Math.min((ts - state.lastTs) / 1000, 0.05);
+          state.lastTs = ts;
+          state.simTime += dt;
+
+          if (state.activeTab === 'tab1') animateTab1Sld();
+          else if (state.activeTab === 'tab2') animateTab2Q();
+        } catch (err) {
+          console.error('BESS Sizing Sim Loop Error:', err);
+        }
+        requestAnimationFrame(mainLoop);
+      }
+
+      $('btnExportCsv').addEventListener('click', exportCsvReport);
+      $('t3BtnCsv').addEventListener('click', exportCsvReport);
+      $('btnCloseToast').addEventListener('click', function () { $('toastBar').classList.remove('show'); });
+
+      $('btnResetAll').addEventListener('click', function () {
+        state.t1Ppoi = 100; state.t1T = 4.0; state.t1HvLoss = 0.8; state.t1MptEff = 99.4; state.t1MvLoss = 0.7; state.t1MvtEff = 99.1; state.t1PcsEff = 98.5; state.t1DcLoss = 0.5; state.t1AuxPct = 2.5; state.t1AuxSelf = true; state.t1Dod = 90; state.t1Soh = 80;
+        state.t2Pf = 0.95; state.t2Qdir = 'LAG'; state.t2Line = 'OHL'; state.t2Len = 5; state.t2Zmpt = 12; state.t2Zmvt = 8; state.t2Ovr = 1.15; state.t2Sr = 0; state.t2Msc = 0; state.t2Stat = 0;
+        state.t3Pcs = '3L'; state.t3Flt = 'CTYPE'; state.t3Scr = 4.0; state.t3ResOn = false;
+        $('t1SlPpoi').value = 100; $('t1SlT').value = 4; $('t1SlHv').value = 8; $('t1SlMpt').value = 994; $('t1SlMv').value = 7; $('t1SlMvt').value = 991; $('t1SlPcs').value = 985; $('t1SlDc').value = 5; $('t1SlAux').value = 25; $('t1SlDod').value = 90; $('t1SlSoh').value = 80;
+        $('t2SlPf').value = 95; $('t2SlLen').value = 5; $('t2SlZmpt').value = 12; $('t2SlZmvt').value = 8; $('t2SlOvr').value = 115; $('t2SlSr').value = 0; $('t2SlMsc').value = 0; $('t2SlStat').value = 0;
+        $('t3SlScr').value = 40;
+        syncTab1Btns(); syncTab2Btns(); syncTab3Btns();
+        pushSoe('용량역산', 'SYSTEM', 'info', 'RESET', '전 탭 BESS 용량 역산·무효전력·고조파 파라미터 초기화');
+        updateTab1(); updateTab2(); updateTab3Harm();
+      });
+
+      document.querySelectorAll('.tab-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const target = btn.dataset.tab;
+          state.activeTab = target;
+          document.querySelectorAll('.tab-btn').forEach(function (b) {
+            const on = b.dataset.tab === target;
+            b.classList.remove('active-tab1', 'active-tab2', 'active-tab3', 'active-tab4');
+            if (on) b.classList.add('active-' + target);
+            b.setAttribute('aria-selected', String(on));
+          });
+          document.querySelectorAll('.tab-panel').forEach(function (p) {
+            p.classList.toggle('active', p.id === target);
+          });
+          resizeActiveCanvases();
+          if (target === 'tab1') updateTab1();
+          else if (target === 'tab2') updateTab2();
+          else if (target === 'tab3') updateTab3Harm();
+        });
+      });
+
+      // Tab 1 Controls
+      function syncTab1Btns() {
+        $('t1BtnAuxMode').textContent = '⚡ AUX 분기: ' + (state.t1AuxSelf ? '자가소비 (MV 모선 인출)' : '별도 외부 수전');
+        $('t1BtnAuxMode').className = 'btn-pill ' + (state.t1AuxSelf ? 'active-amber' : 'active-cyan');
+      }
+      document.querySelectorAll('[data-t1-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const p = btn.dataset.t1Pre;
+          document.querySelectorAll('[data-t1-pre]').forEach(function (b) { b.classList.remove('active-ok', 'active-amber', 'active-err'); });
+          if (p === 'std') { state.t1Ppoi = 100; state.t1T = 4; state.t1HvLoss = 0.8; state.t1AuxPct = 2.5; state.t1AuxSelf = true; state.t1Dod = 90; state.t1Soh = 80; btn.classList.add('active-ok'); }
+          else if (p === 'hv20') { state.t1Ppoi = 100; state.t1T = 4; state.t1HvLoss = 2.6; state.t1AuxPct = 2.5; state.t1AuxSelf = true; state.t1Dod = 90; state.t1Soh = 80; btn.classList.add('active-amber'); }
+          else if (p === 'desert') { state.t1Ppoi = 100; state.t1T = 4; state.t1HvLoss = 1.0; state.t1AuxPct = 5.0; state.t1AuxSelf = true; state.t1Dod = 88; state.t1Soh = 74; btn.classList.add('active-err'); }
+          else { state.t1Ppoi = 100; state.t1T = 4; state.t1HvLoss = 0.8; state.t1AuxPct = 3.0; state.t1AuxSelf = true; state.t1Dod = 90; state.t1Soh = 70; btn.classList.add('active-amber'); }
+          $('t1SlPpoi').value = state.t1Ppoi; $('t1SlT').value = state.t1T; $('t1SlHv').value = Math.round(state.t1HvLoss * 10);
+          $('t1SlAux').value = Math.round(state.t1AuxPct * 10); $('t1SlDod').value = state.t1Dod; $('t1SlSoh').value = state.t1Soh;
+          syncTab1Btns(); updateTab1(); updateTab2();
+          pushSoe('용량역산', 'PRESET', 'info', p.toUpperCase(), '용량 역산 프리셋 적용: ' + btn.textContent.trim());
+        });
+      });
+      $('t1BtnAuxMode').addEventListener('click', function () {
+        state.t1AuxSelf = !state.t1AuxSelf; syncTab1Btns(); updateTab1(); updateTab2();
+        pushSoe('용량역산', 'AUX-SRC', 'info', state.t1AuxSelf ? 'SELF' : 'EXT', 'AUX 전원 분기 전환: ' + (state.t1AuxSelf ? 'MV 모선 자가소비' : '별도 외부 수전'));
+      });
+      $('t1SlPpoi').addEventListener('input', function () { state.t1Ppoi = Number(this.value); updateTab1(); updateTab2(); });
+      $('t1SlT').addEventListener('input', function () { state.t1T = Number(this.value); updateTab1(); });
+      $('t1SlHv').addEventListener('input', function () { state.t1HvLoss = Number(this.value) / 10; updateTab1(); });
+      $('t1SlMpt').addEventListener('input', function () { state.t1MptEff = Number(this.value) / 10; updateTab1(); });
+      $('t1SlMv').addEventListener('input', function () { state.t1MvLoss = Number(this.value) / 10; updateTab1(); });
+      $('t1SlMvt').addEventListener('input', function () { state.t1MvtEff = Number(this.value) / 10; updateTab1(); });
+      $('t1SlPcs').addEventListener('input', function () { state.t1PcsEff = Number(this.value) / 10; updateTab1(); });
+      $('t1SlDc').addEventListener('input', function () { state.t1DcLoss = Number(this.value) / 10; updateTab1(); });
+      $('t1SlAux').addEventListener('input', function () { state.t1AuxPct = Number(this.value) / 10; updateTab1(); updateTab2(); });
+      $('t1SlDod').addEventListener('input', function () { state.t1Dod = Number(this.value); updateTab1(); });
+      $('t1SlSoh').addEventListener('input', function () { state.t1Soh = Number(this.value); updateTab1(); });
+
+      // Tab 2 Controls
+      function syncTab2Btns() {
+        document.querySelectorAll('[data-t2-qdir]').forEach(function (b) { b.classList.toggle('active-cyan', b.dataset.t2Qdir === state.t2Qdir); });
+        document.querySelectorAll('[data-t2-line]').forEach(function (b) { b.classList.toggle('active-ok', b.dataset.t2Line === state.t2Line); });
+      }
+      document.querySelectorAll('[data-t2-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const p = btn.dataset.t2Pre;
+          document.querySelectorAll('[data-t2-pre]').forEach(function (b) { b.classList.remove('active-ok', 'active-amber', 'active-err'); });
+          if (p === 'std') { state.t2Pf = 0.95; state.t2Qdir = 'LAG'; state.t2Line = 'OHL'; state.t2Len = 5; state.t2Ovr = 1.15; state.t2Sr = 0; state.t2Msc = 0; state.t2Stat = 0; btn.classList.add('active-ok'); }
+          else if (p === 'cable15') { state.t2Pf = 0.95; state.t2Qdir = 'LEAD'; state.t2Line = 'UG'; state.t2Len = 15; state.t2Ovr = 1.10; state.t2Sr = 0; state.t2Msc = 0; state.t2Stat = 0; btn.classList.add('active-err'); }
+          else if (p === 'pf90') { state.t2Pf = 0.90; state.t2Qdir = 'LAG'; state.t2Line = 'OHL'; state.t2Len = 8; state.t2Ovr = 1.10; state.t2Sr = 0; state.t2Msc = 0; state.t2Stat = 0; btn.classList.add('active-err'); }
+          else { state.t2Pf = 0.90; state.t2Qdir = 'LEAD'; state.t2Line = 'UG'; state.t2Len = 15; state.t2Ovr = 1.10; state.t2Sr = 28; state.t2Msc = 0; state.t2Stat = 20; btn.classList.add('active-ok'); }
+          $('t2SlPf').value = Math.round(state.t2Pf * 100); $('t2SlLen').value = state.t2Len; $('t2SlOvr').value = Math.round(state.t2Ovr * 100);
+          $('t2SlSr').value = state.t2Sr; $('t2SlMsc').value = state.t2Msc; $('t2SlStat').value = state.t2Stat;
+          syncTab2Btns(); updateTab2();
+          pushSoe('P-Q/보상', 'PQ-PRE', p === 'cable15' || p === 'pf90' ? 'warn' : 'ok', p.toUpperCase(), 'P-Q 프리셋 적용: ' + btn.textContent.trim());
+        });
+      });
+      document.querySelectorAll('[data-t2-qdir]').forEach(function (b) { b.addEventListener('click', function () { state.t2Qdir = b.dataset.t2Qdir; syncTab2Btns(); updateTab2(); }); });
+      document.querySelectorAll('[data-t2-line]').forEach(function (b) { b.addEventListener('click', function () { state.t2Line = b.dataset.t2Line; syncTab2Btns(); updateTab2(); }); });
+      $('t2SlPf').addEventListener('input', function () { state.t2Pf = Number(this.value) / 100; updateTab2(); });
+      $('t2SlLen').addEventListener('input', function () { state.t2Len = Number(this.value); updateTab2(); });
+      $('t2SlZmpt').addEventListener('input', function () { state.t2Zmpt = Number(this.value); updateTab2(); });
+      $('t2SlZmvt').addEventListener('input', function () { state.t2Zmvt = Number(this.value); updateTab2(); });
+      $('t2SlOvr').addEventListener('input', function () { state.t2Ovr = Number(this.value) / 100; updateTab2(); });
+      $('t2SlSr').addEventListener('input', function () { state.t2Sr = Number(this.value); updateTab2(); });
+      $('t2SlMsc').addEventListener('input', function () { state.t2Msc = Number(this.value); updateTab2(); });
+      $('t2SlStat').addEventListener('input', function () { state.t2Stat = Number(this.value); updateTab2(); });
+
+      // Tab 3 Harmonics & Drills
+      function syncTab3Btns() {
+        document.querySelectorAll('[data-t3-pcs]').forEach(function (b) { b.classList.toggle('active-cyan', b.dataset.t3Pcs === state.t3Pcs); });
+        document.querySelectorAll('[data-t3-flt]').forEach(function (b) { b.classList.toggle('active-ok', b.dataset.t3Flt === state.t3Flt); });
+        $('t3BtnRes').textContent = '🌀 지중케이블 병렬공진 유발 (h≈5차): ' + (state.t3ResOn ? 'ON!' : 'OFF');
+        $('t3BtnRes').className = 'btn-pill ' + (state.t3ResOn ? 'active-err' : '');
+      }
+      document.querySelectorAll('[data-t3-pcs]').forEach(function (b) { b.addEventListener('click', function () { state.t3Pcs = b.dataset.t3Pcs; syncTab3Btns(); updateTab3Harm(); }); });
+      document.querySelectorAll('[data-t3-flt]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          state.t3Flt = b.dataset.t3Flt; syncTab3Btns(); updateTab3Harm();
+          pushSoe('고조파/필터', 'FILTER', 'info', state.t3Flt, '고조파 필터 변경: ' + b.textContent.trim());
+        });
+      });
+      $('t3SlScr').addEventListener('input', function () { state.t3Scr = Number(this.value) / 10; updateTab3Harm(); });
+      $('t3BtnRes').addEventListener('click', function () {
+        state.t3ResOn = !state.t3ResOn; syncTab3Btns(); updateTab3Harm();
+        pushSoe('고조파/필터', 'RESONANCE', state.t3ResOn ? 'err' : 'ok', state.t3ResOn ? '5th-RES' : 'OFF', '지중케이블 병렬공진 ' + (state.t3ResOn ? '유발' : '해제'));
+      });
+
+      document.querySelectorAll('[data-t3-drill]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const d = btn.dataset.t3Drill;
+          state.t3Drill = d;
+          document.querySelectorAll('[data-t3-drill]').forEach(function (b) { b.classList.remove('active-err', 'active-warn', 'active-ok'); });
+          const pnl = $('t3AlertBanner');
+          if (d === 'aux') {
+            state.t1AuxPct = 5.0; state.t1AuxSelf = true; $('t1SlAux').value = 50; syncTab1Btns(); updateTab1();
+            btn.classList.add('active-err'); pnl.className = 'alert-panel err';
+            $('t3AlertTxt').textContent = '❄️ [DRILL 1: AUX 부하 누락!] 사막 45°C HVAC 5% 자가소비를 용량 역산에서 누락 → EoL 여름철 피크 약 3.8h 조기 방전(4h ÷ 1.049) & 용량 LD 위약금 발생!';
+            $('t3AlertTag').textContent = '≈3.8h EARLY STOP'; $('t3AlertTag').className = 'badge badge-err mono';
+            pushSoe('드릴/안전', 'DRILL-AUX', 'err', 'LD RISK', 'AUX 5% 누락 → EoL 여름철 피크 약 3.8h 조기 방전 & LD 위약금!');
+          } else if (d === 'ov112') {
+            state.t2Line = 'UG'; state.t2Len = 15; state.t2Sr = 0; state.t2Qdir = 'LEAD'; $('t2SlLen').value = 15; $('t2SlSr').value = 0; syncTab2Btns(); updateTab2();
+            btn.classList.add('active-err'); pnl.className = 'alert-panel err';
+            $('t3AlertTxt').textContent = '⚡ [DRILL 2: 15km 지중케이블 Q_c 미반영!] 심야 경부하 시 +27.8 Mvar 충전전류로 POI 과전압(1.12 pu) 59 트립! 분로리액터 필수!';
+            $('t3AlertTag').textContent = '59 OV TRIP'; $('t3AlertTag').className = 'badge badge-err mono';
+            pushSoe('드릴/안전', 'DRILL-QC', 'err', '1.12 pu', '15km 지중케이블 Q_c 미반영 → 심야 경부하 POI 1.12pu 과전압 트립');
+          } else if (d === 'pderate') {
+            state.t2Ovr = 1.00; state.t2Pf = 0.92; state.t2Qdir = 'LAG'; $('t2SlOvr').value = 100; $('t2SlPf').value = 92; syncTab2Btns(); updateTab2();
+            btn.classList.add('active-warn'); pnl.className = 'alert-panel warn';
+            const d3 = calcTab2().deratePct.toFixed(1);
+            $('t3AlertTxt').textContent = '📉 [DRILL 3: PCS PF 1.0 설계 한계!] MVA 여유 미반영으로 지상 Q(PF 0.92) 요구 시 유효전력 P가 -' + d3 + '% 강제 감발됩니다! MVA 1.15~1.20pu 또는 보상기 필요!';
+            $('t3AlertTag').textContent = 'P DERATED'; $('t3AlertTag').className = 'badge badge-warn mono';
+            pushSoe('드릴/안전', 'DRILL-MVA', 'warn', '-' + d3 + '% P', 'PCS PF 1.0 설계 → 지상 Q 요구 시 유효전력 P ' + d3 + '% 강제 감발');
+          } else {
+            state.t3Pcs = 'LCL'; state.t3Flt = 'CTYPE'; state.t3ResOn = true; state.t3Scr = 4.0; $('t3SlScr').value = 40; syncTab3Btns(); updateTab3Harm();
+            btn.classList.add('active-ok'); pnl.className = 'alert-panel';
+            $('t3AlertTxt').textContent = '✅ [DRILL 4: 모범 대책] 5차 수동필터+케이블 병렬공진(커패시터 소손)을 LCL 내장 PCS + C-Type 감쇠필터로 억제해 154kV IEEE 519 한계(TDD 2.5%)를 충족했습니다. (3-Level + C-Type 만으로는 공진 시 TDD 2.89%)';
+            $('t3AlertTag').textContent = 'IEEE 519 SAFE'; $('t3AlertTag').className = 'badge badge-ok mono';
+            pushSoe('고조파/필터', 'DRILL-CTYPE', 'ok', 'PASS', 'LCL 내장 PCS + C-Type 감쇠필터로 5차 케이블 병렬공진 억제 및 IEEE 519 충족');
+          }
+        });
+      });
+
+      document.querySelectorAll('[data-soe-f]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          state.soeFilter = btn.dataset.soeF;
+          document.querySelectorAll('[data-soe-f]').forEach(function (b) { b.classList.toggle('active-cyan', b === btn); });
+          renderSoeTable();
+        });
+      });
+
+      $('t3BtnClearSoe').addEventListener('click', function () {
+        state.soe = [];
+        renderSoeTable();
+        pushSoe('드릴/안전', 'SOE', 'info', 'CLEAR', '1ms SOE 감사 로그 초기화');
+      });
+
+      // Tab 4 Checklist & Quiz Reset
+      $('t4BtnChkReset').addEventListener('click', function () {
+        state.chk = new Array(8).fill(false);
+        saveChecklist(state.chk);
+        renderChecklist();
+      });
+      $('t4BtnQuizReset').addEventListener('click', function () {
+        shuffleQuizOptions(QUIZ_DATA);
+        state.quiz = [null, null, null, null, null];
+        renderQuiz();
+      });
+
+      window.addEventListener('resize', function () {
+        resizeActiveCanvases();
+        if (state.activeTab === 'tab1') updateTab1();
+        else if (state.activeTab === 'tab2') updateTab2();
+        else if (state.activeTab === 'tab3') updateTab3Harm();
+      });
+
+      // 초기 실행
+      pushSoe('용량역산', 'INIT', 'ok', 'READY', '[EPC 실무 9] POI 기준 BESS 용량 역산(P·Q·MWh) · 손실 체인 & 필터 체험실 가동');
+      syncTab1Btns();
+      syncTab2Btns();
+      syncTab3Btns();
+      renderChecklist();
+      renderQuiz();
+      resizeActiveCanvases();
+      updateTab1();
+      updateTab2();
+      updateTab3Harm();
+      requestAnimationFrame(mainLoop);
+    });
+  </script>
+</body>
+</html>
