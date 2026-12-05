@@ -1,0 +1,1875 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <!-- 기준일자: 2026-12-05 / 기준 커밋: 32a0ba8f -->
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>[O&M · BD 실무] 🛠️ LTSA 장기유지보수 · 가동률(Availability) &amp; 용량보증 LD 정산실</title>
+  <style>
+    /* =====================================================================
+     * 1. 클린 블루 엔지니어링 테마 디자인 토큰 (외부 CDN 0%)
+     * ===================================================================== */
+    :root {
+      --bg-page: #f4f7fb;
+      --bg-card: #ffffff;
+      --bg-soft: #eff6ff;
+      --bg-panel: #f8fafc;
+      --navy-dk: #0f172a;
+      --navy-md: #1e293b;
+      --primary: #1d4ed8;
+      --primary-hi: #2563eb;
+      --accent: #0284c7;
+      --safe: #059669;
+      --warn: #d97706;
+      --danger: #dc2626;
+      --purple: #7c3aed;
+
+      --border: #cbd5e1;
+      --border-lt: #e2e8f0;
+      --text-main: #0f172a;
+      --text-sub: #334155;
+      --text-muted: #64748b;
+
+      --radius-lg: 16px;
+      --radius-md: 12px;
+      --shadow-sm: 0 3px 10px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 10px 26px rgba(15, 23, 42, 0.12);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Pretendard', 'Malgun Gothic', 'Apple SD Gothic Neo', system-ui, -apple-system, sans-serif;
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      line-height: 1.56;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .container {
+      max-width: 1420px;
+      margin: 0 auto;
+      padding: 12px 16px 56px;
+    }
+
+    /* =====================================================================
+     * 2. 상단 고정(Sticky) 히어로 헤더 & 토스트
+     * ===================================================================== */
+    .sticky-hdr {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(244, 247, 251, 0.94);
+      backdrop-filter: blur(8px);
+      padding: 6px 0 10px;
+      margin-bottom: 10px;
+    }
+
+    .hero-header {
+      background: linear-gradient(135deg, #0f172a 0%, #172554 55%, #1d4ed8 100%);
+      color: #ffffff;
+      border-radius: var(--radius-lg);
+      padding: 15px 20px;
+      box-shadow: var(--shadow-md);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .hero-left { display: flex; align-items: center; gap: 14px; }
+
+    .hero-icon {
+      width: 52px; height: 52px; border-radius: 14px;
+      background: linear-gradient(135deg, #0284c7, #059669);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 27px; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
+      flex-shrink: 0;
+    }
+
+    .hero-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
+
+    .pill-mod {
+      display: inline-flex; align-items: center;
+      font-size: 0.72rem; font-weight: 800;
+      padding: 2px 10px; border-radius: 999px;
+      background: rgba(56, 189, 248, 0.22);
+      border: 1px solid rgba(125, 211, 252, 0.65);
+      color: #e0f2fe;
+    }
+
+    .pill-live {
+      display: inline-flex; align-items: center; gap: 4px;
+      font-size: 0.72rem; font-weight: 800;
+      padding: 2px 10px; border-radius: 999px;
+      background: rgba(5, 150, 105, 0.30);
+      border: 1px solid rgba(110, 231, 183, 0.65);
+      color: #d1fae5;
+    }
+    .pill-live.warn { background: rgba(217, 119, 6, 0.32); border-color: #fcd34d; color: #fef3c7; }
+    .pill-live.err  { background: rgba(220, 38, 38, 0.36); border-color: #fca5a5; color: #fee2e2; }
+
+    .hero-title {
+      font-size: clamp(1.0rem, 1.82vw, 1.32rem);
+      font-weight: 900; letter-spacing: -0.02em;
+    }
+
+    .hero-sub { font-size: 0.78rem; color: #cbd5e1; margin-top: 2px; }
+
+    .hdr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+    .util-btn {
+      appearance: none;
+      border: 1.5px solid rgba(255, 255, 255, 0.35);
+      background: rgba(255, 255, 255, 0.12);
+      color: #ffffff;
+      font-family: inherit; font-size: 0.79rem; font-weight: 800;
+      padding: 8px 13px; border-radius: 10px; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px;
+      transition: all 0.15s ease;
+    }
+    .util-btn:hover { background: rgba(255, 255, 255, 0.24); border-color: #ffffff; }
+    .util-btn.btn-csv {
+      background: rgba(5, 150, 105, 0.34);
+      border-color: rgba(110, 231, 183, 0.75);
+    }
+
+    .toast-bar {
+      display: none;
+      margin-bottom: 12px;
+      padding: 10px 16px;
+      border-radius: 12px;
+      background: #d1fae5;
+      color: #065f46;
+      border: 1.5px solid var(--safe);
+      font-size: 0.82rem;
+      font-weight: 800;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .toast-bar.show { display: flex; }
+
+    /* =====================================================================
+     * 3. 4-Tab 네비게이션
+     * ===================================================================== */
+    .tab-bar {
+      display: grid; grid-template-columns: repeat(4, 1fr);
+      gap: 10px; margin-bottom: 16px;
+    }
+
+    .tab-btn {
+      appearance: none; background: var(--bg-card);
+      border: 1.8px solid var(--border); border-radius: 14px;
+      padding: 12px 10px; font-family: inherit;
+      font-size: 0.83rem; font-weight: 800; color: var(--text-sub);
+      cursor: pointer; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 3px;
+      text-align: center; box-shadow: var(--shadow-sm);
+      transition: all 0.15s ease;
+    }
+    .tab-btn:hover { border-color: var(--primary); color: var(--primary); transform: translateY(-1px); }
+    .tab-btn .tab-sub { font-size: 0.69rem; font-weight: 700; color: var(--text-muted); }
+
+    .tab-btn.active {
+      background: linear-gradient(135deg, #0f172a, #1d4ed8);
+      border-color: var(--primary); color: #ffffff;
+    }
+    .tab-btn.active .tab-sub { color: #bae6fd; }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* =====================================================================
+     * 4. 공통 카드, 컨트롤 바, 버튼, 배지, 슬라이더
+     * ===================================================================== */
+    .card {
+      background: var(--bg-card); border: 1.5px solid var(--border-lt);
+      border-radius: var(--radius-lg); padding: 18px 20px;
+      box-shadow: var(--shadow-sm); margin-bottom: 16px;
+    }
+
+    .card-head {
+      display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 10px; margin-bottom: 14px;
+    }
+
+    .card-title {
+      font-size: 1.03rem; font-weight: 900; color: var(--navy-dk);
+      display: flex; align-items: center; gap: 8px;
+    }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 0.74rem; font-weight: 800; padding: 4px 12px;
+      border-radius: 999px; background: #e0f2fe; color: #0369a1;
+      border: 1.5px solid #7dd3fc;
+    }
+    .badge-ok   { background: #d1fae5; color: #065f46; border-color: #6ee7b7; }
+    .badge-warn { background: #fef3c7; color: #b45309; border-color: #fcd34d; }
+    .badge-err  { background: #fee2e2; color: #b91c1c; border-color: #fca5a5; }
+
+    .ctrl-bar {
+      display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 10px;
+      padding: 11px 14px; background: var(--bg-soft);
+      border: 1.5px solid #bfdbfe; border-radius: var(--radius-md);
+      margin-bottom: 12px;
+    }
+
+    .ctrl-group { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+    .ctrl-label { font-size: 0.76rem; font-weight: 900; color: var(--text-muted); margin-right: 2px; }
+
+    .btn-pill {
+      appearance: none; border: 1.5px solid var(--border);
+      background: #ffffff; color: var(--text-sub);
+      font-family: inherit; font-size: 0.78rem; font-weight: 800;
+      padding: 7px 11px; border-radius: 10px; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 5px;
+      transition: all 0.14s ease;
+    }
+    .btn-pill:hover { border-color: var(--primary); color: var(--primary); }
+    .btn-pill.active-blue  { background: var(--primary); border-color: var(--primary); color: #ffffff; }
+    .btn-pill.active-ok    { background: var(--safe);    border-color: var(--safe);    color: #ffffff; }
+    .btn-pill.active-amber { background: var(--warn);    border-color: var(--warn);    color: #ffffff; }
+    .btn-pill.active-err   { background: var(--danger);  border-color: var(--danger);  color: #ffffff; }
+
+    .grid-ctrl-vis { display: grid; grid-template-columns: 0.92fr 1.08fr; gap: 16px; align-items: start; }
+
+    .ctrl-stack { display: flex; flex-direction: column; gap: 9px; }
+
+    .slider-card {
+      background: var(--bg-panel); border: 1.5px solid var(--border-lt);
+      border-radius: var(--radius-md); padding: 9px 12px;
+      display: flex; flex-direction: column; gap: 5px;
+    }
+    .slider-card.disabled { opacity: 0.5; }
+    .slider-head {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 0.75rem; font-weight: 800; color: var(--text-sub); gap: 4px;
+    }
+    .slider-head strong { color: var(--primary); font-size: 0.84rem; white-space: nowrap; }
+    .slider-card input[type="range"] { width: 100%; height: 7px; cursor: pointer; accent-color: var(--primary); }
+
+    /* =====================================================================
+     * 5. KPI, 캔버스, 수식/설명 박스
+     * ===================================================================== */
+    .kpi-4-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
+    .kpi-2-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 12px; }
+    .kpi-card {
+      background: var(--bg-panel); border: 1.5px solid var(--border-lt);
+      border-radius: var(--radius-md); padding: 11px 13px;
+      display: flex; flex-direction: column; gap: 3px;
+    }
+    .kpi-lbl { font-size: 0.70rem; font-weight: 800; color: var(--text-muted); }
+    .kpi-val { font-size: 0.99rem; font-weight: 900; color: var(--navy-dk); }
+    .kpi-sub { font-size: 0.69rem; font-weight: 700; color: var(--text-sub); }
+
+    .canvas-card {
+      background: var(--bg-panel); border: 1.5px solid var(--border-lt);
+      border-radius: 14px; padding: 12px 14px;
+      display: flex; flex-direction: column; gap: 8px;
+      margin-bottom: 12px;
+    }
+    .canvas-head {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 8px; font-size: 0.84rem; font-weight: 900; color: var(--navy-dk);
+    }
+    .canvas-wrap {
+      width: 100%; height: 270px;
+      background: #0f172a; border-radius: 11px; overflow: hidden;
+      border: 1.5px solid #1e3a8a;
+    }
+    .canvas-wrap.h-240 { height: 240px; }
+    .canvas-wrap.h-300 { height: 300px; }
+    .canvas-wrap canvas { display: block; }
+
+    .formula-box {
+      background: #0f172a; color: #e2e8f0;
+      border: 1.5px solid #1e3a8a; border-radius: var(--radius-md);
+      padding: 13px 16px; font-size: 0.79rem; line-height: 1.66;
+      margin-top: 10px;
+    }
+    .formula-box strong { color: #fde047; }
+
+    /* =====================================================================
+     * 6. TAB 3: 드릴, 경보 배너, 병행 안전 & 1ms 감사 로그
+     * ===================================================================== */
+    .drill-4-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 12px; }
+    .drill-card {
+      appearance: none; text-align: left; cursor: pointer;
+      background: var(--bg-panel); border: 1.8px solid var(--border);
+      border-radius: 13px; padding: 12px 13px; font-family: inherit;
+      display: flex; flex-direction: column; gap: 4px;
+      transition: all 0.15s ease;
+    }
+    .drill-card:hover { border-color: var(--primary); transform: translateY(-1px); }
+    .drill-card.active-ok   { background: #d1fae5; border-color: var(--safe); }
+    .drill-card.active-warn { background: #fef3c7; border-color: var(--warn); }
+    .drill-card.active-err  { background: #fee2e2; border-color: var(--danger); }
+    .drill-tag { font-size: 0.69rem; font-weight: 900; color: var(--warn); }
+    .drill-title { font-size: 0.82rem; font-weight: 900; color: var(--navy-dk); line-height: 1.35; }
+    .drill-desc { font-size: 0.72rem; color: var(--text-sub); line-height: 1.4; }
+
+    .alert-banner {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 10px; padding: 11px 15px; border-radius: var(--radius-md);
+      background: #d1fae5; border: 1.5px solid #6ee7b7; color: #065f46;
+      font-size: 0.84rem; font-weight: 800; margin-bottom: 12px;
+    }
+    .alert-banner.warn { background: #fef3c7; border-color: #fcd34d; color: #92400e; }
+    .alert-banner.err  { background: #fee2e2; border-color: #fca5a5; color: #991b1b; }
+
+    .safety-hero-card {
+      background: linear-gradient(135deg, #eff6ff 0%, #ecfdf5 100%);
+      border: 1.8px solid #60a5fa;
+      border-radius: 14px;
+      padding: 15px 17px;
+      margin-bottom: 14px;
+    }
+    .safety-hero-title {
+      font-size: 0.96rem; font-weight: 900; color: var(--navy-dk);
+      margin-bottom: 10px;
+    }
+    .safety-split { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .safety-card {
+      border-radius: var(--radius-md); padding: 13px 15px;
+      border: 1.5px solid var(--border); font-size: 0.81rem; line-height: 1.6;
+      background: #ffffff;
+    }
+    .safety-card.equip { border-color: #93c5fd; color: #1e3a8a; }
+    .safety-card.human { border-color: #6ee7b7; color: #065f46; }
+    .safety-card h4 { font-size: 0.92rem; font-weight: 900; margin-bottom: 6px; }
+    .safety-card ul { padding-left: 17px; display: flex; flex-direction: column; gap: 5px; }
+
+    .soe-card {
+      background: #0f172a; color: #e2e8f0;
+      border: 1.5px solid #1e3a8a; border-radius: 14px; overflow: hidden;
+    }
+    .soe-head {
+      padding: 10px 14px; background: #1e293b; border-bottom: 1px solid #334155;
+      font-size: 0.82rem; font-weight: 900; color: #38bdf8;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .soe-wrap { max-height: 230px; overflow: auto; }
+    .soe-table { width: 100%; border-collapse: collapse; min-width: 640px; font-size: 0.74rem; }
+    .soe-table th, .soe-table td { padding: 7px 11px; border-bottom: 1px solid rgba(51, 65, 85, 0.75); text-align: left; }
+    .soe-table th { background: #0f172a; color: #94a3b8; position: sticky; top: 0; font-weight: 800; }
+    .sev-pill { display: inline-block; padding: 2px 7px; border-radius: 6px; font-weight: 900; font-size: 0.67rem; color: #fff; }
+    .sev-NORMAL  { background: #059669; }
+    .sev-EXCUSED { background: #0284c7; }
+    .sev-ALARM   { background: #d97706; }
+    .sev-LD      { background: #dc2626; }
+
+    /* =====================================================================
+     * 7. TAB 4: 마스터표, 체크리스트 & 5문제 퀴즈
+     * ===================================================================== */
+    .table-wrap { width: 100%; overflow-x: auto; border-radius: var(--radius-md); border: 1.5px solid var(--border); margin-bottom: 14px; }
+    .comp-table { width: 100%; border-collapse: collapse; min-width: 820px; font-size: 0.80rem; }
+    .comp-table th, .comp-table td { padding: 9px 11px; border-bottom: 1px solid #e2e8f0; text-align: left; vertical-align: top; }
+    .comp-table th { background: var(--bg-soft); color: var(--navy-dk); font-weight: 900; }
+    .comp-table tr:nth-child(even) td { background: #f8fafc; }
+    .comp-table tr:last-child td { border-bottom: none; }
+
+    .prog-track { width: 100%; height: 13px; border-radius: 999px; background: #e2e8f0; overflow: hidden; margin-bottom: 12px; }
+    .prog-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #1d4ed8, #059669); transition: width 0.25s ease; }
+
+    .chk-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; }
+    .chk-item {
+      display: flex; align-items: flex-start; gap: 9px;
+      padding: 10px 12px; border-radius: 11px;
+      background: var(--bg-panel); border: 1.5px solid var(--border);
+      font-size: 0.81rem; color: var(--text-sub); cursor: pointer;
+    }
+    .chk-item input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--safe); flex-shrink: 0; }
+    .chk-item.done { background: #d1fae5; border-color: #6ee7b7; color: #065f46; font-weight: 700; }
+
+    .quiz-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+    .quiz-card {
+      background: var(--bg-panel); border: 1.5px solid var(--border);
+      border-radius: 14px; padding: 15px;
+      display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+    }
+    .quiz-card.span-2 { grid-column: span 2; }
+    .quiz-q { font-size: 0.9rem; font-weight: 800; color: var(--navy-dk); line-height: 1.48; }
+    .quiz-opts { display: flex; flex-direction: column; gap: 7px; }
+    .quiz-opt {
+      appearance: none; width: 100%; text-align: left;
+      padding: 9px 12px; border-radius: 10px;
+      border: 1.5px solid var(--border); background: #ffffff;
+      color: var(--text-main); font-family: inherit; font-size: 0.81rem; font-weight: 700;
+      cursor: pointer; transition: all 0.14s ease;
+    }
+    .quiz-opt:hover:not(:disabled) { border-color: var(--primary); background: #eff6ff; }
+    .quiz-opt.correct { background: #d1fae5; border-color: var(--safe);   color: #065f46; }
+    .quiz-opt.wrong   { background: #fee2e2; border-color: var(--danger); color: #991b1b; }
+    .quiz-fb { display: none; font-size: 0.79rem; font-weight: 700; padding: 9px 12px; border-radius: 10px; }
+    .quiz-fb.show { display: block; }
+    .quiz-fb.ok { background: #d1fae5; color: #065f46; border: 1.5px solid #6ee7b7; }
+    .quiz-fb.no { background: #fee2e2; color: #991b1b; border: 1.5px solid #fca5a5; }
+    .quiz-footer {
+      margin-top: 14px; padding: 14px 18px; border-radius: 14px;
+      background: var(--navy-dk); color: #fde047;
+      display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 10px; font-size: 0.94rem; font-weight: 900;
+    }
+
+    @media (max-width: 1120px) {
+      .grid-ctrl-vis { grid-template-columns: 1fr; }
+      .drill-4-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 760px) {
+      .tab-bar, .kpi-4-grid, .kpi-2-grid, .drill-4-grid, .safety-split, .chk-grid, .quiz-grid { grid-template-columns: 1fr; }
+      .quiz-card.span-2 { grid-column: span 1; }
+    }
+
+    /* 360~430px: 도식·조작 영역의 실제 너비를 부모에서 계산한다. */
+    @media (max-width: 760px) {
+      .sticky-hdr { position: static; }
+      .container { padding: 8px 10px 40px; }
+      .hero-header { padding: 12px; }
+      .hero-left { min-width: 0; align-items: flex-start; gap: 10px; }
+      .hero-left > div:last-child { min-width: 0; }
+      .hero-icon { width: 40px; height: 40px; font-size: 22px; }
+      .card { min-width: 0; padding: 14px 12px; }
+      .canvas-card { min-width: 0; padding: 10px 8px; }
+      .grid-2-equal > *, .sliders-2 > *, .sliders-3 > *, .sliders-4 > * { min-width: 0; }
+      .sliders-2, .sliders-3 { grid-template-columns: minmax(0, 1fr); }
+      .badge, .card-title, .formula-box { overflow-wrap: anywhere; }
+      .canvas-wrap canvas { max-width: 100%; }
+      .table-wrap, .soe-wrap { max-width: 100%; overflow-x: auto; }
+    }
+
+    .canvas-zoom { display: none; }
+    @media (max-width: 760px) {
+      .canvas-zoom { display: inline-block; align-self: flex-start; border: 1px solid #94a3b8; border-radius: 8px; padding: 6px 10px; background: #fff; color: #1e3a8a; font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+      .canvas-wrap canvas { max-width: none; }
+    }
+
+    /* 공통 소형 화면·터치 스크롤 계약 */
+    html, body { max-width: 100%; overflow-x: hidden; }
+    svg, canvas { max-width: 100%; }
+    .table-wrap, .soe-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    @media (max-width: 640px) {
+      .hero-title { font-size: 1.02rem; }
+      .hero-sub { font-size: 0.75rem; }
+      .ctrl-bar { padding: 10px 11px; }
+    }
+    @media (max-width: 480px) {
+      .btn-pill { font-size: 0.76rem; padding: 7px 10px; }
+      .canvas-zoom { min-height: 32px; }
+    }
+    @media (max-width: 760px) {
+      .grid-ctrl-vis { grid-template-columns: minmax(0, 1fr); }
+      .grid-ctrl-vis > *, .ctrl-stack { min-width: 0; max-width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- ================================================================= -->
+    <!-- 상단 고정(Sticky) 히어로 헤더 -->
+    <!-- ================================================================= -->
+    <div class="sticky-hdr">
+      <header class="hero-header">
+        <div class="hero-left">
+          <div class="hero-icon" aria-hidden="true">🛠️</div>
+          <div>
+            <div class="hero-badges">
+              <span class="pill-mod">[O&M · BD 실무] LTSA 장기유지보수 · 계약 정산</span>
+              <span id="hdrAvailPill" class="pill-live mono">● 계약 가동률 98.60% (PASS)</span>
+              <span id="hdrCapPill" class="pill-live mono">● 20년 EoL 408 MWh</span>
+              <span class="pill-live">🛡️ 장비 보호 + 👷 사람 안전 병행 보호</span>
+            </div>
+            <h1 class="hero-title">[O&M · BD 실무] 🛠️ LTSA 장기유지보수 · 가동률(Availability) &amp; 용량보증 LD 정산실</h1>
+            <p class="hero-sub">TBA/EBA 가동률 · 면책(Excused Events) 정산 · SOH 열화 &amp; 배터리 증설(Augmentation) NPV · 1ms 분쟁 감사 로그</p>
+          </div>
+        </div>
+        <div class="hdr-actions">
+          <button id="btnExportCsv" type="button" class="util-btn btn-csv">📥 감사 로그 CSV</button>
+          <button id="btnResetAll" type="button" class="util-btn">🔄 초기화</button>
+        </div>
+      </header>
+    </div>
+
+    <!-- 인라인 토스트 알림 바 -->
+    <div id="toastBar" class="toast-bar" role="status" aria-live="polite">
+      <span id="toastMsg">📥 LTSA 1ms 정산·SOE 감사 로그 CSV 파일(ltsa_availability_ld_audit_log.csv)을 다운로드했습니다.</span>
+      <button id="btnCloseToast" type="button" class="btn-pill" style="padding:4px 10px; font-size:0.74rem;">닫기</button>
+    </div>
+
+    <!-- 4-Tab 네비게이션 -->
+    <nav class="tab-bar" role="tablist" aria-label="LTSA 장기유지보수 학습 탭">
+      <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="tab1">
+        <span>📊 1. 계약 가동률 &amp; 면책 정산기</span>
+        <span class="tab-sub">TBA/EBA · Excused · LD Cap</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab2">
+        <span>🔋 2. 용량보증 · SOH &amp; 증설(Augment)</span>
+        <span class="tab-sub">100MW/400MWh · 20년 NPV</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab3">
+        <span>🛠️ 3. 분쟁 드릴 · 병행 안전 &amp; 1ms 로그</span>
+        <span class="tab-sub">예비품 SLA · 1ms SOE · LOTO</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab4">
+        <span>📊 4. LTSA 마스터표 · 체크 &amp; 퀴즈</span>
+        <span class="tab-sub">티어/조항표 · 8체크 · 5문제</span>
+      </button>
+    </nav>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 1] 📊 계약 가동률(Availability) & 면책(Excused Events) 정산기 -->
+    <!-- ================================================================= -->
+    <section id="tab1" class="tab-panel active">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">📊 1. 계약 가동률(Availability) &amp; 면책 사유(Excused Events) 정산기</h2>
+          <span id="t1TopBadge" class="badge badge-ok mono">✅ PASS (98.60% ≥ 97.50% · LD $0)</span>
+        </div>
+
+        <!-- 4 Quick Presets -->
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <span class="ctrl-label">빠른 프리셋:</span>
+            <button type="button" class="btn-pill active-blue" data-t1-pre="best">1) 모범 LTSA 운영 (98.6%, LD $0)</button>
+            <button type="button" class="btn-pill" data-t1-pre="pcs">2) PCS 고장 &amp; 예비품 지연 (95.4%, LD 발생)</button>
+            <button type="button" class="btn-pill" data-t1-pre="grid">3) 계통 정전·출력제어 다발 (면책 전 93.2% → 후 98.1%)</button>
+            <button type="button" class="btn-pill" data-t1-pre="pm">4) 예방정비 초과 &amp; BMS 통신두절 (96.2%, Cap 근접)</button>
+          </div>
+        </div>
+
+        <!-- Left Controls + Right Visuals -->
+        <div class="grid-ctrl-vis">
+          <div class="ctrl-stack">
+            <div class="ctrl-bar" style="margin-bottom:0; background:var(--bg-panel); border-color:var(--border-lt);">
+              <div class="ctrl-group">
+                <span class="badge mono">연간 총 시간: 8,760 h</span>
+                <button type="button" class="btn-pill active-blue" data-t1-eval="TBA">TBA (시간 기반)</button>
+                <button type="button" class="btn-pill" data-t1-eval="EBA">EBA (에너지 기반)</button>
+              </div>
+              <button id="t1BtnExc" type="button" class="btn-pill active-ok">🛡️ 면책 사유(Excused) 적용: ON</button>
+            </div>
+
+            <div class="slider-card">
+              <div class="slider-head"><span>💥 비계획 고장 정지 Unplanned Outage (0~500 h)</span><strong id="t1ValUnp" class="mono">90 h</strong></div>
+              <input id="t1SlUnp" type="range" min="0" max="500" step="2" value="90" />
+            </div>
+            <div class="slider-card">
+              <div class="slider-head"><span>📦 예비품 대기 지연 Spare Parts Delay (0~400 h)</span><strong id="t1ValSpr" class="mono">30 h</strong></div>
+              <input id="t1SlSpr" type="range" min="0" max="400" step="2" value="30" />
+            </div>
+            <div class="slider-card">
+              <div class="slider-head"><span>🔧 계획 예방정비 Scheduled PM (면책한도 48h, 0~150 h)</span><strong id="t1ValPm" class="mono">48 h (초과 0h)</strong></div>
+              <input id="t1SlPm" type="range" min="0" max="150" step="2" value="48" />
+            </div>
+            <div class="slider-card">
+              <div class="slider-head"><span>🌐 계통 정전·출력제어 Grid/Curtailment (면책, 0~600 h)</span><strong id="t1ValGrid" class="mono">120 h</strong></div>
+              <input id="t1SlGrid" type="range" min="0" max="600" step="4" value="120" />
+            </div>
+            <div class="slider-card">
+              <div class="slider-head"><span>🌪️ 불가항력 Force Majeure (면책, 0~400 h)</span><strong id="t1ValFm" class="mono">24 h</strong></div>
+              <input id="t1SlFm" type="range" min="0" max="400" step="4" value="24" />
+            </div>
+            <div class="slider-card">
+              <div class="slider-head"><span>🎯 계약 보증 가동률 Guaranteed Avail (95.0~99.0%)</span><strong id="t1ValGuar" class="mono">97.5 %</strong></div>
+              <input id="t1SlGuar" type="range" min="950" max="990" step="1" value="975" />
+            </div>
+            <div class="slider-card">
+              <div class="slider-head"><span>💵 연간 LTSA 기본 계약금 (200~2,000 $k/yr)</span><strong id="t1ValFee" class="mono">$800 k/yr</strong></div>
+              <input id="t1SlFee" type="range" min="200" max="2000" step="20" value="800" />
+            </div>
+            <div class="slider-card">
+              <div class="slider-head"><span>⚖️ LD 요율 (% of Fee per 1%p · Cap 25%)</span><strong id="t1ValRate" class="mono">15 % / 1%p</strong></div>
+              <input id="t1SlRate" type="range" min="5" max="30" step="1" value="15" />
+            </div>
+          </div>
+
+          <div>
+            <!-- 4 KPI Cards (2x2) -->
+            <div class="kpi-2-grid mono">
+              <div class="kpi-card">
+                <span class="kpi-lbl">1. Raw 가동률 (면책 미적용)</span>
+                <span id="t1KpiRaw" class="kpi-val" style="color:var(--text-sub);">96.44 %</span>
+                <span class="kpi-sub">단순 (8,760 − 총정지) / 8,760</span>
+              </div>
+              <div class="kpi-card">
+                <span class="kpi-lbl">2. 계약 정산 가동률 (A_contract)</span>
+                <span id="t1KpiCon" class="kpi-val" style="color:var(--safe);">98.60 % ✅ PASS</span>
+                <span id="t1KpiEvalSub" class="kpi-sub">TBA 시간 기반 정산</span>
+              </div>
+              <div class="kpi-card">
+                <span class="kpi-lbl">3. 보증 미달 폭 (Shortfall)</span>
+                <span id="t1KpiShort" class="kpi-val" style="color:var(--safe);">0.00 %p</span>
+                <span id="t1KpiGuarSub" class="kpi-sub">보증 기준 97.50% 대비</span>
+              </div>
+              <div class="kpi-card">
+                <span class="kpi-lbl">4. 최종 Availability LD (Cap 25%)</span>
+                <span id="t1KpiLd" class="kpi-val" style="color:var(--safe);">$0</span>
+                <span id="t1KpiCapSub" class="kpi-sub">연간 LD 상한: $200,000</span>
+              </div>
+            </div>
+
+            <!-- Canvas 1: 8,760h Timeline Waterfall -->
+            <div class="canvas-card">
+              <div class="canvas-head">
+                <span>⏱️ Canvas 1: 연간 8,760시간 구성 타임라인 (정상 · 면책 · 비면책 고장/지연)</span>
+                <span id="t1TlTag" class="badge badge-ok mono">비면책 120h / 면책 192h</span>
+              </div>
+              <div class="canvas-wrap h-240">
+                <canvas id="availTimelineCanvas" width="580" height="240"></canvas>
+              </div>
+            </div>
+
+            <!-- Canvas 2: 1~12 Month Availability Trend -->
+            <div class="canvas-card" style="margin-bottom:0;">
+              <div class="canvas-head">
+                <span>📅 Canvas 2: 1~12월 월별 가동률 추이 · 계약 보증선 &amp; 연평균선</span>
+                <span id="t1MoTag" class="badge mono">연평균 98.60%</span>
+              </div>
+              <div class="canvas-wrap h-240">
+                <canvas id="availMonthlyCanvas" width="580" height="240"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Step-by-Step Transparent Formula Box -->
+        <div id="t1FormulaBox" class="formula-box mono"></div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 2] 🔋 용량보증(Capacity Warranty) · 열화(SOH) & 배터리 증설 -->
+    <!-- ================================================================= -->
+    <section id="tab2" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🔋 2. 용량보증(Capacity Warranty) · SOH 열화 &amp; 배터리 증설(Augmentation) — 100MW / 400MWh (20년)</h2>
+          <span id="t2TopBadge" class="badge badge-ok mono">✅ 20년차 EoL 408 MWh · 누적 LD $0.00M</span>
+        </div>
+
+        <!-- 4 Quick Presets -->
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <span class="ctrl-label">증설 전략 프리셋:</span>
+            <button type="button" class="btn-pill active-blue" data-t2-pre="std9">1) 표준 1일 1사이클 · Year 9 증설 (균형)</button>
+            <button type="button" class="btn-pill" data-t2-pre="high15">2) 고강도 1일 1.5사이클 · 조기 증설 (Year 6 &amp; 13)</button>
+            <button type="button" class="btn-pill" data-t2-pre="over128">3) 초기 오버사이징 128% BoL (무증설)</button>
+            <button type="button" class="btn-pill" data-t2-pre="noaug">4) 증설 미시행 방치 (Capacity LD 폭탄 체험)</button>
+          </div>
+        </div>
+
+        <div class="grid-ctrl-vis">
+          <div class="ctrl-stack">
+            <div class="ctrl-bar" style="margin-bottom:0; background:var(--bg-panel); border-color:var(--border-lt);">
+              <button id="t2BtnAug" type="button" class="btn-pill active-ok">🔋 배터리 증설(Augmentation) 시행: ON</button>
+              <span class="badge mono">BoL 단가 $160/kWh · WACC 7%</span>
+            </div>
+
+            <div class="slider-card">
+              <div class="slider-head"><span>📐 BoL 초기 과설계율 (105 ~ 135 % of 400MWh)</span><strong id="t2ValBol" class="mono">115% (460 MWh)</strong></div>
+              <input id="t2SlBol" type="range" min="105" max="135" step="1" value="115" />
+            </div>
+            <div class="slider-card">
+              <div class="slider-head"><span>🔄 일일 평균 사이클 수 (0.5 ~ 2.0 Cycles/day)</span><strong id="t2ValCyc" class="mono">1.0 /day</strong></div>
+              <input id="t2SlCyc" type="range" min="5" max="20" step="1" value="10" />
+            </div>
+            <div class="slider-card">
+              <div class="slider-head"><span>🌡️ 셀 평균 운전온도 (20 ~ 35 °C · Calendar 가속)</span><strong id="t2ValTemp" class="mono">25 °C</strong></div>
+              <input id="t2SlTemp" type="range" min="20" max="35" step="1" value="25" />
+            </div>
+            <div id="t2CardYr" class="slider-card">
+              <div class="slider-head"><span>📅 증설 시점 Augmentation Year (4 ~ 15년차)</span><strong id="t2ValYr" class="mono">Year 9</strong></div>
+              <input id="t2SlYr" type="range" min="4" max="15" step="1" value="9" />
+            </div>
+            <div id="t2CardAdd" class="slider-card">
+              <div class="slider-head"><span>➕ 증설 용량 (% of 400MWh, 10 ~ 40 %)</span><strong id="t2ValAdd" class="mono">22% (88 MWh)</strong></div>
+              <input id="t2SlAdd" type="range" min="10" max="40" step="1" value="22" />
+            </div>
+            <div class="slider-card">
+              <div class="slider-head"><span>💸 Capacity LD 단가 (10 ~ 60 $/kWh-yr)</span><strong id="t2ValLd" class="mono">$30 /kWh-yr</strong></div>
+              <input id="t2SlLd" type="range" min="10" max="60" step="2" value="30" />
+            </div>
+            <div class="slider-card">
+              <div class="slider-head"><span>📉 배터리 증설 단가 하락률 (0 ~ 8 %/yr)</span><strong id="t2ValDec" class="mono">4.0 %/yr</strong></div>
+              <input id="t2SlDec" type="range" min="0" max="80" step="5" value="40" />
+            </div>
+          </div>
+
+          <div>
+            <!-- 4 KPI Cards (2x2) -->
+            <div class="kpi-2-grid mono">
+              <div class="kpi-card">
+                <span class="kpi-lbl">1. 20년차 EoL 가용 용량 (MWh)</span>
+                <span id="t2KpiEol" class="kpi-val" style="color:var(--safe);">408.2 MWh</span>
+                <span class="kpi-sub">계약 보증 용량: 400.0 MWh</span>
+              </div>
+              <div class="kpi-card">
+                <span class="kpi-lbl">2. 20년 누적 Capacity LD (NPV)</span>
+                <span id="t2KpiLd" class="kpi-val" style="color:var(--safe);">$0.00 M</span>
+                <span id="t2KpiLdSub" class="kpi-sub">미달 연도: 0년 (완벽 방어)</span>
+              </div>
+              <div class="kpi-card">
+                <span class="kpi-lbl">3. 오버빌드 + 증설 CAPEX (NPV)</span>
+                <span id="t2KpiCap" class="kpi-val" style="color:var(--primary);">$14.88 M</span>
+                <span id="t2KpiAugSub" class="kpi-sub">Year 9 미래단가 $111/kWh</span>
+              </div>
+              <div class="kpi-card">
+                <span class="kpi-lbl">4. 총 생애주기 보증 대응비용 NPV</span>
+                <span id="t2KpiTot" class="kpi-val" style="color:var(--accent);">$14.88 M</span>
+                <span id="t2KpiOptSub" class="kpi-sub">🏆 증설 전략 최저비용 우승!</span>
+              </div>
+            </div>
+
+            <!-- Canvas 1: 0~20 Year Capacity Curve -->
+            <div class="canvas-card">
+              <div class="canvas-head">
+                <span>📉 Canvas 1: 0~20년 가용 용량(MWh) · 보증선(400MWh) · 증설 점프 &amp; LD 미달 구간</span>
+                <span id="t2CurveTag" class="badge badge-ok mono">Year 9 증설 (+88 MWh)</span>
+              </div>
+              <div class="canvas-wrap h-240">
+                <canvas id="capCurveCanvas" width="580" height="240"></canvas>
+              </div>
+            </div>
+
+            <!-- Canvas 2: 3 Strategies 20yr NPV Cost Comparison -->
+            <div class="canvas-card" style="margin-bottom:0;">
+              <div class="canvas-head">
+                <span>💰 Canvas 2: 3대 보증 대응 전략 20년 NPV 비용 분해 비교 ($M)</span>
+                <span class="badge mono">초기과설계 + 증설NPV + 누적LD</span>
+              </div>
+              <div class="canvas-wrap h-240">
+                <canvas id="augCostCanvas" width="580" height="240"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Transparent SOH & NPV Formula Box -->
+        <div id="t2FormulaBox" class="formula-box mono"></div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 3] 🛠️ LTSA 현장 분쟁 드릴 · 병행 안전 & 1ms 감사 로그 -->
+    <!-- ================================================================= -->
+    <section id="tab3" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🛠️ 3. LTSA 현장 분쟁 드릴 (4종) · 병행 안전 원칙 &amp; 1ms 정산·SOE 감사 로그</h2>
+          <span id="t3DrillBadge" class="badge badge-ok mono">✅ 드릴 4: 모범 LTSA 운영 (CBM + 예비품 비치)</span>
+        </div>
+
+        <!-- 4 Field Dispute Drills -->
+        <div class="drill-4-grid">
+          <button type="button" class="drill-card" data-drill="spare14">
+            <span class="drill-tag" style="color:var(--danger);">DRILL 1 · 예비품 부족</span>
+            <span class="drill-title">📦 PCS IGBT 복구 14일 지연 → SLA 위반 &amp; LD</span>
+            <span class="drill-desc">해외 조달 지연 336h → 비면책 정지 &amp; 가동률 LD 발생!</span>
+          </button>
+          <button type="button" class="drill-card" data-drill="grid_dip">
+            <span class="drill-tag" style="color:var(--accent);">DRILL 2 · 1ms SOE 판독</span>
+            <span class="drill-title">⚡ 계통 순간전압강하 vs 내부 오동작 책임 공방</span>
+            <span class="drill-desc">1ms SOE 파형 판독으로 외부 계통 귀책(면책) 입증!</span>
+          </button>
+          <button type="button" class="drill-card" data-drill="cap_test">
+            <span class="drill-tag" style="color:var(--warn);">DRILL 3 · 연례 용량시험</span>
+            <span class="drill-title">🌡️ 연례 용량시험 온도·휴지시간 조건 미준수</span>
+            <span class="drill-desc">외기 34°C · 휴지 부족 → 측정 오차 및 재시험 분쟁!</span>
+          </button>
+          <button type="button" class="drill-card active-ok" data-drill="best_ltsa">
+            <span class="drill-tag" style="color:var(--safe);">DRILL 4 · 모범 LTSA</span>
+            <span class="drill-title">✅ 핵심 예비품 현장 비치 + CBM + 안전 증설</span>
+            <span class="drill-desc">4h 복구 · 가동률 98.8% · 무사고 배터리 증설 완료!</span>
+          </button>
+        </div>
+
+        <div id="t3AlertBanner" class="alert-banner">
+          <span id="t3AlertTxt">✅ [모범 LTSA 운영] 핵심 예비품(IGBT·팬·퓨즈) 현장 상시 비치, 상태기반정비(CBM) 및 프리차지·LOTO 기반 안전 배터리 증설로 무분쟁·무사고 운영 중입니다.</span>
+          <span id="t3AlertTag" class="badge badge-ok mono">LTSA OPTIMAL</span>
+        </div>
+
+        <!-- 60fps Interactive Site Mimic + SLA Timer + Liability Gauge -->
+        <div class="canvas-card" style="margin-bottom:12px;">
+          <div class="canvas-head">
+            <span>🏭 BESS 사이트 O&amp;M 미믹도 · 실시간 SLA 타이머 (원격 4h / 출동 24h / 복구 72h) &amp; 책임 귀속 게이지</span>
+            <span id="t3MimicTag" class="badge badge-ok mono">SLA 정상 · 책임분쟁 없음</span>
+          </div>
+          <div class="canvas-wrap h-300">
+            <canvas id="ltsaDrillCanvas" width="960" height="300"></canvas>
+          </div>
+        </div>
+
+        <!-- Parallel Safety Philosophy Card -->
+        <div class="safety-hero-card">
+          <div class="safety-hero-title">🛡️ 병행 안전 원칙: 장비 보호와 사람의 안전을 병행하여 보호 (O&amp;M · 배터리 증설 안전)</div>
+          <div class="safety-split">
+            <div class="safety-card equip">
+              <h4>🛡️ 장비 보호 (Equipment Protection)</h4>
+              <ul>
+                <li><strong>신규 증설 랙과 기존 열화 랙 병렬 연결 전 정합:</strong> 배터리 증설(Augmentation) 시 신규 1500V 랙과 기존 열화 랙의 전압·SoC 정합(ΔV ≤ 10~15V) 및 프리차지 인터록을 검증해 순환전류·컨택터 용착·열폭주로부터 설비를 보호합니다.</li>
+                <li><strong>상태기반정비(CBM) &amp; 정품 예비품 관리:</strong> 절연저항(IMD), 냉각수 누수 및 셀 내부저항 추이를 상시 감시해 대형 사고를 예방합니다.</li>
+              </ul>
+            </div>
+            <div class="safety-card human">
+              <h4>👷 사람의 안전 (Human Safety)</h4>
+              <ul>
+                <li><strong>LOTO · Arc-Flash PPE · HV 방전 검증:</strong> O&amp;M 유지보수 및 신규 랙 증설 작업 시 반드시 상위 차단기 개방, 이중 LOTO(잠금/표지), 1500V 절연/아크 방호구(Arc-Flash PPE) 착용 및 DC 링크 잔류전압 방전 검증을 이행합니다.</li>
+                <li><strong>병행 보호의 원칙:</strong> 모든 LTSA 현장 작업은 <strong>장비 보호와 사람의 안전을 병행하여 보호</strong>하는 절차 아래 수행되어야 합니다.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <!-- 1ms Settlement & SOE Audit Log -->
+        <div class="soe-card mono">
+          <div class="soe-head">
+            <span>📋 통합 1ms LTSA 정산 · SOE 감사 로그 (전체 / ALARM / EXCUSED / LD / NORMAL)</span>
+            <div class="ctrl-group">
+              <button type="button" class="btn-pill active-blue" data-soe-f="ALL" style="padding:4px 9px; font-size:0.72rem;">전체</button>
+              <button type="button" class="btn-pill" data-soe-f="ALARM" style="padding:4px 9px; font-size:0.72rem;">ALARM</button>
+              <button type="button" class="btn-pill" data-soe-f="EXCUSED" style="padding:4px 9px; font-size:0.72rem;">EXCUSED</button>
+              <button type="button" class="btn-pill" data-soe-f="LD" style="padding:4px 9px; font-size:0.72rem;">LD</button>
+              <button type="button" class="btn-pill" data-soe-f="NORMAL" style="padding:4px 9px; font-size:0.72rem;">NORMAL</button>
+              <button id="t3BtnClearSoe" type="button" class="btn-pill" style="padding:4px 10px; font-size:0.72rem;">🗑️ 초기화</button>
+              <button id="t3BtnCsv" type="button" class="btn-pill active-ok" style="padding:4px 10px; font-size:0.72rem;">📥 CSV (UTF-8 BOM)</button>
+            </div>
+          </div>
+          <div class="soe-wrap">
+            <table class="soe-table">
+              <thead>
+                <tr><th>Timestamp (1ms)</th><th>Category</th><th>Module</th><th>Audit / Settlement Event</th></tr>
+              </thead>
+              <tbody id="t3SoeBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 4] 📊 LTSA 계약 마스터표 · 체크리스트 & 5문제 퀴즈 -->
+    <!-- ================================================================= -->
+    <section id="tab4" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">📊 4. LTSA 서비스 티어 비교표 &amp; 핵심 계약 조항 실무 협상 가이드</h2>
+          <span class="badge">O&amp;M · BD · PF Bankability 기준</span>
+        </div>
+
+        <!-- Table 1: LTSA Service Tiers -->
+        <div class="table-wrap">
+          <table class="comp-table">
+            <thead>
+              <tr><th>비교 항목</th><th>🔧 Basic O&amp;M (기본 예방정비)</th><th>🛡️ Full-Wrap LTSA (종합 보증)</th><th>🔋 Full-Wrap + Capacity Augmentation</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>서비스 범위</strong></td><td>정기 PM, 원격 모니터링, 단순 고장 출동</td><td>PM + 비계획 수리(CM) + 24/7 관제 + 보증</td><td>Full-Wrap + <strong>20년 용량 유지(배터리 증설 포함)</strong></td></tr>
+              <tr><td><strong>가동률 보증</strong></td><td>미보증 또는 노력 의무 (Best Effort)</td><td style="color:#065f46;"><strong>97.0 ~ 98.5% 보증 + LD 연동</strong></td><td style="color:#065f46;"><strong>97.5 ~ 98.5% 보증 + LD 연동</strong></td></tr>
+              <tr><td><strong>예비품 (Spares)</strong></td><td>발주처 별도 실비 구매 (T&amp;M)</td><td>핵심 예비품 OEM/LTSA 공급 포함</td><td>핵심 예비품 + 증설용 신규 배터리 모듈 포함</td></tr>
+              <tr><td><strong>용량 보증</strong></td><td>제조사 기본 열화 곡선만 제공</td><td>SOH 보증 (증설 비용은 발주처 부담)</td><td style="color:#065f46;"><strong>계약 용량(예: 400MWh) 20년 정액 유지</strong></td></tr>
+              <tr><td><strong>연간 비용 수준</strong></td><td class="mono">$3 ~ $5 / kW-yr</td><td class="mono">$7 ~ $12 / kW-yr</td><td class="mono">$14 ~ $25 / kW-yr (증설 적립 포함)</td></tr>
+              <tr><td><strong>추천 발주처</strong></td><td>자체 전문 O&amp;M 인력 보유 유틸리티</td><td><strong>일반 IPP · 프로젝트 파이낸싱(PF) 표준</strong></td><td><strong>장기 20년 고정 수익형(PPA/용량시장) PF</strong></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Table 2: Key Contract Clauses -->
+        <div class="table-wrap" style="margin-bottom:0;">
+          <table class="comp-table">
+            <thead>
+              <tr><th>핵심 계약 조항 (8선)</th><th>실무 해석</th><th>EPC / BD 협상 포인트</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Availability (TBA / EBA)</strong></td><td>TBA는 시간 기반, EBA는 가용 출력/에너지 비율 반영</td><td>대형 다중 PCS BESS는 부분 고장 반영이 합리적인 <strong>EBA 권장</strong></td></tr>
+              <tr><td><strong>RTE (왕복효율 보증)</strong></td><td>충전 대비 방전 효율 (예: AC-AC 85~87% BoL)</td><td>보조전력(HVAC) 포함 여부 및 측정 온도(25℃) 기준 명확화</td></tr>
+              <tr><td><strong>Capacity Warranty</strong></td><td>연례 용량시험(ACT)으로 보증 MWh 달성 여부 검증</td><td>시험 전 휴지시간, 충방전 C-rate, 외기온도 보정식 사전 합의</td></tr>
+              <tr><td><strong>Excused Events (면책)</strong></td><td>계통 정전, 출력제어, 불가항력, 한도 내 PM</td><td>연간 PM 면책 상한(예: 48h/yr) 및 1ms SOE 증빙 의무 명시</td></tr>
+              <tr><td><strong>LD Cap (배상 상한)</strong></td><td>연간 가동률 LD 최대 한도 (통상 연간 LTSA Fee의 20~30%)</td><td>대주단(PF)은 Cap 상향 요구, OEM은 Cap 및 누적 한도 제한 협상</td></tr>
+              <tr><td><strong>Response SLA</strong></td><td>원격 대응(4h), 현장 출동(24h), 복구(72h) 목표</td><td>핵심 예비품(IGBT·퓨즈) 현장 창고 상시 비치 의무화</td></tr>
+              <tr><td><strong>Force Majeure</strong></td><td>천재지변·전쟁·법령 변경 등 통제 불가 사유</td><td>장기 FM 지속 시 계약 해지권 및 보험 처리 절차 명확화</td></tr>
+              <tr><td><strong>Step-in Rights</strong></td><td>LTSA 수행사 채무불이행 시 대주단/발주처의 개입권</td><td>PF 금융약정 필수 조항 — 제3자 O&amp;M 승계 시 소프트웨어 접근권 확보</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 8-Item Engineering Checklist -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🛠️ LTSA · 가동률 &amp; 용량보증 실무 체크리스트 (8항목 · 자동 저장)</h2>
+          <div class="ctrl-group">
+            <span id="t4ChkBadge" class="badge badge-ok mono">완료: 0 / 8 (0%)</span>
+            <button id="t4BtnChkReset" type="button" class="btn-pill">🔄 체크 초기화</button>
+          </div>
+        </div>
+        <div class="prog-track"><div id="t4ChkBar" class="prog-fill"></div></div>
+        <div id="t4ChkGrid" class="chk-grid"></div>
+      </div>
+
+      <!-- 5-Question Quiz -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🎯 LTSA 장기유지보수 · 가동률 &amp; 용량보증 LD 핵심 5문제 퀴즈</h2>
+          <span class="badge">즉시 채점 · 상세 해설</span>
+        </div>
+        <div id="t4QuizGrid" class="quiz-grid"></div>
+        <div class="quiz-footer">
+          <span id="t4QuizScore">📝 5문제를 모두 풀어 보세요! (0 / 5 완료)</span>
+          <button id="t4BtnQuizReset" type="button" class="btn-pill">🔄 퀴즈 다시 풀기</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- 단일 DOMContentLoaded · prepareCanvas() 기반 무오류 60fps 엔진 -->
+  <!-- =================================================================== -->
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      'use strict';
+
+      function $(id) {
+        return document.getElementById(id);
+      }
+
+      /* ---------------------------------------------------------------
+       * 핵심 Canvas 준비 헬퍼 (숨겨진 탭 0x0 방지 & HiDPI 스케일 초기화)
+       * --------------------------------------------------------------- */
+      function prepareCanvas(canvas, fallbackW, fallbackH) {
+        if (!canvas) return null;
+        var ctx = canvas.getContext('2d');
+        if (!ctx) return null;
+        var parent = canvas.parentElement;
+        var compact = window.matchMedia('(max-width: 760px)').matches;
+        if (compact && !parent.dataset.canvasSized) {
+          parent.dataset.canvasSized = 'true';
+          parent.dataset.originalHeight = parent.style.height;
+          var zoom = document.createElement('button');
+          zoom.type = 'button'; zoom.className = 'canvas-zoom';
+          zoom.textContent = '도식 확대'; zoom.setAttribute('aria-pressed', 'false');
+          zoom.setAttribute('aria-label', '도식 확대: 원래 크기로 보고 가로로 이동');
+          parent.before(zoom);
+          zoom.addEventListener('click', function () {
+            var expanded = parent.dataset.zoomed !== 'true';
+            parent.dataset.zoomed = String(expanded);
+            zoom.textContent = expanded ? '도식 맞춤' : '도식 확대';
+            zoom.setAttribute('aria-pressed', String(expanded));
+            window.dispatchEvent(new Event('resize'));
+          });
+        }
+        if (!compact && parent.dataset.canvasSized) {
+          parent.style.height = parent.dataset.originalHeight;
+          parent.style.overflowX = '';
+        }
+        var availableW = parent && parent.clientWidth > 10 ? parent.clientWidth : fallbackW;
+        // 모바일은 설계 좌표를 보존해 비율 축소한다. 확대 시 글자를 원래 크기로 읽을 수 있다.
+        var w = compact ? Math.max(fallbackW, availableW) : availableW;
+        var h = compact ? fallbackH : ((parent && parent.clientHeight > 10) ? parent.clientHeight : fallbackH);
+        var displayW = compact && parent.dataset.zoomed === 'true' ? w : availableW;
+        var displayH = compact ? h * displayW / w : h;
+        if (compact) {
+          parent.style.height = (displayH + 2 * parseFloat(getComputedStyle(parent).borderTopWidth || 0)) + 'px';
+          parent.style.overflowX = 'auto';
+        }
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+        canvas.style.width = displayW + 'px';
+        canvas.style.height = displayH + 'px';
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+        return { ctx: ctx, w: w, h: h };
+      }
+
+      /* ---------------------------------------------------------------
+       * 1. 정적 데이터 (8항목 체크리스트 & 5문제 퀴즈)
+       * --------------------------------------------------------------- */
+      var CHK_STORAGE_KEY = 'ltsa_availability_capacity_ld_checklist_v1';
+
+      var CHK_ITEMS = [
+        '계약 가동률 산식에서 면책 사유(계통 정전·출력제어·불가항력·한도 내 PM)를 분모에서 제외하는 구조를 이해했다',
+        '다중 PCS 설비에서 시간 기반(TBA) 대비 부분 고장을 정밀 반영하는 에너지 기반(EBA) 가동률 차이를 파악했다',
+        '연간 예방정비(PM) 면책 한도(48h) 초과분과 예비품 대기 지연이 비면책 정지로 산입됨을 확인했다',
+        'Availability LD 요율(15%/1%p)과 연간 LD Cap(계약금의 25%) 산정 구조를 검증했다',
+        '초기 오버빌드(Overbuild) vs 중간 증설(Augmentation) vs LD 납부 3대 전략의 20년 NPV를 비교했다',
+        '연례 용량시험(ACT) 시 외기온도·휴지시간·C-rate 조건과 1ms SOE 기반 책임 귀속 판독 절차를 숙지했다',
+        '🛡️ [장비 보호] 신규 증설 랙 병렬 연결 전 전압·SoC 정합 및 프리차지 인터록으로 순환전류·열폭주를 차단한다',
+        '👷 [사람 안전] O&M 및 증설 작업 시 이중 LOTO · Arc-Flash PPE · HV 방전 검증으로 병행 안전을 확보한다'
+      ];
+
+      var QUIZ_DATA = [
+        {
+          q: 'Q1. LTSA 계약 가동률(Availability) 계산 시 계통 정전(Grid Outage) 등 "면책 사유(Excused Events)"의 올바른 수학적 처리 방식은?',
+          opts: [
+            '① 연간 총 시간(8,760h)에서 면책 시간(T_excused)을 제외한 유효 기간을 분모로 삼아, A = (8760 − T_exc − T_unexc) / (8760 − T_exc) 로 산정한다',
+            '② 면책 사유도 모두 OEM 귀책 비면책 고장으로 합산해 LD를 부과한다',
+            '③ 면책 시간이 발생하면 연간 총 시간을 10,000시간으로 늘린다',
+            '④ 면책 사유가 1시간이라도 발생하면 그 해 가동률을 무조건 100%로 처리한다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 면책 시간은 분모와 분자에서 모두 제외되므로 외부 계통 정전 등으로 인해 LTSA 수행사가 부당하게 LD를 물지 않도록 보호합니다.',
+          no: '❌ 오답입니다. 탭 1의 [3) 계통 정전·출력제어 다발] 프리셋과 하단 투명 수식 박스를 확인해 보세요!'
+        },
+        {
+          q: 'Q2. 10대의 PCS로 구성된 100MW BESS에서 1대의 PCS만 고장 나 90MW로 정상 운전 중일 때, 시간 기반(TBA)과 에너지 기반(EBA) 가동률의 차이는?',
+          opts: [
+            '① EBA는 부분 가용 출력(90%)을 반영해 가동률 저하가 10%만 반영되지만, 엄격한 TBA는 1대 고장 시간도 정지로 집계할 수 있어 대형 BESS에서는 EBA가 합리적이다',
+            '② TBA는 항상 EBA보다 2배 높게 계산된다',
+            '③ EBA는 배터리 용량(MWh)만 보고 PCS 고장은 전혀 반영하지 않는다',
+            '④ TBA와 EBA는 어떤 상황에서도 항상 완벽히 같은 숫자가 나온다'
+          ],
+          ans: 0,
+          ok: '✅ 정확합니다! 다중 PCS 병렬 구조에서는 1대 고장 시 나머지 90%가 정상 운전하므로 가용 에너지/출력 비중을 반영하는 EBA가 공정합니다.',
+          no: '❌ 오답입니다. 탭 1에서 [TBA]와 [EBA] 토글을 전환하며 정산 가동률 변화를 확인해 보세요!'
+        },
+        {
+          q: 'Q3. 20년 용량보증(400 MWh) 대응에서 초기 과설계(Overbuild) 대비 중간 증설(Augmentation) 전략의 경제적 장점과 리스크는?',
+          opts: [
+            '① 미래 배터리 단가 하락과 할인율(WACC) 효과로 20년 NPV 비용을 크게 줄일 수 있으나, 증설 시점의 신·구 랙 전압/SoC 정합 및 시공 리스크 관리가 필요하다',
+            '② 중간 증설은 초기 CAPEX가 오버빌드보다 2배 더 많이 든다',
+            '③ 초기 오버빌드를 하면 배터리 Calendar Aging(시간 열화)이 0%가 된다',
+            '④ 증설을 전혀 하지 않고 매년 Capacity LD를 내는 것이 항상 가장 저렴하다'
+          ],
+          ans: 0,
+          ok: '✅ 완벽합니다! 중간 증설(Augmentation)은 단가 하락과 NPV 할인 효과로 비용을 절감하지만, 신·구 랙 정합과 현장 안전 시공이 핵심입니다.',
+          no: '❌ 오답입니다. 탭 2의 3대 전략 NPV 비교 차트(Canvas 2)를 확인해 보세요!'
+        },
+        {
+          q: 'Q4. LTSA 계약서에서 "연간 LD Cap(예: 연간 계약금의 25%)"과 "계획 예방정비(PM) 면책 한도(예: 연 48h)"의 계약적 의미로 옳은 것은?',
+          opts: [
+            '① LD Cap은 LTSA 수행사의 연간 최대 배상 한도를 제한해 사업 지속성을 보장하고, PM 한도는 48h 초과 정비 시간을 비면책으로 차감해 정비 효율화를 유도한다',
+            '② LD Cap은 발주처가 수행사에게 주는 보너스 상한선이다',
+            '③ PM 면책 한도가 48h이면 150시간 동안 예방정비를 해도 모두 면책된다',
+            '④ LD Cap에 도달하면 수행사는 즉시 설비 유지보수 의무를 면제받는다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! LD Cap은 수행사의 파산 리스크를 관리하고, PM 면책 한도는 과도한 계획 정지를 방지하는 균형 장치입니다.',
+          no: '❌ 오답입니다. 탭 1의 [4) 예방정비 초과 & BMS 통신두절] 프리셋을 눌러 PM 초과분과 LD Cap 동작을 확인해 보세요!'
+        },
+        {
+          q: 'Q5. BESS O&M 유지보수 및 배터리 증설(Augmentation) 시 "장비 보호와 사람의 안전을 병행하여 보호"하기 위한 필수 조치는?',
+          opts: [
+            '① 신규·기존 랙 병렬 연결 전 전압·SoC 정합 및 프리차지 인터록(장비 보호)과 이중 LOTO·Arc-Flash PPE·HV 방전 검증(사람 안전)을 병행 이행한다',
+            '② 증설 공기를 줄이기 위해 기존 랙이 활선 운전 중인 상태에서 신규 랙을 바로 병렬 연결한다',
+            '③ 프리차지 인터록만 있으면 작업자 LOTO와 절연 보호구는 생략한다',
+            '④ 1500V DC 링크는 차단기를 열면 즉시 0V가 되므로 방전 검증이 불필요하다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 신·구 랙 정합·프리차지(장비 보호)와 이중 LOTO·Arc-Flash PPE·HV 방전 검증(사람 안전)의 병행이 무사고 O&M의 핵심입니다.',
+          no: '❌ 오답입니다. 탭 3의 [🛡️ 병행 안전 원칙] 카드를 다시 확인해 보세요!'
+        }
+      ];
+
+      /* ---------------------------------------------------------------
+       * 2. 전역 시뮬레이션 상태
+       * --------------------------------------------------------------- */
+      function loadChecklist() {
+        try {
+          var raw = localStorage.getItem(CHK_STORAGE_KEY);
+          if (raw) {
+            var arr = JSON.parse(raw);
+            if (Array.isArray(arr) && arr.length === 8) return arr;
+          }
+        } catch (e) {}
+        return [false, false, false, false, false, false, false, false];
+      }
+
+      function saveChecklist(arr) {
+        try { localStorage.setItem(CHK_STORAGE_KEY, JSON.stringify(arr)); } catch (e) {}
+      }
+
+      var state = {
+        activeTab: 'tab1',
+        lastTs: 0,
+        simTime: 0,
+
+        // Tab 1: Availability & LD
+        t1Eval: 'TBA',     // 'TBA' | 'EBA'
+        t1ExcOn: true,
+        t1Unp: 90,         // Unplanned outage h
+        t1Spr: 30,         // Spare parts delay h
+        t1Pm: 48,          // Scheduled PM h (48h cap)
+        t1Grid: 120,       // Grid / Curtailment h
+        t1Fm: 24,          // Force Majeure h
+        t1Guar: 97.5,      // Guaranteed %
+        t1FeeK: 800,       // $k/yr
+        t1Rate: 15,        // % of fee per 1%p
+
+        // Tab 2: Capacity Warranty & Augmentation
+        t2BolPct: 115,     // 105..135 %
+        t2Cyc: 1.0,        // 0.5..2.0 /day
+        t2Temp: 25,        // 20..35 C
+        t2AugOn: true,
+        t2AugYr: 9,        // 4..15
+        t2AugYr2: 0,       // optional 2nd augmentation (Year 13 in preset 2)
+        t2AugPct: 22,      // 10..40 %
+        t2LdUnit: 30,      // $/kWh-yr
+        t2DecPct: 4.0,     // %/yr
+
+        // Tab 3: Drills & 1ms Audit Log
+        t3Drill: 'best_ltsa',
+        soe: [],
+        soeFilter: 'ALL',
+
+        // Tab 4: Checklist & Quiz
+        chk: loadChecklist(),
+        quiz: [null, null, null, null, null]
+      };
+
+      /* ---------------------------------------------------------------
+       * 3. 1ms 정산·SOE 감사 로그 & 토스트
+       * --------------------------------------------------------------- */
+      function formatTs1ms() {
+        var d = new Date();
+        var p2 = function (n) { return String(n).padStart(2, '0'); };
+        var p3 = function (n) { return String(n).padStart(3, '0'); };
+        return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' +
+          p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds()) + '.' + p3(d.getMilliseconds());
+      }
+
+      function renderSoeTable() {
+        var tbody = $('t3SoeBody');
+        if (!tbody) return;
+        var rows = state.soe.filter(function (r) {
+          return state.soeFilter === 'ALL' || r.cat === state.soeFilter;
+        });
+        tbody.innerHTML = rows.map(function (r) {
+          return '<tr><td>' + r.ts + '</td><td><span class="sev-pill sev-' + r.cat + '">' + r.cat + '</span></td><td><strong>' + r.mod + '</strong></td><td>' + r.msg + '</td></tr>';
+        }).join('');
+      }
+
+      function pushSoe(cat, mod, msg) {
+        state.soe.unshift({ ts: formatTs1ms(), cat: cat, mod: mod, msg: msg });
+        if (state.soe.length > 60) state.soe.pop();
+        renderSoeTable();
+      }
+
+      function showToast(msg) {
+        $('toastMsg').textContent = msg;
+        $('toastBar').classList.add('show');
+      }
+
+      /* ---------------------------------------------------------------
+       * 4. TAB 1: 계약 가동률(Availability) & 면책 정산 엔진
+       * --------------------------------------------------------------- */
+      function calcTab1() {
+        var Ttot = 8760;
+        var pmExc = Math.min(48, state.t1Pm);
+        var pmOver = Math.max(0, state.t1Pm - 48);
+
+        var tExcRaw = state.t1Grid + state.t1Fm + pmExc;
+        var tExc = state.t1ExcOn ? tExcRaw : 0;
+
+        // EBA reflects partial capacity impact (e.g., partial PCS outage ~ 0.65x equivalent full-plant hours)
+        var ebaFactor = state.t1Eval === 'EBA' ? 0.65 : 1.0;
+        var tUnexcBase = (state.t1Unp + state.t1Spr) * ebaFactor + pmOver;
+        var tUnexc = state.t1ExcOn ? tUnexcBase : (tUnexcBase + tExcRaw);
+
+        var tDownTotal = state.t1Unp + state.t1Spr + state.t1Pm + state.t1Grid + state.t1Fm;
+        var aRaw = Math.max(0, ((Ttot - tDownTotal) / Ttot) * 100);
+        var denom = Math.max(1, Ttot - tExc);
+        var aContract = Math.max(0, Math.min(100, ((denom - tUnexc) / denom) * 100));
+
+        var shortfall = Math.max(0, state.t1Guar - aContract);
+        var feeUsd = state.t1FeeK * 1000;
+        var rawLd = feeUsd * (state.t1Rate / 100) * shortfall;
+        var ldCap = feeUsd * 0.25;
+        var finalLd = Math.min(ldCap, rawLd);
+        var capHit = rawLd > ldCap && ldCap > 0;
+        var pass = shortfall <= 0.001;
+
+        return {
+          Ttot: Ttot, pmExc: pmExc, pmOver: pmOver, tExc: tExc, tUnexc: tUnexc,
+          aRaw: aRaw, aContract: aContract, shortfall: shortfall,
+          rawLd: rawLd, ldCap: ldCap, finalLd: finalLd, capHit: capHit, pass: pass
+        };
+      }
+
+      function updateTab1UI() {
+        var m = calcTab1();
+        $('t1ValUnp').textContent = state.t1Unp + ' h';
+        $('t1ValSpr').textContent = state.t1Spr + ' h';
+        $('t1ValPm').textContent = state.t1Pm + ' h (초과 ' + m.pmOver + 'h)';
+        $('t1ValGrid').textContent = state.t1Grid + ' h';
+        $('t1ValFm').textContent = state.t1Fm + ' h';
+        $('t1ValGuar').textContent = state.t1Guar.toFixed(1) + ' %';
+        $('t1ValFee').textContent = '$' + state.t1FeeK.toLocaleString() + ' k/yr';
+        $('t1ValRate').textContent = state.t1Rate + ' % / 1%p';
+
+        $('t1KpiRaw').textContent = m.aRaw.toFixed(2) + ' %';
+        $('t1KpiCon').textContent = m.aContract.toFixed(2) + ' % ' + (m.pass ? '✅ PASS' : '🚨 FAIL');
+        $('t1KpiCon').style.color = m.pass ? 'var(--safe)' : 'var(--danger)';
+        $('t1KpiEvalSub').textContent = state.t1Eval + (state.t1Eval === 'EBA' ? ' (에너지 부분가용 반영)' : ' (시간 기반)');
+
+        $('t1KpiShort').textContent = m.shortfall.toFixed(2) + ' %p';
+        $('t1KpiShort').style.color = m.pass ? 'var(--safe)' : 'var(--danger)';
+        $('t1KpiGuarSub').textContent = '보증 기준 ' + state.t1Guar.toFixed(2) + '% 대비';
+
+        $('t1KpiLd').textContent = '$' + Math.round(m.finalLd).toLocaleString() + (m.capHit ? ' (CAP!)' : '');
+        $('t1KpiLd').style.color = m.finalLd > 0 ? 'var(--danger)' : 'var(--safe)';
+        $('t1KpiCapSub').textContent = '연간 LD 상한(25%): $' + Math.round(m.ldCap).toLocaleString();
+
+        var bCls = m.pass ? 'badge-ok' : 'badge-err';
+        $('t1TopBadge').textContent = (m.pass ? '✅ PASS ' : '🚨 FAIL ') + '(' + m.aContract.toFixed(2) + '% vs ' + state.t1Guar.toFixed(1) + '% · LD $' + Math.round(m.finalLd).toLocaleString() + ')';
+        $('t1TopBadge').className = 'badge mono ' + bCls;
+        $('t1TlTag').textContent = '비면책 ' + m.tUnexc.toFixed(0) + 'h / 면책 ' + m.tExc.toFixed(0) + 'h';
+        $('t1TlTag').className = 'badge mono ' + bCls;
+        $('t1MoTag').textContent = '연평균 ' + m.aContract.toFixed(2) + '%';
+
+        $('hdrAvailPill').textContent = '● 계약 가동률 ' + m.aContract.toFixed(2) + '% (' + (m.pass ? 'PASS' : 'FAIL') + ')';
+        $('hdrAvailPill').className = 'pill-live mono ' + (m.pass ? '' : 'err');
+
+        $('t1FormulaBox').innerHTML =
+          '<strong>🧮 단계별 계약 가동률 &amp; Availability LD 산출 (' + state.t1Eval + ' · 면책 ' + (state.t1ExcOn ? 'ON' : 'OFF') + '):</strong><br/>' +
+          '• <strong>① 면책 시간 (T_excused):</strong> 계통(' + state.t1Grid + 'h) + 불가항력(' + state.t1Fm + 'h) + 한도내 PM(' + m.pmExc + 'h) = <strong>' + m.tExc.toFixed(0) + ' h</strong><br/>' +
+          '• <strong>② 비면책 시간 (T_unexcused):</strong> (고장 ' + state.t1Unp + 'h + 예비품 ' + state.t1Spr + 'h)' + (state.t1Eval === 'EBA' ? '×0.65(EBA)' : '') + ' + PM초과(' + m.pmOver + 'h) = <strong>' + m.tUnexc.toFixed(1) + ' h</strong><br/>' +
+          '• <strong>③ 계약 가동률:</strong> A_contract = (8,760 − ' + m.tExc.toFixed(0) + ' − ' + m.tUnexc.toFixed(1) + ') / (8,760 − ' + m.tExc.toFixed(0) + ') = <strong>' + m.aContract.toFixed(2) + '%</strong> (Raw: ' + m.aRaw.toFixed(2) + '%)<br/>' +
+          '• <strong>④ LD 정산:</strong> Shortfall ' + m.shortfall.toFixed(2) + '%p × $' + state.t1FeeK + 'k × ' + state.t1Rate + '% = Raw <strong>$' + Math.round(m.rawLd).toLocaleString() + '</strong> → Cap($' + Math.round(m.ldCap).toLocaleString() + ') 적용 = <strong>$' + Math.round(m.finalLd).toLocaleString() + '</strong>';
+
+        drawAvailMonthly(m);
+      }
+
+      function renderAvailTimeline() {
+        var m = calcTab1();
+        var p = prepareCanvas($('availTimelineCanvas'), 580, 240);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+
+        var pad = { l: 24, r: 24, t: 42, b: 44 };
+        var pw = w - pad.l - pad.r;
+        var barY = 74, barH = 54;
+
+        var tNorm = Math.max(0, 8760 - m.tExc - m.tUnexc);
+        var wNorm = (tNorm / 8760) * pw;
+        var wExc  = (m.tExc / 8760) * pw;
+        var wUnex = Math.max(0, pw - wNorm - wExc);
+
+        // Stacked Horizontal 8,760h Bar
+        ctx.fillStyle = '#059669'; ctx.fillRect(pad.l, barY, wNorm, barH);
+        ctx.fillStyle = '#0284c7'; ctx.fillRect(pad.l + wNorm, barY, wExc, barH);
+        ctx.fillStyle = '#dc2626'; ctx.fillRect(pad.l + wNorm + wExc, barY, wUnex, barH);
+        ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1.6; ctx.strokeRect(pad.l, barY, pw, barH);
+
+        // Animated progress scanner pulse
+        var sx = pad.l + ((state.simTime * 0.22) % 1) * pw;
+        ctx.strokeStyle = 'rgba(253, 224, 71, 0.7)'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(sx, barY - 6); ctx.lineTo(sx, barY + barH + 6); ctx.stroke();
+
+        // Guaranteed Availability Threshold Marker (scaled to effective denominator)
+        var xGuar = pad.l + (state.t1Guar / 100) * pw;
+        ctx.save(); ctx.strokeStyle = '#fde047'; ctx.lineWidth = 2; ctx.setLineDash([5, 3]);
+        ctx.beginPath(); ctx.moveTo(xGuar, barY - 18); ctx.lineTo(xGuar, barY + barH + 18); ctx.stroke(); ctx.restore();
+        ctx.fillStyle = '#fde047'; ctx.font = '900 9.5px ui-monospace, monospace'; ctx.textAlign = 'right';
+        ctx.fillText('보증선 ' + state.t1Guar.toFixed(1) + '%', xGuar - 4, barY - 22);
+
+        // Labels below bar
+        var ly = barY + barH + 34;
+        [ ['#059669', '정상 가동: ' + Math.round(tNorm).toLocaleString() + 'h'],
+          ['#0284c7', '면책 정지: ' + Math.round(m.tExc) + 'h'],
+          ['#dc2626', '비면책 정지: ' + m.tUnexc.toFixed(0) + 'h']
+        ].forEach(function (lg, idx) {
+          var lx = pad.l + idx * (pw / 3);
+          ctx.fillStyle = lg[0]; ctx.fillRect(lx, ly - 9, 10, 10);
+          ctx.fillStyle = '#e2e8f0'; ctx.font = '800 9.5px sans-serif'; ctx.textAlign = 'left';
+          ctx.fillText(lg[1], lx + 14, ly);
+        });
+
+        ctx.fillStyle = '#ffffff'; ctx.font = '900 10px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('연간 8,760시간 가동률 워터폴 (계약 정산: ' + m.aContract.toFixed(2) + '%)', pad.l, 22);
+      }
+
+      function drawAvailMonthly(m) {
+        var p = prepareCanvas($('availMonthlyCanvas'), 580, 240);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var pad = { l: 44, r: 16, t: 28, b: 30 };
+        var pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+        var minY = 90, maxY = 100;
+        var yOf = function (v) { return pad.t + (1 - Math.max(0, Math.min(1, (v - minY) / (maxY - minY)))) * ph; };
+
+        // Deterministic seasonal monthly variance around m.aContract
+        var offsets = [0.6, 0.8, 0.5, 0.3, -0.4, -0.9, -1.6, -1.1, 0.2, 0.6, 0.5, 0.5];
+        var bw = (pw / 12) * 0.62;
+
+        offsets.forEach(function (off, i) {
+          var val = Math.max(90.5, Math.min(99.9, m.aContract + off * (100 - m.aContract) * 0.45));
+          var cx = pad.l + (pw / 12) * (i + 0.5);
+          var y = yOf(val);
+          ctx.fillStyle = val < state.t1Guar ? '#dc2626' : '#38bdf8';
+          ctx.fillRect(cx - bw / 2, y, bw, h - pad.b - y);
+          ctx.fillStyle = '#94a3b8'; ctx.font = '800 8.5px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText((i + 1) + '월', cx, h - 10);
+        });
+
+        // Guaranteed Line (amber dashed) & Annual Avg (emerald solid)
+        var yG = yOf(state.t1Guar);
+        ctx.save(); ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 1.8; ctx.setLineDash([5, 4]);
+        ctx.beginPath(); ctx.moveTo(pad.l, yG); ctx.lineTo(w - pad.r, yG); ctx.stroke(); ctx.restore();
+
+        var yAvg = yOf(m.aContract);
+        ctx.strokeStyle = '#10b981'; ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.moveTo(pad.l, yAvg); ctx.lineTo(w - pad.r, yAvg); ctx.stroke();
+
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 8.5px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('주황점선: 보증 ' + state.t1Guar.toFixed(1) + '% | 초록실선: 연평균 ' + m.aContract.toFixed(2) + '% | 빨강막대: 월별 미달', pad.l, 16);
+      }
+
+      /* ---------------------------------------------------------------
+       * 5. TAB 2: 용량보증(Capacity Warranty) · SOH & 증설(Augmentation)
+       * --------------------------------------------------------------- */
+      function simCapacityStrategy(bolPct, augOn, augYr, augPct, augYr2) {
+        var target = 400; // MWh
+        var bolMwh = target * (bolPct / 100);
+        var wacc = 0.07;
+        var boLUnit = 160; // $/kWh
+
+        // Temperature factor for Calendar Aging (Arrhenius approx: +6% per °C above 25°C)
+        var tempFactor = 1.0 + (state.t2Temp - 25) * 0.045;
+        var calRateYr = 0.011 * tempFactor; // ~1.1%/yr at 25°C
+        var cycRateYr = 0.013 * state.t2Cyc; // ~1.3%/yr at 1 cycle/day
+
+        var cap = bolMwh;
+        var caps = [cap];
+        var ldNpv = 0;
+        var shortYears = 0;
+
+        for (var yr = 1; yr <= 20; yr++) {
+          // Non-linear slight deceleration with sqrt-like blend
+          var deg = (calRateYr + cycRateYr) * (yr <= 3 ? 1.15 : 0.92);
+          cap = Math.max(120, cap * (1 - deg));
+
+          if (augOn && yr === augYr) {
+            cap += target * (augPct / 100);
+          }
+          if (augOn && augYr2 > 0 && yr === augYr2) {
+            cap += target * (augPct / 100);
+          }
+
+          caps.push(cap);
+          if (cap < target) {
+            shortYears++;
+            var shortKwh = (target - cap) * 1000;
+            var yrLd = shortKwh * state.t2LdUnit;
+            ldNpv += yrLd / Math.pow(1 + wacc, yr);
+          }
+        }
+
+        // Overbuild CAPEX above 100% (400 MWh)
+        var overMwh = Math.max(0, bolMwh - target);
+        var overCapex = overMwh * 1000 * boLUnit;
+
+        // Augmentation CAPEX NPV
+        var augCapexNpv = 0;
+        var augUnitYr = boLUnit * Math.pow(1 - state.t2DecPct / 100, augYr);
+        if (augOn) {
+          var add1 = (target * (augPct / 100)) * 1000 * augUnitYr;
+          augCapexNpv += add1 / Math.pow(1 + wacc, augYr);
+          if (augYr2 > 0) {
+            var augUnitYr2 = boLUnit * Math.pow(1 - state.t2DecPct / 100, augYr2);
+            var add2 = (target * (augPct / 100)) * 1000 * augUnitYr2;
+            augCapexNpv += add2 / Math.pow(1 + wacc, augYr2);
+          }
+        }
+
+        return {
+          caps: caps, eolMwh: caps[20], shortYears: shortYears, augUnitYr: augUnitYr,
+          overM: overCapex / 1e6, augM: augCapexNpv / 1e6, ldM: ldNpv / 1e6,
+          totM: (overCapex + augCapexNpv + ldNpv) / 1e6
+        };
+      }
+
+      function updateTab2UI() {
+        $('t2ValBol').textContent = state.t2BolPct + '% (' + Math.round(400 * state.t2BolPct / 100) + ' MWh)';
+        $('t2ValCyc').textContent = state.t2Cyc.toFixed(1) + ' /day';
+        $('t2ValTemp').textContent = state.t2Temp + ' °C';
+        $('t2ValYr').textContent = 'Year ' + state.t2AugYr + (state.t2AugYr2 > 0 ? (' & ' + state.t2AugYr2) : '');
+        $('t2ValAdd').textContent = state.t2AugPct + '% (' + Math.round(400 * state.t2AugPct / 100) + ' MWh)';
+        $('t2ValLd').textContent = '$' + state.t2LdUnit + ' /kWh-yr';
+        $('t2ValDec').textContent = state.t2DecPct.toFixed(1) + ' %/yr';
+
+        $('t2CardYr').classList.toggle('disabled', !state.t2AugOn);
+        $('t2CardAdd').classList.toggle('disabled', !state.t2AugOn);
+
+        var cur = simCapacityStrategy(state.t2BolPct, state.t2AugOn, state.t2AugYr, state.t2AugPct, state.t2AugYr2);
+        var refOver = simCapacityStrategy(135, false, 9, 0, 0);
+        var refNoAug = simCapacityStrategy(110, false, 9, 0, 0);
+
+        $('t2KpiEol').textContent = cur.eolMwh.toFixed(1) + ' MWh';
+        $('t2KpiEol').style.color = cur.eolMwh >= 400 ? 'var(--safe)' : 'var(--danger)';
+        $('t2KpiLd').textContent = '$' + cur.ldM.toFixed(2) + ' M';
+        $('t2KpiLd').style.color = cur.ldM > 0.1 ? 'var(--danger)' : 'var(--safe)';
+        $('t2KpiLdSub').textContent = '보증 미달 연도: ' + cur.shortYears + '년';
+        $('t2KpiCap').textContent = '$' + (cur.overM + cur.augM).toFixed(2) + ' M';
+        $('t2KpiAugSub').textContent = state.t2AugOn ? ('Year ' + state.t2AugYr + ' 단가 $' + cur.augUnitYr.toFixed(0) + '/kWh') : '증설 미시행 (초기 과설계만)';
+        $('t2KpiTot').textContent = '$' + cur.totM.toFixed(2) + ' M';
+
+        var isBest = cur.totM <= refOver.totM && cur.totM <= refNoAug.totM;
+        $('t2KpiOptSub').textContent = isBest ? '🏆 3대 전략 중 최저비용 우승!' : '⚠️ 전략 재최적화 권장';
+        $('t2TopBadge').textContent = (cur.shortYears === 0 ? '✅ ' : '🚨 ') + '20년차 EoL ' + cur.eolMwh.toFixed(0) + ' MWh · 누적 LD $' + cur.ldM.toFixed(2) + 'M';
+        $('t2TopBadge').className = 'badge mono ' + (cur.shortYears === 0 ? 'badge-ok' : 'badge-err');
+        $('t2CurveTag').textContent = state.t2AugOn ? ('Year ' + state.t2AugYr + ' 증설 (+' + Math.round(400 * state.t2AugPct / 100) + ' MWh)') : '무증설 운전';
+
+        $('hdrCapPill').textContent = '● 20년 EoL ' + cur.eolMwh.toFixed(0) + ' MWh';
+        $('hdrCapPill').className = 'pill-live mono ' + (cur.eolMwh >= 400 ? '' : 'err');
+
+        $('t2FormulaBox').innerHTML =
+          '<strong>🧮 SOH 열화 모델 &amp; 증설 NPV 계산:</strong><br/>' +
+          '• <strong>연간 열화율:</strong> Calendar(1.1% × 온도계수 ' + (1 + (state.t2Temp - 25) * 0.045).toFixed(2) + ') + Cycle(1.3% × ' + state.t2Cyc.toFixed(1) + 'cyc/day)<br/>' +
+          '• <strong>증설 미래단가 (Year ' + state.t2AugYr + '):</strong> $160 × (1 − ' + state.t2DecPct.toFixed(1) + '%)^' + state.t2AugYr + ' = <strong>$' + cur.augUnitYr.toFixed(1) + '/kWh</strong> → WACC 7% 할인 NPV = <strong>$' + cur.augM.toFixed(2) + 'M</strong><br/>' +
+          '• <strong>총 보증 대응비용 NPV:</strong> 초기과설계($' + cur.overM.toFixed(2) + 'M) + 증설($' + cur.augM.toFixed(2) + 'M) + 누적 LD($' + cur.ldM.toFixed(2) + 'M) = <strong>$' + cur.totM.toFixed(2) + 'M</strong>';
+
+        drawCapCurve(cur);
+        drawAugCost(refOver, cur, refNoAug);
+      }
+
+      function drawCapCurve(cur) {
+        var p = prepareCanvas($('capCurveCanvas'), 580, 240);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var pad = { l: 48, r: 16, t: 26, b: 30 };
+        var pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+        var xOfY = function (yr) { return pad.l + (yr / 20) * pw; };
+        var yOfM = function (mwh) { return pad.t + (1 - Math.max(0, Math.min(1, (mwh - 220) / 360))) * ph; };
+
+        var y400 = yOfM(400);
+        // Red Shading where capacity drops below 400 MWh warranty line!
+        ctx.fillStyle = 'rgba(220, 38, 38, 0.25)';
+        ctx.beginPath();
+        for (var yr = 0; yr <= 20; yr++) {
+          var v = cur.caps[yr];
+          var px = xOfY(yr), py = yOfM(Math.min(400, v));
+          if (yr === 0) ctx.moveTo(px, y400);
+          ctx.lineTo(px, py);
+        }
+        ctx.lineTo(xOfY(20), y400); ctx.closePath(); ctx.fill();
+
+        // 400 MWh Guaranteed Line (amber dashed)
+        ctx.save(); ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 1.8; ctx.setLineDash([5, 4]);
+        ctx.beginPath(); ctx.moveTo(pad.l, y400); ctx.lineTo(w - pad.r, y400); ctx.stroke(); ctx.restore();
+        ctx.fillStyle = '#fde047'; ctx.font = '800 8.5px ui-monospace, monospace'; ctx.textAlign = 'right';
+        ctx.fillText('보증 용량 400 MWh', w - pad.r - 4, y400 - 4);
+
+        // Capacity Curve (cyan solid)
+        ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.8; ctx.beginPath();
+        cur.caps.forEach(function (v, yr) {
+          var px = xOfY(yr), py = yOfM(v);
+          if (yr === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        });
+        ctx.stroke();
+
+        // Augmentation Jump Marker
+        if (state.t2AugOn) {
+          var ax = xOfY(state.t2AugYr);
+          ctx.fillStyle = '#10b981'; ctx.beginPath(); ctx.arc(ax, yOfM(cur.caps[state.t2AugYr]), 5.5, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#6ee7b7'; ctx.font = '900 8.5px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText('⬆️ 증설 Y' + state.t2AugYr, ax, yOfM(cur.caps[state.t2AugYr]) - 8);
+        }
+
+        [0, 5, 10, 15, 20].forEach(function (yr) {
+          ctx.fillStyle = '#94a3b8'; ctx.font = '800 8.5px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText('Y' + yr, xOfY(yr), h - 9);
+        });
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 8.5px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('파랑: 가용용량(MWh) | 빨강음영: 보증 미달(LD 발생 구간)', pad.l, 15);
+      }
+
+      function drawAugCost(refOver, cur, refNoAug) {
+        var p = prepareCanvas($('augCostCanvas'), 580, 240);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var pad = { l: 48, r: 16, t: 30, b: 34 };
+        var pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+
+        var items = [
+          { lbl: '① 초기 Overbuild', m: refOver },
+          { lbl: '② 현재 증설 전략', m: cur },
+          { lbl: '③ 무증설 LD 납부', m: refNoAug }
+        ];
+        var maxV = Math.max(18, Math.max.apply(null, items.map(function (it) { return it.m.totM; })) * 1.18);
+        var bw = Math.min(68, (pw / 3) * 0.52);
+
+        items.forEach(function (it, i) {
+          var cx = pad.l + (pw / 3) * (i + 0.5);
+          var y0 = h - pad.b;
+          var hOver = (it.m.overM / maxV) * ph;
+          var hAug  = (it.m.augM / maxV) * ph;
+          var hLd   = (it.m.ldM / maxV) * ph;
+
+          ctx.fillStyle = '#38bdf8'; ctx.fillRect(cx - bw / 2, y0 - hOver, bw, hOver);
+          ctx.fillStyle = '#10b981'; ctx.fillRect(cx - bw / 2, y0 - hOver - hAug, bw, hAug);
+          ctx.fillStyle = '#ef4444'; ctx.fillRect(cx - bw / 2, y0 - hOver - hAug - hLd, bw, hLd);
+
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 9.5px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText('$' + it.m.totM.toFixed(1) + 'M', cx, y0 - hOver - hAug - hLd - 5);
+          ctx.fillStyle = i === 1 ? '#fde047' : '#cbd5e1'; ctx.font = (i === 1 ? '900 ' : '800 ') + '9px sans-serif';
+          ctx.fillText(it.lbl, cx, h - 10);
+        });
+
+        [['#38bdf8', '초기과설계'], ['#10b981', '증설NPV'], ['#ef4444', '누적LD NPV']].forEach(function (lg, idx) {
+          var lx = pad.l + idx * 105;
+          ctx.fillStyle = lg[0]; ctx.fillRect(lx, 10, 10, 10);
+          ctx.fillStyle = '#e2e8f0'; ctx.font = '800 8.5px sans-serif'; ctx.textAlign = 'left';
+          ctx.fillText(lg[1], lx + 14, 19);
+        });
+      }
+
+      /* ---------------------------------------------------------------
+       * 6. TAB 3: LTSA 현장 분쟁 드릴 60fps 사이트 미믹도
+       * --------------------------------------------------------------- */
+      function renderTab3Mimic() {
+        var p = prepareCanvas($('ltsaDrillCanvas'), 960, 300);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var d = state.t3Drill;
+
+        var splitX = w * 0.68;
+        ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(splitX, 14); ctx.lineTo(splitX, h - 14); ctx.stroke();
+
+        // --- Left: BESS Site Mimic ---
+        var yTop = 82, yBot = 208;
+        var xs = [splitX * 0.16, splitX * 0.48, splitX * 0.80];
+
+        ctx.strokeStyle = d === 'grid_dip' ? '#f59e0b' : '#38bdf8'; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(xs[0] + 54, yTop); ctx.lineTo(xs[2] - 54, yTop); ctx.stroke();
+
+        function drawBox(cx, cy, t1, t2, col, fill) {
+          ctx.fillStyle = fill || '#1e293b'; ctx.strokeStyle = col; ctx.lineWidth = 2.2;
+          ctx.fillRect(cx - 60, cy - 30, 120, 60); ctx.strokeRect(cx - 60, cy - 30, 120, 60);
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 9.5px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(t1, cx, cy - 5);
+          ctx.fillStyle = col; ctx.font = '900 8.8px ui-monospace, monospace';
+          ctx.fillText(t2, cx, cy + 14);
+        }
+
+        drawBox(xs[0], yTop, '🔋 배터리 랙 A/B', d === 'cap_test' ? '외기 34°C 시험!' : '신규 증설 정합 OK', d === 'cap_test' ? '#f59e0b' : '#10b981');
+        drawBox(xs[1], yTop, '⚡ PCS 인버터', d === 'spare14' ? 'IGBT 고장 (14일!)' : '정상 운전', d === 'spare14' ? '#ef4444' : '#38bdf8', d === 'spare14' ? '#7f1d1d' : '#1e293b');
+        drawBox(xs[2], yTop, '🌐 계통 연계 POI', d === 'grid_dip' ? '⚡ 계통 Dip 발생!' : '154kV 정상', d === 'grid_dip' ? '#f59e0b' : '#10b981');
+
+        drawBox(xs[0], yBot, '📦 현장 예비품 창고', d === 'spare14' ? '🚨 IGBT 재고 0!' : '핵심 예비품 비치', d === 'spare14' ? '#ef4444' : '#10b981');
+        drawBox(xs[1], yBot, '🖥️ SCADA / 1ms SOE', d === 'grid_dip' ? '외부 귀책 입증!' : 'CBM 상시 감시', '#38bdf8');
+        drawBox(xs[2], yBot, '❄️ HVAC 냉각설비', d === 'cap_test' ? '고온 디레이팅' : '25°C 정상 제어', d === 'cap_test' ? '#f59e0b' : '#10b981');
+
+        // Animated status pulse
+        var u = (state.simTime * 0.9) % 1;
+        ctx.fillStyle = d === 'spare14' ? '#ef4444' : '#6ee7b7';
+        ctx.beginPath(); ctx.arc(xs[0] + 54 + u * (xs[2] - xs[0] - 108), yTop, 5, 0, Math.PI * 2); ctx.fill();
+
+        // --- Right: SLA Timers & Liability Allocation Gauge ---
+        var rx = splitX + 20, rw = w - rx - 20;
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '900 10.5px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('⏱️ LTSA SLA 대응 타이머', rx, 32);
+
+        var slas = [
+          { lbl: '원격 대응 (목표 4h)', val: d === 'spare14' ? '2.5 h (OK)' : '0.8 h (OK)', frac: d === 'spare14' ? 0.62 : 0.2, col: '#10b981' },
+          { lbl: '현장 출동 (목표 24h)', val: d === 'spare14' ? '18 h (OK)' : '4.0 h (OK)', frac: d === 'spare14' ? 0.75 : 0.17, col: '#38bdf8' },
+          { lbl: '최종 복구 (목표 72h)', val: d === 'spare14' ? '🚨 336h (위반!)' : '3.5 h (OK)', frac: d === 'spare14' ? 1.0 : 0.08, col: d === 'spare14' ? '#ef4444' : '#10b981' }
+        ];
+        slas.forEach(function (s, idx) {
+          var sy = 54 + idx * 46;
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '800 9px sans-serif'; ctx.textAlign = 'left';
+          ctx.fillText(s.lbl, rx, sy);
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 9px ui-monospace, monospace'; ctx.textAlign = 'right';
+          ctx.fillText(s.val, rx + rw, sy);
+          ctx.fillStyle = '#1e293b'; ctx.fillRect(rx, sy + 7, rw, 12);
+          ctx.fillStyle = s.col; ctx.fillRect(rx, sy + 7, rw * s.frac, 12);
+        });
+
+        // Liability Gauge (Owner Excused vs OEM/LTSA Unexcused)
+        var ly = 212;
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '900 10px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('⚖️ 계약 책임 귀속 판정', rx, ly);
+        var oemPct = d === 'spare14' ? 100 : (d === 'grid_dip' ? 0 : (d === 'cap_test' ? 50 : 0));
+        ctx.fillStyle = '#0284c7'; ctx.fillRect(rx, ly + 12, rw * ((100 - oemPct) / 100), 22);
+        ctx.fillStyle = '#dc2626'; ctx.fillRect(rx + rw * ((100 - oemPct) / 100), ly + 12, rw * (oemPct / 100), 22);
+        ctx.fillStyle = '#ffffff'; ctx.font = '900 9px ui-monospace, monospace'; ctx.textAlign = 'center';
+        ctx.fillText(d === 'spare14' ? 'OEM/LTSA 비면책 100% (LD)' : (d === 'grid_dip' ? '외부 계통 면책 100% (LD $0)' : (d === 'cap_test' ? '조건 미준수 → 재시험 협의' : '무사고 정상 운영 (LD $0)')), rx + rw / 2, ly + 27);
+      }
+
+      /* ---------------------------------------------------------------
+       * 7. TAB 4: 체크리스트 & 5문제 퀴즈 + CSV 내보내기
+       * --------------------------------------------------------------- */
+      function renderChecklist() {
+        $('t4ChkGrid').innerHTML = CHK_ITEMS.map(function (t, i) {
+          var on = state.chk[i];
+          return '<label class="chk-item ' + (on ? 'done' : '') + '"><input type="checkbox" data-chk="' + i + '"' + (on ? ' checked' : '') + ' /><span>' + t + '</span></label>';
+        }).join('');
+        $('t4ChkGrid').querySelectorAll('input').forEach(function (cb) {
+          cb.addEventListener('change', function () {
+            state.chk[Number(cb.dataset.chk)] = cb.checked;
+            saveChecklist(state.chk);
+            renderChecklist();
+          });
+        });
+        var done = state.chk.filter(Boolean).length;
+        var pct = Math.round((done / CHK_ITEMS.length) * 100);
+        $('t4ChkBadge').textContent = '완료: ' + done + ' / ' + CHK_ITEMS.length + ' (' + pct + '%)';
+        $('t4ChkBar').style.width = pct + '%';
+      }
+
+      function renderQuiz() {
+        $('t4QuizGrid').innerHTML = QUIZ_DATA.map(function (item, qi) {
+          var picked = state.quiz[qi];
+          var done = picked !== null;
+          var isOk = picked === item.ans;
+          var opts = item.opts.map(function (txt, oi) {
+            var cls = 'quiz-opt';
+            if (done) {
+              if (oi === item.ans) cls += ' correct';
+              else if (oi === picked) cls += ' wrong';
+            }
+            return '<button type="button" class="' + cls + '" data-q="' + qi + '" data-o="' + oi + '"' + (done ? ' disabled' : '') + '>' + txt + '</button>';
+          }).join('');
+          return '<div class="quiz-card ' + (qi === 4 ? 'span-2' : '') + '"><div class="quiz-q">' + item.q + '</div><div class="quiz-opts">' + opts + '</div><div class="quiz-fb ' + (done ? (isOk ? 'show ok' : 'show no') : '') + '">' + (done ? (isOk ? item.ok : item.no) : '') + '</div></div>';
+        }).join('');
+
+        $('t4QuizGrid').querySelectorAll('.quiz-opt').forEach(function (b) {
+          b.addEventListener('click', function () {
+            var qi = Number(b.dataset.q), oi = Number(b.dataset.o);
+            if (state.quiz[qi] !== null) return;
+            state.quiz[qi] = oi;
+            renderQuiz();
+          });
+        });
+
+        var doneCnt = state.quiz.filter(function (v) { return v !== null; }).length;
+        var score = state.quiz.reduce(function (a, v, i) { return a + (v === QUIZ_DATA[i].ans ? 1 : 0); }, 0);
+        $('t4QuizScore').textContent = doneCnt < 5
+          ? '📝 5문제를 모두 풀어 보세요! (' + doneCnt + ' / 5 완료 · 현재 ' + score + '점)'
+          : (score === 5 ? '🏆 5 / 5점 만점! [S등급] LTSA · 가동률 · 용량보증 LD 마스터! 🎉' : '🥇 최종 점수: ' + score + ' / 5점! 해설을 보며 복습해 보세요.');
+      }
+
+      function exportCsv() {
+        try {
+          var esc = function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; };
+          var rows = [['Timestamp (1ms)', 'Category', 'Module', 'Audit / Settlement Event']];
+          state.soe.forEach(function (r) { rows.push([r.ts, r.cat, r.mod, r.msg]); });
+          var csv = '\uFEFF' + rows.map(function (r) { return r.map(esc).join(','); }).join('\r\n');
+          var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement('a');
+          a.href = url; a.download = 'ltsa_availability_ld_audit_log.csv';
+          document.body.appendChild(a); a.click(); document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast('📥 LTSA 1ms 정산·SOE 감사 로그 CSV 파일(ltsa_availability_ld_audit_log.csv)을 다운로드했습니다.');
+          pushSoe('NORMAL', 'REPORT', '1ms 정산·SOE 감사 로그 CSV 내보내기 완료');
+        } catch (err) {
+          console.error('CSV Export Error:', err);
+        }
+      }
+
+      /* ---------------------------------------------------------------
+       * 8. 활성 탭 리드로우 & 60fps 메인 루프
+       * --------------------------------------------------------------- */
+      function renderActiveTab() {
+        if (state.activeTab === 'tab1') { updateTab1UI(); renderAvailTimeline(); }
+        else if (state.activeTab === 'tab2') updateTab2UI();
+        else if (state.activeTab === 'tab3') renderTab3Mimic();
+      }
+
+      function mainLoop(ts) {
+        try {
+          if (!state.lastTs) state.lastTs = ts;
+          var dt = Math.min((ts - state.lastTs) / 1000, 0.05);
+          state.lastTs = ts;
+          state.simTime += dt;
+
+          if (state.activeTab === 'tab1') renderAvailTimeline();
+          else if (state.activeTab === 'tab3') renderTab3Mimic();
+        } catch (err) {
+          console.error('LTSA Sim Loop Error:', err);
+        }
+        requestAnimationFrame(mainLoop);
+      }
+
+      /* ---------------------------------------------------------------
+       * 9. 이벤트 바인딩
+       * --------------------------------------------------------------- */
+      $('btnExportCsv').addEventListener('click', exportCsv);
+      $('t3BtnCsv').addEventListener('click', exportCsv);
+      $('btnCloseToast').addEventListener('click', function () { $('toastBar').classList.remove('show'); });
+
+      $('btnResetAll').addEventListener('click', function () {
+        state.t1Eval = 'TBA'; state.t1ExcOn = true; state.t1Unp = 90; state.t1Spr = 30; state.t1Pm = 48; state.t1Grid = 120; state.t1Fm = 24; state.t1Guar = 97.5; state.t1FeeK = 800; state.t1Rate = 15;
+        state.t2BolPct = 115; state.t2Cyc = 1.0; state.t2Temp = 25; state.t2AugOn = true; state.t2AugYr = 9; state.t2AugYr2 = 0; state.t2AugPct = 22; state.t2LdUnit = 30; state.t2DecPct = 4.0;
+        state.t3Drill = 'best_ltsa';
+        $('t1SlUnp').value = 90; $('t1SlSpr').value = 30; $('t1SlPm').value = 48; $('t1SlGrid').value = 120; $('t1SlFm').value = 24; $('t1SlGuar').value = 975; $('t1SlFee').value = 800; $('t1SlRate').value = 15;
+        $('t2SlBol').value = 115; $('t2SlCyc').value = 10; $('t2SlTemp').value = 25; $('t2SlYr').value = 9; $('t2SlAdd').value = 22; $('t2SlLd').value = 30; $('t2SlDec').value = 40;
+        pushSoe('NORMAL', 'SYSTEM', '전 탭 LTSA · 가동률 · 용량보증 파라미터 초기화 완료');
+        requestAnimationFrame(function () { renderActiveTab(); });
+      });
+
+      document.querySelectorAll('.tab-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var target = btn.dataset.tab;
+          state.activeTab = target;
+          document.querySelectorAll('.tab-btn').forEach(function (b) {
+            var on = b.dataset.tab === target;
+            b.classList.toggle('active', on);
+            b.setAttribute('aria-selected', String(on));
+          });
+          document.querySelectorAll('.tab-panel').forEach(function (p) {
+            p.classList.toggle('active', p.id === target);
+          });
+          requestAnimationFrame(function () { renderActiveTab(); });
+        });
+      });
+
+      // Tab 1 Controls
+      document.querySelectorAll('[data-t1-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var p = btn.dataset.t1Pre;
+          document.querySelectorAll('[data-t1-pre]').forEach(function (b) { b.classList.toggle('active-blue', b === btn); });
+          state.t1ExcOn = true; state.t1Eval = 'TBA';
+          if (p === 'best') { state.t1Unp = 90; state.t1Spr = 30; state.t1Pm = 48; state.t1Grid = 120; state.t1Fm = 24; }
+          else if (p === 'pcs') { state.t1Unp = 180; state.t1Spr = 216; state.t1Pm = 48; state.t1Grid = 80; state.t1Fm = 0; }
+          else if (p === 'grid') { state.t1Unp = 120; state.t1Spr = 36; state.t1Pm = 48; state.t1Grid = 360; state.t1Fm = 32; }
+          else { state.t1Unp = 210; state.t1Spr = 50; state.t1Pm = 120; state.t1Grid = 60; state.t1Fm = 0; }
+          $('t1SlUnp').value = state.t1Unp; $('t1SlSpr').value = state.t1Spr; $('t1SlPm').value = state.t1Pm;
+          $('t1SlGrid').value = state.t1Grid; $('t1SlFm').value = state.t1Fm;
+          $('t1BtnExc').textContent = '🛡️ 면책 사유(Excused) 적용: ON'; $('t1BtnExc').className = 'btn-pill active-ok';
+          updateTab1UI();
+          pushSoe('NORMAL', 'AVAIL-PRE', '가동률 프리셋 적용: ' + btn.textContent.trim());
+        });
+      });
+      document.querySelectorAll('[data-t1-eval]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          state.t1Eval = b.dataset.t1Eval;
+          document.querySelectorAll('[data-t1-eval]').forEach(function (x) { x.classList.toggle('active-blue', x === b); });
+          updateTab1UI();
+        });
+      });
+      $('t1BtnExc').addEventListener('click', function () {
+        state.t1ExcOn = !state.t1ExcOn;
+        this.textContent = '🛡️ 면책 사유(Excused) 적용: ' + (state.t1ExcOn ? 'ON' : 'OFF');
+        this.className = 'btn-pill ' + (state.t1ExcOn ? 'active-ok' : 'active-amber');
+        updateTab1UI();
+      });
+      $('t1SlUnp').addEventListener('input', function () { state.t1Unp = Number(this.value); updateTab1UI(); });
+      $('t1SlSpr').addEventListener('input', function () { state.t1Spr = Number(this.value); updateTab1UI(); });
+      $('t1SlPm').addEventListener('input', function () { state.t1Pm = Number(this.value); updateTab1UI(); });
+      $('t1SlGrid').addEventListener('input', function () { state.t1Grid = Number(this.value); updateTab1UI(); });
+      $('t1SlFm').addEventListener('input', function () { state.t1Fm = Number(this.value); updateTab1UI(); });
+      $('t1SlGuar').addEventListener('input', function () { state.t1Guar = Number(this.value) / 10; updateTab1UI(); });
+      $('t1SlFee').addEventListener('input', function () { state.t1FeeK = Number(this.value); updateTab1UI(); });
+      $('t1SlRate').addEventListener('input', function () { state.t1Rate = Number(this.value); updateTab1UI(); });
+
+      // Tab 2 Controls
+      document.querySelectorAll('[data-t2-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var p = btn.dataset.t2Pre;
+          document.querySelectorAll('[data-t2-pre]').forEach(function (b) { b.classList.toggle('active-blue', b === btn); });
+          state.t2AugYr2 = 0;
+          if (p === 'std9') { state.t2BolPct = 115; state.t2Cyc = 1.0; state.t2Temp = 25; state.t2AugOn = true; state.t2AugYr = 9; state.t2AugPct = 22; }
+          else if (p === 'high15') { state.t2BolPct = 115; state.t2Cyc = 1.5; state.t2Temp = 27; state.t2AugOn = true; state.t2AugYr = 6; state.t2AugYr2 = 13; state.t2AugPct = 20; }
+          else if (p === 'over128') { state.t2BolPct = 128; state.t2Cyc = 1.0; state.t2Temp = 25; state.t2AugOn = false; state.t2AugYr = 9; state.t2AugPct = 0; }
+          else { state.t2BolPct = 110; state.t2Cyc = 1.2; state.t2Temp = 28; state.t2AugOn = false; state.t2AugYr = 9; state.t2AugPct = 0; }
+          $('t2SlBol').value = state.t2BolPct; $('t2SlCyc').value = Math.round(state.t2Cyc * 10); $('t2SlTemp').value = state.t2Temp;
+          $('t2SlYr').value = state.t2AugYr; $('t2SlAdd').value = Math.max(10, state.t2AugPct);
+          $('t2BtnAug').textContent = '🔋 배터리 증설(Augmentation) 시행: ' + (state.t2AugOn ? 'ON' : 'OFF');
+          $('t2BtnAug').className = 'btn-pill ' + (state.t2AugOn ? 'active-ok' : 'active-amber');
+          updateTab2UI();
+          pushSoe('NORMAL', 'CAP-PRE', '용량보증 전략 적용: ' + btn.textContent.trim());
+        });
+      });
+      $('t2BtnAug').addEventListener('click', function () {
+        state.t2AugOn = !state.t2AugOn;
+        this.textContent = '🔋 배터리 증설(Augmentation) 시행: ' + (state.t2AugOn ? 'ON' : 'OFF');
+        this.className = 'btn-pill ' + (state.t2AugOn ? 'active-ok' : 'active-amber');
+        updateTab2UI();
+      });
+      $('t2SlBol').addEventListener('input', function () { state.t2BolPct = Number(this.value); updateTab2UI(); });
+      $('t2SlCyc').addEventListener('input', function () { state.t2Cyc = Number(this.value) / 10; updateTab2UI(); });
+      $('t2SlTemp').addEventListener('input', function () { state.t2Temp = Number(this.value); updateTab2UI(); });
+      $('t2SlYr').addEventListener('input', function () { state.t2AugYr = Number(this.value); state.t2AugYr2 = 0; updateTab2UI(); });
+      $('t2SlAdd').addEventListener('input', function () { state.t2AugPct = Number(this.value); updateTab2UI(); });
+      $('t2SlLd').addEventListener('input', function () { state.t2LdUnit = Number(this.value); updateTab2UI(); });
+      $('t2SlDec').addEventListener('input', function () { state.t2DecPct = Number(this.value) / 10; updateTab2UI(); });
+
+      // Tab 3 Drills & SOE Filters
+      document.querySelectorAll('[data-drill]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var d = btn.dataset.drill;
+          state.t3Drill = d;
+          document.querySelectorAll('[data-drill]').forEach(function (b) { b.classList.remove('active-ok', 'active-warn', 'active-err'); });
+          var ban = $('t3AlertBanner');
+          if (d === 'spare14') {
+            btn.classList.add('active-err'); ban.className = 'alert-banner err';
+            $('t3AlertTxt').textContent = '📦 [DRILL 1: 예비품 부족으로 PCS IGBT 복구 14일(336h) 지연!] 복구 SLA(72h) 위반 → 비면책 정지 산입 및 가동률 LD 발생!';
+            $('t3AlertTag').textContent = 'SLA BREACH · LD'; $('t3AlertTag').className = 'badge badge-err mono';
+            $('t3DrillBadge').textContent = '🚨 DRILL 1: 예비품 SLA 위반'; $('t3DrillBadge').className = 'badge badge-err mono';
+            $('t3MimicTag').textContent = '🚨 복구 336h · OEM 귀책 100%'; $('t3MimicTag').className = 'badge badge-err mono';
+            pushSoe('LD', 'PCS-SPARE', '예비품(IGBT) 부족으로 복구 14일(336h) 지연 → SLA 위반 & Availability LD 확정');
+          } else if (d === 'grid_dip') {
+            btn.classList.add('active-warn'); ban.className = 'alert-banner warn';
+            $('t3AlertTxt').textContent = '⚡ [DRILL 2: 계통 순간전압강하(Grid Dip) 책임 공방!] 1ms SOE 파형 판독 결과 외부 154kV 계통 Dip 선행 확인 → 면책(Excused Event) 처리!';
+            $('t3AlertTag').textContent = 'EXCUSED VERIFIED'; $('t3AlertTag').className = 'badge badge-ok mono';
+            $('t3DrillBadge').textContent = '⚡ DRILL 2: 1ms SOE 면책 입증'; $('t3DrillBadge').className = 'badge badge-warn mono';
+            $('t3MimicTag').textContent = '✅ 1ms SOE 판독: 외부 계통 면책'; $('t3MimicTag').className = 'badge badge-ok mono';
+            pushSoe('EXCUSED', 'SOE-1MS', '154kV POI 순간전압강하(Dip) 선행 확인 → 외부 계통 귀책 면책(Excused) 확정');
+          } else if (d === 'cap_test') {
+            btn.classList.add('active-warn'); ban.className = 'alert-banner warn';
+            $('t3AlertTxt').textContent = '🌡️ [DRILL 3: 연례 용량시험(ACT) 조건 미준수!] 외기 34°C 및 휴지시간 부족으로 측정 용량 왜곡 → 시험 조건 재합의 및 재시험 착수!';
+            $('t3AlertTag').textContent = 'RETEST REQUIRED'; $('t3AlertTag').className = 'badge badge-warn mono';
+            $('t3DrillBadge').textContent = '⚠️ DRILL 3: 용량시험 분쟁'; $('t3DrillBadge').className = 'badge badge-warn mono';
+            $('t3MimicTag').textContent = '⚠️ 외기 34°C · 재시험 협의'; $('t3MimicTag').className = 'badge badge-warn mono';
+            pushSoe('ALARM', 'ACT-TEST', '연례 용량시험 외기온도(34°C)·휴지시간 미준수 → 측정 오차 이의제기 및 재시험');
+          } else {
+            btn.classList.add('active-ok'); ban.className = 'alert-banner';
+            $('t3AlertTxt').textContent = '✅ [모범 LTSA 운영] 핵심 예비품(IGBT·팬·퓨즈) 현장 상시 비치, 상태기반정비(CBM) 및 프리차지·LOTO 기반 안전 배터리 증설로 무분쟁·무사고 운영 중입니다.';
+            $('t3AlertTag').textContent = 'LTSA OPTIMAL'; $('t3AlertTag').className = 'badge badge-ok mono';
+            $('t3DrillBadge').textContent = '✅ 드릴 4: 모범 LTSA 운영'; $('t3DrillBadge').className = 'badge badge-ok mono';
+            $('t3MimicTag').textContent = 'SLA 정상 · 책임분쟁 없음'; $('t3MimicTag').className = 'badge badge-ok mono';
+            pushSoe('NORMAL', 'LTSA-BEST', '모범 LTSA 운영 확인 (현장 예비품 비치 + CBM + 안전 증설 LOTO)');
+          }
+          renderTab3Mimic();
+        });
+      });
+
+      document.querySelectorAll('[data-soe-f]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          state.soeFilter = btn.dataset.soeF;
+          document.querySelectorAll('[data-soe-f]').forEach(function (b) { b.classList.toggle('active-blue', b === btn); });
+          renderSoeTable();
+        });
+      });
+      $('t3BtnClearSoe').addEventListener('click', function () {
+        state.soe = []; renderSoeTable();
+        pushSoe('NORMAL', 'SYSTEM', '1ms 정산·SOE 감사 로그 초기화 완료');
+      });
+
+      // Tab 4 Reset
+      $('t4BtnChkReset').addEventListener('click', function () {
+        state.chk = [false, false, false, false, false, false, false, false];
+        saveChecklist(state.chk);
+        renderChecklist();
+      });
+      $('t4BtnQuizReset').addEventListener('click', function () {
+        state.quiz = [null, null, null, null, null];
+        renderQuiz();
+      });
+
+      window.addEventListener('resize', function () {
+        requestAnimationFrame(function () { renderActiveTab(); });
+      });
+
+      // 초기 실행
+      pushSoe('NORMAL', 'INIT', '[O&M · BD 실무] LTSA 장기유지보수 · 가동률 & 용량보증 LD 정산실 가동');
+      renderChecklist();
+      renderQuiz();
+      updateTab2UI();
+      requestAnimationFrame(function () { renderActiveTab(); });
+      requestAnimationFrame(mainLoop);
+    });
+  </script>
+</body>
+</html>
