@@ -1,0 +1,2185 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>[토목 3] 🚛 단지 내 도로 · 회전반경(Swept Path) &amp; 크레인 양중 지반 지지력 체험실</title>
+  <style>
+    /* =====================================================================
+     * 1. 다크 엔지니어링 슬레이트 디자인 토큰 & 제로-오버플로우 반응형 리셋
+     * ===================================================================== */
+    :root {
+      --bg-page: #0b1120;
+      --bg-surface: #111827;
+      --bg-card: #1e293b;
+      --bg-deep: #070d1a;
+
+      --cyan: #38bdf8;
+      --blue: #3b82f6;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --rose: #f43f5e;
+      --violet: #a78bfa;
+
+      --border: #334155;
+      --border-sub: #1f2937;
+      --text-main: #f8fafc;
+      --text-sub: #cbd5e1;
+      --text-muted: #94a3b8;
+
+      --radius-lg: 16px;
+      --radius-md: 12px;
+      --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.30);
+      --shadow-md: 0 12px 30px rgba(0, 0, 0, 0.45);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      max-width: 100%;
+      overflow-x: hidden;
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      font-family: 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', 'Apple SD Gothic Neo', system-ui, -apple-system, sans-serif;
+      line-height: 1.56;
+      min-height: 100vh;
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* 단일 통합 중앙 정렬 컨테이너 */
+    .container {
+      width: 100%;
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 12px;
+    }
+
+    /* 모든 Grid/Flex 자식 수축 허용 (모바일 가로 넘침 방지) */
+    .container > *,
+    .hero-header > *,
+    .tab-bar > *,
+    .card > *,
+    .grid-2 > *,
+    .ctrl-grid-4 > *,
+    .ctrl-grid-3 > *,
+    .ctrl-grid-2 > *,
+    .kpi-4-grid > *,
+    .drill-4-grid > *,
+    .safety-grid > *,
+    .chk-grid > *,
+    .quiz-grid > * {
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    /* =====================================================================
+     * 2. 상단 히어로 헤더 & 토스트 알림 바
+     * ===================================================================== */
+    .hero-header {
+      width: 100%;
+      background: linear-gradient(135deg, #0f172a 0%, #172554 52%, #1e1b4b 100%);
+      border: 1.5px solid rgba(56, 189, 248, 0.42);
+      color: #ffffff;
+      border-radius: var(--radius-lg);
+      padding: 16px 18px;
+      box-shadow: var(--shadow-md);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .hero-left {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      flex: 1 1 320px;
+      min-width: 0;
+    }
+
+    .hero-icon {
+      width: 48px;
+      height: 48px;
+      border-radius: 13px;
+      background: linear-gradient(135deg, #38bdf8, #f59e0b);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 25px;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+      flex-shrink: 0;
+    }
+
+    .hero-text { min-width: 0; flex: 1; }
+
+    .hero-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+
+    .pill-mod {
+      display: inline-flex;
+      align-items: center;
+      font-size: 0.72rem;
+      font-weight: 800;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.22);
+      border: 1px solid rgba(125, 211, 252, 0.65);
+      color: #e0f2fe;
+      line-height: 1.3;
+    }
+
+    .pill-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 0.71rem;
+      font-weight: 800;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.22);
+      border: 1px solid rgba(52, 211, 153, 0.6);
+      color: #d1fae5;
+    }
+    .pill-chip.amber  { background: rgba(245, 158, 11, 0.22); border-color: #fcd34d; color: #fef3c7; }
+    .pill-chip.violet { background: rgba(167, 139, 250, 0.24); border-color: #c4b5fd; color: #ede9fe; }
+    .pill-chip.rose   { background: rgba(244, 63, 94, 0.24);  border-color: #fda4af; color: #ffe4e6; }
+
+    .hero-title {
+      font-size: clamp(1.0rem, 2.0vw, 1.32rem);
+      font-weight: 900;
+      letter-spacing: -0.02em;
+      line-height: 1.32;
+      word-break: keep-all;
+    }
+
+    .hero-sub {
+      font-size: 0.78rem;
+      color: #cbd5e1;
+      margin-top: 3px;
+      word-break: keep-all;
+    }
+
+    .hdr-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .util-btn {
+      appearance: none;
+      border: 1.5px solid rgba(255, 255, 255, 0.32);
+      background: rgba(255, 255, 255, 0.10);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 0.79rem;
+      font-weight: 800;
+      padding: 8px 13px;
+      border-radius: 10px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+    }
+    .util-btn:hover { background: rgba(255, 255, 255, 0.22); border-color: #ffffff; }
+    .util-btn.btn-csv {
+      background: rgba(16, 185, 129, 0.26);
+      border-color: rgba(52, 211, 153, 0.72);
+    }
+
+    .toast-bar {
+      display: none;
+      width: 100%;
+      margin-bottom: 12px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: rgba(6, 78, 59, 0.92);
+      color: #d1fae5;
+      border: 1.5px solid var(--emerald);
+      font-size: 0.81rem;
+      font-weight: 800;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .toast-bar.show { display: flex; }
+
+    /* =====================================================================
+     * 3. 4-Tab 네비게이션
+     * ===================================================================== */
+    .tab-bar {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .tab-btn {
+      appearance: none;
+      width: 100%;
+      background: var(--bg-surface);
+      border: 1.8px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 10px;
+      font-family: inherit;
+      font-size: 0.82rem;
+      font-weight: 800;
+      color: var(--text-sub);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      text-align: center;
+      box-shadow: var(--shadow-sm);
+      transition: all 0.15s ease;
+    }
+    .tab-btn:hover { border-color: var(--cyan); color: #ffffff; transform: translateY(-1px); }
+    .tab-btn .tab-sub { font-size: 0.69rem; font-weight: 700; color: var(--text-muted); }
+
+    .tab-btn.active {
+      background: linear-gradient(135deg, #172554, #2563eb);
+      border-color: var(--cyan);
+      color: #ffffff;
+    }
+    .tab-btn.active .tab-sub { color: #bae6fd; }
+
+    .tab-panel { display: none; width: 100%; }
+    .tab-panel.active { display: block; }
+
+    /* =====================================================================
+     * 4. 공통 카드, 컨트롤, 버튼, 배지, 셀렉트 & 슬라이더
+     * ===================================================================== */
+    .card {
+      width: 100%;
+      background: var(--bg-surface);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 16px;
+    }
+
+    .card-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .card-title {
+      font-size: 1.02rem;
+      font-weight: 900;
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      word-break: keep-all;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.74rem;
+      font-weight: 800;
+      padding: 4px 11px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.16);
+      color: #7dd3fc;
+      border: 1.5px solid rgba(56, 189, 248, 0.55);
+      max-width: 100%;
+    }
+    .badge-ok     { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border-color: rgba(52, 211, 153, 0.6); }
+    .badge-warn   { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border-color: rgba(251, 191, 36, 0.6); }
+    .badge-err    { background: rgba(244, 63, 94, 0.20);  color: #fda4af; border-color: rgba(251, 113, 133, 0.65); }
+    .badge-violet { background: rgba(167, 139, 250, 0.20);color: #ddd6fe; border-color: rgba(196, 181, 253, 0.6); }
+
+    .ctrl-bar {
+      width: 100%;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 13px;
+      background: rgba(30, 41, 59, 0.85);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-md);
+      margin-bottom: 12px;
+    }
+
+    .ctrl-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .ctrl-label {
+      font-size: 0.76rem;
+      font-weight: 900;
+      color: var(--text-muted);
+      margin-right: 2px;
+    }
+
+    .btn-pill {
+      appearance: none;
+      border: 1.5px solid #475569;
+      background: #0f172a;
+      color: var(--text-sub);
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 800;
+      padding: 7px 11px;
+      border-radius: 10px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      transition: all 0.14s ease;
+    }
+    .btn-pill:hover { border-color: var(--cyan); color: #ffffff; }
+    .btn-pill.active-blue   { background: var(--blue); border-color: #60a5fa;      color: #ffffff; }
+    .btn-pill.active-ok     { background: #059669;     border-color: #34d399;      color: #ffffff; }
+    .btn-pill.active-amber  { background: #b45309;     border-color: var(--amber); color: #ffffff; }
+    .btn-pill.active-rose   { background: #be123c;     border-color: var(--rose);  color: #ffffff; }
+
+    .ctrl-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .ctrl-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .ctrl-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .grid-2      { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+    .kpi-4-grid  { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+
+    .ctrl-box {
+      width: 100%;
+      background: var(--bg-card);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .ctrl-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.74rem;
+      font-weight: 800;
+      color: var(--text-sub);
+      gap: 6px;
+    }
+    .ctrl-head strong { color: var(--cyan); font-size: 0.84rem; white-space: nowrap; }
+    .ctrl-box input[type="range"] { width: 100%; height: 7px; cursor: pointer; accent-color: var(--cyan); }
+    .ctrl-box select {
+      width: 100%;
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1.5px solid #475569;
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-family: inherit;
+      font-size: 0.80rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .ctrl-box select:focus { outline: none; border-color: var(--cyan); }
+
+    /* =====================================================================
+     * 5. KPI, 캔버스, 수식 박스
+     * ===================================================================== */
+    .kpi-card {
+      width: 100%;
+      background: var(--bg-card);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 11px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .kpi-lbl { font-size: 0.70rem; font-weight: 800; color: var(--text-muted); }
+    .kpi-val { font-size: 0.99rem; font-weight: 900; color: #ffffff; }
+    .kpi-sub { font-size: 0.69rem; font-weight: 700; color: var(--text-sub); line-height: 1.38; }
+
+    .canvas-card {
+      width: 100%;
+      background: var(--bg-card);
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .canvas-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.83rem;
+      font-weight: 900;
+      color: #f8fafc;
+    }
+    .canvas-wrap {
+      width: 100%;
+      max-width: 100%;
+      height: 310px;
+      background: var(--bg-deep);
+      border-radius: 11px;
+      overflow: hidden;
+      border: 1.5px solid #334155;
+      position: relative;
+    }
+    .canvas-wrap.h-290 { height: 290px; }
+    .canvas-wrap canvas {
+      width: 100% !important;
+      max-width: 100% !important;
+      height: 100% !important;
+      display: block;
+    }
+
+    .formula-box {
+      width: 100%;
+      background: var(--bg-deep);
+      color: #e2e8f0;
+      border: 1.5px solid #334155;
+      border-left: 5px solid var(--cyan);
+      border-radius: var(--radius-md);
+      padding: 13px 15px;
+      font-size: 0.79rem;
+      line-height: 1.66;
+      word-break: break-word;
+    }
+    .formula-box strong { color: #fde047; }
+
+    /* =====================================================================
+     * 6. TAB 3: 현장 물류·양중 드릴, 병행 안전 카드 & 1ms 감사 로그
+     * ===================================================================== */
+    .drill-4-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 9px;
+      margin-bottom: 12px;
+    }
+    .drill-tab {
+      appearance: none;
+      width: 100%;
+      text-align: left;
+      cursor: pointer;
+      background: var(--bg-card);
+      border: 1.8px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-family: inherit;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transition: all 0.14s ease;
+    }
+    .drill-tab:hover { border-color: var(--cyan); }
+    .drill-tab.active   { background: rgba(59, 130, 246, 0.25); border-color: var(--cyan); }
+    .drill-tab.done-ok  { border-color: var(--emerald); }
+    .drill-tab.done-mid { border-color: var(--amber); }
+    .drill-tab.done-no  { border-color: var(--rose); }
+    .drill-num  { font-size: 0.69rem; font-weight: 900; color: #fcd34d; }
+    .drill-name { font-size: 0.79rem; font-weight: 900; color: #ffffff; line-height: 1.35; }
+
+    .drill-stage {
+      width: 100%;
+      background: var(--bg-deep);
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      padding: 15px;
+    }
+    .drill-quote {
+      font-size: 0.86rem;
+      font-weight: 800;
+      color: #f8fafc;
+      background: rgba(30, 41, 59, 0.92);
+      border-left: 4px solid var(--amber);
+      padding: 10px 13px;
+      border-radius: 8px;
+      margin-bottom: 12px;
+    }
+    .drill-opts { display: flex; flex-direction: column; gap: 8px; }
+    .drill-opt {
+      appearance: none;
+      width: 100%;
+      text-align: left;
+      padding: 10px 13px;
+      border-radius: 10px;
+      border: 1.5px solid #475569;
+      background: var(--bg-card);
+      color: var(--text-sub);
+      font-family: inherit;
+      font-size: 0.80rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .drill-opt:hover:not(:disabled) { border-color: var(--cyan); color: #ffffff; background: #172554; }
+    .drill-opt.best { background: rgba(6, 78, 59, 0.65);  border-color: var(--emerald); color: #d1fae5; }
+    .drill-opt.mid  { background: rgba(120, 53, 15, 0.65); border-color: var(--amber);   color: #fef3c7; }
+    .drill-opt.bad  { background: rgba(136, 19, 55, 0.65); border-color: var(--rose);    color: #ffe4e6; }
+
+    .drill-fb { display: none; margin-top: 10px; padding: 11px 13px; border-radius: 10px; font-size: 0.80rem; line-height: 1.6; }
+    .drill-fb.show { display: block; }
+    .drill-fb.best { background: rgba(6, 78, 59, 0.50);  border: 1.5px solid var(--emerald); color: #d1fae5; }
+    .drill-fb.mid  { background: rgba(120, 53, 15, 0.50); border: 1.5px solid var(--amber);   color: #fef3c7; }
+    .drill-fb.bad  { background: rgba(136, 19, 55, 0.50); border: 1.5px solid var(--rose);    color: #ffe4e6; }
+
+    .safety-card {
+      width: 100%;
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(56, 189, 248, 0.14));
+      border: 1.8px solid rgba(52, 211, 153, 0.65);
+      border-radius: 14px;
+      padding: 15px 16px;
+      margin-top: 14px;
+    }
+    .safety-card h4 { font-size: 0.94rem; font-weight: 900; color: #6ee7b7; margin-bottom: 8px; }
+    .safety-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; font-size: 0.80rem; color: var(--text-sub); }
+    .safety-sub { background: rgba(7, 13, 26, 0.80); border: 1px solid var(--border); border-radius: 10px; padding: 11px 13px; }
+    .safety-sub strong { color: #ffffff; display: block; margin-bottom: 4px; }
+
+    .soe-card {
+      width: 100%;
+      background: var(--bg-deep);
+      color: #e2e8f0;
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      margin-top: 14px;
+    }
+    .soe-head {
+      padding: 10px 14px;
+      background: var(--bg-card);
+      border-bottom: 1px solid var(--border);
+      font-size: 0.82rem;
+      font-weight: 900;
+      color: var(--cyan);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      border-radius: var(--radius-md);
+      border: 1.5px solid var(--border);
+      margin-bottom: 14px;
+    }
+    .soe-wrap {
+      width: 100%;
+      max-height: 230px;
+      overflow: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    .soe-table { width: 100%; border-collapse: collapse; min-width: 620px; font-size: 0.74rem; }
+    .soe-table th, .soe-table td { padding: 7px 11px; border-bottom: 1px solid rgba(51, 65, 85, 0.75); text-align: left; }
+    .soe-table th { background: #0f172a; color: #94a3b8; position: sticky; top: 0; font-weight: 800; }
+    .sev-pill { display: inline-block; padding: 2px 7px; border-radius: 6px; font-weight: 900; font-size: 0.67rem; color: #fff; }
+    .sev-PASS { background: #059669; }
+    .sev-WARN { background: #d97706; }
+    .sev-CRIT { background: #e11d48; }
+
+    /* =====================================================================
+     * 7. TAB 4: 마스터 기준표, 체크리스트 & 5문제 퀴즈
+     * ===================================================================== */
+    .comp-table { width: 100%; border-collapse: collapse; min-width: 820px; font-size: 0.80rem; }
+    .comp-table th, .comp-table td { padding: 9px 11px; border-bottom: 1px solid var(--border-sub); text-align: left; vertical-align: top; color: var(--text-sub); }
+    .comp-table th { background: var(--bg-card); color: #f8fafc; font-weight: 900; }
+    .comp-table tr:nth-child(even) td { background: rgba(30, 41, 59, 0.45); }
+    .comp-table td strong { color: #ffffff; }
+    .comp-table tr:last-child td { border-bottom: none; }
+
+    .prog-track { width: 100%; height: 13px; border-radius: 999px; background: var(--bg-card); overflow: hidden; margin-bottom: 12px; }
+    .prog-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #38bdf8, #10b981); transition: width 0.25s ease; }
+
+    .chk-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+    .chk-item {
+      width: 100%;
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      padding: 10px 12px;
+      border-radius: 11px;
+      background: var(--bg-card);
+      border: 1.5px solid var(--border);
+      font-size: 0.81rem;
+      color: var(--text-sub);
+      cursor: pointer;
+    }
+    .chk-item input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--emerald); flex-shrink: 0; }
+    .chk-item.done { background: rgba(6, 78, 59, 0.45); border-color: var(--emerald); color: #d1fae5; font-weight: 700; }
+
+    .quiz-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .quiz-card {
+      width: 100%;
+      background: var(--bg-card);
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      padding: 15px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .quiz-card.span-2 { grid-column: span 2; }
+    .quiz-q { font-size: 0.9rem; font-weight: 800; color: #ffffff; line-height: 1.48; }
+    .quiz-opts { display: flex; flex-direction: column; gap: 7px; }
+    .quiz-opt {
+      appearance: none;
+      width: 100%;
+      text-align: left;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1.5px solid #475569;
+      background: #0f172a;
+      color: var(--text-sub);
+      font-family: inherit;
+      font-size: 0.81rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .quiz-opt:hover:not(:disabled) { border-color: var(--cyan); color: #ffffff; background: #172554; }
+    .quiz-opt.correct { background: rgba(6, 78, 59, 0.65);  border-color: var(--emerald); color: #d1fae5; }
+    .quiz-opt.wrong   { background: rgba(136, 19, 55, 0.65); border-color: var(--rose);    color: #ffe4e6; }
+    .quiz-fb { display: none; font-size: 0.79rem; font-weight: 700; padding: 9px 12px; border-radius: 10px; }
+    .quiz-fb.show { display: block; }
+    .quiz-fb.ok { background: rgba(6, 78, 59, 0.55); color: #d1fae5; border: 1.5px solid var(--emerald); }
+    .quiz-fb.no { background: rgba(136, 19, 55, 0.55); color: #ffe4e6; border: 1.5px solid var(--rose); }
+    .quiz-footer {
+      width: 100%;
+      margin-top: 14px;
+      padding: 14px 16px;
+      border-radius: 14px;
+      background: var(--bg-deep);
+      border: 1.5px solid var(--border);
+      color: #fde047;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.92rem;
+      font-weight: 900;
+    }
+
+    /* =====================================================================
+     * 8. 엄격한 반응형 브레이크포인트 (<= 960px: 1열 균등 정렬)
+     * ===================================================================== */
+    @media (max-width: 960px) {
+      .tab-bar,
+      .grid-2,
+      .ctrl-grid-4,
+      .ctrl-grid-3,
+      .ctrl-grid-2,
+      .kpi-4-grid,
+      .drill-4-grid,
+      .safety-grid,
+      .chk-grid,
+      .quiz-grid {
+        grid-template-columns: 1fr;
+      }
+      .quiz-card.span-2 { grid-column: span 1; }
+      .hero-header { padding: 14px; }
+      .hdr-actions { width: 100%; }
+      .hdr-actions .util-btn { flex: 1 1 auto; }
+      .card { padding: 14px; }
+      .canvas-wrap { height: 270px; }
+    }
+  
+    /* 체험 교육실 공통 모바일 방어 블록 (360~430px) */
+    html, body { max-width: 100%; overflow-x: hidden; }
+    svg, canvas { max-width: 100%; }
+    .table-wrap, table { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    @media (max-width: 640px) {
+      .container, .wrap, main { padding-left: 10px !important; padding-right: 10px !important; }
+      .grid, .grid-2, .grid-3, .kpi-grid, .cards { grid-template-columns: 1fr !important; }
+    }
+    @media (max-width: 480px) {
+      h1 { font-size: 1.05rem !important; }
+      button, select, input { max-width: 100%; }
+    }
+</style>
+</head>
+<body>
+  <div class="container">
+    <!-- ================================================================= -->
+    <!-- 상단 히어로 헤더 -->
+    <!-- ================================================================= -->
+    <header class="hero-header">
+      <div class="hero-left">
+        <div class="hero-icon" aria-hidden="true">🚛</div>
+        <div class="hero-text">
+          <div class="hero-badges">
+            <span class="pill-mod">전력기기·변전소·BESS 토목·건축 전문 교육 3/12</span>
+            <span id="hdrSweptChip" class="pill-chip mono">🚛 회전반경: PASS (+1.6m)</span>
+            <span id="hdrSfChip" class="pill-chip amber mono">🏗️ 아웃리거 SF: 2.18 (안전)</span>
+            <span id="hdrDrillChip" class="pill-chip violet mono">🛡️ 드릴: 0 / 4</span>
+          </div>
+          <h1 class="hero-title">[토목 3] 🚛 단지 내 도로 · 회전반경(Swept Path) &amp; 크레인 양중 지반 지지력 체험실</h1>
+          <p class="hero-sub">40ft/SPMT 회전궤적 · 종단경사 하부 간섭(Bottoming-out) · 아웃리거 접지압 &amp; 철판(Steel Mat) 보강 · 45° 영향권 엔진</p>
+        </div>
+      </div>
+      <div class="hdr-actions">
+        <button id="btnExportCsv" type="button" class="util-btn btn-csv">📥 감사 로그 CSV</button>
+        <button id="btnResetAll" type="button" class="util-btn">🔄 초기화</button>
+      </div>
+    </header>
+
+    <!-- 인라인 토스트 -->
+    <div id="toastBar" class="toast-bar" role="status" aria-live="polite">
+      <span id="toastMsg">📥 물류·양중 감리 1ms 감사 로그 CSV 파일(civil_site_road_swept_path_crane_log.csv)을 다운로드했습니다.</span>
+      <button id="btnCloseToast" type="button" class="btn-pill" style="padding:4px 10px; font-size:0.74rem;">닫기</button>
+    </div>
+
+    <!-- 4-Tab 네비게이션 -->
+    <nav class="tab-bar" role="tablist" aria-label="토목 3 단지 도로 및 크레인 양중 학습 탭">
+      <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="tab1">
+        <span>🚛 1. 단지 도로 · 회전반경 &amp; 종단경사</span>
+        <span class="tab-sub">Swept Path · 내륜차 · 지상고</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab2">
+        <span>🏗️ 2. 크레인 아웃리거 접지압 &amp; 철판</span>
+        <span class="tab-sub">Rmax · SF · 45° 덕트 간섭</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab3">
+        <span>🛡️ 3. 현장 물류·양중 드릴 &amp; 1ms 로그</span>
+        <span class="tab-sub">4종 드릴 · 병행 안전 · CSV</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab4">
+        <span>📊 4. 도로·양중 마스터표 · 체크 &amp; 퀴즈</span>
+        <span class="tab-sub">차량 기준 · 매트 가이드 · 5퀴즈</span>
+      </button>
+    </nav>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 1] 🚛 단지 내 도로 · 회전반경(Swept Path) & 종단경사 간섭 -->
+    <!-- ================================================================= -->
+    <section id="tab1" class="tab-panel active">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🚛 1. 단지 내 도로 · 회전반경(Swept Path) &amp; 종단경사 하부 간섭 시뮬레이터</h2>
+          <span id="t1TopBadge" class="badge badge-ok mono">✅ PASS · 코너 여유폭 +1.6m · 하부 지상고 정상</span>
+        </div>
+
+        <!-- 4 Presets + Animation Play/Pause -->
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <span class="ctrl-label">물류 시나리오:</span>
+            <button type="button" class="btn-pill active-blue" data-t1-pre="bess20">1) 표준 20ft BESS 트레일러 (38t)</button>
+            <button type="button" class="btn-pill" data-t1-pre="bess40">2) 40ft 고중량 · 90° 협소 코너</button>
+            <button type="button" class="btn-pill" data-t1-pre="spmt">3) 주변압기 150t SPMT 모듈러</button>
+            <button type="button" class="btn-pill" data-t1-pre="steep">4) 급경사 10% · 하부 간섭 위험</button>
+          </div>
+          <button id="t1BtnPlay" type="button" class="btn-pill active-ok">⏸ 선회 애니메이션: ON</button>
+        </div>
+
+        <!-- Controls Row 1 (2 Selects) -->
+        <div class="ctrl-grid-2">
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🚛 반입 차량 유형 (전장 · 축거)</span><strong id="t1ValVeh" class="mono">20ft BESS (10.5m · 38t)</strong></div>
+            <select id="t1SelVeh">
+              <option value="bess20">20ft BESS 트레일러 (전장 10.5m · 축거 6.8m · 38t)</option>
+              <option value="semi40">40ft 세미트레일러 (전장 16.5m · 축거 12.2m · 45t)</option>
+              <option value="spmt150">150톤 주변압기 SPMT (전장 18.0m · 전축조향 · 150t)</option>
+            </select>
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🛣️ 도로 포장 구조 (축하중 지지)</span><strong id="t1ValPave" class="mono">아스팔트 (중차량 표준)</strong></div>
+            <select id="t1SelPave">
+              <option value="gravel">쇄석 포장 (Crushed Stone · 임시/보조)</option>
+              <option value="asphalt" selected>아스팔트 포장 (Asphalt · 표준 진입로)</option>
+              <option value="concrete">철근콘크리트 포장 (RC Slab · 초중량 SPMT)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Controls Row 2 (3 Sliders) -->
+        <div class="ctrl-grid-3">
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>↔️ 단지 도로 폭 W (4.5 ~ 9.0 m)</span><strong id="t1ValW" class="mono">6.5 m</strong></div>
+            <input id="t1SlW" type="range" min="45" max="90" step="5" value="65" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>↪️ 코너 내측 반경 R_in (6.0 ~ 18.0 m)</span><strong id="t1ValR" class="mono">11.0 m</strong></div>
+            <input id="t1SlR" type="range" min="60" max="180" step="5" value="110" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>⛰️ 진입로 종단경사 (1.0 ~ 12.0 %)</span><strong id="t1ValG" class="mono">4.0 %</strong></div>
+            <input id="t1SlG" type="range" min="10" max="120" step="5" value="40" />
+          </div>
+        </div>
+
+        <!-- 4 Live KPI Cards -->
+        <div class="kpi-4-grid mono">
+          <div class="kpi-card">
+            <span class="kpi-lbl">1. 최소 외측 회전반경 (R_out)</span>
+            <span id="t1KpiRout" class="kpi-val" style="color:var(--cyan);">15.8 m</span>
+            <span id="t1KpiVehSub" class="kpi-sub">차량폭 2.55m · 내측 R_in 11.0m</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">2. 내륜차 (Off-tracking) 확장폭</span>
+            <span id="t1KpiOff" class="kpi-val" style="color:var(--amber);">1.92 m</span>
+            <span id="t1KpiEnvSub" class="kpi-sub">필요 선회폭(Swept): 4.47 m</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">3. 코너 여유폭 &amp; 통과 판정</span>
+            <span id="t1KpiClear" class="kpi-val" style="color:var(--emerald);">+2.03 m (PASS)</span>
+            <span id="t1KpiPaveSub" class="kpi-sub">포장 지지력: 적정</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">4. 하부 지상고 간섭 (Ground Clearance)</span>
+            <span id="t1KpiGround" class="kpi-val" style="color:var(--emerald);">+24 cm (정상)</span>
+            <span id="t1KpiGradeSub" class="kpi-sub">종단경사 4.0% (권장 ≤ 7%)</span>
+          </div>
+        </div>
+
+        <!-- Dual 60fps Canvases -->
+        <div class="grid-2">
+          <div class="canvas-card">
+            <div class="canvas-head">
+              <span>🗺️ Canvas 1: L자형 90° 단지 도로 평면도 — 실시간 회전궤적(Swept Path Envelope)</span>
+              <span id="t1SweptTag" class="badge badge-ok mono">PASS (여유 +2.0m)</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="sweptPathCanvas"></canvas>
+            </div>
+          </div>
+
+          <div class="canvas-card">
+            <div class="canvas-head">
+              <span>⛰️ Canvas 2: 진입로 종단경사(Crest/Sag) 통과 — 하부 지상고 &amp; 간섭 단면</span>
+              <span id="t1GradeTag" class="badge badge-ok mono">지상고 +24cm</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="gradeProfileCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Engineering Formula Box -->
+        <div id="t1FormulaBox" class="formula-box mono"></div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 2] 🏗️ 크레인 양중 반경 · 아웃리거(Outrigger) 접지압 & 철판 보강 -->
+    <!-- ================================================================= -->
+    <section id="tab2" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🏗️ 2. 크레인 양중 반경 · 아웃리거(Outrigger) 접지압 &amp; 철판(Steel Mat) 보강</h2>
+          <span id="t2TopBadge" class="badge badge-ok mono">✅ 양중 안전 (SF 2.18 · 부하율 58% · 45° 안전)</span>
+        </div>
+
+        <!-- 4 Presets + 45° Dispersion Line Toggle -->
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <span class="ctrl-label">양중 프리셋:</span>
+            <button type="button" class="btn-pill active-blue" data-t2-pre="c200">1) 200t 크레인 · 38t BESS (양호 지반)</button>
+            <button type="button" class="btn-pill" data-t2-pre="c300">2) 300t · 45t 장거리 (연약 점토 위험)</button>
+            <button type="button" class="btn-pill" data-t2-pre="c500">3) 500t · 80t 변압기 + 철판 보강 성공</button>
+            <button type="button" class="btn-pill" data-t2-pre="duct">4) 지중 덕트뱅크 인접 (45° 침범 위험)</button>
+          </div>
+          <button id="t2BtnDisp" type="button" class="btn-pill active-ok">📐 45° 하중 분산선 표시: ON</button>
+        </div>
+
+        <!-- Controls Row 1 (2 Selects) -->
+        <div class="ctrl-grid-2">
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🏗️ 이동식 크레인 용량 (자중 · 정격)</span><strong id="t2ValCrane" class="mono">200 ton 급</strong></div>
+            <select id="t2SelCrane">
+              <option value="160">160톤급 올터레인 크레인 (자중 60t + 카운터 45t)</option>
+              <option value="200" selected>200톤급 올터레인 크레인 (자중 72t + 카운터 62t)</option>
+              <option value="300">300톤급 올터레인 크레인 (자중 84t + 카운터 90t)</option>
+              <option value="500">500톤급 초대형 크레인 (자중 108t + 카운터 135t)</option>
+            </select>
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🛡️ 아웃리거 보강 매트 (접지 면적)</span><strong id="t2ValMat" class="mono">철판 3.0×3.0m (9.0 m²)</strong></div>
+            <select id="t2SelMat">
+              <option value="0">기본 플로트 (1.0 × 1.0 m = 1.0 m²)</option>
+              <option value="1">목재 매트 (2.0 × 2.0 m = 4.0 m²)</option>
+              <option value="2" selected>철판 Steel Mat (3.0 × 3.0 m = 9.0 m²)</option>
+              <option value="3">이중강판 + H빔 (4.0 × 4.0 m = 16.0 m²)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Controls Row 2 (4 Sliders) -->
+        <div class="ctrl-grid-4">
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>📦 양중 하중 W_load (25 ~ 100 ton)</span><strong id="t2ValLoad" class="mono">38 ton</strong></div>
+            <input id="t2SlLoad" type="range" min="25" max="100" step="1" value="38" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>📏 작업 반경 R (8 ~ 24 m)</span><strong id="t2ValRad" class="mono">12 m</strong></div>
+            <input id="t2SlRad" type="range" min="8" max="24" step="1" value="12" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🌍 지반 허용지내력 q_a (80 ~ 350 kPa)</span><strong id="t2ValQa" class="mono">220 kPa</strong></div>
+            <input id="t2SlQa" type="range" min="80" max="350" step="10" value="220" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>⚡ 인접 덕트뱅크 이격거리 (0.5 ~ 6.0 m)</span><strong id="t2ValDuct" class="mono">3.5 m</strong></div>
+            <input id="t2SlDuct" type="range" min="5" max="60" step="5" value="35" />
+          </div>
+        </div>
+
+        <!-- 4 Live KPI Cards -->
+        <div class="kpi-4-grid mono">
+          <div class="kpi-card">
+            <span class="kpi-lbl">1. 최대 아웃리거 반력 (R_max)</span>
+            <span id="t2KpiRmax" class="kpi-val" style="color:var(--cyan);">908 kN (92.6 tonf)</span>
+            <span id="t2KpiRSub" class="kpi-sub">선회 최악각도(Over-Corner) 기준</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">2. 실제 접지압 (q_applied)</span>
+            <span id="t2KpiQapp" class="kpi-val" style="color:var(--amber);">100.9 kPa</span>
+            <span id="t2KpiMatSub" class="kpi-sub">매트 면적 9.0 m² 분산 적용</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">3. 지반 지지력 안전율 (SF = q_a / q)</span>
+            <span id="t2KpiSf" class="kpi-val" style="color:var(--emerald);">2.18 (안전 ≥ 1.5)</span>
+            <span id="t2KpiQaSub" class="kpi-sub">허용지내력 q_a = 220 kPa</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">4. 크레인 부하율 &amp; 45° 영향권</span>
+            <span id="t2KpiUtil" class="kpi-val" style="color:var(--emerald);">58% · 45° 안전</span>
+            <span id="t2KpiDuctSub" class="kpi-sub">덕트 이격 3.5m ≥ 최소 2.2m</span>
+          </div>
+        </div>
+
+        <!-- Dual 60fps Canvases -->
+        <div class="grid-2">
+          <div class="canvas-card">
+            <div class="canvas-head">
+              <span>🏗️ Canvas 3: 크레인 양중 측면도 · 아웃리거 철판 · 45° 응력 분산 &amp; 지중 덕트뱅크</span>
+              <span id="t2LiftTag" class="badge badge-ok mono">SF 2.18 · 간섭 없음</span>
+            </div>
+            <div class="canvas-wrap h-290">
+              <canvas id="craneLiftCanvas"></canvas>
+            </div>
+          </div>
+
+          <div class="canvas-card">
+            <div class="canvas-head">
+              <span>📊 Canvas 4: 4종 보강 매트별 실제 접지압(kPa) vs 허용지내력(q_a) 비교</span>
+              <span id="t2BarTag" class="badge mono">q_a = 220 kPa 기준선</span>
+            </div>
+            <div class="canvas-wrap h-290">
+              <canvas id="bearingBarCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bearing Pressure Formula Box -->
+        <div id="t2FormulaBox" class="formula-box mono"></div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 3] 🛡️ 현장 물류·양중 사고 드릴 · 병행 안전 원칙 & 1ms 감리 로그 -->
+    <!-- ================================================================= -->
+    <section id="tab3" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🛡️ 3. 현장 물류·양중 사고 드릴 (4종) · 병행 안전 원칙 &amp; 1ms 감리 감사 로그</h2>
+          <span id="t3ScoreBadge" class="badge mono">완료: 0 / 4</span>
+        </div>
+
+        <!-- 4 Drill Tabs -->
+        <div class="drill-4-grid" id="t3DrillTabs"></div>
+
+        <!-- Roleplay Stage + 60fps 4-Arc Telemetry -->
+        <div class="grid-2">
+          <div class="drill-stage">
+            <div id="t3DrillQuote" class="drill-quote"></div>
+            <div id="t3DrillOpts" class="drill-opts"></div>
+            <div id="t3DrillFb" class="drill-fb"></div>
+          </div>
+
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>📊 Canvas 5: 60fps 4-Arc 텔레메트리 (장비보호 · 인명안전 · 공정준수 · 비용방어)</span>
+              <span id="t3DashTag" class="badge mono">대응 선택 대기</span>
+            </div>
+            <div class="canvas-wrap h-290">
+              <canvas id="logisticsDrillCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Parallel Safety Principle Card -->
+        <div class="safety-card">
+          <h4>🛡️ 물류·크레인 양중의 절대 원칙: 장비 보호와 사람의 안전을 병행하여 보호</h4>
+          <div class="safety-grid">
+            <div class="safety-sub">
+              <strong>🛡️ 장비 보호 (Equipment Protection)</strong>
+              40ft BESS 컨테이너(40~45t)와 150톤급 변압기 반입·양중 시 아웃리거 접지압 초과나 45° 응력권 내 지중 고압 케이블 덕트뱅크 침범은 크레인 전도, 고가 설비 낙하 파괴 및 지중 전력선 단락 사고를 유발합니다. 철판(Steel Mat) 보강과 사전 지하매설물 탐사(GPR)로 설비를 보호합니다.
+            </div>
+            <div class="safety-sub">
+              <strong>👷 사람의 안전 (Human Safety)</strong>
+              크레인 전도나 하중 낙하, 트레일러 경사로 하부 걸림(Hang-up) 복구 중 와이어 파단은 현장 작업자의 생명을 즉각 위협합니다. 양중 반경 출입통제, 신호수 배치, 풍속 제한(10 m/s 이상 중지) 및 지반 검증을 통해 <strong>장비 보호와 사람의 안전을 병행하여 보호</strong>합니다.
+            </div>
+          </div>
+        </div>
+
+        <!-- 1ms Supervision & Safety Audit Log -->
+        <div class="soe-card mono">
+          <div class="soe-head">
+            <span>📋 1ms 물류·양중 감리 감사 로그 (ALL / PASS / WARN / CRIT)</span>
+            <div class="ctrl-group">
+              <button type="button" class="btn-pill active-blue" data-log-f="ALL" style="padding:4px 9px; font-size:0.72rem;">ALL</button>
+              <button type="button" class="btn-pill" data-log-f="PASS" style="padding:4px 9px; font-size:0.72rem;">PASS</button>
+              <button type="button" class="btn-pill" data-log-f="WARN" style="padding:4px 9px; font-size:0.72rem;">WARN</button>
+              <button type="button" class="btn-pill" data-log-f="CRIT" style="padding:4px 9px; font-size:0.72rem;">CRIT</button>
+              <button id="t3BtnClearLog" type="button" class="btn-pill" style="padding:4px 10px; font-size:0.72rem;">🗑️ 초기화</button>
+              <button id="t3BtnCsv" type="button" class="btn-pill active-ok" style="padding:4px 10px; font-size:0.72rem;">📥 CSV (UTF-8 BOM)</button>
+            </div>
+          </div>
+          <div class="soe-wrap">
+            <table class="soe-table">
+              <thead>
+                <tr><th>Timestamp (1ms)</th><th>Status</th><th>Module</th><th>Pre-Haul / Lift Audit Event</th></tr>
+              </thead>
+              <tbody id="t3LogBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 4] 📊 도로·양중 마스터 기준표 · 체크리스트 & 5문제 퀴즈 -->
+    <!-- ================================================================= -->
+    <section id="tab4" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">📊 4. 반입 차량별 단지 도로 기하구조 참고 기준표 &amp; 지반별 아웃리거 보강 매트 가이드</h2>
+          <span class="badge">※ 실제 프로젝트는 차량 제원표·지반조사서·양중계획서 기준 최종 검증 필요</span>
+        </div>
+
+        <!-- Table 1: Vehicle Road Geometry Standards -->
+        <div class="table-wrap">
+          <table class="comp-table">
+            <thead>
+              <tr><th>반입 차량 유형</th><th>권장 도로 폭 (직선)</th><th>최소 내측 반경 (R_in)</th><th>최대 종단경사</th><th>개략 총중량 / 축하중</th><th>핵심 설계 주의사항</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>20ft BESS 트레일러</strong></td><td class="mono">5.5 ~ 6.0 m</td><td class="mono">9.0 ~ 10.5 m</td><td class="mono">≤ 7 ~ 8 %</td><td class="mono">35 ~ 42 t / ~10 t</td><td>고밀도 LFP 컨테이너 집중하중 대비 쇄석 다짐도 95% 확보</td></tr>
+              <tr><td><strong>40ft 세미트레일러</strong></td><td class="mono" style="color:#fcd34d;"><strong>6.5 ~ 7.5 m</strong></td><td class="mono" style="color:#fcd34d;"><strong>12.0 ~ 15.0 m</strong></td><td class="mono">≤ 6 ~ 7 %</td><td class="mono">42 ~ 50 t / ~11 t</td><td><strong>내륜차(Off-tracking 2.5~3.5m)</strong> 고려 코너 확폭 및 맨홀 회피</td></tr>
+              <tr><td><strong>150t+ 변압기 SPMT</strong></td><td class="mono" style="color:#7dd3fc;"><strong>7.5 ~ 9.0 m</strong></td><td class="mono">8.0 ~ 12.0 m (전축조향)</td><td class="mono" style="color:#fda4af;"><strong>≤ 4 ~ 5 %</strong></td><td class="mono">150 ~ 250 t / 12~16 t</td><td>저상 지상고(30~40cm) 하부 걸림 방지 · 종단변화부 완화곡선 필수</td></tr>
+              <tr><td><strong>300~500t 이동식 크레인</strong></td><td class="mono">6.5 ~ 8.0 m</td><td class="mono">12.0 ~ 15.0 m</td><td class="mono">≤ 5 ~ 6 %</td><td class="mono">72 ~ 108 t / 12 t</td><td>이동 시 과적 축하중으로 지중 암거·덕트뱅크 상부 철판 복공 필수</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Table 2: Ground Condition vs Allowable Bearing & Outrigger Mat Guide -->
+        <div class="table-wrap" style="margin-bottom:0;">
+          <table class="comp-table">
+            <thead>
+              <tr><th>지반 조건 (토질 분류)</th><th>개략 허용지내력 (q_a)</th><th>권장 아웃리거 보강 매트</th><th>45° 이격 및 현장 주의사항</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>연약 점토 / 미다짐 매립토</strong></td><td class="mono" style="color:#fda4af;"><strong>60 ~ 100 kPa</strong></td><td><strong>이중강판 + H빔 (4.0×4.0m+)</strong> 또는 쇄석 치환</td><td>우기·강우 직후 지지력 급락 → 평판재하시험(PBT) 없이 양중 금지</td></tr>
+              <tr><td><strong>보통 점토 / 느슨한 모래</strong></td><td class="mono" style="color:#fcd34d;"><strong>120 ~ 180 kPa</strong></td><td><strong>철판 Steel Mat (3.0×3.0m)</strong></td><td>아웃리거 하부 수평도(≤ 1%) 및 굴착 사면 최소 이격거리 엄수</td></tr>
+              <tr><td><strong>다짐 쇄석 / 조밀한 모래</strong></td><td class="mono" style="color:#86efac;"><strong>200 ~ 280 kPa</strong></td><td>목재매트(2.0×2.0m) 또는 철판(3.0×3.0m)</td><td>지중 케이블 덕트뱅크·맨홀 상부 45° 응력 분산권 침범 사전 확인</td></tr>
+              <tr><td><strong>풍화암 / 철근콘크리트 슬래브</strong></td><td class="mono" style="color:#7dd3fc;"><strong>300 ~ 500+ kPa</strong></td><td>기본 플로트 또는 목재매트(충격완충)</td><td>콘크리트 슬래브 펀칭전단(Punching Shear) 및 하부 공동 여부 확인</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 8-Item Pre-Lift & Haul Checklist -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🛠️ 현장 반입·양중 전(Pre-Lift &amp; Haul) 실무 체크리스트 (8항목 · 자동 저장)</h2>
+          <div class="ctrl-group">
+            <span id="t4ChkBadge" class="badge badge-ok mono">완료: 0 / 8 (0%)</span>
+            <button id="t4BtnChkReset" type="button" class="btn-pill">🔄 체크 초기화</button>
+          </div>
+        </div>
+        <div class="prog-track"><div id="t4ChkBar" class="prog-fill"></div></div>
+        <div id="t4ChkGrid" class="chk-grid"></div>
+      </div>
+
+      <!-- 5-Question Quiz -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🎯 [토목 3] 단지 도로 · 회전반경 &amp; 크레인 양중 지반 지지력 5문제 실전 퀴즈</h2>
+          <span class="badge">즉시 채점 · 상세 해설</span>
+        </div>
+        <div id="t4QuizGrid" class="quiz-grid"></div>
+        <div class="quiz-footer">
+          <span id="t4QuizScore">📝 5문제를 모두 풀어 보세요! (0 / 5 완료)</span>
+          <button id="t4BtnQuizReset" type="button" class="btn-pill">🔄 퀴즈 다시 풀기</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- 단일 DOMContentLoaded · ResizeObserver + DPR 반응형 60fps 엔진 -->
+  <!-- =================================================================== -->
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      'use strict';
+
+      function $(id) {
+        return document.getElementById(id);
+      }
+
+      /* ---------------------------------------------------------------
+       * 엄격한 반응형 Canvas 준비 헬퍼 (360px 모바일 ~ 데스크톱 정렬)
+       * --------------------------------------------------------------- */
+      function prepareCanvas(canvas, fallbackH) {
+        if (!canvas || !canvas.parentElement) return null;
+        var ctx = canvas.getContext('2d');
+        if (!ctx) return null;
+        var wrap = canvas.parentElement;
+        var w = Math.max(260, Math.floor(wrap.clientWidth || 320));
+        var h = Math.max(200, Math.floor(wrap.clientHeight || fallbackH || 290));
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+          canvas.width = Math.round(w * dpr);
+          canvas.height = Math.round(h * dpr);
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+        return { ctx: ctx, w: w, h: h };
+      }
+
+      /* ---------------------------------------------------------------
+       * 1. 정적 데이터 (차량, 크레인, 매트, 4종 드릴, 체크리스트, 퀴즈)
+       * --------------------------------------------------------------- */
+      var VEHICLES = {
+        bess20:  { name: '20ft BESS (10.5m · 38t)', len: 10.5, wb: 6.8,  wid: 2.55, clrCm: 38, allSteer: false, minPave: 0 },
+        semi40:  { name: '40ft 세미트레일러 (16.5m · 45t)', len: 16.5, wb: 12.2, wid: 2.55, clrCm: 35, allSteer: false, minPave: 1 },
+        spmt150: { name: '150t SPMT (18.0m · 전축조향)', len: 18.0, wb: 7.2,  wid: 3.20, clrCm: 32, allSteer: true,  minPave: 2 }
+      };
+
+      var CRANES = {
+        160: { name: '160 ton 급', selfT: 105, baseSpan: 7.2, capAt10m: 72 },
+        200: { name: '200 ton 급', selfT: 134, baseSpan: 7.8, capAt10m: 92 },
+        300: { name: '300 ton 급', selfT: 174, baseSpan: 8.5, capAt10m: 135 },
+        500: { name: '500 ton 급', selfT: 243, baseSpan: 9.6, capAt10m: 210 }
+      };
+
+      var MATS = [
+        { id: 0, name: '기본 플로트 (1.0×1.0m)', side: 1.0, area: 1.0 },
+        { id: 1, name: '목재 매트 (2.0×2.0m)',   side: 2.0, area: 4.0 },
+        { id: 2, name: '철판 Steel Mat (3.0×3.0m)', side: 3.0, area: 9.0 },
+        { id: 3, name: '이중강판+H빔 (4.0×4.0m)',   side: 4.0, area: 16.0 }
+      ];
+
+      var DRILLS = [
+        {
+          id: 0, tag: 'DRILL 1 · 코너 맨홀 파손', title: '40ft 트레일러 코너 선회 시 지중 맨홀 뚜껑 파손 위기',
+          quote: '🚛 [현장 상황]: "40ft BESS 세미트레일러가 90° 협소 코너를 돌 때 내륜차(Off-tracking)로 인해 코너 안쪽 지중 전력 맨홀 뚜껑을 뒷바퀴가 밟고 지나가며 파손·함몰될 위기입니다!"',
+          opts: [
+            { txt: 'A) "맨홀 뚜껑은 강철이니 상관없습니다. 속도를 높여 단번에 돌아서 지나갑시다."', grade: 'bad', eq: -38, hu: -30, sc: -25, co: -35,
+              fb: '❌ [위험] 45톤 트레일러 축하중이 일반 보행/경차량용 맨홀에 가해지면 덮개 파손 → 바퀴 함몰 → BESS 컨테이너 전도 및 내부 고압 케이블 손상이 발생합니다.' },
+            { txt: 'B) "즉시 차량을 정지시키고 유도원 통제 하에 코너 내측 확폭 및 맨홀 상부 중차량용 H빔+복공철판(Load Bridge)을 설치해 하중을 맨홀 벽체 외곽으로 분산시킨 뒤 통과시킵니다."', grade: 'best', eq: +30, hu: +30, sc: +24, co: +28,
+              fb: '✅ [최적] 맨홀 상부 하중 분산 복공(장비·지중선 보호)과 유도원 통제(작업자 안전)를 병행해 무사고 반입을 완료했습니다!' },
+            { txt: 'C) "맨홀 위에 얇은 합판 한 장만 덮고 천천히 지나가도록 지시합니다."', grade: 'mid', eq: -22, hu: -18, sc: -10, co: -20,
+              fb: '⚠️ [위험] 합판은 10톤 이상 축하중을 분산할 구조 강성이 전혀 없으므로 즉시 파손됩니다.' }
+          ]
+        },
+        {
+          id: 1, tag: 'DRILL 2 · 우천 직후 양중', title: '우천 직후 성토 지반에 철판 없이 300t 크레인 양중 강행',
+          quote: '🌧️ [현장 상황]: "간밤에 폭우가 내려 성토 지반이 물러졌는데, 발주처가 공기 압박을 이유로 보강 철판(Steel Mat) 없이 300톤 크레인으로 45톤 BESS를 바로 양중하자고 강행합니다!"',
+          opts: [
+            { txt: 'A) "공기 준수가 최우선이므로 기본 아웃리거 플로트만 펴고 빠르게 양중해 버립니다."', grade: 'bad', eq: -45, hu: -48, sc: -35, co: -40,
+              fb: '❌ [치명적 사고 위험] 포화된 성토 지반은 허용지내력이 50% 이상 급락합니다. 철판 없는 300톤 크레인 양중은 아웃리거 함몰 → 크레인 전도·인명 사고로 직결됩니다.' },
+            { txt: 'B) "양중을 즉시 중지(Stop Work)하고 배수·쇄석 치환 다짐 및 평판재하시험(PBT) 재검증 후, 접지압 SF ≥ 1.5를 만족하는 3.0×3.0m 이상 철판 매트와 출입통제 구역을 확보해 안전하게 양중합니다."', grade: 'best', eq: +32, hu: +34, sc: +22, co: +30,
+              fb: '✅ [최적] 작업중지권(Stop Work) 행사 + 지반 재검증·철판 보강(장비 보호) + 출입통제(사람 안전)로 대형 전도 사고를 원천 차단했습니다!' },
+            { txt: 'C) "작업자만 멀리 대피시키고 철판 없이 크레인 운전원 혼자 빠르게 양중합니다."', grade: 'mid', eq: -35, hu: -25, sc: -25, co: -30,
+              fb: '⚠️ [절대 불가] 크레인 전도 시 운전원의 생명 위험과 45톤 BESS 전손·수개월 공기 지연이 동시에 발생합니다.' }
+          ]
+        },
+        {
+          id: 2, tag: 'DRILL 3 · 경사 9% 하부 걸림', title: '경사 9% 진입로에서 저상 트레일러 하부 걸림(Hang-up)',
+          quote: '⛰️ [현장 상황]: "종단경사 9%의 급경사 진입로 정점(Crest)을 넘던 저상 트레일러 중앙 프레임이 노면에 닿아 하부 걸림(Bottoming-out)이 발생해 오도 가도 못하는 상황입니다!"',
+          opts: [
+            { txt: 'A) "트랙터 엔진 출력을 최대로 올려 노면을 긁고 강제로 밀어붙여 통과합니다."', grade: 'bad', eq: -40, hu: -32, sc: -28, co: -35,
+              fb: '❌ [위험] 강제 견인은 트레일러 프레임 파손, BESS 하부 배터리 팩 충격(내부 단락·화재 위험) 및 견인 와이어 파단 인명 사고를 유발합니다.' },
+            { txt: 'B) "즉시 정지 후 고임목 설치 및 주변 출입을 통제하고, 트레일러 에어 서스펜션 차고 상승 + 경사 변화부 임시 쇄석/철판 램프(완화구배)를 조성해 안전하게 후진·재진입합니다."', grade: 'best', eq: +30, hu: +32, sc: +26, co: +28,
+              fb: '✅ [최적] 고임목·출입통제(사람 안전)와 서스펜션 상승·임시 완화구배 조성(BESS 하부 보호)으로 손상 없이 상황을 해결했습니다!' },
+            { txt: 'C) "지나가던 굴삭기 버킷으로 BESS 컨테이너 옆면을 밀어 올립니다."', grade: 'mid', eq: -35, hu: -35, sc: -20, co: -30,
+              fb: '❌ [절대 불가] 컨테이너 외함 측면 가압은 내부 배터리 랙 압착과 열폭주를 유발하는 매우 위험한 행위입니다.' }
+          ]
+        },
+        {
+          id: 3, tag: 'DRILL 4 · 덕트뱅크 45° 침범', title: '지중 고압 케이블 덕트뱅크 1.2m 옆 아웃리거 설치 시도',
+          quote: '⚡ [현장 상황]: "변전소 인접 양중 중, 깊이 1.8m에 매설된 154kV 지중 고압 케이블 덕트뱅크에서 불과 1.2m 떨어진 지점에 300톤 크레인 아웃리거를 설치하려 합니다!"',
+          opts: [
+            { txt: 'A) "아웃리거에서 45° 하중 분산 영향권(이격 ≥ 매설깊이+여유)이 덕트뱅크를 직접 침범합니다! 크레인 위치를 최소 2.5m 이상 이격 재배치하거나, 덕트뱅크를 뛰어넘는 강재 브리지(H-Beam Load Bridge)로 하중을 외곽에 전달한 뒤 양중합니다."', grade: 'best', eq: +34, hu: +32, sc: +24, co: +30,
+              fb: '✅ [최적] 45° 응력 분산 원리를 적용해 지중 고압 케이블 파손(장비·계통 보호)과 아크 폭발·감전(사람 안전)을 완벽히 차단했습니다!' },
+            { txt: 'B) "덕트뱅크가 땅속 1.8m 깊이에 콘크리트로 덮여 있으니 1.2m 옆은 전혀 문제없습니다."', grade: 'bad', eq: -42, hu: -40, sc: -30, co: -38,
+              fb: '❌ [치명적 위험] 45° 응력 분산 구근은 깊이 1.8m에서 수평 1.8m+ 범위까지 강한 측압·전단력을 전달해 덕트뱅크 균열과 고압선 지락 폭발을 일으킵니다.' },
+            { txt: 'C) "아웃리거를 1개만 접어두고 나머지 3개 아웃리거로만 양중합니다."', grade: 'mid', eq: -45, hu: -48, sc: -30, co: -40,
+              fb: '❌ [절대 불가] 비대칭 3점 지지는 크레인 정격 하중표 위반이며 즉각적인 크레인 전도를 초래합니다.' }
+          ]
+        }
+      ];
+
+      var CHK_STORAGE_KEY = 'civil_road_swept_path_crane_v1';
+
+      var CHK_ITEMS = [
+        '40ft 세미트레일러·SPMT 등 최대 반입 차량 제원 기반 90° 코너 회전궤적(Swept Path)을 사전 검증했다',
+        '진입로 종단경사 변화부(Crest/Sag) 완화곡선과 저상 트레일러 최저 지상고 간섭(Bottoming-out)을 검토했다',
+        '도로 코너 내측 맨홀·암거 상부 통과 시 중차량용 복공철판(Load Bridge) 보강 계획을 수립했다',
+        '크레인 양중 반경·하중별 최대 아웃리거 반력(R_max)과 실제 접지압(q_applied)을 산출했다',
+        '지반 허용지내력(q_a) 대비 안전율 SF ≥ 1.5를 만족하는 보강 철판(Steel Mat) 규격을 확정했다',
+        '아웃리거 하부 45° 응력 분산 영향권 내에 지중 케이블 덕트뱅크·굴착 사면 침범이 없음을 GPR로 확인했다',
+        '🛡️ [장비 보호] 우천 후 지반 연약화 재검증(PBT)과 정격 부하율(≤ 80%) 준수로 크레인 전도·설비 파손을 차단했다',
+        '👷 [사람 안전] 양중반경 출입통제, 신호수 배치, 풍속 제한(≥10m/s 중지)으로 장비·인명 병행 안전을 확보했다'
+      ];
+
+      var QUIZ_DATA = [
+        {
+          q: 'Q1. 40ft BESS 세미트레일러가 단지 내 90° 협소 코너를 선회할 때, 앞바퀴 궤적보다 뒷바퀴가 안쪽으로 크게 파고들어 연석이나 맨홀을 밟게 되는 현상은?',
+          opts: [
+            '① 내륜차 (Off-tracking) — 축거(Wheelbase)가 길수록 커지므로 코너 내측 확폭 및 맨홀 회피가 필수이다',
+            '② 부력 (Uplift)',
+            '③ 액상화 (Liquefaction)',
+            '④ 압밀 (Consolidation)'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 40ft 트레일러는 축거가 길어 내륜차(Off-tracking)가 2.5~3.5m에 달하므로 Swept Path 검토와 코너 확폭이 필수입니다.',
+          no: '❌ 오답입니다. 탭 1의 [2) 40ft 고중량 · 90° 협소 코너] 프리셋과 Swept Path 캔버스를 확인해 보세요!'
+        },
+        {
+          q: 'Q2. 300톤 크레인의 최대 아웃리거 반력 R_max = 1,350 kN(약 138 tonf)이고 지반 허용지내력 q_a = 180 kPa일 때, 안전율 SF ≥ 1.5를 확보하기 위한 최소 보강 매트 면적은?',
+          opts: [
+            '① 약 11.3 m² 이상 (허용 접지압 180 ÷ 1.5 = 120 kPa → 1,350 ÷ 120 = 11.25 m² → 4.0×4.0m 이중강판 필요)',
+            '② 1.0 m² (기본 플로트만으로 충분)',
+            '③ 4.0 m² (2.0×2.0m 목재매트로 충분)',
+            '④ 매트 면적과 접지압은 서로 무관하다'
+          ],
+          ans: 0,
+          ok: '✅ 정확합니다! q_applied = R_max / A_mat ≤ q_a / 1.5 를 만족하려면 A_mat ≥ 1,350 / 120 = 11.25 m²가 필요합니다.',
+          no: '❌ 오답입니다. 탭 2의 아웃리거 접지압 공식과 4종 매트 비교 막대 차트(Canvas 4)를 확인해 보세요!'
+        },
+        {
+          q: 'Q3. 깊이 1.8m에 매설된 지중 고압 케이블 덕트뱅크 인접 구역에 크레인 아웃리거를 설치할 때 반드시 확인해야 하는 지반 공학적 기준은?',
+          opts: [
+            '① 아웃리거 매트 끝단에서 지중으로 퍼지는 "45° 하중 분산 영향권"이 덕트뱅크를 침범하지 않도록 충분한 수평 이격거리 또는 하중 우회 브리지를 확보한다',
+            '② 덕트뱅크가 지하에 묻혀 있으므로 0.5m 옆에 설치해도 전혀 영향이 없다',
+            '③ 아웃리거 1개를 접고 3개만 사용하여 덕트뱅크를 피한다',
+            '④ 덕트뱅크 바로 위에 기본 플로트를 올려놓으면 가장 안전하다'
+          ],
+          ans: 0,
+          ok: '✅ 완벽합니다! 아웃리거 하중은 지중으로 약 45° 각도로 분산되므로 매설 깊이 이상의 수평 이격 또는 H빔 하중 우회 브리지가 필수입니다.',
+          no: '❌ 오답입니다. 탭 2의 [4) 지중 덕트뱅크 인접 (45° 침범 위험)] 프리셋과 Canvas 3을 확인해 보세요!'
+        },
+        {
+          q: 'Q4. 종단경사 10%의 급경사 진입로 정점(Crest)을 저상 트레일러(SPMT/40ft)가 통과할 때 발생하는 "하부 걸림(Bottoming-out)"을 예방하는 가장 근본적인 설계 대책은?',
+          opts: [
+            '① 진입로 종단경사를 권장 기준(4~7% 이하)으로 완화하고, 경사 변화부에 충분한 종단 완화곡선(Vertical Curve)을 설계한다',
+            '② 트레일러 타이어 공기압을 모두 빼서 차고를 더 낮춘다',
+            '③ 경사 15% 이상으로 더 가파르게 만든다',
+            '④ 진입 속도를 시속 60km 이상으로 높여 통과한다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 완만한 종단경사(SPMT ≤ 5%, 세미트레일러 ≤ 7%)와 종단 완화곡선 설계가 하부 간섭을 근본적으로 예방합니다.',
+          no: '❌ 오답입니다. 탭 1의 [4) 급경사 10% · 하부 간섭 위험] 프리셋과 Canvas 2 단면도를 확인해 보세요!'
+        },
+        {
+          q: 'Q5. BESS·변전소 중량물 반입 및 크레인 양중 작업에서 "장비 보호와 사람의 안전을 병행하여 보호"하는 모범 현장 수칙으로 옳은 것은?',
+          opts: [
+            '① 우천 후 지반 재검증(PBT)·철판 보강·45° 덕트 이격(장비 보호)과 양중반경 출입통제·신호수 배치·강풍 시 작업중지(사람 안전)를 동시에 이행한다',
+            '② 작업자만 대피시키면 철판 보강 없이 연약지반에서도 양중을 강행해도 된다',
+            '③ 고가 변압기만 보호되면 양중반경 내 작업자 출입통제는 생략해도 된다',
+            '④ 공기가 촉박하면 풍속 15 m/s 강풍에서도 양중을 계속 진행한다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 지반·철판·덕트 보호(장비 보호)와 출입통제·작업중지권(사람 안전)을 병행해야 무사고 양중을 달성할 수 있습니다.',
+          no: '❌ 오답입니다. 탭 3의 [🛡️ 물류·크레인 양중의 절대 원칙] 카드를 다시 확인해 보세요!'
+        }
+      ];
+
+      /* ---------------------------------------------------------------
+       * 2. 전역 시뮬레이션 상태
+       * --------------------------------------------------------------- */
+      function loadChecklist() {
+        try {
+          var raw = localStorage.getItem(CHK_STORAGE_KEY);
+          if (raw) {
+            var arr = JSON.parse(raw);
+            if (Array.isArray(arr) && arr.length === 8) return arr;
+          }
+        } catch (e) {}
+        return [false, false, false, false, false, false, false, false];
+      }
+
+      function saveChecklist(arr) {
+        try { localStorage.setItem(CHK_STORAGE_KEY, JSON.stringify(arr)); } catch (e) {}
+      }
+
+      var state = {
+        activeTab: 'tab1',
+        lastTs: 0,
+        simTime: 0,
+
+        // Tab 1: Road, Swept Path & Grade
+        veh: 'bess20',
+        pave: 'asphalt',
+        roadW: 6.5,
+        rin: 11.0,
+        grade: 4.0,
+        t1Playing: true,
+        t1AnimU: 0.35,
+
+        // Tab 2: Crane Lift & Outrigger Bearing
+        craneCap: 200,
+        loadT: 38,
+        radM: 12,
+        qa: 220,
+        matIdx: 2,
+        ductDist: 3.5,
+        show45: true,
+
+        // Tab 3: Drills & 1ms Audit Log
+        drillIdx: 0,
+        drillAns: [null, null, null, null],
+        t3Eq: 60, t3Hu: 60, t3Sc: 60, t3Co: 60,
+        dEq: 60, dHu: 60, dSc: 60, dCo: 60,
+        logs: [],
+        logFilter: 'ALL',
+
+        // Tab 4: Checklist & Quiz
+        chk: loadChecklist(),
+        quiz: [null, null, null, null, null]
+      };
+
+      /* ---------------------------------------------------------------
+       * 3. 1ms 감리 감사 로그 (HH:MM:SS.mmm) & 토스트
+       * --------------------------------------------------------------- */
+      function formatTs1ms() {
+        var d = new Date();
+        var p2 = function (n) { return String(n).padStart(2, '0'); };
+        var p3 = function (n) { return String(n).padStart(3, '0'); };
+        return p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds()) + '.' + p3(d.getMilliseconds());
+      }
+
+      function renderLogTable() {
+        var tbody = $('t3LogBody');
+        if (!tbody) return;
+        var rows = state.logs.filter(function (r) {
+          return state.logFilter === 'ALL' || r.st === state.logFilter;
+        });
+        tbody.innerHTML = rows.map(function (r) {
+          return '<tr><td>' + r.ts + '</td><td><span class="sev-pill sev-' + r.st + '">' + r.st + '</span></td><td><strong>' + r.mod + '</strong></td><td>' + r.msg + '</td></tr>';
+        }).join('');
+      }
+
+      function pushLog(st, mod, msg) {
+        state.logs.unshift({ ts: formatTs1ms(), st: st, mod: mod, msg: msg });
+        if (state.logs.length > 60) state.logs.pop();
+        renderLogTable();
+      }
+
+      function showToast(msg) {
+        $('toastMsg').textContent = msg;
+        $('toastBar').classList.add('show');
+      }
+
+      /* ---------------------------------------------------------------
+       * 4. TAB 1: 회전반경(Swept Path) & 종단경사 하부 간섭 계산
+       * --------------------------------------------------------------- */
+      function calcTab1() {
+        var v = VEHICLES[state.veh];
+        // Off-tracking (m) approximation: R_outer - sqrt(R_outer^2 - L_wb^2), reduced for all-wheel steer SPMT
+        var rOutBase = state.rin + v.wid + 1.4;
+        var offTrack = v.allSteer
+          ? (0.45 + (v.wb * v.wb) / (10 * rOutBase))
+          : (rOutBase - Math.sqrt(Math.max(4, rOutBase * rOutBase - v.wb * v.wb * 0.72)));
+        var sweptWidth = v.wid + offTrack;
+        var rOutMin = state.rin + sweptWidth;
+        var marginW = state.roadW - sweptWidth; // > 0.8 PASS, 0..0.8 CAUTION, < 0 CLASH
+
+        var sweptStat = marginW >= 0.8 ? 'PASS' : (marginW >= 0.0 ? 'CAUTION' : 'CLASH');
+
+        // Ground clearance at vertical crest transition:
+        // Crest chord sag ~ (L_wb * grade_rad) / 4 -> in cm
+        var sagCm = (v.wb * (state.grade / 100) * 100) / 3.4;
+        var remClrCm = v.clrCm - sagCm;
+        var groundClash = remClrCm <= 2.0;
+
+        // Pavement adequacy check
+        var paveLvl = state.pave === 'gravel' ? 0 : (state.pave === 'asphalt' ? 1 : 2);
+        var paveOk = paveLvl >= v.minPave;
+
+        return {
+          v: v, offTrack: offTrack, sweptWidth: sweptWidth, rOutMin: rOutMin,
+          marginW: marginW, sweptStat: sweptStat, sagCm: sagCm, remClrCm: remClrCm,
+          groundClash: groundClash, paveOk: paveOk
+        };
+      }
+
+      function updateTab1UI() {
+        var m = calcTab1();
+        var paveNames = { gravel: '쇄석 포장 (임시/보조)', asphalt: '아스팔트 (표준 진입로)', concrete: '철근콘크리트 (초중량 SPMT)' };
+        $('t1ValVeh').textContent = m.v.name;
+        $('t1ValPave').textContent = paveNames[state.pave];
+        $('t1ValW').textContent = state.roadW.toFixed(1) + ' m';
+        $('t1ValR').textContent = state.rin.toFixed(1) + ' m';
+        $('t1ValG').textContent = state.grade.toFixed(1) + ' %';
+
+        $('t1KpiRout').textContent = m.rOutMin.toFixed(1) + ' m';
+        $('t1KpiVehSub').textContent = '차량폭 ' + m.v.wid + 'm · 내측 R_in ' + state.rin.toFixed(1) + 'm';
+        $('t1KpiOff').textContent = m.offTrack.toFixed(2) + ' m';
+        $('t1KpiEnvSub').textContent = '필요 선회폭(Swept): ' + m.sweptWidth.toFixed(2) + ' m';
+
+        $('t1KpiClear').textContent = (m.marginW >= 0 ? '+' : '') + m.marginW.toFixed(2) + ' m (' + m.sweptStat + ')';
+        $('t1KpiClear').style.color = m.sweptStat === 'PASS' ? 'var(--emerald)' : (m.sweptStat === 'CAUTION' ? 'var(--amber)' : 'var(--rose)');
+        $('t1KpiPaveSub').textContent = m.paveOk ? '포장 지지력: 적정' : '⚠️ 초중량 축하중 대비 포장 보강 권장';
+
+        $('t1KpiGround').textContent = (m.remClrCm >= 0 ? '+' : '') + Math.round(m.remClrCm) + ' cm (' + (m.groundClash ? '🚨 하부 간섭!' : '정상') + ')';
+        $('t1KpiGround').style.color = m.groundClash ? 'var(--rose)' : (m.remClrCm < 10 ? 'var(--amber)' : 'var(--emerald)');
+        $('t1KpiGradeSub').textContent = '종단경사 ' + state.grade.toFixed(1) + '% (차량 최저고 ' + m.v.clrCm + 'cm)';
+
+        var topErr = m.sweptStat === 'CLASH' || m.groundClash;
+        var topWarn = !topErr && (m.sweptStat === 'CAUTION' || !m.paveOk || m.remClrCm < 10);
+        var bCls = topErr ? 'badge-err' : (topWarn ? 'badge-warn' : 'badge-ok');
+
+        $('t1TopBadge').textContent = (topErr ? '🚨 간섭 발생! ' : (topWarn ? '⚠️ 주의 ' : '✅ PASS ')) + '· 코너 여유 ' + (m.marginW >= 0 ? '+' : '') + m.marginW.toFixed(1) + 'm · 지상고 ' + Math.round(m.remClrCm) + 'cm';
+        $('t1TopBadge').className = 'badge mono ' + bCls;
+        $('t1SweptTag').textContent = m.sweptStat + ' (' + (m.marginW >= 0 ? '+' : '') + m.marginW.toFixed(1) + 'm)';
+        $('t1SweptTag').className = 'badge mono ' + (m.sweptStat === 'PASS' ? 'badge-ok' : (m.sweptStat === 'CAUTION' ? 'badge-warn' : 'badge-err'));
+        $('t1GradeTag').textContent = m.groundClash ? '🚨 Bottoming-out!' : ('지상고 +' + Math.round(m.remClrCm) + 'cm');
+        $('t1GradeTag').className = 'badge mono ' + (m.groundClash ? 'badge-err' : 'badge-ok');
+
+        $('hdrSweptChip').textContent = '🚛 회전반경: ' + m.sweptStat + ' (' + (m.marginW >= 0 ? '+' : '') + m.marginW.toFixed(1) + 'm)';
+        $('hdrSweptChip').className = 'pill-chip mono ' + (m.sweptStat === 'CLASH' ? 'rose' : (m.sweptStat === 'CAUTION' ? 'amber' : ''));
+
+        $('t1FormulaBox').innerHTML =
+          '<strong>🧮 단지 도로 회전궤적(Swept Path) &amp; 종단경사 지상고 산정:</strong><br/>' +
+          '• <strong>내륜차 (Off-tracking):</strong> 축거 ' + m.v.wb + 'm' + (m.v.allSteer ? ' (전축조향 SPMT 보정)' : '') + ' · 내측반경 ' + state.rin.toFixed(1) + 'm → <strong>+' + m.offTrack.toFixed(2) + ' m</strong> → 필요 선회폭 <strong>' + m.sweptWidth.toFixed(2) + ' m</strong> vs 도로폭 ' + state.roadW.toFixed(1) + 'm<br/>' +
+          '• <strong>하부 지상고 (Crest Clearance):</strong> 차량 기본 지상고(' + m.v.clrCm + 'cm) − 종단변화부 처짐(' + m.sagCm.toFixed(1) + 'cm @ ' + state.grade.toFixed(1) + '%) = <strong>' + Math.round(m.remClrCm) + ' cm</strong>';
+      }
+
+      function renderSweptPath(dt) {
+        if (state.t1Playing && dt > 0) {
+          state.t1AnimU = (state.t1AnimU + dt * 0.22) % 1;
+        }
+        var m = calcTab1();
+        var p = prepareCanvas($('sweptPathCanvas'), 310);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+
+        // Scale: 1m -> px
+        var scale = Math.min(w, h) / 28;
+        var roadWpx = state.roadW * scale;
+        var rinPx = Math.min(Math.min(w, h) * 0.42, state.rin * scale * 0.72);
+        var cx = w * 0.24; // Corner inner center X (bottom-left quadrant center)
+        var cy = h * 0.76; // Corner inner center Y
+
+        // Road surface L-shape with 90° curved bend
+        ctx.fillStyle = '#1e293b';
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 2;
+
+        // Vertical leg (left) + Horizontal leg (top) + 90 deg arc around (cx, cy)
+        var rOuter = rinPx + roadWpx;
+        ctx.beginPath();
+        ctx.arc(cx, cy, rOuter, -Math.PI, -Math.PI / 2);
+        ctx.lineTo(w - 16, cy - rOuter);
+        ctx.lineTo(w - 16, cy - rinPx);
+        ctx.arc(cx, cy, rinPx, -Math.PI / 2, -Math.PI, true);
+        ctx.lineTo(cx - rinPx, h - 14);
+        ctx.lineTo(cx - rOuter, h - 14);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Inner BESS Pad Obstacle Box inside the 90° bend
+        var padX = cx + 10, padY = cy - rinPx + 14;
+        var padW = Math.max(54, w - padX - 24), padH = Math.max(44, h - padY - 22);
+        ctx.fillStyle = '#0f172a';
+        ctx.strokeStyle = m.sweptStat === 'CLASH' ? '#f43f5e' : '#38bdf8';
+        ctx.lineWidth = 2;
+        ctx.fillRect(padX, padY, padW, padH);
+        ctx.strokeRect(padX, padY, padW, padH);
+        ctx.fillStyle = '#7dd3fc'; ctx.font = '900 9.5px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('BESS 패드 / 연석', padX + padW / 2, padY + padH / 2 + 3);
+
+        // Swept Path Envelope Arc (Translucent Cyan or Rose if Clash!)
+        var sweptPx = m.sweptWidth * scale;
+        var rEnvOut = rOuter - 4;
+        var rEnvIn = rEnvOut - sweptPx;
+        ctx.fillStyle = m.sweptStat === 'CLASH' ? 'rgba(244, 63, 94, 0.34)' : (m.sweptStat === 'CAUTION' ? 'rgba(245, 158, 11, 0.28)' : 'rgba(56, 189, 248, 0.24)');
+        ctx.beginPath();
+        ctx.arc(cx, cy, rEnvOut, -Math.PI, -Math.PI / 2);
+        ctx.arc(cx, cy, Math.max(6, rEnvIn), -Math.PI / 2, -Math.PI, true);
+        ctx.closePath();
+        ctx.fill();
+
+        // Animated Vehicle Moving along the 90° Bend
+        var ang = -Math.PI + state.t1AnimU * (Math.PI / 2);
+        var rMid = (rEnvOut + Math.max(10, rEnvIn)) / 2;
+        var vx = cx + Math.cos(ang) * rMid;
+        var vy = cy + Math.sin(ang) * rMid;
+
+        ctx.save();
+        ctx.translate(vx, vy);
+        ctx.rotate(ang + Math.PI / 2);
+        var vLenPx = Math.min(82, m.v.len * scale * 0.72);
+        var vWidPx = Math.max(14, m.v.wid * scale * 0.85);
+        ctx.fillStyle = m.sweptStat === 'CLASH' ? '#f43f5e' : '#10b981';
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.6;
+        ctx.fillRect(-vLenPx / 2, -vWidPx / 2, vLenPx, vWidPx);
+        ctx.strokeRect(-vLenPx / 2, -vWidPx / 2, vLenPx, vWidPx);
+        // Cab front marker
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(vLenPx / 2 - 10, -vWidPx / 2 + 2, 8, vWidPx - 4);
+        ctx.restore();
+
+        // Flashing Clash Pulse at Inner Curb if Clash!
+        if (m.sweptStat === 'CLASH') {
+          var cxHit = cx + Math.cos(-Math.PI * 0.75) * rinPx;
+          var cyHit = cy + Math.sin(-Math.PI * 0.75) * rinPx;
+          var pulse = 10 + Math.sin(state.simTime * 8) * 6;
+          ctx.fillStyle = 'rgba(244, 63, 94, 0.45)';
+          ctx.beginPath(); ctx.arc(cxHit, cyHit, pulse + 5, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 10px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText('💥 연석 침범!', cxHit + 26, cyHit - 8);
+        }
+
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 8.8px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('도로폭 ' + state.roadW.toFixed(1) + 'm · 내측 R=' + state.rin.toFixed(1) + 'm · 필요폭 ' + m.sweptWidth.toFixed(2) + 'm', 12, 18);
+      }
+
+      function renderGradeProfile() {
+        var m = calcTab1();
+        var p = prepareCanvas($('gradeProfileCanvas'), 310);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+
+        // Draw Ramp -> Crest Transition -> Flat Site Pad
+        var xCrest = w * 0.52;
+        var yFlat = h * 0.50;
+        var rampDrop = Math.min(h * 0.34, state.grade * 9.5);
+        var yStart = yFlat + rampDrop;
+
+        // Soil Fill
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath();
+        ctx.moveTo(14, yStart);
+        ctx.lineTo(xCrest, yFlat);
+        ctx.lineTo(w - 14, yFlat);
+        ctx.lineTo(w - 14, h - 14);
+        ctx.lineTo(14, h - 14);
+        ctx.closePath();
+        ctx.fill();
+
+        // Road Surface Line
+        ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(14, yStart); ctx.lineTo(xCrest, yFlat); ctx.lineTo(w - 14, yFlat); ctx.stroke();
+
+        // Trailer Positioned Crossing Crest
+        var trLen = Math.min(w * 0.48, 150 + (m.v.wb - 6.8) * 6);
+        var xRear = xCrest - trLen * 0.50 + Math.sin(state.simTime * 1.4) * 14;
+        var xFront = xRear + trLen;
+
+        var roadYAt = function (x) {
+          if (x >= xCrest) return yFlat;
+          var frac = (xCrest - x) / (xCrest - 14);
+          return yFlat + frac * rampDrop;
+        };
+        var yRear = roadYAt(xRear);
+        var yFront = roadYAt(xFront);
+        var ang = Math.atan2(yFront - yRear, xFront - xRear);
+
+        ctx.save();
+        ctx.translate(xRear, yRear);
+        ctx.rotate(ang);
+        var clrPx = Math.max(6, (m.v.clrCm / 38) * 14);
+        // Wheels
+        ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(14, -7, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.arc(trLen - 14, -7, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        // Deck & BESS Load
+        ctx.fillStyle = m.groundClash ? '#f43f5e' : '#38bdf8';
+        ctx.fillRect(0, -clrPx - 7, trLen, 7);
+        ctx.fillStyle = '#0f172a'; ctx.strokeStyle = m.groundClash ? '#f43f5e' : '#10b981'; ctx.lineWidth = 2;
+        ctx.fillRect(18, -clrPx - 44, trLen - 36, 37);
+        ctx.strokeRect(18, -clrPx - 44, trLen - 36, 37);
+        ctx.fillStyle = '#ffffff'; ctx.font = '900 9px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText(m.v.name.split(' ')[0], trLen / 2, -clrPx - 22);
+        ctx.restore();
+
+        // Highlight Crest Bottoming-Out Clash Point
+        if (m.groundClash) {
+          var pulse = 7 + Math.sin(state.simTime * 10) * 4;
+          ctx.fillStyle = 'rgba(244, 63, 94, 0.55)';
+          ctx.beginPath(); ctx.arc(xCrest, yFlat, pulse + 4, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#fda4af'; ctx.font = '900 10px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText('💥 하부 걸림 (Bottoming-out)!', xCrest, yFlat + 24);
+        } else {
+          ctx.fillStyle = '#6ee7b7'; ctx.font = '900 9.5px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText('최저 지상고 +' + Math.round(m.remClrCm) + ' cm (안전)', xCrest, yFlat + 24);
+        }
+
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 8.8px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('종단경사 ' + state.grade.toFixed(1) + '% 진입로 정점(Crest) 통과 단면', 12, 18);
+      }
+
+      /* ---------------------------------------------------------------
+       * 5. TAB 2: 크레인 아웃리거 접지압 & 철판 보강 계산 엔진
+       * --------------------------------------------------------------- */
+      function calcTab2() {
+        var cr = CRANES[state.craneCap];
+        var mat = MATS[state.matIdx];
+
+        // Over-corner maximum outrigger reaction approximation (kN):
+        // Base self-weight share + overturning moment transfer (W_load * R / span)
+        var loadEffT = state.loadT * 1.08; // includes hook block & rigging (~8%)
+        var rMaxTonf = (cr.selfT * 0.30) + loadEffT * (0.40 + (state.radM / cr.baseSpan) * 0.45);
+        var rMaxKn = rMaxTonf * 9.81;
+
+        var qApp = rMaxKn / mat.area; // kPa
+        var sf = state.qa / Math.max(1, qApp);
+
+        // Rated capacity decreases inversely with radius
+        var ratedAtR = Math.max(8, cr.capAt10m * Math.pow(10 / state.radM, 1.35));
+        var utilPct = (loadEffT / ratedAtR) * 100;
+
+        // 45° stress dispersion check against adjacent duct bank (depth 1.8m -> required clearance >= 1.8m + mat.side/2)
+        var ductDepth = 1.8;
+        var reqDist = ductDepth + 0.4; // safe horizontal distance from mat edge
+        var ductClash = state.ductDist < reqDist;
+
+        var matPressures = MATS.map(function (mt) {
+          return { name: mt.name, q: rMaxKn / mt.area, sf: state.qa / (rMaxKn / mt.area) };
+        });
+
+        var safeAll = sf >= 1.5 && utilPct <= 85 && !ductClash;
+        var crit = sf < 1.2 || utilPct > 100 || ductClash;
+
+        return {
+          cr: cr, mat: mat, rMaxTonf: rMaxTonf, rMaxKn: rMaxKn, qApp: qApp, sf: sf,
+          ratedAtR: ratedAtR, utilPct: utilPct, reqDist: reqDist, ductClash: ductClash,
+          matPressures: matPressures, safeAll: safeAll, crit: crit
+        };
+      }
+
+      function updateTab2UI() {
+        var m = calcTab2();
+        $('t2ValCrane').textContent = m.cr.name;
+        $('t2ValMat').textContent = m.mat.name + ' (' + m.mat.area.toFixed(1) + ' m²)';
+        $('t2ValLoad').textContent = state.loadT + ' ton';
+        $('t2ValRad').textContent = state.radM + ' m';
+        $('t2ValQa').textContent = state.qa + ' kPa';
+        $('t2ValDuct').textContent = state.ductDist.toFixed(1) + ' m';
+
+        $('t2KpiRmax').textContent = Math.round(m.rMaxKn).toLocaleString() + ' kN (' + m.rMaxTonf.toFixed(1) + ' tonf)';
+        $('t2KpiQapp').textContent = m.qApp.toFixed(1) + ' kPa';
+        $('t2KpiQapp').style.color = m.sf >= 1.5 ? 'var(--emerald)' : (m.sf >= 1.2 ? 'var(--amber)' : 'var(--rose)');
+        $('t2KpiMatSub').textContent = '매트 면적 ' + m.mat.area.toFixed(1) + ' m² 분산 적용';
+
+        $('t2KpiSf').textContent = m.sf.toFixed(2) + (m.sf >= 1.5 ? ' (안전 ≥ 1.5)' : ' (🚨 미달!)');
+        $('t2KpiSf').style.color = m.sf >= 1.5 ? 'var(--emerald)' : (m.sf >= 1.2 ? 'var(--amber)' : 'var(--rose)');
+        $('t2KpiQaSub').textContent = '허용지내력 q_a = ' + state.qa + ' kPa';
+
+        $('t2KpiUtil').textContent = Math.round(m.utilPct) + '% · ' + (m.ductClash ? '🚨 45° 침범!' : '45° 안전');
+        $('t2KpiUtil').style.color = (m.utilPct > 85 || m.ductClash) ? 'var(--rose)' : 'var(--emerald)';
+        $('t2KpiDuctSub').textContent = '덕트 이격 ' + state.ductDist.toFixed(1) + 'm ' + (m.ductClash ? '<' : '≥') + ' 최소 ' + m.reqDist.toFixed(1) + 'm';
+
+        var bCls = m.crit ? 'badge-err' : (m.safeAll ? 'badge-ok' : 'badge-warn');
+        $('t2TopBadge').textContent = (m.crit ? '🚨 양중 위험! ' : (m.safeAll ? '✅ 양중 안전 ' : '⚠️ 주의 ')) + '(SF ' + m.sf.toFixed(2) + ' · 부하 ' + Math.round(m.utilPct) + '% · ' + (m.ductClash ? '덕트침범' : '45°안전') + ')';
+        $('t2TopBadge').className = 'badge mono ' + bCls;
+        $('t2LiftTag').textContent = 'SF ' + m.sf.toFixed(2) + ' · ' + (m.ductClash ? '🚨 45° 덕트 침범!' : '간섭 없음');
+        $('t2LiftTag').className = 'badge mono ' + bCls;
+        $('t2BarTag').textContent = 'q_a = ' + state.qa + ' kPa 기준선';
+
+        // Header Live Sync
+        $('hdrSfChip').textContent = '🏗️ 아웃리거 SF: ' + m.sf.toFixed(2) + (m.sf >= 1.5 ? ' (안전)' : ' (위험!)');
+        $('hdrSfChip').className = 'pill-chip mono ' + (m.sf >= 1.5 ? 'amber' : 'rose');
+
+        $('t2FormulaBox').innerHTML =
+          '<strong>🧮 아웃리거 접지압 &amp; 지지력 안전율 산출 (개략 모델링):</strong><br/>' +
+          '• <strong>최대 반력 (R_max):</strong> 자중분담 + 전도모멘트 전이(' + state.loadT + 't × 1.08 @ R=' + state.radM + 'm) ≈ <strong>' + Math.round(m.rMaxKn) + ' kN (' + m.rMaxTonf.toFixed(1) + ' tonf)</strong><br/>' +
+          '• <strong>접지압 &amp; 안전율:</strong> q_applied = ' + Math.round(m.rMaxKn) + ' kN / ' + m.mat.area.toFixed(1) + ' m² = <strong>' + m.qApp.toFixed(1) + ' kPa</strong> → <strong>SF = q_a(' + state.qa + ') / q_applied = ' + m.sf.toFixed(2) + '</strong> (목표 ≥ 1.5)';
+
+        drawBearingBar(m);
+      }
+
+      function renderCraneLift() {
+        var m = calcTab2();
+        var p = prepareCanvas($('craneLiftCanvas'), 290);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var gndY = h * 0.62;
+
+        // Subsoil
+        ctx.fillStyle = 'rgba(30, 41, 59, 0.85)';
+        ctx.fillRect(14, gndY, w - 28, h - gndY - 14);
+        ctx.strokeStyle = '#64748b'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(14, gndY); ctx.lineTo(w - 14, gndY); ctx.stroke();
+
+        // Crane Body (Left-Center)
+        var crX = w * 0.28;
+        ctx.fillStyle = '#334155'; ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2;
+        ctx.fillRect(crX - 38, gndY - 34, 76, 22); ctx.strokeRect(crX - 38, gndY - 34, 76, 22);
+
+        // Outrigger Leg & Steel Mat (Front-Right of Crane)
+        var outX = crX + 46;
+        var matWpx = 18 + state.matIdx * 14;
+        ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(crX + 34, gndY - 22); ctx.lineTo(outX, gndY - 22); ctx.lineTo(outX, gndY - 6); ctx.stroke();
+        ctx.fillStyle = m.sf < 1.5 ? '#f43f5e' : '#10b981';
+        ctx.fillRect(outX - matWpx / 2, gndY - 6, matWpx, 6);
+
+        // 45° Underground Stress Dispersion Zone
+        var depthPx = h - gndY - 24;
+        if (state.show45) {
+          ctx.fillStyle = m.sf < 1.5 || m.ductClash ? 'rgba(244, 63, 94, 0.28)' : 'rgba(56, 189, 248, 0.22)';
+          ctx.strokeStyle = m.sf < 1.5 || m.ductClash ? '#f43f5e' : '#38bdf8';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(outX - matWpx / 2, gndY);
+          ctx.lineTo(outX + matWpx / 2, gndY);
+          ctx.lineTo(outX + matWpx / 2 + depthPx, gndY + depthPx);
+          ctx.lineTo(outX - matWpx / 2 - depthPx, gndY + depthPx);
+          ctx.closePath();
+          ctx.fill(); ctx.stroke();
+        }
+
+        // Adjacent Underground Cable Duct Bank
+        var ductX = outX + matWpx / 2 + state.ductDist * 16;
+        var ductY = gndY + 34;
+        if (ductX < w - 34) {
+          ctx.fillStyle = m.ductClash ? '#be123c' : '#475569';
+          ctx.strokeStyle = m.ductClash ? '#fde047' : '#f59e0b'; ctx.lineWidth = 2;
+          ctx.fillRect(ductX - 16, ductY, 32, 22); ctx.strokeRect(ductX - 16, ductY, 32, 22);
+          ctx.fillStyle = '#fde047'; ctx.font = '800 7.5px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText('덕트뱅크', ductX, ductY + 34);
+          if (m.ductClash && Math.sin(state.simTime * 10) > -0.2) {
+            ctx.fillStyle = '#fda4af'; ctx.font = '900 9px sans-serif';
+            ctx.fillText('⚠️ 45° 침범!', ductX, ductY - 5);
+          }
+        }
+
+        // Boom & Suspended BESS Load (Animated gentle sway)
+        var loadX = Math.min(w - 48, crX + 55 + state.radM * 6.5);
+        var boomTopY = Math.max(24, gndY - 145 + state.radM * 1.8);
+        ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.moveTo(crX, gndY - 34); ctx.lineTo(loadX, boomTopY); ctx.stroke();
+
+        var sway = Math.sin(state.simTime * 2.2) * 3;
+        ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.moveTo(loadX, boomTopY); ctx.lineTo(loadX + sway, gndY - 52); ctx.stroke();
+
+        ctx.fillStyle = '#0f172a'; ctx.strokeStyle = m.utilPct > 85 ? '#f43f5e' : '#10b981'; ctx.lineWidth = 2;
+        ctx.fillRect(loadX + sway - 24, gndY - 52, 48, 28); ctx.strokeRect(loadX + sway - 24, gndY - 52, 48, 28);
+        ctx.fillStyle = '#ffffff'; ctx.font = '900 8.5px ui-monospace, monospace'; ctx.textAlign = 'center';
+        ctx.fillText(state.loadT + 't', loadX + sway, gndY - 35);
+
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 8.5px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('반경 R=' + state.radM + 'm · 접지압 ' + m.qApp.toFixed(0) + 'kPa · SF=' + m.sf.toFixed(2), 14, 18);
+      }
+
+      function drawBearingBar(m) {
+        var p = prepareCanvas($('bearingBarCanvas'), 290);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var pad = { l: 48, r: 16, t: 32, b: 38 };
+        var pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+
+        var maxQ = Math.max(state.qa * 1.4, m.matPressures[1].q * 1.25, 450);
+        var yOf = function (q) { return pad.t + (1 - Math.min(maxQ, q) / maxQ) * ph; };
+
+        // Allowable qa Line (Emerald Dashed) & Safe Design Limit qa/1.5 (Amber Dashed)
+        var yQa = yOf(state.qa);
+        ctx.save(); ctx.strokeStyle = '#10b981'; ctx.lineWidth = 1.7; ctx.setLineDash([5, 4]);
+        ctx.beginPath(); ctx.moveTo(pad.l, yQa); ctx.lineTo(w - pad.r, yQa); ctx.stroke(); ctx.restore();
+        ctx.fillStyle = '#6ee7b7'; ctx.font = '800 8.2px ui-monospace, monospace'; ctx.textAlign = 'right';
+        ctx.fillText('허용 q_a=' + state.qa + 'kPa', w - pad.r - 4, yQa - 4);
+
+        var ySafe = yOf(state.qa / 1.5);
+        ctx.save(); ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(pad.l, ySafe); ctx.lineTo(w - pad.r, ySafe); ctx.stroke(); ctx.restore();
+        ctx.fillStyle = '#fcd34d'; ctx.fillText('목표(SF1.5)=' + Math.round(state.qa / 1.5) + 'kPa', w - pad.r - 4, ySafe - 3);
+
+        var names = ['플로트 1m', '목재 2m', '철판 3m', '이중 4m'];
+        var bw = Math.min(44, (pw / 4) * 0.54);
+
+        m.matPressures.forEach(function (mp, i) {
+          var cx = pad.l + (pw / 4) * (i + 0.5);
+          var y0 = h - pad.b;
+          var yTop = yOf(mp.q);
+          var col = mp.sf >= 1.5 ? '#10b981' : (mp.sf >= 1.0 ? '#f59e0b' : '#f43f5e');
+          ctx.fillStyle = col; ctx.fillRect(cx - bw / 2, yTop, bw, Math.max(4, y0 - yTop));
+          if (i === state.matIdx) {
+            ctx.strokeStyle = '#fde047'; ctx.lineWidth = 2.4; ctx.strokeRect(cx - bw / 2, yTop, bw, Math.max(4, y0 - yTop));
+          }
+          ctx.fillStyle = '#ffffff'; ctx.font = '800 8.5px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText(Math.round(mp.q) + 'kPa', cx, Math.max(pad.t + 10, yTop - 4));
+          ctx.fillStyle = i === state.matIdx ? '#fde047' : '#cbd5e1'; ctx.font = '800 8.5px sans-serif';
+          ctx.fillText(names[i], cx, h - 10);
+        });
+
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 8.5px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('4종 매트별 실제 접지압(kPa) 비교 (노랑테두리=선택)', pad.l, 16);
+      }
+
+      /* ---------------------------------------------------------------
+       * 6. TAB 3: 현장 물류·양중 드릴 & 60fps 4-Arc 텔레메트리
+       * --------------------------------------------------------------- */
+      function renderDrills() {
+        $('t3DrillTabs').innerHTML = DRILLS.map(function (d, i) {
+          var ans = state.drillAns[i];
+          var cls = 'drill-tab' + (i === state.drillIdx ? ' active' : '');
+          if (ans !== null) {
+            var gr = d.opts[ans].grade;
+            cls += (gr === 'best' ? ' done-ok' : (gr === 'mid' ? ' done-mid' : ' done-no'));
+          }
+          return '<button type="button" class="' + cls + '" data-di="' + i + '"><span class="drill-num">' + d.tag + '</span><span class="drill-name">' + d.title + '</span></button>';
+        }).join('');
+
+        $('t3DrillTabs').querySelectorAll('button').forEach(function (b) {
+          b.addEventListener('click', function () { state.drillIdx = Number(b.dataset.di); renderDrills(); });
+        });
+
+        var cur = DRILLS[state.drillIdx];
+        var picked = state.drillAns[state.drillIdx];
+        var done = picked !== null;
+
+        $('t3DrillQuote').textContent = cur.quote;
+        $('t3DrillOpts').innerHTML = cur.opts.map(function (op, oi) {
+          var cls = 'drill-opt';
+          if (done && oi === picked) cls += ' ' + op.grade;
+          else if (done && op.grade === 'best') cls += ' best';
+          return '<button type="button" class="' + cls + '" data-oi="' + oi + '"' + (done ? ' disabled' : '') + '>' + op.txt + '</button>';
+        }).join('');
+
+        $('t3DrillOpts').querySelectorAll('button').forEach(function (b) {
+          b.addEventListener('click', function () {
+            var oi = Number(b.dataset.oi);
+            var op = cur.opts[oi];
+            state.drillAns[state.drillIdx] = oi;
+            state.t3Eq = Math.max(10, Math.min(98, 60 + op.eq));
+            state.t3Hu = Math.max(10, Math.min(98, 60 + op.hu));
+            state.t3Sc = Math.max(10, Math.min(98, 60 + op.sc));
+            state.t3Co = Math.max(10, Math.min(98, 60 + op.co));
+            $('t3DashTag').textContent = op.grade === 'best' ? '✅ 병행 안전 & 무사고 대응!' : (op.grade === 'mid' ? '⚠️ 미흡 대응' : '🚨 중대 사고 위험!');
+            $('t3DashTag').className = 'badge mono ' + (op.grade === 'best' ? 'badge-ok' : (op.grade === 'mid' ? 'badge-warn' : 'badge-err'));
+            pushLog(op.grade === 'best' ? 'PASS' : (op.grade === 'mid' ? 'WARN' : 'CRIT'), 'DRILL-' + (state.drillIdx + 1), cur.tag + ' → ' + (op.grade === 'best' ? '최적 병행안전 조치' : (op.grade === 'mid' ? '미흡 조치' : '위험 강행')));
+            renderDrills();
+          });
+        });
+
+        var fb = $('t3DrillFb');
+        if (done) {
+          fb.textContent = cur.opts[picked].fb;
+          fb.className = 'drill-fb show ' + cur.opts[picked].grade;
+        } else {
+          fb.className = 'drill-fb';
+        }
+
+        var doneCnt = state.drillAns.filter(function (v) { return v !== null; }).length;
+        var bestCnt = state.drillAns.reduce(function (a, v, i) { return a + (v !== null && DRILLS[i].opts[v].grade === 'best' ? 1 : 0); }, 0);
+        $('t3ScoreBadge').textContent = '완료: ' + doneCnt + ' / 4 (최적 ' + bestCnt + '건)';
+        $('hdrDrillChip').textContent = '🛡️ 드릴: ' + bestCnt + ' / 4';
+      }
+
+      function renderLogisticsDrillArcs(dt) {
+        if (dt > 0) {
+          state.dEq += (state.t3Eq - state.dEq) * Math.min(1, dt * 6);
+          state.dHu += (state.t3Hu - state.dHu) * Math.min(1, dt * 6);
+          state.dSc += (state.t3Sc - state.dSc) * Math.min(1, dt * 6);
+          state.dCo += (state.t3Co - state.dCo) * Math.min(1, dt * 6);
+        }
+        var p = prepareCanvas($('logisticsDrillCanvas'), 290);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var gauges = [
+          { lbl: '장비 보호율', v: state.dEq, col: '#10b981', x: w * 0.25, y: h * 0.30 },
+          { lbl: '인명 안전율', v: state.dHu, col: '#38bdf8', x: w * 0.75, y: h * 0.30 },
+          { lbl: '공정 준수율', v: state.dSc, col: '#f59e0b', x: w * 0.25, y: h * 0.76 },
+          { lbl: '비용 방어율', v: state.dCo, col: '#a78bfa', x: w * 0.75, y: h * 0.76 }
+        ];
+        var R = Math.min(w * 0.14, h * 0.18);
+
+        gauges.forEach(function (g) {
+          ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 10;
+          ctx.beginPath(); ctx.arc(g.x, g.y, R, Math.PI * 0.75, Math.PI * 2.25); ctx.stroke();
+          ctx.strokeStyle = g.col; ctx.lineWidth = 10;
+          ctx.beginPath(); ctx.arc(g.x, g.y, R, Math.PI * 0.75, Math.PI * 0.75 + (g.v / 100) * Math.PI * 1.5); ctx.stroke();
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 13.5px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText(Math.round(g.v) + '%', g.x, g.y + 5);
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '800 9px sans-serif';
+          ctx.fillText(g.lbl, g.x, g.y + R + 16);
+        });
+      }
+
+      /* ---------------------------------------------------------------
+       * 7. TAB 4: 체크리스트 & 5문제 퀴즈 + CSV 내보내기
+       * --------------------------------------------------------------- */
+      function renderChecklist() {
+        $('t4ChkGrid').innerHTML = CHK_ITEMS.map(function (t, i) {
+          var on = state.chk[i];
+          return '<label class="chk-item ' + (on ? 'done' : '') + '"><input type="checkbox" data-chk="' + i + '"' + (on ? ' checked' : '') + ' /><span>' + t + '</span></label>';
+        }).join('');
+        $('t4ChkGrid').querySelectorAll('input').forEach(function (cb) {
+          cb.addEventListener('change', function () {
+            state.chk[Number(cb.dataset.chk)] = cb.checked;
+            saveChecklist(state.chk);
+            renderChecklist();
+          });
+        });
+        var done = state.chk.filter(Boolean).length;
+        var pct = Math.round((done / CHK_ITEMS.length) * 100);
+        $('t4ChkBadge').textContent = '완료: ' + done + ' / ' + CHK_ITEMS.length + ' (' + pct + '%)';
+        $('t4ChkBar').style.width = pct + '%';
+      }
+
+      function renderQuiz() {
+        $('t4QuizGrid').innerHTML = QUIZ_DATA.map(function (item, qi) {
+          var picked = state.quiz[qi];
+          var done = picked !== null;
+          var isOk = picked === item.ans;
+          var opts = item.opts.map(function (txt, oi) {
+            var cls = 'quiz-opt';
+            if (done) {
+              if (oi === item.ans) cls += ' correct';
+              else if (oi === picked) cls += ' wrong';
+            }
+            return '<button type="button" class="' + cls + '" data-q="' + qi + '" data-o="' + oi + '"' + (done ? ' disabled' : '') + '>' + txt + '</button>';
+          }).join('');
+          return '<div class="quiz-card ' + (qi === 4 ? 'span-2' : '') + '"><div class="quiz-q">' + item.q + '</div><div class="quiz-opts">' + opts + '</div><div class="quiz-fb ' + (done ? (isOk ? 'show ok' : 'show no') : '') + '">' + (done ? (isOk ? item.ok : item.no) : '') + '</div></div>';
+        }).join('');
+
+        $('t4QuizGrid').querySelectorAll('.quiz-opt').forEach(function (b) {
+          b.addEventListener('click', function () {
+            var qi = Number(b.dataset.q), oi = Number(b.dataset.o);
+            if (state.quiz[qi] !== null) return;
+            state.quiz[qi] = oi;
+            renderQuiz();
+          });
+        });
+
+        var doneCnt = state.quiz.filter(function (v) { return v !== null; }).length;
+        var score = state.quiz.reduce(function (a, v, i) { return a + (v === QUIZ_DATA[i].ans ? 1 : 0); }, 0);
+        $('t4QuizScore').textContent = doneCnt < 5
+          ? '📝 5문제를 모두 풀어 보세요! (' + doneCnt + ' / 5 완료 · 현재 ' + score + '점)'
+          : (score === 5 ? '🏆 5 / 5점 만점! [S등급] 단지 도로 · 회전반경 · 크레인 양중 마스터! 🎉' : '🥇 최종 점수: ' + score + ' / 5점! 해설을 보며 복습해 보세요.');
+      }
+
+      function exportCsv() {
+        try {
+          var esc = function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; };
+          var rows = [['Timestamp (1ms)', 'Status', 'Module', 'Pre-Haul / Lift Audit Event']];
+          state.logs.forEach(function (r) { rows.push([r.ts, r.st, r.mod, r.msg]); });
+          var csv = '\uFEFF' + rows.map(function (r) { return r.map(esc).join(','); }).join('\r\n');
+          var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement('a');
+          a.href = url; a.download = 'civil_site_road_swept_path_crane_log.csv';
+          document.body.appendChild(a); a.click(); document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast('📥 물류·양중 감리 1ms 감사 로그 CSV 파일(civil_site_road_swept_path_crane_log.csv)을 다운로드했습니다.');
+          pushLog('PASS', 'EXPORT', '물류·양중 감리 감사 로그 CSV 내보내기 완료');
+        } catch (err) {
+          console.error('CSV Export Error:', err);
+        }
+      }
+
+      /* ---------------------------------------------------------------
+       * 8. 활성 탭 리드로우, ResizeObserver & 60fps 메인 루프
+       * --------------------------------------------------------------- */
+      function renderActiveTab() {
+        if (state.activeTab === 'tab1') { updateTab1UI(); renderSweptPath(0); renderGradeProfile(); }
+        else if (state.activeTab === 'tab2') { updateTab2UI(); renderCraneLift(); }
+        else if (state.activeTab === 'tab3') { renderDrills(); renderLogisticsDrillArcs(0); }
+      }
+
+      function mainLoop(ts) {
+        try {
+          if (!state.lastTs) state.lastTs = ts;
+          var dt = Math.min((ts - state.lastTs) / 1000, 0.05);
+          state.lastTs = ts;
+          state.simTime += dt;
+
+          if (state.activeTab === 'tab1') { renderSweptPath(dt); renderGradeProfile(); }
+          else if (state.activeTab === 'tab2') renderCraneLift();
+          else if (state.activeTab === 'tab3') renderLogisticsDrillArcs(dt);
+        } catch (err) {
+          console.error('Road/Crane Sim Loop Error:', err);
+        }
+        requestAnimationFrame(mainLoop);
+      }
+
+      /* ---------------------------------------------------------------
+       * 9. 이벤트 바인딩
+       * --------------------------------------------------------------- */
+      $('btnExportCsv').addEventListener('click', exportCsv);
+      $('t3BtnCsv').addEventListener('click', exportCsv);
+      $('btnCloseToast').addEventListener('click', function () { $('toastBar').classList.remove('show'); });
+
+      $('btnResetAll').addEventListener('click', function () {
+        state.veh = 'bess20'; state.pave = 'asphalt'; state.roadW = 6.5; state.rin = 11.0; state.grade = 4.0; state.t1Playing = true;
+        state.craneCap = 200; state.loadT = 38; state.radM = 12; state.qa = 220; state.matIdx = 2; state.ductDist = 3.5; state.show45 = true;
+        state.drillIdx = 0; state.drillAns = [null, null, null, null]; state.t3Eq = 60; state.t3Hu = 60; state.t3Sc = 60; state.t3Co = 60;
+        $('t1SelVeh').value = 'bess20'; $('t1SelPave').value = 'asphalt'; $('t1SlW').value = 65; $('t1SlR').value = 110; $('t1SlG').value = 40;
+        $('t2SelCrane').value = '200'; $('t2SelMat').value = '2'; $('t2SlLoad').value = 38; $('t2SlRad').value = 12; $('t2SlQa').value = 220; $('t2SlDuct').value = 35;
+        pushLog('PASS', 'RESET', '전 탭 단지 도로·회전반경·크레인 양중 파라미터 초기화 완료');
+        requestAnimationFrame(function () { renderActiveTab(); });
+      });
+
+      document.querySelectorAll('.tab-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var target = btn.dataset.tab;
+          state.activeTab = target;
+          document.querySelectorAll('.tab-btn').forEach(function (b) {
+            var on = b.dataset.tab === target;
+            b.classList.toggle('active', on);
+            b.setAttribute('aria-selected', String(on));
+          });
+          document.querySelectorAll('.tab-panel').forEach(function (p) {
+            p.classList.toggle('active', p.id === target);
+          });
+          requestAnimationFrame(function () { renderActiveTab(); });
+        });
+      });
+
+      // Tab 1 Presets & Controls
+      document.querySelectorAll('[data-t1-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var p = btn.dataset.t1Pre;
+          document.querySelectorAll('[data-t1-pre]').forEach(function (b) { b.classList.toggle('active-blue', b === btn); });
+          if (p === 'bess20') { state.veh = 'bess20'; state.pave = 'asphalt'; state.roadW = 6.5; state.rin = 11.0; state.grade = 4.0; }
+          else if (p === 'bess40') { state.veh = 'semi40'; state.pave = 'asphalt'; state.roadW = 5.5; state.rin = 8.5; state.grade = 5.0; }
+          else if (p === 'spmt') { state.veh = 'spmt150'; state.pave = 'concrete'; state.roadW = 8.0; state.rin = 10.0; state.grade = 3.5; }
+          else { state.veh = 'semi40'; state.pave = 'asphalt'; state.roadW = 7.0; state.rin = 13.0; state.grade = 10.5; }
+          $('t1SelVeh').value = state.veh; $('t1SelPave').value = state.pave;
+          $('t1SlW').value = Math.round(state.roadW * 10); $('t1SlR').value = Math.round(state.rin * 10); $('t1SlG').value = Math.round(state.grade * 10);
+          updateTab1UI();
+          var m = calcTab1();
+          pushLog(m.sweptStat === 'CLASH' || m.groundClash ? 'CRIT' : 'PASS', 'SWEPT-SIM', '물류 프리셋 적용: ' + btn.textContent.trim());
+        });
+      });
+
+      $('t1BtnPlay').addEventListener('click', function () {
+        state.t1Playing = !state.t1Playing;
+        this.textContent = state.t1Playing ? '⏸ 선회 애니메이션: ON' : '▶ 선회 애니메이션: OFF';
+        this.className = 'btn-pill ' + (state.t1Playing ? 'active-ok' : 'active-amber');
+      });
+      $('t1SelVeh').addEventListener('change', function () { state.veh = this.value; updateTab1UI(); });
+      $('t1SelPave').addEventListener('change', function () { state.pave = this.value; updateTab1UI(); });
+      $('t1SlW').addEventListener('input', function () { state.roadW = Number(this.value) / 10; updateTab1UI(); });
+      $('t1SlR').addEventListener('input', function () { state.rin = Number(this.value) / 10; updateTab1UI(); });
+      $('t1SlG').addEventListener('input', function () { state.grade = Number(this.value) / 10; updateTab1UI(); });
+
+      // Tab 2 Presets & Controls
+      document.querySelectorAll('[data-t2-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var p = btn.dataset.t2Pre;
+          document.querySelectorAll('[data-t2-pre]').forEach(function (b) { b.classList.toggle('active-blue', b === btn); });
+          if (p === 'c200') { state.craneCap = 200; state.loadT = 38; state.radM = 12; state.qa = 220; state.matIdx = 2; state.ductDist = 3.5; }
+          else if (p === 'c300') { state.craneCap = 300; state.loadT = 45; state.radM = 18; state.qa = 100; state.matIdx = 1; state.ductDist = 3.5; }
+          else if (p === 'c500') { state.craneCap = 500; state.loadT = 80; state.radM = 14; state.qa = 200; state.matIdx = 3; state.ductDist = 4.0; }
+          else { state.craneCap = 300; state.loadT = 42; state.radM = 14; state.qa = 200; state.matIdx = 2; state.ductDist = 1.0; }
+          $('t2SelCrane').value = String(state.craneCap); $('t2SelMat').value = String(state.matIdx);
+          $('t2SlLoad').value = state.loadT; $('t2SlRad').value = state.radM; $('t2SlQa').value = state.qa; $('t2SlDuct').value = Math.round(state.ductDist * 10);
+          updateTab2UI();
+          var m = calcTab2();
+          pushLog(m.crit ? 'CRIT' : 'PASS', 'CRANE-SIM', '양중 프리셋 적용: ' + btn.textContent.trim() + ' (SF=' + m.sf.toFixed(2) + ')');
+        });
+      });
+
+      $('t2BtnDisp').addEventListener('click', function () {
+        state.show45 = !state.show45;
+        this.textContent = '📐 45° 하중 분산선 표시: ' + (state.show45 ? 'ON' : 'OFF');
+        this.className = 'btn-pill ' + (state.show45 ? 'active-ok' : 'active-amber');
+      });
+      $('t2SelCrane').addEventListener('change', function () { state.craneCap = Number(this.value); updateTab2UI(); });
+      $('t2SelMat').addEventListener('change', function () { state.matIdx = Number(this.value); updateTab2UI(); });
+      $('t2SlLoad').addEventListener('input', function () { state.loadT = Number(this.value); updateTab2UI(); });
+      $('t2SlRad').addEventListener('input', function () { state.radM = Number(this.value); updateTab2UI(); });
+      $('t2SlQa').addEventListener('input', function () { state.qa = Number(this.value); updateTab2UI(); });
+      $('t2SlDuct').addEventListener('input', function () { state.ductDist = Number(this.value) / 10; updateTab2UI(); });
+
+      // Tab 3 Log Filters
+      document.querySelectorAll('[data-log-f]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          state.logFilter = btn.dataset.logF;
+          document.querySelectorAll('[data-log-f]').forEach(function (b) { b.classList.toggle('active-blue', b === btn); });
+          renderLogTable();
+        });
+      });
+      $('t3BtnClearLog').addEventListener('click', function () {
+        state.logs = []; renderLogTable();
+        pushLog('PASS', 'SYSTEM', '물류·양중 감리 감사 로그 초기화 완료');
+      });
+
+      // Tab 4 Reset
+      $('t4BtnChkReset').addEventListener('click', function () {
+        state.chk = [false, false, false, false, false, false, false, false];
+        saveChecklist(state.chk);
+        renderChecklist();
+      });
+      $('t4BtnQuizReset').addEventListener('click', function () {
+        state.quiz = [null, null, null, null, null];
+        renderQuiz();
+      });
+
+      if (typeof ResizeObserver !== 'undefined') {
+        var ro = new ResizeObserver(function () {
+          requestAnimationFrame(function () { renderActiveTab(); });
+        });
+        document.querySelectorAll('.canvas-wrap').forEach(function (w) { ro.observe(w); });
+      }
+      window.addEventListener('resize', function () {
+        requestAnimationFrame(function () { renderActiveTab(); });
+      });
+
+      // 초기 실행
+      pushLog('PASS', 'INIT', '[토목 3] 단지 내 도로 · 회전반경 & 크레인 양중 지반 지지력 체험실 가동');
+      renderChecklist();
+      renderQuiz();
+      updateTab2UI();
+      requestAnimationFrame(function () { renderActiveTab(); });
+      requestAnimationFrame(mainLoop);
+    });
+  </script>
+</body>
+</html>
