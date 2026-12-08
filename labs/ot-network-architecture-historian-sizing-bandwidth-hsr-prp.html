@@ -1,0 +1,2346 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>[OT 4] 🌐 네트워크 아키텍처 &amp; 데이터 사이징(Hist/SCADA 저장용량 · 대역폭 · 이중화 HSR/PRP) 체험실</title>
+  <style>
+    /* =====================================================================
+     * 1. 다크 SCADA/OT 엔지니어링 디자인 토큰 & 제로-오버플로우 리셋
+     * ===================================================================== */
+    :root {
+      --bg-page: #0a0f1c;
+      --bg-card: #111827;
+      --bg-panel: #1e293b;
+      --bg-deep: #060a14;
+
+      --cyan: #38bdf8;
+      --blue: #3b82f6;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --rose: #f43f5e;
+      --violet: #a78bfa;
+
+      --border: #1f2937;
+      --border-hi: #334155;
+      --text-main: #f8fafc;
+      --text-sub: #cbd5e1;
+      --text-muted: #94a3b8;
+
+      --radius-lg: 16px;
+      --radius-md: 12px;
+      --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.36);
+      --shadow-md: 0 12px 30px rgba(0, 0, 0, 0.55);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      max-width: 100%;
+      overflow-x: hidden;
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      font-family: 'Pretendard', 'Noto Sans KR', 'Inter', 'Malgun Gothic', system-ui, -apple-system, sans-serif;
+      line-height: 1.56;
+      min-height: 100vh;
+    }
+
+    .mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .container {
+      max-width: 1320px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 16px;
+      box-sizing: border-box;
+      overflow-x: hidden;
+    }
+
+    .container > *,
+    .hero-header > *,
+    .tab-bar > *,
+    .card > *,
+    .grid-2 > *,
+    .ctrl-grid-4 > *,
+    .ctrl-grid-3 > *,
+    .ctrl-grid-2 > *,
+    .kpi-6-grid > *,
+    .drill-4-grid > *,
+    .safety-3-grid > *,
+    .chk-grid > *,
+    .quiz-grid > * {
+      min-width: 0;
+      max-width: 100%;
+      box-sizing: border-box;
+    }
+
+    /* =====================================================================
+     * 2. 상단 스티키 히어로 헤더 & 토스트 바
+     * ===================================================================== */
+    .hero-header {
+      position: sticky;
+      top: 8px;
+      z-index: 40;
+      width: 100%;
+      background: linear-gradient(135deg, rgba(10, 15, 28, 0.96) 0%, rgba(23, 37, 84, 0.96) 52%, rgba(8, 51, 68, 0.96) 100%);
+      backdrop-filter: blur(8px);
+      border: 1.5px solid rgba(56, 189, 248, 0.45);
+      color: #ffffff;
+      border-radius: var(--radius-lg);
+      padding: 14px 18px;
+      box-shadow: var(--shadow-md);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .hero-left {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      flex: 1 1 320px;
+      min-width: 0;
+    }
+
+    .hero-icon {
+      width: 46px;
+      height: 46px;
+      border-radius: 13px;
+      background: linear-gradient(135deg, #38bdf8, #10b981);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.38);
+      flex-shrink: 0;
+    }
+
+    .hero-text { min-width: 0; flex: 1; }
+
+    .hero-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 5px;
+    }
+
+    .pill-mod {
+      display: inline-flex;
+      align-items: center;
+      font-size: 0.72rem;
+      font-weight: 800;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.22);
+      border: 1px solid rgba(125, 211, 252, 0.65);
+      color: #e0f2fe;
+    }
+
+    .pill-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 0.71rem;
+      font-weight: 800;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.22);
+      border: 1px solid rgba(52, 211, 153, 0.6);
+      color: #d1fae5;
+    }
+    .pill-chip.amber  { background: rgba(245, 158, 11, 0.22); border-color: #fcd34d; color: #fef3c7; }
+    .pill-chip.cyan   { background: rgba(56, 189, 248, 0.22); border-color: #7dd3fc; color: #e0f2fe; }
+    .pill-chip.violet { background: rgba(167, 139, 250, 0.22); border-color: #c4b5fd; color: #ede9fe; }
+    .pill-chip.rose   { background: rgba(244, 63, 94, 0.24);  border-color: #fda4af; color: #ffe4e6; }
+
+    .hero-title {
+      font-size: clamp(0.98rem, 1.9vw, 1.28rem);
+      font-weight: 900;
+      letter-spacing: -0.02em;
+      line-height: 1.3;
+      word-break: keep-all;
+    }
+
+    .hero-sub {
+      font-size: 0.77rem;
+      color: #cbd5e1;
+      margin-top: 2px;
+      word-break: keep-all;
+    }
+
+    .hdr-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .util-btn {
+      appearance: none;
+      border: 1.5px solid rgba(255, 255, 255, 0.32);
+      background: rgba(255, 255, 255, 0.10);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 800;
+      padding: 8px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+    }
+    .util-btn:hover { background: rgba(255, 255, 255, 0.22); border-color: #ffffff; }
+    .util-btn.btn-csv {
+      background: rgba(16, 185, 129, 0.26);
+      border-color: rgba(52, 211, 153, 0.72);
+    }
+
+    .toast-bar {
+      display: none;
+      width: 100%;
+      margin-bottom: 12px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: rgba(6, 78, 59, 0.92);
+      color: #d1fae5;
+      border: 1.5px solid var(--emerald);
+      font-size: 0.81rem;
+      font-weight: 800;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .toast-bar.show { display: flex; }
+
+    /* =====================================================================
+     * 3. 4-Tab 네비게이션
+     * ===================================================================== */
+    .tab-bar {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .tab-btn {
+      appearance: none;
+      width: 100%;
+      background: var(--bg-card);
+      border: 1.8px solid var(--border-hi);
+      border-radius: 14px;
+      padding: 12px 10px;
+      font-family: inherit;
+      font-size: 0.82rem;
+      font-weight: 800;
+      color: var(--text-sub);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      text-align: center;
+      box-shadow: var(--shadow-sm);
+      transition: all 0.15s ease;
+    }
+    .tab-btn:hover { border-color: var(--cyan); color: #ffffff; transform: translateY(-1px); }
+    .tab-btn .tab-sub { font-size: 0.69rem; font-weight: 700; color: var(--text-muted); }
+    .tab-btn.active {
+      background: linear-gradient(135deg, #172554, #0284c7);
+      border-color: var(--cyan);
+      color: #ffffff;
+    }
+    .tab-btn.active .tab-sub { color: #bae6fd; }
+
+    .tab-panel { display: none; width: 100%; }
+    .tab-panel.active { display: block; }
+
+    /* =====================================================================
+     * 4. 공통 카드, 경고 배너, 컨트롤, 버튼, 배지, 셀렉트 & 슬라이더
+     * ===================================================================== */
+    .card {
+      width: 100%;
+      background: var(--bg-card);
+      border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 16px;
+    }
+
+    .card-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .card-title {
+      font-size: 1.02rem;
+      font-weight: 900;
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      word-break: keep-all;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.74rem;
+      font-weight: 800;
+      padding: 4px 11px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.16);
+      color: #7dd3fc;
+      border: 1.5px solid rgba(56, 189, 248, 0.55);
+      max-width: 100%;
+    }
+    .badge-ok   { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border-color: rgba(52, 211, 153, 0.6); }
+    .badge-warn { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border-color: rgba(251, 191, 36, 0.6); }
+    .badge-err  { background: rgba(244, 63, 94, 0.20);  color: #fda4af; border-color: rgba(251, 113, 133, 0.65); }
+
+    .warn-alert {
+      display: none;
+      width: 100%;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: rgba(245, 158, 11, 0.16);
+      border: 1.5px solid var(--amber);
+      color: #fde68a;
+      font-size: 0.79rem;
+      font-weight: 800;
+      margin-bottom: 12px;
+      line-height: 1.5;
+    }
+    .warn-alert.show { display: block; }
+    .warn-alert.crit {
+      background: rgba(244, 63, 94, 0.18);
+      border-color: var(--rose);
+      color: #fecdd3;
+    }
+
+    .ctrl-bar {
+      width: 100%;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 13px;
+      background: rgba(30, 41, 59, 0.85);
+      border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-md);
+      margin-bottom: 12px;
+    }
+
+    .ctrl-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .ctrl-label {
+      font-size: 0.76rem;
+      font-weight: 900;
+      color: var(--text-muted);
+      margin-right: 2px;
+    }
+
+    .btn-pill {
+      appearance: none;
+      border: 1.5px solid #475569;
+      background: #0f172a;
+      color: var(--text-sub);
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 800;
+      padding: 7px 11px;
+      border-radius: 10px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      transition: all 0.14s ease;
+    }
+    .btn-pill:hover { border-color: var(--cyan); color: #ffffff; }
+    .btn-pill.active-blue  { background: var(--blue); border-color: #60a5fa;      color: #ffffff; }
+    .btn-pill.active-ok    { background: #059669;     border-color: #34d399;      color: #ffffff; }
+    .btn-pill.active-amber { background: #b45309;     border-color: var(--amber); color: #ffffff; }
+    .btn-pill.active-rose  { background: #be123c;     border-color: var(--rose);  color: #ffffff; }
+
+    .ctrl-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .ctrl-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .ctrl-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .grid-2      { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+    .kpi-6-grid  { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+
+    .ctrl-box {
+      width: 100%;
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-md);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .ctrl-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.72rem;
+      font-weight: 800;
+      color: var(--text-sub);
+      gap: 6px;
+    }
+    .ctrl-head strong { color: var(--cyan); font-size: 0.82rem; white-space: nowrap; }
+    .ctrl-box input[type="range"] { width: 100%; height: 7px; cursor: pointer; accent-color: var(--cyan); }
+    .ctrl-box select {
+      width: 100%;
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1.5px solid #475569;
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-family: inherit;
+      font-size: 0.80rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .ctrl-box select:focus { outline: none; border-color: var(--cyan); }
+
+    /* =====================================================================
+     * 5. KPI & 캔버스
+     * ===================================================================== */
+    .kpi-card {
+      width: 100%;
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-md);
+      padding: 11px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .kpi-lbl { font-size: 0.69rem; font-weight: 800; color: var(--text-muted); }
+    .kpi-val { font-size: 0.98rem; font-weight: 900; color: #ffffff; }
+    .kpi-sub { font-size: 0.68rem; font-weight: 700; color: var(--text-sub); line-height: 1.38; }
+
+    .canvas-card {
+      width: 100%;
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border-hi);
+      border-radius: 14px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .canvas-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.83rem;
+      font-weight: 900;
+      color: #f8fafc;
+    }
+    .canvas-wrap {
+      width: 100%;
+      max-width: 100%;
+      height: 350px;
+      background: var(--bg-deep);
+      border-radius: 11px;
+      overflow: hidden;
+      border: 1.5px solid var(--border-hi);
+      position: relative;
+    }
+    .canvas-wrap.h-290 { height: 290px; }
+    .canvas-wrap canvas {
+      width: 100% !important;
+      max-width: 100% !important;
+      height: 100% !important;
+      display: block;
+    }
+
+    /* =====================================================================
+     * 6. TAB 3: 실전 드릴, 3-Card 병행 안전 섹션 & 1ms 감사 로그
+     * ===================================================================== */
+    .drill-4-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 9px;
+      margin-bottom: 12px;
+    }
+    .drill-tab {
+      appearance: none;
+      width: 100%;
+      text-align: left;
+      cursor: pointer;
+      background: var(--bg-panel);
+      border: 1.8px solid var(--border-hi);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-family: inherit;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transition: all 0.14s ease;
+    }
+    .drill-tab:hover { border-color: var(--cyan); }
+    .drill-tab.active     { background: rgba(59, 130, 246, 0.25); border-color: var(--cyan); }
+    .drill-tab.state-inj  { border-color: var(--rose); }
+    .drill-tab.state-capa { border-color: var(--emerald); }
+    .drill-num  { font-size: 0.69rem; font-weight: 900; color: #fcd34d; }
+    .drill-name { font-size: 0.79rem; font-weight: 900; color: #ffffff; line-height: 1.35; }
+
+    .drill-stage {
+      width: 100%;
+      background: var(--bg-deep);
+      border: 1.5px solid var(--border-hi);
+      border-radius: 14px;
+      padding: 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .drill-quote {
+      font-size: 0.85rem;
+      font-weight: 800;
+      color: #f8fafc;
+      background: rgba(30, 41, 59, 0.94);
+      border-left: 4px solid var(--rose);
+      padding: 10px 13px;
+      border-radius: 8px;
+    }
+    .drill-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .drill-fb {
+      padding: 11px 13px;
+      border-radius: 10px;
+      font-size: 0.80rem;
+      line-height: 1.6;
+      background: rgba(30, 41, 59, 0.7);
+      border: 1.5px solid var(--border-hi);
+      color: var(--text-sub);
+    }
+    .drill-fb.inj  { background: rgba(136, 19, 55, 0.45); border-color: var(--rose); color: #ffe4e6; }
+    .drill-fb.capa { background: rgba(6, 78, 59, 0.50);  border-color: var(--emerald); color: #d1fae5; }
+
+    .safety-card {
+      width: 100%;
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(56, 189, 248, 0.14));
+      border: 1.8px solid rgba(52, 211, 153, 0.65);
+      border-radius: 14px;
+      padding: 15px 16px;
+      margin-top: 14px;
+    }
+    .safety-card h4 { font-size: 0.94rem; font-weight: 900; color: #6ee7b7; margin-bottom: 10px; }
+    .safety-3-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; font-size: 0.79rem; color: var(--text-sub); }
+    .safety-sub { background: rgba(6, 10, 20, 0.85); border: 1px solid var(--border-hi); border-radius: 10px; padding: 11px 13px; }
+    .safety-sub strong { color: #ffffff; display: block; margin-bottom: 4px; }
+
+    .soe-card {
+      width: 100%;
+      background: var(--bg-deep);
+      color: #e2e8f0;
+      border: 1.5px solid var(--border-hi);
+      border-radius: 14px;
+      overflow: hidden;
+      margin-top: 14px;
+    }
+    .soe-head {
+      padding: 10px 14px;
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border-hi);
+      font-size: 0.82rem;
+      font-weight: 900;
+      color: var(--cyan);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      border-radius: var(--radius-md);
+      border: 1.5px solid var(--border-hi);
+      margin-bottom: 14px;
+    }
+    .soe-wrap {
+      width: 100%;
+      max-height: 230px;
+      overflow: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    .soe-table { width: 100%; border-collapse: collapse; min-width: 720px; font-size: 0.74rem; }
+    .soe-table th, .soe-table td { padding: 7px 11px; border-bottom: 1px solid rgba(51, 65, 85, 0.75); text-align: left; }
+    .soe-table th { background: #0f172a; color: #94a3b8; position: sticky; top: 0; font-weight: 800; }
+    .sev-pill { display: inline-block; padding: 2px 7px; border-radius: 6px; font-weight: 900; font-size: 0.67rem; color: #fff; }
+    .sev-INFO { background: #0284c7; }
+    .sev-WARN { background: #d97706; }
+    .sev-CRIT { background: #e11d48; }
+    .sev-PASS { background: #059669; }
+
+    /* =====================================================================
+     * 7. TAB 4: 마스터 표, 체크리스트 & 5문제 퀴즈
+     * ===================================================================== */
+    .comp-table { width: 100%; border-collapse: collapse; min-width: 820px; font-size: 0.80rem; }
+    .comp-table th, .comp-table td { padding: 9px 11px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; color: var(--text-sub); }
+    .comp-table th { background: var(--bg-panel); color: #f8fafc; font-weight: 900; }
+    .comp-table tr:nth-child(even) td { background: rgba(30, 41, 59, 0.45); }
+    .comp-table td strong { color: #ffffff; }
+    .comp-table tr:last-child td { border-bottom: none; }
+
+    .prog-track { width: 100%; height: 13px; border-radius: 999px; background: var(--bg-panel); overflow: hidden; margin-bottom: 12px; }
+    .prog-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #38bdf8, #10b981); transition: width 0.25s ease; }
+
+    .chk-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+    .chk-item {
+      width: 100%;
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      padding: 10px 12px;
+      border-radius: 11px;
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border-hi);
+      font-size: 0.81rem;
+      color: var(--text-sub);
+      cursor: pointer;
+    }
+    .chk-item input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--emerald); flex-shrink: 0; }
+    .chk-item.done { background: rgba(6, 78, 59, 0.45); border-color: var(--emerald); color: #d1fae5; font-weight: 700; }
+
+    .quiz-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .quiz-card {
+      width: 100%;
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border-hi);
+      border-radius: 14px;
+      padding: 15px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .quiz-card.span-2 { grid-column: span 2; }
+    .quiz-q { font-size: 0.9rem; font-weight: 800; color: #ffffff; line-height: 1.48; }
+    .quiz-opts { display: flex; flex-direction: column; gap: 7px; }
+    .quiz-opt {
+      appearance: none;
+      width: 100%;
+      text-align: left;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1.5px solid #475569;
+      background: #0f172a;
+      color: var(--text-sub);
+      font-family: inherit;
+      font-size: 0.81rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .quiz-opt:hover:not(:disabled) { border-color: var(--cyan); color: #ffffff; background: #172554; }
+    .quiz-opt.correct { background: rgba(6, 78, 59, 0.65);  border-color: var(--emerald); color: #d1fae5; }
+    .quiz-opt.wrong   { background: rgba(136, 19, 55, 0.65); border-color: var(--rose);    color: #ffe4e6; }
+    .quiz-fb { display: none; font-size: 0.79rem; font-weight: 700; padding: 9px 12px; border-radius: 10px; }
+    .quiz-fb.show { display: block; }
+    .quiz-fb.ok { background: rgba(6, 78, 59, 0.55); color: #d1fae5; border: 1.5px solid var(--emerald); }
+    .quiz-fb.no { background: rgba(136, 19, 55, 0.55); color: #ffe4e6; border: 1.5px solid var(--rose); }
+    .quiz-footer {
+      width: 100%;
+      margin-top: 14px;
+      padding: 14px 16px;
+      border-radius: 14px;
+      background: var(--bg-deep);
+      border: 1.5px solid var(--border-hi);
+      color: #fde047;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.92rem;
+      font-weight: 900;
+    }
+
+    /* =====================================================================
+     * 8. 반응형 브레이크포인트 (<= 960px: 1열 균등 정렬)
+     * ===================================================================== */
+    @media (max-width: 960px) {
+      .hero-header { position: relative; top: 0; }
+      .tab-bar,
+      .grid-2,
+      .ctrl-grid-4,
+      .ctrl-grid-3,
+      .ctrl-grid-2,
+      .kpi-6-grid,
+      .drill-4-grid,
+      .safety-3-grid,
+      .chk-grid,
+      .quiz-grid {
+        grid-template-columns: 1fr;
+      }
+      .quiz-card.span-2 { grid-column: span 1; }
+      .hdr-actions { width: 100%; }
+      .hdr-actions .util-btn { flex: 1 1 auto; }
+      .card { padding: 14px; }
+      .canvas-wrap { height: 290px; }
+    }
+    /* 공통 모바일 방어 블록 (2026-12-08 편입 시 추가) */
+    svg, canvas { max-width: 100%; }
+    @media (max-width: 640px) {
+      .container { padding: 12px; }
+      .hero-header { padding: 14px; }
+    }
+    @media (max-width: 480px) {
+      .container { padding: 8px; }
+      .canvas-card, .canvas-wrap { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- ================================================================= -->
+    <!-- 상단 스티키 히어로 헤더 -->
+    <!-- ================================================================= -->
+    <header class="hero-header">
+      <div class="hero-left">
+        <div class="hero-icon" aria-hidden="true">🌐</div>
+        <div class="hero-text">
+          <div class="hero-badges">
+            <span class="pill-mod">[OT 4] 트랙 D · OT 사이버보안 · 전력통신 &amp; VPP</span>
+            <span id="hdrClockChip" class="pill-chip cyan mono">⏱️ 00:00:00.000</span>
+            <span id="hdrBwChip" class="pill-chip mono">💾 링크: 1.2% · 12.4 TB</span>
+            <span id="hdrRedChip" class="pill-chip violet mono">🔗 PRP: 0ms 무중단</span>
+            <span id="hdrSafeChip" class="pill-chip amber mono">🛡️ 병행 안전: 정상</span>
+          </div>
+          <h1 class="hero-title">[OT 4] 🌐 네트워크 아키텍처 &amp; 데이터 사이징(Hist/SCADA 저장용량 · 대역폭 · 이중화 HSR/PRP) 체험실</h1>
+          <p class="hero-sub">Historian/TSDB 압축(SDT/Zstd) &amp; 대역폭 사이징 · IEC 62439-3 PRP/HSR 0ms 무중단 이중화 · RedBox/PTP &amp; 병행 안전</p>
+        </div>
+      </div>
+      <div class="hdr-actions">
+        <button id="btnExportCsv" type="button" class="util-btn btn-csv">📥 1ms 감사 로그 CSV</button>
+        <button id="btnResetAll" type="button" class="util-btn">🔄 초기화</button>
+      </div>
+    </header>
+
+    <!-- 인라인 토스트 -->
+    <div id="toastBar" class="toast-bar" role="status" aria-live="polite">
+      <span id="toastMsg">📥 네트워크·데이터 사이징 감사 로그 CSV 파일(ot_comm_04_network_data_sizing_hsr_prp_log.csv)을 다운로드했습니다.</span>
+      <button id="btnCloseToast" type="button" class="btn-pill" style="padding:4px 10px; font-size:0.74rem;">닫기</button>
+    </div>
+
+    <!-- 4-Tab 네비게이션 -->
+    <nav class="tab-bar" role="tablist" aria-label="OT 4 네트워크 아키텍처 및 데이터 사이징 학습 탭">
+      <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="tab1">
+        <span>💾 데이터 사이징 &amp; 대역폭</span>
+        <span class="tab-sub">Historian · SDT/Zstd · SV 4kHz</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab2">
+        <span>🔗 이중화 아키텍처 (HSR/PRP/RSTP)</span>
+        <span class="tab-sub">0ms 무중단 · 장애 절체 · RedBox</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab3">
+        <span>🚨 실전 장애 드릴 · 병행 안전 · 1ms 로그</span>
+        <span class="tab-sub">4종 드릴 · CAPA · CSV</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab4">
+        <span>📚 마스터 기준표 · 체크리스트 · 퀴즈</span>
+        <span class="tab-sub">PRP/HSR/MRP · 사이징 · 5퀴즈</span>
+      </button>
+    </nav>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 1] 💾 EMS/SCADA 데이터 저장용량(Historian) & 네트워크 대역폭 사이징 엔진 -->
+    <!-- ================================================================= -->
+    <section id="tab1" class="tab-panel active">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">💾 1. EMS/SCADA 데이터 저장용량(Historian) &amp; 네트워크 대역폭 사이징 엔진</h2>
+          <span id="t1TopBadge" class="badge badge-ok mono">✅ 정상 · 링크 점유 1.2% · 권장 스토리지 12.4 TB</span>
+        </div>
+
+        <div id="t1WarnBox" class="warn-alert"></div>
+
+        <!-- 4 Presets -->
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <span class="ctrl-label">사이징 프리셋:</span>
+            <button type="button" class="btn-pill active-blue" data-t1-pre="std">1) 표준 유틸리티 BESS (100MW/200MWh · 1s)</button>
+            <button type="button" class="btn-pill" data-t1-pre="sv100">2) 초고속 100ms + SV 스트림 (대용량 트래픽)</button>
+            <button type="button" class="btn-pill" data-t1-pre="hybrid">3) PV+BESS 하이브리드 변전소 (500ms · 10년)</button>
+            <button type="button" class="btn-pill" data-t1-pre="bottleneck">4) 압축 미적용 &amp; 100Mbps 병목 경보</button>
+          </div>
+        </div>
+
+        <!-- Sliders Row 1 (4 columns) -->
+        <div class="ctrl-grid-4">
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🔋 BESS 배터리 랙 수 (10~200)</span><strong id="t1ValRacks" class="mono">80 랙</strong></div>
+            <input id="t1SlRacks" type="range" min="10" max="200" step="5" value="80" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>⚡ PCS 대수 (2~40)</span><strong id="t1ValPcs" class="mono">20 대</strong></div>
+            <input id="t1SlPcs" type="range" min="2" max="40" step="2" value="20" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🛡️ 보호계전기/IED 수 (4~60)</span><strong id="t1ValIed" class="mono">16 대</strong></div>
+            <input id="t1SlIed" type="range" min="4" max="60" step="2" value="16" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>☀️ PV 인버터 수 (0~50)</span><strong id="t1ValPv" class="mono">0 대</strong></div>
+            <input id="t1SlPv" type="range" min="0" max="50" step="2" value="0" />
+          </div>
+        </div>
+
+        <!-- Controls Row 2 (5 controls -> 3 + 2) -->
+        <div class="ctrl-grid-3">
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>⏱️ 폴링 / 샘플링 주기</span><strong id="t1ValSamp" class="mono">1000 ms (1 Hz)</strong></div>
+            <select id="t1SelSamp">
+              <option value="100">100 ms (10 Hz · 초고속)</option>
+              <option value="250">250 ms (4 Hz · 고속)</option>
+              <option value="500">500 ms (2 Hz · 중속)</option>
+              <option value="1000" selected>1000 ms (1 Hz · 표준)</option>
+              <option value="5000">5000 ms (0.2 Hz · 저속)</option>
+            </select>
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🗜️ Historian 압축 방식</span><strong id="t1ValComp" class="mono">SDT (5:1)</strong></div>
+            <select id="t1SelComp">
+              <option value="raw">Raw 무압축 (1:1)</option>
+              <option value="sdt" selected>SDT / Swinging Door (5:1)</option>
+              <option value="zstd">TSDB Zstd + Deadband (10:1)</option>
+            </select>
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🌐 백본 회선 속도</span><strong id="t1ValLink" class="mono">1 Gbps</strong></div>
+            <select id="t1SelLink">
+              <option value="10">10 Mbps (구형/원격)</option>
+              <option value="100">100 Mbps (Fast Ethernet)</option>
+              <option value="1000" selected>1 Gbps (Gigabit 표준)</option>
+              <option value="10000">10 Gbps (10G 광백본)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="ctrl-grid-2">
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>📅 데이터 보관 기간 (1~20년)</span><strong id="t1ValRet" class="mono">10 년</strong></div>
+            <input id="t1SlRet" type="range" min="1" max="20" step="1" value="10" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>📦 레코드당 크기 (16~64 Bytes)</span><strong id="t1ValBps" class="mono">24 Bytes</strong></div>
+            <input id="t1SlBps" type="range" min="16" max="64" step="4" value="24" />
+          </div>
+        </div>
+
+        <!-- 5 Toggles -->
+        <div class="ctrl-bar" style="background:var(--bg-deep);">
+          <div class="ctrl-group">
+            <button id="t1BtnSv" type="button" class="btn-pill">📡 IEC 61850 SV(4kHz) 스트림 포함: OFF</button>
+            <button id="t1BtnSoe" type="button" class="btn-pill active-ok">⏱️ 1ms SOE/COMTRADE 파형 버퍼: ON</button>
+            <button id="t1BtnTls" type="button" class="btn-pill active-ok">🔒 TLS/IPsec 보안 오버헤드 (+25%): ON</button>
+            <button id="t1BtnN1" type="button" class="btn-pill">⚡ N-1 링크 장애 시 트래픽 집중 (2x): OFF</button>
+            <button id="t1BtnRaid" type="button" class="btn-pill active-ok">💾 RAID-10 + 오프사이트 이중 백업 (2.5x): ON</button>
+          </div>
+        </div>
+
+        <!-- 6 Live KPI Cards -->
+        <div class="kpi-6-grid mono">
+          <div class="kpi-card">
+            <span class="kpi-lbl">1. 총 관리 태그 수 (Total Tags)</span>
+            <span id="t1KpiTags" class="kpi-val" style="color:var(--cyan);">18,160 Tags</span>
+            <span class="kpi-sub">랙×180 + PCS×120 + IED×85 + PV×65</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">2. 초당 처리율 (Samples/sec)</span>
+            <span id="t1KpiRate" class="kpi-val" style="color:var(--violet);">18,160 /s</span>
+            <span class="kpi-sub">Historian 실시간 쓰기 IOPS 지표</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">3. 일일 저장량 (Compressed GB/day)</span>
+            <span id="t1KpiDay" class="kpi-val" style="color:var(--emerald);">7.86 GB/day</span>
+            <span id="t1KpiRawSub" class="kpi-sub">무압축 35.1 GB/day → 5:1 압축</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">4. 총 권장 스토리지 (TB)</span>
+            <span id="t1KpiTb" class="kpi-val" style="color:var(--amber);">87.6 TB</span>
+            <span id="t1KpiRaidSub" class="kpi-sub">10년 · RAID/백업 2.5x · 여유 1.25x</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">5. 피크 대역폭 (Peak Bandwidth)</span>
+            <span id="t1KpiBw" class="kpi-val" style="color:var(--cyan);">7.4 Mbps</span>
+            <span id="t1KpiBwSub" class="kpi-sub">SCADA + SOE + TLS(×1.25)</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">6. 링크 점유율 (Link Utilization)</span>
+            <span id="t1KpiUtil" class="kpi-val" style="color:var(--emerald);">0.7 % (안전)</span>
+            <span class="kpi-sub">설계 권고치 ≤ 70% (N-1 포함)</span>
+          </div>
+        </div>
+
+        <!-- Dual 60fps Canvases -->
+        <div class="grid-2">
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>💾 Canvas 1: OT 데이터 파이프라인 (BMS/PCS/IED → Switch → SCADA/PPC → Historian → RAID, 60fps)</span>
+              <span id="t1PipeTag" class="badge badge-ok mono">병목 없음</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="dataSizingStorageCanvas"></canvas>
+            </div>
+          </div>
+
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>📊 Canvas 2: 좌측 다년 누적 스토리지(Raw/SDT/Zstd) + 우측 대역폭 분해 vs 70% 한계선</span>
+              <span id="t1ChartTag" class="badge mono">10년 보관 기준</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="bandwidthRetentionChartCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 2] 🔗 이중화 네트워크 아키텍처 (PRP · HSR · MRP · RSTP) & 장애 절체 -->
+    <!-- ================================================================= -->
+    <section id="tab2" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🔗 2. 이중화 네트워크 아키텍처 (PRP · HSR · MRP · RSTP) &amp; 장애 절체 시뮬레이터</h2>
+          <span id="t2TopBadge" class="badge badge-ok mono">✅ PRP 정상 · 절체 0 ms · GOOSE 3ms PASS</span>
+        </div>
+
+        <div id="t2WarnBox" class="warn-alert"></div>
+
+        <!-- 4 Presets -->
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <span class="ctrl-label">이중화 프리셋:</span>
+            <button type="button" class="btn-pill active-blue" data-t2-pre="prp">1) 변전소·BESS 표준 PRP (0ms 무중단)</button>
+            <button type="button" class="btn-pill" data-t2-pre="hsr">2) 링형 고가용성 HSR (0ms · 대역폭 50%)</button>
+            <button type="button" class="btn-pill" data-t2-pre="rstp">3) 기존 RSTP 스패닝 트리 (GOOSE 유실 위험)</button>
+            <button type="button" class="btn-pill" data-t2-pre="dual">4) 이중 링크 동시 장애 (Dual Fault · Fail-Safe)</button>
+          </div>
+        </div>
+
+        <!-- Controls Row 1 (3 columns) -->
+        <div class="ctrl-grid-3">
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🔗 이중화 프로토콜</span><strong id="t2ValProto" class="mono">PRP (IEC 62439-3)</strong></div>
+            <select id="t2SelProto">
+              <option value="PRP" selected>PRP (IEC 62439-3 Cl.4 · 독립 이중 LAN)</option>
+              <option value="HSR">HSR (IEC 62439-3 Cl.5 · 양방향 링)</option>
+              <option value="MRP">MRP (IEC 62439-2 · 산업용 링)</option>
+              <option value="RSTP">RSTP (IEEE 802.1w · 스패닝 트리)</option>
+            </select>
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🖥️ 링/네트워크 노드 수 (4~32)</span><strong id="t2ValNodes" class="mono">12 Nodes</strong></div>
+            <input id="t2SlNodes" type="range" min="4" max="32" step="2" value="12" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🌊 트래픽 부하율 (10~95%)</span><strong id="t2ValLoad" class="mono">35 %</strong></div>
+            <input id="t2SlLoad" type="range" min="10" max="95" step="5" value="35" />
+          </div>
+        </div>
+
+        <!-- Fault Injection Action Buttons & 4 Toggles -->
+        <div class="ctrl-bar" style="background:var(--bg-deep);">
+          <div class="ctrl-group">
+            <span class="ctrl-label">장애 주입:</span>
+            <button id="t2BtnF1" type="button" class="btn-pill active-amber">⚡ 단일 링크/LAN A 단선</button>
+            <button id="t2BtnF2" type="button" class="btn-pill active-amber">⚡ 스위치 노드 장애</button>
+            <button id="t2BtnF3" type="button" class="btn-pill active-rose">💥 이중 장애(Dual Fault)</button>
+            <button id="t2BtnRec" type="button" class="btn-pill active-ok">✅ 정상 복구</button>
+          </div>
+          <div class="ctrl-group">
+            <button id="t2BtnRedbox" type="button" class="btn-pill active-ok" style="padding:5px 9px; font-size:0.74rem;">📦 RedBox(SAN 보호): ON</button>
+            <button id="t2BtnPtp" type="button" class="btn-pill active-ok" style="padding:5px 9px; font-size:0.74rem;">⏱️ PTP 1μs 동기: ON</button>
+            <button id="t2BtnQos" type="button" class="btn-pill active-ok" style="padding:5px 9px; font-size:0.74rem;">🏷️ VLAN QoS: ON</button>
+            <button id="t2BtnPhys" type="button" class="btn-pill active-ok" style="padding:5px 9px; font-size:0.74rem;">🛤️ 케이블 이원화: ON</button>
+          </div>
+        </div>
+
+        <!-- 6 Live KPI Cards -->
+        <div class="kpi-6-grid mono">
+          <div class="kpi-card">
+            <span class="kpi-lbl">1. 장애 절체 시간 (Recovery Time)</span>
+            <span id="t2KpiRec" class="kpi-val" style="color:var(--emerald);">0 ms (무중단)</span>
+            <span class="kpi-sub">단일 장애 기준 절체 소요시간</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">2. 유효 대역폭 효율 (%)</span>
+            <span id="t2KpiEff" class="kpi-val" style="color:var(--cyan);">100 % / LAN</span>
+            <span id="t2KpiEffSub" class="kpi-sub">HSR은 양방향 순환으로 50%</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">3. 장애 시 패킷 유실률 (%)</span>
+            <span id="t2KpiLoss" class="kpi-val" style="color:var(--emerald);">0.0 %</span>
+            <span class="kpi-sub">현재 주입된 장애 상태 기준</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">4. GOOSE 3ms 적합 판정</span>
+            <span id="t2KpiGoose" class="kpi-val" style="color:var(--emerald);">✅ PASS (≤3ms)</span>
+            <span class="kpi-sub">IEC 61850-5 Class P1 기준</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">5. 시각동기 정밀도 (PTP)</span>
+            <span id="t2KpiPtp" class="kpi-val" style="color:var(--violet);">≤ 1 μs (1588v2)</span>
+            <span class="kpi-sub">SV 4kHz 및 1ms SOE 필수</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">6. 현재 장애 상태</span>
+            <span id="t2KpiFault" class="kpi-val" style="color:var(--emerald);">정상 (Normal)</span>
+            <span id="t2KpiFaultSub" class="kpi-sub">LAN A / LAN B 모두 정상</span>
+          </div>
+        </div>
+
+        <!-- Dual 60fps Canvases -->
+        <div class="grid-2">
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>🔗 Canvas 1: 실시간 이중화 토폴로지 (PRP LAN A/B · HSR 양방향 링 · MRP/RSTP, 60fps)</span>
+              <span id="t2TopoTag" class="badge badge-ok mono">PRP 이중 LAN</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="redundancyTopologyCanvas"></canvas>
+            </div>
+          </div>
+
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>📈 Canvas 2: 좌측 절체시간 로그 비교(PRP/HSR/MRP/RSTP) + 우측 실시간 지연·유실 오실로그래프</span>
+              <span id="t2OscTag" class="badge badge-ok mono">무손실 전달</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="failoverRecoveryCompareCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 3] 🚨 실전 장애 드릴 · 병행 안전 원칙 · 1ms 감사 로그 -->
+    <!-- ================================================================= -->
+    <section id="tab3" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🚨 3. 실전 네트워크·데이터 장애 드릴 (4종) · 병행 안전 원칙 &amp; 1ms 감사 로그</h2>
+          <span id="t3StatBadge" class="badge badge-ok mono">정상 대기 · 드릴을 선택해 상황을 발생시켜 보세요</span>
+        </div>
+
+        <!-- 4 Drill Selector Tabs -->
+        <div class="drill-4-grid" id="t3DrillTabs"></div>
+
+        <!-- Drill Stage + 60fps 4-Arc Telemetry -->
+        <div class="grid-2">
+          <div class="drill-stage">
+            <div id="t3DrillQuote" class="drill-quote"></div>
+            <div class="drill-actions">
+              <button id="t3BtnInject" type="button" class="btn-pill active-rose">🚨 상황 발생</button>
+              <button id="t3BtnCapa" type="button" class="btn-pill active-ok">🛡️ 표준 대응 조치 적용</button>
+              <button id="t3BtnRecover" type="button" class="btn-pill active-blue">🔄 정상 상태 복구</button>
+            </div>
+            <div id="t3DrillFb" class="drill-fb"></div>
+          </div>
+
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>📊 Canvas: 60fps 4-Arc 텔레메트리 (네트워크 건전 · 스토리지 여유 · 이중화 무결 · 병행 안전)</span>
+              <span id="t3DashTag" class="badge badge-ok mono">정상 상태 (96%)</span>
+            </div>
+            <div class="canvas-wrap h-290">
+              <canvas id="ot4DrillTelemetryCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Dedicated 3-Card Parallel Safety Section -->
+        <div class="safety-card">
+          <h4>🛡️ 네트워크·데이터 아키텍처의 절대 원칙: 장비 보호와 사람의 안전을 병행하여 보호</h4>
+          <div class="safety-3-grid">
+            <div class="safety-sub">
+              <strong>⚙️ 1) 장비 보호 (Equipment Protection)</strong>
+              PRP/HSR 0ms 무중단 이중화와 VLAN/QoS 대역폭 격리를 통해 단락·과전류 발생 시 <strong>GOOSE 트립 지령이 3ms 이내 전달되어 PCS·변압기·배터리 랙 소손을 방지</strong>합니다.
+            </div>
+            <div class="safety-sub">
+              <strong>🦺 2) 사람의 안전 (Human Safety)</strong>
+              네트워크 전체 장애나 Historian 스토리지 포화 시에도 <strong>독립 하드와이어 비상정지(E-Stop) 및 현장 경광등·가스 감지가 유지되어 점검 인력의 감전·아크플래시·열폭주 노출을 차단</strong>합니다.
+            </div>
+            <div class="safety-sub">
+              <strong>🔗 3) 병행 안전 시너지 (Parallel Safety Synergy)</strong>
+              IEEE 1588v2 PTP 1μs 시각동기와 무손실 1ms SOE/COMTRADE 아카이빙은 사고 원인 분석의 유일한 증거이며, <strong>장비 보호와 사람의 안전을 병행하여 보호</strong>하는 고도화의 기반입니다.
+            </div>
+          </div>
+        </div>
+
+        <!-- 1ms Precision Audit Log Table -->
+        <div class="soe-card mono">
+          <div class="soe-head">
+            <span>📋 1ms 네트워크·데이터 사이징 감사 로그 (ISO .SSS)</span>
+            <div class="ctrl-group">
+              <button type="button" class="btn-pill active-blue" data-log-f="ALL" style="padding:4px 9px; font-size:0.72rem;">전체</button>
+              <button type="button" class="btn-pill" data-log-f="SIZE" style="padding:4px 9px; font-size:0.72rem;">데이터사이징</button>
+              <button type="button" class="btn-pill" data-log-f="RED" style="padding:4px 9px; font-size:0.72rem;">이중화/절체</button>
+              <button type="button" class="btn-pill" data-log-f="DRILL" style="padding:4px 9px; font-size:0.72rem;">장애드릴</button>
+              <button id="t3BtnClearLog" type="button" class="btn-pill" style="padding:4px 10px; font-size:0.72rem;">🗑️ 로그 초기화</button>
+              <button id="t3BtnCsv" type="button" class="btn-pill active-ok" style="padding:4px 10px; font-size:0.72rem;">📥 CSV 다운로드 (UTF-8 BOM)</button>
+            </div>
+          </div>
+          <div class="soe-wrap">
+            <table class="soe-table">
+              <thead>
+                <tr><th>Timestamp (1ms)</th><th>Severity</th><th>Category</th><th>Message</th></tr>
+              </thead>
+              <tbody id="t3LogBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 4] 📚 마스터 기준표 · 체크리스트(localStorage) · 5문제 퀴즈 -->
+    <!-- ================================================================= -->
+    <section id="tab4" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">📚 4. 이중화 프로토콜 마스터 비교표 &amp; BESS/변전소 데이터 사이징 기준표</h2>
+          <span class="badge">IEC 62439-3 (PRP/HSR) · IEC 62439-2 (MRP) · IEEE 802.1w (RSTP)</span>
+        </div>
+
+        <!-- Master Table 1: Redundancy Protocols -->
+        <div class="table-wrap">
+          <table class="comp-table">
+            <thead>
+              <tr><th>이중화 프로토콜</th><th>국제 표준</th><th>절체 시간</th><th>토폴로지</th><th>대역폭 효율</th><th>단말 / RedBox 요건</th><th>BESS·변전소 적용 권장</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>PRP</strong></td><td>IEC 62439-3 Cl.4</td><td class="mono" style="color:#6ee7b7;"><strong>0 ms (무중단)</strong></td><td>완전 독립 이중 LAN (A/B)</td><td class="mono">100% / LAN</td><td>DANP 이중포트 (SAN은 RedBox)</td><td style="color:#6ee7b7;"><strong>154kV+ 변전소·대형 BESS 최우선 표준</strong></td></tr>
+              <tr><td><strong>HSR</strong></td><td>IEC 62439-3 Cl.5</td><td class="mono" style="color:#6ee7b7;"><strong>0 ms (무중단)</strong></td><td>양방향 링 (스위치 불필요)</td><td class="mono" style="color:#fcd34d;"><strong>50% (양방향 순환)</strong></td><td>DANH 링포트 (SAN은 RedBox)</td><td>중소형 링·Process Bus (부하 ≤40% 유지)</td></tr>
+              <tr><td><strong>MRP</strong></td><td>IEC 62439-2</td><td class="mono">10 ~ 50 ms</td><td>단일 링 (MRM 마스터)</td><td class="mono">95%</td><td>일반 산업용 스위치 (SAN 직접연결)</td><td>BESS 컨테이너 간 일반 SCADA/BMS 수집망</td></tr>
+              <tr><td><strong>RSTP</strong></td><td>IEEE 802.1w</td><td class="mono" style="color:#fda4af;"><strong>250 ~ 2,000 ms</strong></td><td>트리/메쉬 (차단 포트)</td><td class="mono">90%</td><td>표준 이더넷 스위치</td><td>비보호 감시망 전용 (<strong>GOOSE 3ms 부적합</strong>)</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Master Table 2: Data Sizing Standards -->
+        <div class="table-wrap" style="margin-bottom:0;">
+          <table class="comp-table">
+            <thead>
+              <tr><th>데이터 유형</th><th>포인트 밀도 (예시)</th><th>샘플링 주기</th><th>권장 압축 기법</th><th>권장 보관 기간</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>BMS 셀 전압/온도</strong></td><td>랙당 ~180 Tags</td><td class="mono">500 ms ~ 1,000 ms</td><td>SDT (5:1) 또는 TSDB Zstd+Deadband (10:1)</td><td>5 ~ 10년 (보증·열화 추적)</td></tr>
+              <tr><td><strong>PCS 전력/IGBT/상태</strong></td><td>대당 ~120 Tags</td><td class="mono">100 ms ~ 500 ms</td><td>SDT (5:1) · 이상 시 고빈도 전환</td><td>5 ~ 10년</td></tr>
+              <tr><td><strong>보호계전기 계측/GOOSE</strong></td><td>IED당 ~85 Tags</td><td class="mono">100 ms ~ 1,000 ms</td><td>Deadband + 이벤트 기반 기록</td><td>10년+ (계통 규제 준수)</td></tr>
+              <tr><td><strong>1ms SOE / COMTRADE</strong></td><td>사고 시 파형 버퍼</td><td class="mono">1 ms / 4 kHz 파형</td><td>무손실(Lossless) 압축 · 별도 격리 볼륨</td><td><strong>10 ~ 20년 (사고 법적 증거)</strong></td></tr>
+              <tr><td><strong>IEC 61850 SV (4kHz)</strong></td><td>MU당 ~4.8 Mbps</td><td class="mono">4,000 ~ 4,800 Hz</td><td>실시간 Process Bus 전용 (장기 미저장)</td><td>사고 전후 버퍼만 COMTRADE 저장</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 8-Item Persistent Field Checklist -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🛠️ 네트워크 아키텍처 &amp; 데이터 사이징 실무 체크리스트 (8항목 · localStorage 자동 저장)</h2>
+          <div class="ctrl-group">
+            <span id="t4ChkBadge" class="badge badge-ok mono">완료: 0 / 8 (0%)</span>
+            <button id="t4BtnChkReset" type="button" class="btn-pill">🔄 체크 초기화</button>
+          </div>
+        </div>
+        <div class="prog-track"><div id="t4ChkBar" class="prog-fill"></div></div>
+        <div id="t4ChkGrid" class="chk-grid"></div>
+      </div>
+
+      <!-- 5-Question Practical Quiz -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🎯 [OT 4] 네트워크 아키텍처 · 데이터 사이징 · HSR/PRP 5문제 퀴즈</h2>
+          <span class="badge">즉시 채점 · 상세 해설</span>
+        </div>
+        <div id="t4QuizGrid" class="quiz-grid"></div>
+        <div class="quiz-footer">
+          <span id="t4QuizScore">📝 5문제를 모두 풀어 보세요! (0 / 5 완료)</span>
+          <button id="t4BtnQuizReset" type="button" class="btn-pill">🔄 퀴즈 다시 풀기</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- 단일 DOMContentLoaded · ResizeObserver + DPR 반응형 60fps 엔진 -->
+  <!-- =================================================================== -->
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      'use strict';
+
+      function $(id) {
+        return document.getElementById(id);
+      }
+
+      /* ---------------------------------------------------------------
+       * 엄격한 반응형 Canvas 준비 헬퍼 (Zero-Overflow Guarantee)
+       * --------------------------------------------------------------- */
+      function prepareCanvas(canvas, fallbackH) {
+        if (!canvas || !canvas.parentElement) return null;
+        var ctx = canvas.getContext('2d');
+        if (!ctx) return null;
+        var wrap = canvas.parentElement;
+        var w = Math.max(260, Math.floor(wrap.clientWidth || 320));
+        var h = Math.max(200, Math.floor(wrap.clientHeight || fallbackH || 290));
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+          canvas.width = Math.round(w * dpr);
+          canvas.height = Math.round(h * dpr);
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+        return { ctx: ctx, w: w, h: h };
+      }
+
+      /* ---------------------------------------------------------------
+       * 1. 정적 데이터 (4종 드릴, 8항목 체크리스트, 5문제 퀴즈)
+       * --------------------------------------------------------------- */
+      var DRILLS = [
+        {
+          id: 0, tag: '드릴 1 · Historian 스토리지 98% 포화',
+          title: 'Historian 스토리지 98% 포화 & 1ms SOE 로그 유실',
+          quote: '💾 [스토리지 경보]: "압축 미적용(Raw 1:1)으로 250ms 데이터를 적재하다 Historian 디스크가 98% 포화되어 신규 1ms SOE 및 COMTRADE 파형 기록이 중단될 위기입니다!"',
+          injFb: '🚨 [상황 발생]: 디스크 포화로 사고 원인 규명의 핵심 증거인 1ms SOE 로그가 유실되고, DB 쓰기 지연으로 SCADA 화면 응답까지 마비되었습니다!',
+          capaFb: '✅ [표준 대응 완료]: TSDB Zstd+Deadband(10:1) 압축 전환, 1ms SOE 전용 격리 파티션 확보 및 RAID-10+오프사이트 아카이빙으로 스토리지 여유율을 85% 이상 회복했습니다!',
+          applyInj: function () { state.compMode = 'raw'; state.sampleMs = 250; state.bytesPerSample = 48; state.raidBackup = false; state.storageStress = true; },
+          applyCapa: function () { state.compMode = 'zstd'; state.sampleMs = 1000; state.bytesPerSample = 24; state.raidBackup = true; state.soeEnabled = true; state.storageStress = false; }
+        },
+        {
+          id: 1, tag: '드릴 2 · RSTP 링 단선 + 브로드캐스트 스톰',
+          title: 'RSTP 링 단선 + 브로드캐스트 스톰 → GOOSE 트립 지연',
+          quote: '🌊 [네트워크 경보]: "기존 RSTP 링에서 케이블 단선과 브로드캐스트 스톰이 동시에 발생해 재수렴에 1,200ms가 소요되며 GOOSE 3ms 트립이 실패하고 있습니다!"',
+          injFb: '🚨 [상황 발생]: RSTP 재수렴 동안 1초 이상 패킷이 유실되어 단락 사고 시 보호계전기 GOOSE 트립이 지연되고 변압기·PCS 소손 위험이 급증했습니다!',
+          capaFb: '✅ [표준 대응 완료]: 변전소 보호망을 PRP(0ms 무중단 이중화)로 전환하고 VLAN/802.1p QoS 최우선 순위를 적용해 단일 단선 시에도 0ms 무손실 GOOSE 트립을 확보했습니다!',
+          applyInj: function () { state.redProto = 'RSTP'; state.faultMode = 'single'; state.redLoad = 85; state.qosOn = false; },
+          applyCapa: function () { state.redProto = 'PRP'; state.faultMode = 'single'; state.redLoad = 35; state.qosOn = true; state.ptpOn = true; }
+        },
+        {
+          id: 2, tag: '드릴 3 · PRP LAN A 단선 미감지 후 LAN B 연쇄 장애',
+          title: 'PRP LAN A 단선 미감지(SNMP 누락) 후 LAN B 연쇄 장애',
+          quote: '💥 [이중 장애]: "PRP LAN A가 3주 전 단선되었으나 SNMP 감시 알람이 누락되어 방치된 상태에서, 오늘 LAN B까지 단선(Dual Fault)되어 통신이 전면 두절되었습니다!"',
+          injFb: '🚨 [상황 발생]: LAN A/B 동시 단선으로 SCADA 원격 감시·제어가 전면 두절되었습니다. 다행히 독립 하드와이어 E-Stop으로 인명 안전을 유지하며 긴급 복구가 필요합니다!',
+          capaFb: '✅ [표준 대응 완료]: LAN A/B 물리적 케이블 덕트 이원화 및 SNMP/Supervision Frame 실시간 경보를 활성화하고, 이중 장애 시 독립 하드와이어 E-Stop 병행 안전을 검증했습니다!',
+          applyInj: function () { state.redProto = 'PRP'; state.faultMode = 'dual'; state.physSep = false; },
+          applyCapa: function () { state.redProto = 'PRP'; state.faultMode = 'none'; state.physSep = true; state.redboxOn = true; }
+        },
+        {
+          id: 3, tag: '드릴 4 · IEC 61850 SV 4kHz 미분리 → PPC 패킷 드롭',
+          title: 'IEC 61850 SV 4kHz 미분리 → PPC 제어 패킷 드롭',
+          quote: '📡 [대역폭 병목]: "100Mbps 링크에 IEC 61850 SV(4kHz) 스트림이 망분리 없이 합류되면서 링크 점유율이 110%를 초과해 PPC 폐루프 제어 패킷이 대량 드롭되고 있습니다!"',
+          injFb: '🚨 [상황 발생]: 대역폭 포화로 PPC-PCS 제어 지연이 폭증해 출력 헌팅이 발생하고, 보호·계측 패킷까지 큐잉 지연으로 위협받고 있습니다!',
+          capaFb: '✅ [표준 대응 완료]: 백본 회선을 1Gbps로 증설하고 Process Bus(SV 4kHz)와 Station Bus(PPC/SCADA)를 VLAN/물리 망분리해 링크 점유율을 15% 이하로 안정화했습니다!',
+          applyInj: function () { state.svEnabled = true; state.linkMbps = 100; state.n1Surge = true; state.ied = 24; },
+          applyCapa: function () { state.svEnabled = true; state.linkMbps = 1000; state.n1Surge = false; state.qosOn = true; }
+        }
+      ];
+
+      var CHK_STORAGE_KEY = 'ot_comm_04_network_sizing_checklist_v1';
+
+      var CHK_ITEMS = [
+        'BESS 랙·PCS·IED·PV 전체 태그 수와 샘플링 주기를 기반으로 10년+ Historian 스토리지(RAID 포함)를 산정했다',
+        'SDT(Swinging Door) 또는 TSDB Zstd+Deadband 압축을 적용하고 1ms SOE/COMTRADE는 무손실 격리 저장한다',
+        'IEC 61850 SV(4kHz) 스트림과 TLS(+25%)·N-1 트래픽 집중(2x) 시에도 백본 링크 점유율이 70% 이내임을 확인했다',
+        '변전소·BESS 보호망에 0ms 무중단 이중화(PRP 또는 부하 ≤40% HSR)를 적용하고 RSTP 사용을 배제했다',
+        '단일 포트 단말(SAN)은 RedBox를 통해 PRP/HSR 망에 연동하고 LAN A/B SNMP Supervision 알람을 구성했다',
+        'IEEE 1588v2 PTP(1μs) 시각동기와 LAN A/B 물리적 케이블 덕트 이원화를 현장에서 검증했다',
+        '🛡️ [장비 보호] PRP/HSR 0ms 이중화와 VLAN/802.1p QoS로 3ms 이내 GOOSE 트립 전달을 보장했다',
+        '👷 [사람 안전] 네트워크 전체 장애·Historian 포화 시에도 독립 하드와이어 E-Stop이 작동함을 실증했다'
+      ];
+
+      var QUIZ_DATA = [
+        {
+          q: 'Q1. IEC 62439-3의 "PRP"와 "HSR" 이중화 프로토콜의 공통점과 핵심 차이점으로 가장 옳은 것은?',
+          opts: [
+            '① 둘 다 단일 장애 시 0ms 무중단 절체를 제공하지만, PRP는 완전 독립된 2개 LAN(각 100% 대역폭)을 쓰고 HSR은 양방향 링 순환 구조로 유효 대역폭이 50%이다',
+            '② PRP는 절체 시간이 500ms이고 HSR은 0ms이다',
+            '③ HSR은 독립된 2개의 별도 스위치 망을 필요로 한다',
+            '④ PRP와 HSR 모두 일반 스패닝 트리(RSTP)와 동일한 구조이다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! PRP와 HSR은 모두 0ms 무중단 이중화이지만, 대역폭 효율(PRP 100%/LAN vs HSR 50%)과 토폴로지(독립 이중 LAN vs 링)가 다릅니다.',
+          no: '❌ 오답입니다. 탭 2의 PRP vs HSR 전환 및 탭 4의 [이중화 프로토콜 마스터 비교표]를 확인해 보세요!'
+        },
+        {
+          q: 'Q2. 대규모 BESS Historian 저장용량을 최적화할 때 "SDT(Swinging Door) / Deadband + Zstd" 압축 기법의 역할과 주의사항은?',
+          opts: [
+            '① 정상 상태의 중복 시계열 데이터를 5:1~10:1로 대폭 압축해 10년 스토리지 비용을 절감하되, 1ms SOE와 COMTRADE 사고 파형은 무손실(Lossless)로 별도 보존해야 한다',
+            '② 압축을 적용하면 1ms SOE 사고 로그도 모두 삭제해야 한다',
+            '③ Raw 무압축(1:1)이 항상 스토리지 효율이 가장 높다',
+            '④ 압축 기법은 네트워크 대역폭이나 디스크 IOPS와 무관하다'
+          ],
+          ans: 0,
+          ok: '✅ 정확합니다! 일반 계측 데이터는 SDT/Zstd로 고효율 압축하고, 사고 분석용 1ms SOE/COMTRADE는 무손실 격리 보존하는 것이 표준입니다.',
+          no: '❌ 오답입니다. 탭 1의 압축 방식 전환(Raw vs SDT vs Zstd)과 탭 4의 데이터 사이징 기준표를 확인해 보세요!'
+        },
+        {
+          q: 'Q3. 변전소 보호계전기 간 IEC 61850 GOOSE 고속 트립(≤ 3ms) 구간에 기존 "RSTP(IEEE 802.1w)"를 적용해서는 안 되는 핵심 이유는?',
+          opts: [
+            '① 링크 단선 시 RSTP 토폴로지 재수렴에 수백 ms~2초가 소요되어 3ms 이내 GOOSE 트립 패킷이 대량 유실되기 때문',
+            '② RSTP는 이더넷 스위치에서 동작하지 않기 때문',
+            '③ RSTP는 절체 시간이 0ms로 너무 빠르기 때문',
+            '④ RSTP는 오직 RS-485 직렬 케이블만 지원하기 때문'
+          ],
+          ans: 0,
+          ok: '✅ 완벽합니다! RSTP의 250~2,000ms 재수렴 시간은 IEC 61850-5 Class P1(≤3ms) 보호 요구사항을 절대 충족할 수 없습니다.',
+          no: '❌ 오답입니다. 탭 2의 [3) 기존 RSTP 스패닝 트리] 프리셋과 Canvas 2 절체시간 로그 비교 차트를 확인해 보세요!'
+        },
+        {
+          q: 'Q4. PRP 이중화 네트워크에서 "RedBox(Redundancy Box)"와 "LAN A/B SNMP Supervision 감시"가 반드시 필요한 이유는?',
+          opts: [
+            '① RedBox는 단일 포트 단말(SAN)을 PRP 이중 망에 안전하게 연결하고, SNMP 감시는 LAN A 단선(무중단이라 운전원이 못 느낄 수 있음)을 즉시 경보해 LAN B 연쇄 장애를 예방하기 때문',
+            '② RedBox는 네트워크 속도를 100배 높여주는 가속기이기 때문',
+            '③ PRP는 LAN A가 단선되어도 LAN B가 영원히 고장 나지 않으므로 감시가 불필요하다',
+            '④ RedBox는 RSTP 차단 포트를 여는 장치이다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! PRP는 LAN A가 끊어져도 0ms 무중단으로 동작하므로, SNMP Supervision 알람이 없으면 숨겨진 단선이 방치되어 Dual Fault로 이어질 수 있습니다.',
+          no: '❌ 오답입니다. 탭 3의 [드릴 3 · PRP LAN A 단선 미감지 후 LAN B 연쇄 장애]를 확인해 보세요!'
+        },
+        {
+          q: 'Q5. OT 네트워크 아키텍처 및 데이터 사이징 설계에서 "장비 보호와 사람의 안전을 병행하여 보호"하는 가장 올바른 접근은?',
+          opts: [
+            '① PRP/HSR 0ms 이중화·VLAN QoS로 3ms GOOSE 트립(장비 보호)을 보장하고, 네트워크 전체 장애·Historian 포화 시에도 독립 하드와이어 E-Stop·현장 경보(사람 안전)가 유지되도록 병행 설계한다',
+            '② PRP 이중화가 구축되어 있으면 현장 하드와이어 비상정지(E-Stop) 회로는 철거해도 된다',
+            '③ Historian 디스크가 98% 포화되면 1ms SOE 기록을 끄고 일반 계측만 저장한다',
+            '④ 장비 보호용 SV 4kHz 스트림과 일반 CCTV 트래픽을 100Mbps 단일 망에 통합한다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 0ms 이중화·QoS(장비 보호), 독립 하드와이어 E-Stop(사람 안전), 무손실 1ms SOE/PTP(병행 시너지)가 완벽한 OT 아키텍처의 핵심입니다.',
+          no: '❌ 오답입니다. 탭 3의 [🛡️ 병행 안전 원칙] 3단 카드를 다시 확인해 보세요!'
+        }
+      ];
+
+      function shuffleQuizOptions(items) {
+        // 문항 순서와 보기 순서를 Fisher-Yates 로 섞는다. 배열을 그 자리에서 바꾸므로 채점(items[i].ans)·해설은 문항을 따라간다.
+        for (var qi = items.length - 1; qi > 0; qi--) {
+          var qj = Math.floor(Math.random() * (qi + 1));
+          var qt = items[qi]; items[qi] = items[qj]; items[qj] = qt;
+        }
+        items.forEach(function (item, pos) {
+          if (typeof item.q === 'string') item.q = item.q.replace(/^Q\d+\.\s*/, function () { return 'Q' + (pos + 1) + '. '; });
+          if (!Array.isArray(item.opts)) return; // O/X 문항은 보기 없음 — 문항 순서만 섞는다
+          var order = item.opts.map(function (text, index) {
+            return { text: text.replace(/^[①②③④⑤⑥⑦⑧⑨⑩]\s*/, ''), correct: index === item.ans };
+          });
+          for (var oi = order.length - 1; oi > 0; oi--) {
+            var oj = Math.floor(Math.random() * (oi + 1));
+            var ot = order[oi]; order[oi] = order[oj]; order[oj] = ot;
+          }
+          item.opts = order.map(function (entry, n) { return '①②③④⑤⑥⑦⑧⑨⑩'[n] + ' ' + entry.text; });
+          item.ans = order.findIndex(function (entry) { return entry.correct; });
+        });
+      }
+
+      shuffleQuizOptions(QUIZ_DATA);
+
+      /* ---------------------------------------------------------------
+       * 2. 전역 시뮬레이션 상태
+       * --------------------------------------------------------------- */
+      function loadChecklist() {
+        try {
+          var raw = localStorage.getItem(CHK_STORAGE_KEY);
+          if (raw) {
+            var arr = JSON.parse(raw);
+            if (Array.isArray(arr) && arr.length === 8) return arr;
+          }
+        } catch (e) {}
+        return [false, false, false, false, false, false, false, false];
+      }
+
+      function saveChecklist(arr) {
+        try { localStorage.setItem(CHK_STORAGE_KEY, JSON.stringify(arr)); } catch (e) {}
+      }
+
+      var state = {
+        activeTab: 'tab1',
+        lastTs: 0,
+        simTime: 0,
+
+        // Tab 1: Data Sizing & Bandwidth
+        racks: 80,
+        pcs: 20,
+        ied: 16,
+        pv: 0,
+        sampleMs: 1000,
+        retentionYr: 10,
+        bytesPerSample: 24,
+        compMode: 'sdt',      // raw | sdt | zstd
+        linkMbps: 1000,       // 10 | 100 | 1000 | 10000
+        svEnabled: false,
+        soeEnabled: true,
+        tlsOverhead: true,
+        n1Surge: false,
+        raidBackup: true,     // 2.5x vs 1.2x
+        storageStress: false,
+
+        // Tab 2: Redundancy (PRP/HSR/MRP/RSTP)
+        redProto: 'PRP',      // PRP | HSR | MRP | RSTP
+        nodes: 12,
+        redLoad: 35,
+        faultMode: 'none',    // none | single | node | dual
+        redboxOn: true,
+        ptpOn: true,
+        qosOn: true,
+        physSep: true,
+        oscHistLat: new Array(60).fill(1.2),
+        oscHistLoss: new Array(60).fill(0),
+        oscTimer: 0,
+        reconvCountdown: 0,
+
+        // Tab 3: Drills & 1ms Audit Log
+        drillIdx: 0,
+        drillStatus: ['norm', 'norm', 'norm', 'norm'],
+        visArcs: { net: 96, stor: 92, red: 98, safe: 97 },
+        logs: [],
+        logFilter: 'ALL',
+
+        // Tab 4: Checklist & Quiz
+        chk: loadChecklist(),
+        quiz: [null, null, null, null, null]
+      };
+
+      /* ---------------------------------------------------------------
+       * 3. 1ms 정밀 감사 로그 & 실시간 시계
+       * --------------------------------------------------------------- */
+      function formatTs1ms(full) {
+        var d = new Date();
+        var p2 = function (n) { return String(n).padStart(2, '0'); };
+        var p3 = function (n) { return String(n).padStart(3, '0'); };
+        var tm = p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds()) + '.' + p3(d.getMilliseconds());
+        if (!full) return tm;
+        return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' + tm;
+      }
+
+      function renderLogTable() {
+        var tbody = $('t3LogBody');
+        if (!tbody) return;
+        var rows = state.logs.filter(function (r) {
+          return state.logFilter === 'ALL' || r.cat === state.logFilter;
+        });
+        tbody.innerHTML = rows.map(function (r) {
+          return '<tr><td>' + r.ts + '</td><td><span class="sev-pill sev-' + r.sev + '">' + r.sev + '</span></td><td><strong>' + r.cat + '</strong></td><td>' + r.msg + '</td></tr>';
+        }).join('');
+      }
+
+      function pushLog(sev, cat, msg) {
+        state.logs.unshift({ ts: formatTs1ms(true), sev: sev, cat: cat, msg: msg });
+        if (state.logs.length > 75) state.logs.pop();
+        renderLogTable();
+      }
+
+      function showToast(msg) {
+        $('toastMsg').textContent = msg;
+        $('toastBar').classList.add('show');
+      }
+
+      /* ---------------------------------------------------------------
+       * 4. TAB 1: Historian 스토리지 & 네트워크 대역폭 계산 엔진
+       * --------------------------------------------------------------- */
+      function calcTab1() {
+        var totalTags = state.racks * 180 + state.pcs * 120 + state.ied * 85 + state.pv * 65;
+        var samplesPerSec = totalTags * (1000 / state.sampleMs);
+        var dailyRawGb = (samplesPerSec * 86400 * state.bytesPerSample) / Math.pow(1024, 3);
+
+        var compRatio = state.compMode === 'raw' ? 1 : (state.compMode === 'sdt' ? 5 : 10);
+        var compDailyGb = (dailyRawGb / compRatio) + (state.soeEnabled ? 0.85 : 0);
+
+        var raidMult = state.raidBackup ? 2.5 : 1.2;
+        var totalTb = (compDailyGb * 365 * state.retentionYr * raidMult * 1.25) / 1024;
+
+        // Network Bandwidth (Mbps)
+        var scadaMbps = (samplesPerSec * (state.bytesPerSample + 18) * 8) / 1e6; // +18B protocol header
+        var svMbps    = state.svEnabled ? (state.ied * 4.8) : 0;
+        var soeMbps   = state.soeEnabled ? 2.5 : 0;
+        var baseMbps  = scadaMbps + svMbps + soeMbps;
+        var tlsAdd    = state.tlsOverhead ? baseMbps * 0.25 : 0;
+        var peakMbps  = (baseMbps + tlsAdd) * (state.n1Surge ? 2.0 : 1.0);
+        var utilPct   = (peakMbps / state.linkMbps) * 100;
+
+        return {
+          totalTags: totalTags, samplesPerSec: samplesPerSec, dailyRawGb: dailyRawGb,
+          compRatio: compRatio, compDailyGb: compDailyGb, raidMult: raidMult, totalTb: totalTb,
+          scadaMbps: scadaMbps, svMbps: svMbps, soeMbps: soeMbps, tlsAdd: tlsAdd,
+          peakMbps: peakMbps, utilPct: utilPct
+        };
+      }
+
+      /* ---------------------------------------------------------------
+       * 5. TAB 2: 이중화 프로토콜(PRP/HSR/MRP/RSTP) 계산 엔진
+       * --------------------------------------------------------------- */
+      function calcTab2() {
+        var p = state.redProto;
+        var recMs = 0;
+        if (p === 'PRP' || p === 'HSR') recMs = 0;
+        else if (p === 'MRP') recMs = Math.round(10 + state.nodes * 1.2);
+        else recMs = Math.round(250 + state.nodes * 42 + state.redLoad * 5);
+
+        var bwEff = p === 'PRP' ? 100 : (p === 'HSR' ? 50 : (p === 'MRP' ? 95 : 90));
+        var hsrCongest = (p === 'HSR' && state.redLoad > 45);
+
+        var lossPct = 0;
+        if (state.faultMode === 'dual') {
+          lossPct = (p === 'PRP' || p === 'HSR') ? 100 : 100;
+        } else if (state.faultMode === 'single' || state.faultMode === 'node') {
+          if (p === 'PRP' || p === 'HSR') lossPct = 0;
+          else if (p === 'MRP') lossPct = +(2.5 + state.nodes * 0.15).toFixed(1);
+          else lossPct = +(18.0 + state.nodes * 0.6).toFixed(1);
+        }
+
+        var goosePass = (recMs <= 3) && (state.faultMode !== 'dual') && !hsrCongest && state.qosOn;
+        return { recMs: recMs, bwEff: bwEff, hsrCongest: hsrCongest, lossPct: lossPct, goosePass: goosePass };
+      }
+
+      /* ---------------------------------------------------------------
+       * 6. UI 전체 동기화
+       * --------------------------------------------------------------- */
+      function updateAllUI() {
+        var m1 = calcTab1();
+        var m2 = calcTab2();
+
+        // Tab 1 Readouts
+        $('t1ValRacks').textContent = state.racks + ' 랙';
+        $('t1ValPcs').textContent   = state.pcs + ' 대';
+        $('t1ValIed').textContent   = state.ied + ' 대';
+        $('t1ValPv').textContent    = state.pv + ' 대';
+        $('t1ValSamp').textContent  = state.sampleMs + ' ms (' + (1000 / state.sampleMs).toFixed(state.sampleMs > 1000 ? 1 : 0) + ' Hz)';
+        var cLbls = { raw: 'Raw (1:1)', sdt: 'SDT (5:1)', zstd: 'Zstd+DB (10:1)' };
+        $('t1ValComp').textContent  = cLbls[state.compMode];
+        $('t1ValLink').textContent  = state.linkMbps >= 1000 ? ((state.linkMbps / 1000) + ' Gbps') : (state.linkMbps + ' Mbps');
+        $('t1ValRet').textContent   = state.retentionYr + ' 년';
+        $('t1ValBps').textContent   = state.bytesPerSample + ' Bytes';
+
+        // Tab 1 KPIs
+        $('t1KpiTags').textContent = m1.totalTags.toLocaleString() + ' Tags';
+        $('t1KpiRate').textContent = Math.round(m1.samplesPerSec).toLocaleString() + ' /s';
+        $('t1KpiDay').textContent  = m1.compDailyGb.toFixed(2) + ' GB/day';
+        $('t1KpiRawSub').textContent = '무압축 ' + m1.dailyRawGb.toFixed(1) + ' GB/day → ' + m1.compRatio + ':1 압축';
+        $('t1KpiTb').textContent   = m1.totalTb.toFixed(1) + ' TB';
+        $('t1KpiRaidSub').textContent = state.retentionYr + '년 · RAID/백업 ' + m1.raidMult + 'x · 여유 1.25x';
+        $('t1KpiBw').textContent   = m1.peakMbps.toFixed(1) + ' Mbps';
+        $('t1KpiBwSub').textContent = 'SCADA ' + m1.scadaMbps.toFixed(1) + (state.svEnabled ? (' + SV ' + m1.svMbps.toFixed(0)) : '') + ' Mbps';
+
+        var uStat = m1.utilPct > 90 ? '🚨 포화!' : (m1.utilPct > 70 ? '⚠️ 병목 주의' : '안전');
+        $('t1KpiUtil').textContent = m1.utilPct.toFixed(1) + ' % (' + uStat + ')';
+        $('t1KpiUtil').style.color = m1.utilPct > 90 ? 'var(--rose)' : (m1.utilPct > 70 ? 'var(--amber)' : 'var(--emerald)');
+
+        var w1 = $('t1WarnBox');
+        if (m1.utilPct > 90) {
+          w1.innerHTML = '🚨 [네트워크 대역폭 포화 경보] 링크 점유율이 ' + m1.utilPct.toFixed(1) + '% (>90%)에 도달해 제어 패킷 드롭 위험이 매우 높습니다! 회선 증설(1Gbps+) 또는 SV 망분리가 필수입니다.';
+          w1.className = 'warn-alert show crit';
+        } else if (m1.utilPct > 70) {
+          w1.innerHTML = '⚠️ [대역폭 설계 한계 초과] 링크 점유율이 ' + m1.utilPct.toFixed(1) + '% (>70%)입니다. N-1 장애 시 병목이 발생할 수 있습니다.';
+          w1.className = 'warn-alert show';
+        } else {
+          w1.className = 'warn-alert';
+        }
+
+        var t1Cls = m1.utilPct > 90 ? 'badge-err' : (m1.utilPct > 70 ? 'badge-warn' : 'badge-ok');
+        $('t1TopBadge').textContent = (t1Cls === 'badge-ok' ? '✅ 정상 · ' : '🚨 병목 · ') + '링크 점유 ' + m1.utilPct.toFixed(1) + '% · 스토리지 ' + m1.totalTb.toFixed(1) + ' TB';
+        $('t1TopBadge').className = 'badge mono ' + t1Cls;
+        $('t1PipeTag').textContent = m1.utilPct > 70 ? ('🚨 병목 ' + m1.utilPct.toFixed(0) + '%') : '병목 없음';
+        $('t1PipeTag').className = 'badge mono ' + t1Cls;
+        $('t1ChartTag').textContent = state.retentionYr + '년 보관 기준';
+
+        // Tab 2 Readouts & KPIs
+        $('t2ValProto').textContent = state.redProto;
+        $('t2ValNodes').textContent = state.nodes + ' Nodes';
+        $('t2ValLoad').textContent  = state.redLoad + ' %';
+
+        $('t2KpiRec').textContent = m2.recMs === 0 ? '0 ms (무중단)' : (m2.recMs + ' ms');
+        $('t2KpiRec').style.color = m2.recMs <= 3 ? 'var(--emerald)' : (m2.recMs <= 50 ? 'var(--amber)' : 'var(--rose)');
+        $('t2KpiEff').textContent = m2.bwEff + ' %' + (state.redProto === 'PRP' ? ' / LAN' : '');
+        $('t2KpiEff').style.color = m2.hsrCongest ? 'var(--rose)' : 'var(--cyan)';
+        $('t2KpiLoss').textContent = m2.lossPct.toFixed(1) + ' %';
+        $('t2KpiLoss').style.color = m2.lossPct === 0 ? 'var(--emerald)' : 'var(--rose)';
+        $('t2KpiGoose').textContent = m2.goosePass ? '✅ PASS (≤3ms)' : '🚨 FAIL';
+        $('t2KpiGoose').style.color = m2.goosePass ? 'var(--emerald)' : 'var(--rose)';
+        $('t2KpiPtp').textContent = state.ptpOn ? '≤ 1 μs (1588v2)' : '±10 ms (NTP)';
+        var fMap = { none: '정상 (Normal)', single: '⚡ 단일 링크 단선', node: '⚡ 스위치 노드 장애', dual: '💥 이중 장애 (단절!)' };
+        $('t2KpiFault').textContent = fMap[state.faultMode];
+        $('t2KpiFault').style.color = state.faultMode === 'none' ? 'var(--emerald)' : (state.faultMode === 'dual' ? 'var(--rose)' : 'var(--amber)');
+
+        var w2 = $('t2WarnBox');
+        if (state.faultMode === 'dual') {
+          w2.innerHTML = '💥 [이중 장애 경보] LAN A/B 또는 양측 링이 동시 단절되었습니다! 독립 하드와이어 비상정지(E-Stop) 및 물리적 케이블 이원화 점검이 필요합니다.';
+          w2.className = 'warn-alert show crit';
+        } else if (m2.hsrCongest) {
+          w2.innerHTML = '⚠️ [HSR 대역폭 한계 경고] HSR 양방향 순환 구조에서 부하(' + state.redLoad + '%)가 45%를 초과해 링 포화 위험이 높습니다!';
+          w2.className = 'warn-alert show';
+        } else if (!m2.goosePass) {
+          w2.innerHTML = '⚠️ [GOOSE 3ms 부적합] ' + state.redProto + ' 절체시간(' + m2.recMs + 'ms) 또는 QoS 미적용으로 보호계전 GOOSE 3ms 기준에 부적합합니다.';
+          w2.className = 'warn-alert show';
+        } else {
+          w2.className = 'warn-alert';
+        }
+
+        var t2Cls = m2.goosePass && state.faultMode !== 'dual' ? 'badge-ok' : (state.faultMode === 'dual' ? 'badge-err' : 'badge-warn');
+        $('t2TopBadge').textContent = (m2.goosePass ? '✅ ' : '🚨 ') + state.redProto + ' · 절체 ' + m2.recMs + 'ms · GOOSE ' + (m2.goosePass ? 'PASS' : 'FAIL');
+        $('t2TopBadge').className = 'badge mono ' + t2Cls;
+        $('t2TopoTag').textContent = state.redProto + ' · ' + fMap[state.faultMode];
+        $('t2TopoTag').className = 'badge mono ' + t2Cls;
+
+        // Global Header Sync
+        $('hdrBwChip').textContent = '💾 링크: ' + m1.utilPct.toFixed(1) + '% · ' + m1.totalTb.toFixed(1) + ' TB';
+        $('hdrBwChip').className = 'pill-chip mono ' + (m1.utilPct > 70 ? 'rose' : '');
+        $('hdrRedChip').textContent = '🔗 ' + state.redProto + ': ' + m2.recMs + 'ms';
+        $('hdrRedChip').className = 'pill-chip mono ' + (m2.goosePass ? 'violet' : 'rose');
+        var safeOk = m1.utilPct <= 90 && state.faultMode !== 'dual' && !state.storageStress;
+        $('hdrSafeChip').textContent = '🛡️ 병행 안전: ' + (safeOk ? '정상' : '🚨 경보!');
+        $('hdrSafeChip').className = 'pill-chip mono ' + (safeOk ? 'amber' : 'rose');
+      }
+
+      /* ---------------------------------------------------------------
+       * 7. TAB 1 CANVASES (60fps): Data Pipeline & Retention/Bandwidth Chart
+       * --------------------------------------------------------------- */
+      function renderDataPipeline() {
+        var m1 = calcTab1();
+        var p = prepareCanvas($('dataSizingStorageCanvas'), 350);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+
+        var yMid = h * 0.44;
+        var padL = 16, bw = w - 32;
+        var stages = [
+          { x: padL + bw * 0.10, l: 'Field Devices', s: 'BMS/PCS/IED', c: '#38bdf8' },
+          { x: padL + bw * 0.31, l: 'Edge Switch',   s: (state.linkMbps >= 1000 ? '1G+' : state.linkMbps + 'M'), c: m1.utilPct > 70 ? '#f43f5e' : '#10b981' },
+          { x: padL + bw * 0.52, l: 'SCADA / PPC',   s: Math.round(m1.samplesPerSec / 1000) + 'k/s', c: '#a78bfa' },
+          { x: padL + bw * 0.73, l: 'Historian DB',  s: m1.compRatio + ':1 압축', c: '#f59e0b' },
+          { x: padL + bw * 0.91, l: 'RAID / Offsite',s: m1.totalTb.toFixed(0) + ' TB', c: '#10b981' }
+        ];
+
+        // Connecting Pipe
+        ctx.strokeStyle = m1.utilPct > 70 ? '#f43f5e' : '#334155';
+        ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(stages[0].x, yMid); ctx.lineTo(stages[4].x, yMid); ctx.stroke();
+
+        // Flowing Colored Packets (Cyan: SCADA, Amber: SV 4kHz, Violet: SOE)
+        var pCols = ['#38bdf8', state.svEnabled ? '#f59e0b' : '#10b981', '#a78bfa'];
+        for (var i = 0; i < 9; i++) {
+          var u = (state.simTime * 0.35 + i / 9) % 1;
+          var px = stages[0].x + u * (stages[4].x - stages[0].x);
+          ctx.fillStyle = pCols[i % 3];
+          ctx.beginPath(); ctx.arc(px, yMid + ((i % 3) - 1) * 6, 3.8, 0, Math.PI * 2); ctx.fill();
+        }
+
+        // Draw 5 Stage Boxes
+        var nw = Math.min(92, bw * 0.18), nh = 54;
+        stages.forEach(function (st) {
+          ctx.fillStyle = '#0f172a'; ctx.strokeStyle = st.c; ctx.lineWidth = 2;
+          ctx.fillRect(st.x - nw / 2, yMid - nh / 2, nw, nh); ctx.strokeRect(st.x - nw / 2, yMid - nh / 2, nw, nh);
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 7.6px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(st.l, st.x, yMid - 4);
+          ctx.fillStyle = '#94a3b8'; ctx.font = '800 7px ui-monospace, monospace';
+          ctx.fillText(st.s, st.x, yMid + 12);
+        });
+
+        // Bottom Live Storage Fill Bar & Link Bottleneck Indicator
+        var yBar = h - 68, barW = w - 40;
+        var fillPct = state.storageStress ? 98 : Math.min(96, Math.max(12, Math.round((m1.totalTb / 250) * 100)));
+        ctx.fillStyle = '#cbd5e1'; ctx.font = '800 8px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('💾 Historian 스토리지 예상 점유 (250 TB 어레이 기준): ' + fillPct + '% (' + m1.totalTb.toFixed(1) + ' TB)', 20, yBar - 8);
+        ctx.fillStyle = '#1e293b'; ctx.fillRect(20, yBar, barW, 18);
+        ctx.fillStyle = fillPct > 85 ? '#f43f5e' : (fillPct > 65 ? '#f59e0b' : '#10b981');
+        ctx.fillRect(20, yBar, barW * (fillPct / 100), 18);
+
+        if (m1.utilPct > 70) {
+          var pulse = 0.65 + 0.35 * Math.sin(state.simTime * 10);
+          ctx.fillStyle = 'rgba(244, 63, 94, ' + pulse.toFixed(2) + ')';
+          ctx.fillRect(16, 10, w - 32, 24);
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 8.5px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText('🚨 네트워크 병목 경보! 링크 점유 ' + m1.utilPct.toFixed(1) + '% (70% 설계 한계 초과)', w / 2, 26);
+        }
+      }
+
+      function renderBandwidthRetentionChart() {
+        var m1 = calcTab1();
+        var p = prepareCanvas($('bandwidthRetentionChartCanvas'), 350);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var midX = w * 0.52;
+
+        ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(midX, 12); ctx.lineTo(midX, h - 12); ctx.stroke();
+
+        // --- LEFT: Multi-Year Cumulative Storage (Raw vs SDT vs Zstd) ---
+        var pL = { l: 42, r: 12, t: 30, b: 34 };
+        var lw = midX - pL.l - pL.r, lh = h - pL.t - pL.b;
+        var yrs = state.retentionYr;
+        var calcTb = function (ratio, y) {
+          var d = (m1.dailyRawGb / ratio) + (state.soeEnabled ? 0.85 : 0);
+          return (d * 365 * y * m1.raidMult * 1.25) / 1024;
+        };
+        var maxTb = Math.max(10, calcTb(1, yrs) * 1.12);
+        var xOfY = function (y) { return pL.l + (y / Math.max(1, yrs)) * lw; };
+        var yOfT = function (tb) { return pL.t + (1 - Math.min(maxTb, tb) / maxTb) * lh; };
+
+        [{ r: 1, c: '#f43f5e', l: 'Raw' }, { r: 5, c: '#f59e0b', l: 'SDT' }, { r: 10, c: '#10b981', l: 'Zstd' }].forEach(function (sr) {
+          ctx.strokeStyle = sr.c; ctx.lineWidth = (sr.r === m1.compRatio) ? 3.2 : 1.6;
+          ctx.beginPath();
+          for (var y = 0; y <= yrs; y++) {
+            var v = calcTb(sr.r, y);
+            if (y === 0) ctx.moveTo(xOfY(y), yOfT(v)); else ctx.lineTo(xOfY(y), yOfT(v));
+          }
+          ctx.stroke();
+        });
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 8px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('누적 TB (빨강:Raw | 주황:SDT | 초록:Zstd)', pL.l, 16);
+        ctx.fillStyle = '#94a3b8'; ctx.font = '800 7.8px ui-monospace, monospace'; ctx.textAlign = 'center';
+        ctx.fillText('0y', xOfY(0), h - 9); ctx.fillText(yrs + 'y', xOfY(yrs), h - 9);
+
+        // --- RIGHT: Stacked Bandwidth Breakdown vs 70% Design Limit ---
+        var pR = { l: midX + 34, r: 14, t: 30, b: 34 };
+        var rw = w - pR.l - pR.r, rh = h - pR.t - pR.b;
+        var limit70 = state.linkMbps * 0.70;
+        var maxBw = Math.max(limit70 * 1.25, m1.peakMbps * 1.20, 20);
+        var y0 = h - pR.b;
+        var yOfB = function (b) { return pR.t + (1 - Math.min(maxBw, b) / maxBw) * rh; };
+
+        // 70% Link Limit Line
+        var y70 = yOfB(limit70);
+        ctx.save(); ctx.strokeStyle = '#f43f5e'; ctx.lineWidth = 1.6; ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(pR.l, y70); ctx.lineTo(w - pR.r, y70); ctx.stroke(); ctx.restore();
+        ctx.fillStyle = '#fda4af'; ctx.font = '800 7.4px ui-monospace, monospace'; ctx.textAlign = 'right';
+        ctx.fillText('70% 한계 (' + limit70.toFixed(0) + 'M)', w - pR.r - 2, y70 - 3);
+
+        // Stacked Bar
+        var cx = pR.l + rw * 0.50, bw2 = Math.min(62, rw * 0.42);
+        var mult = state.n1Surge ? 2.0 : 1.0;
+        var segs = [
+          { v: m1.scadaMbps * mult, c: '#38bdf8' },
+          { v: m1.svMbps * mult,    c: '#f59e0b' },
+          { v: m1.soeMbps * mult,   c: '#a78bfa' },
+          { v: m1.tlsAdd * mult,    c: '#10b981' }
+        ];
+        var cum = 0;
+        segs.forEach(function (s) {
+          if (s.v > 0.05) {
+            ctx.fillStyle = s.c;
+            ctx.fillRect(cx - bw2 / 2, yOfB(cum + s.v), bw2, Math.max(2, yOfB(cum) - yOfB(cum + s.v)));
+            cum += s.v;
+          }
+        });
+        ctx.fillStyle = '#ffffff'; ctx.font = '900 8.5px ui-monospace, monospace'; ctx.textAlign = 'center';
+        ctx.fillText(m1.peakMbps.toFixed(1) + ' Mbps', cx, yOfB(cum) - 5);
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 8px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('대역폭 분해 (Mbps)', pR.l, 16);
+      }
+
+      /* ---------------------------------------------------------------
+       * 8. TAB 2 CANVASES (60fps): Redundancy Topology & Recovery Compare
+       * --------------------------------------------------------------- */
+      function renderRedundancyTopology() {
+        var m2 = calcTab2();
+        var p = prepareCanvas($('redundancyTopologyCanvas'), 350);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var pulse = 0.65 + 0.35 * Math.sin(state.simTime * 10);
+
+        if (state.redProto === 'PRP') {
+          // Independent LAN A (Top, Cyan) & LAN B (Bottom, Amber), DANP nodes in middle
+          var yA = 56, yB = h - 56, yMid = h * 0.50;
+          var lanADown = (state.faultMode === 'single' || state.faultMode === 'node' || state.faultMode === 'dual');
+          var lanBDown = (state.faultMode === 'dual');
+
+          ctx.strokeStyle = lanADown ? '#f43f5e' : '#38bdf8'; ctx.lineWidth = 4;
+          ctx.beginPath(); ctx.moveTo(26, yA); ctx.lineTo(w - 26, yA); ctx.stroke();
+          ctx.strokeStyle = lanBDown ? '#f43f5e' : '#f59e0b'; ctx.lineWidth = 4;
+          ctx.beginPath(); ctx.moveTo(26, yB); ctx.lineTo(w - 26, yB); ctx.stroke();
+
+          ctx.fillStyle = lanADown ? '#fda4af' : '#7dd3fc'; ctx.font = '900 8.2px ui-monospace, monospace'; ctx.textAlign = 'left';
+          ctx.fillText('LAN A (Switch A) ' + (lanADown ? '❌ FAULT!' : '✅ ACTIVE'), 26, yA - 10);
+          ctx.fillStyle = lanBDown ? '#fda4af' : '#fcd34d';
+          ctx.fillText('LAN B (Switch B) ' + (lanBDown ? '❌ FAULT!' : '✅ ACTIVE'), 26, yB + 18);
+
+          // Animated Duplicated Packets on LAN A & LAN B
+          for (var i = 0; i < 4; i++) {
+            var u = (state.simTime * 0.55 + i * 0.25) % 1;
+            var px = 30 + u * (w - 60);
+            if (!lanADown) { ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(px, yA, 4.5, 0, Math.PI * 2); ctx.fill(); }
+            if (!lanBDown) { ctx.fillStyle = '#f59e0b'; ctx.beginPath(); ctx.arc(px, yB, 4.5, 0, Math.PI * 2); ctx.fill(); }
+          }
+
+          // 4 DANP / RedBox Nodes connected to BOTH LAN A and LAN B
+          var nLbls = ['PPC Master', '보호 IED #1', 'BESS BMS', state.redboxOn ? 'RedBox→SAN' : 'SAN (단일)'];
+          nLbls.forEach(function (lbl, idx) {
+            var nx = (w / 4) * (idx + 0.5);
+            ctx.strokeStyle = lanADown ? '#475569' : '#38bdf8'; ctx.lineWidth = 1.8;
+            ctx.beginPath(); ctx.moveTo(nx, yA); ctx.lineTo(nx, yMid - 20); ctx.stroke();
+            if (idx < 3 || state.redboxOn) {
+              ctx.strokeStyle = lanBDown ? '#475569' : '#f59e0b';
+              ctx.beginPath(); ctx.moveTo(nx, yB); ctx.lineTo(nx, yMid + 20); ctx.stroke();
+            }
+            ctx.fillStyle = '#0f172a'; ctx.strokeStyle = (lanADown && lanBDown) ? '#f43f5e' : '#10b981'; ctx.lineWidth = 2;
+            ctx.fillRect(nx - 44, yMid - 20, 88, 40); ctx.strokeRect(nx - 44, yMid - 20, 88, 40);
+            ctx.fillStyle = '#ffffff'; ctx.font = '900 7.8px sans-serif'; ctx.textAlign = 'center';
+            ctx.fillText(lbl, nx, yMid + 3);
+          });
+
+          if (lanADown) {
+            ctx.fillStyle = 'rgba(244, 63, 94, ' + pulse.toFixed(2) + ')';
+            ctx.font = '900 18px sans-serif'; ctx.textAlign = 'center';
+            ctx.fillText('✕', w * 0.5, yA + 6);
+          }
+          if (lanBDown) {
+            ctx.fillStyle = 'rgba(244, 63, 94, ' + pulse.toFixed(2) + ')';
+            ctx.font = '900 18px sans-serif'; ctx.textAlign = 'center';
+            ctx.fillText('✕', w * 0.5, yB + 6);
+          }
+        } else {
+          // Ring Topology for HSR (Bidirectional CW+CCW) and MRP/RSTP (Blocked Port)
+          var cx = w * 0.50, cy = h * 0.52, R = Math.min(w * 0.32, h * 0.35);
+          var nDraw = 6;
+
+          ctx.strokeStyle = state.faultMode === 'dual' ? '#f43f5e' : '#38bdf8';
+          ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
+
+          // Blocked port dashed arc for MRP/RSTP when normal
+          if ((state.redProto === 'MRP' || state.redProto === 'RSTP') && state.faultMode === 'none') {
+            ctx.save(); ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 4; ctx.setLineDash([5, 4]);
+            ctx.beginPath(); ctx.arc(cx, cy, R, Math.PI * 0.4, Math.PI * 0.6); ctx.stroke(); ctx.restore();
+            ctx.fillStyle = '#fcd34d'; ctx.font = '800 7.4px ui-monospace, monospace'; ctx.textAlign = 'center';
+            ctx.fillText('Blocked Port', cx, cy + R + 16);
+          }
+
+          // Animated Ring Packets
+          if (state.faultMode !== 'dual') {
+            for (var k = 0; k < 4; k++) {
+              var aCW = (state.simTime * 1.4 + (k * Math.PI) / 2) % (Math.PI * 2);
+              ctx.fillStyle = '#38bdf8';
+              ctx.beginPath(); ctx.arc(cx + Math.cos(aCW) * R, cy + Math.sin(aCW) * R, 4.2, 0, Math.PI * 2); ctx.fill();
+              if (state.redProto === 'HSR') {
+                var aCCW = -(state.simTime * 1.4 + (k * Math.PI) / 2);
+                ctx.fillStyle = '#f59e0b';
+                ctx.beginPath(); ctx.arc(cx + Math.cos(aCCW) * (R - 6), cy + Math.sin(aCCW) * (R - 6), 3.8, 0, Math.PI * 2); ctx.fill();
+              }
+            }
+          }
+
+          // Draw 6 Ring Nodes
+          for (var j = 0; j < nDraw; j++) {
+            var ang = -Math.PI / 2 + (j * Math.PI * 2) / nDraw;
+            var nx2 = cx + Math.cos(ang) * R, ny2 = cy + Math.sin(ang) * R;
+            var isNodeFault = (state.faultMode === 'node' && j === 2);
+            ctx.fillStyle = isNodeFault ? '#be123c' : '#0f172a';
+            ctx.strokeStyle = isNodeFault ? '#f43f5e' : '#10b981'; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.arc(nx2, ny2, 16, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#ffffff'; ctx.font = '900 7.5px ui-monospace, monospace'; ctx.textAlign = 'center';
+            ctx.fillText('N' + (j + 1), nx2, ny2 + 3);
+          }
+
+          // Fault X markers on ring
+          if (state.faultMode === 'single' || state.faultMode === 'dual') {
+            ctx.fillStyle = 'rgba(244, 63, 94, ' + pulse.toFixed(2) + ')';
+            ctx.font = '900 18px sans-serif'; ctx.textAlign = 'center';
+            ctx.fillText('✕', cx + R, cy + 5);
+          }
+          if (state.faultMode === 'dual') {
+            ctx.fillText('✕', cx - R, cy + 5);
+          }
+
+          ctx.fillStyle = '#e2e8f0'; ctx.font = '800 8px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(state.redProto + ' Ring (' + state.nodes + ' Nodes)', cx, cy + 3);
+        }
+      }
+
+      function renderFailoverCompare(dt) {
+        var m2 = calcTab2();
+        if (dt > 0) {
+          state.oscTimer += dt;
+          if (state.oscTimer >= 0.08) {
+            state.oscTimer = 0;
+            var curLat = state.faultMode === 'dual' ? 2000 : (state.faultMode !== 'none' ? Math.max(1.5, m2.recMs) : (1.2 + Math.random() * 0.4));
+            state.oscHistLat.shift(); state.oscHistLat.push(curLat);
+            state.oscHistLoss.shift(); state.oscHistLoss.push(m2.lossPct);
+          }
+        }
+
+        var p = prepareCanvas($('failoverRecoveryCompareCanvas'), 350);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var midX = w * 0.48;
+
+        ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(midX, 12); ctx.lineTo(midX, h - 12); ctx.stroke();
+
+        // --- LEFT: Log-Scale Recovery Time Bars ---
+        var pL = { l: 46, r: 12, t: 30, b: 34 };
+        var lw = midX - pL.l - pL.r, lh = h - pL.t - pL.b;
+        var items = [
+          { k: 'PRP',  ms: 0,   c: '#10b981' },
+          { k: 'HSR',  ms: 0,   c: '#38bdf8' },
+          { k: 'MRP',  ms: Math.round(10 + state.nodes * 1.2), c: '#f59e0b' },
+          { k: 'RSTP', ms: Math.round(250 + state.nodes * 42), c: '#f43f5e' }
+        ];
+        var logX = function (ms) { return pL.l + (Math.log10(ms + 1) / Math.log10(2500)) * lw; };
+        var rowH = lh / 4;
+
+        // 3ms GOOSE & 50ms PPC Reference Lines
+        [{ ms: 3, c: '#10b981', l: '3ms' }, { ms: 50, c: '#f59e0b', l: '50ms' }].forEach(function (rf) {
+          var xr = logX(rf.ms);
+          ctx.save(); ctx.strokeStyle = rf.c; ctx.lineWidth = 1.3; ctx.setLineDash([3, 3]);
+          ctx.beginPath(); ctx.moveTo(xr, pL.t); ctx.lineTo(xr, h - pL.b); ctx.stroke(); ctx.restore();
+          ctx.fillStyle = rf.c; ctx.font = '800 7.2px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText(rf.l, xr, h - 10);
+        });
+
+        items.forEach(function (it, i) {
+          var cy = pL.t + rowH * (i + 0.5);
+          ctx.fillStyle = it.k === state.redProto ? '#fde047' : '#cbd5e1';
+          ctx.font = '800 8px ui-monospace, monospace'; ctx.textAlign = 'right';
+          ctx.fillText(it.k, pL.l - 6, cy + 3);
+          var xEnd = logX(it.ms);
+          ctx.fillStyle = it.c; ctx.fillRect(pL.l, cy - 9, Math.max(4, xEnd - pL.l), 18);
+          ctx.fillStyle = '#ffffff'; ctx.textAlign = 'left';
+          ctx.fillText(it.ms + 'ms', Math.max(pL.l + 8, xEnd + 4), cy + 3);
+        });
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 8px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('절체시간 (Log Scale)', pL.l, 16);
+
+        // --- RIGHT: Live Scrolling Latency & Packet Loss Oscillograph ---
+        var pR = { l: midX + 20, r: 12, t: 30, b: 34 };
+        var rw = w - pR.l - pR.r, rh = h - pR.t - pR.b;
+        var y0 = h - pR.b;
+
+        ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.2; ctx.beginPath();
+        state.oscHistLat.forEach(function (val, idx) {
+          var x = pR.l + (idx / 59) * rw;
+          var y = y0 - (Math.log10(val + 1) / Math.log10(2500)) * rh;
+          if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+
+        ctx.strokeStyle = '#f43f5e'; ctx.lineWidth = 2.0; ctx.beginPath();
+        state.oscHistLoss.forEach(function (val, idx) {
+          var x = pR.l + (idx / 59) * rw;
+          var y = y0 - (Math.min(100, val) / 100) * rh;
+          if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 8px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('파랑: 실시간 지연 | 빨강: 패킷 유실(%)', pR.l, 16);
+      }
+
+      /* ---------------------------------------------------------------
+       * 9. TAB 3: 실전 드릴 & 60fps 4-Arc 텔레메트리
+       * --------------------------------------------------------------- */
+      function renderDrills() {
+        $('t3DrillTabs').innerHTML = DRILLS.map(function (d, i) {
+          var st = state.drillStatus[i];
+          var cls = 'drill-tab' + (i === state.drillIdx ? ' active' : '') + (st === 'inj' ? ' state-inj' : (st === 'capa' ? ' state-capa' : ''));
+          return '<button type="button" class="' + cls + '" data-di="' + i + '"><span class="drill-num">' + d.tag + '</span><span class="drill-name">' + d.title + '</span></button>';
+        }).join('');
+
+        $('t3DrillTabs').querySelectorAll('button').forEach(function (b) {
+          b.addEventListener('click', function () { state.drillIdx = Number(b.dataset.di); renderDrills(); });
+        });
+
+        var cur = DRILLS[state.drillIdx];
+        var st = state.drillStatus[state.drillIdx];
+        $('t3DrillQuote').textContent = cur.quote;
+
+        var fb = $('t3DrillFb');
+        if (st === 'inj') { fb.textContent = cur.injFb; fb.className = 'drill-fb inj'; }
+        else if (st === 'capa') { fb.textContent = cur.capaFb; fb.className = 'drill-fb capa'; }
+        else { fb.textContent = '💡 [🚨 상황 발생]을 클릭하면 실제 네트워크·스토리지 상태가 연동되며, [🛡️ 표준 대응 조치 적용]으로 복구할 수 있습니다.'; fb.className = 'drill-fb'; }
+      }
+
+      function renderOt4DrillArcs(dt) {
+        var m1 = calcTab1();
+        var m2 = calcTab2();
+        var tgtNet  = Math.max(15, Math.min(99, Math.round(100 - m1.utilPct * 0.7 - (state.faultMode === 'dual' ? 55 : 0))));
+        var tgtStor = state.storageStress ? 12 : Math.max(20, Math.min(98, Math.round(100 - (m1.totalTb / 300) * 60)));
+        var tgtRed  = m2.goosePass ? 98 : (state.faultMode === 'dual' ? 15 : 48);
+        var tgtSafe = Math.max(25, Math.min(99, Math.round((tgtNet + tgtRed) * 0.4 + (state.ptpOn ? 12 : 0) + (state.physSep ? 10 : 0))));
+
+        if (dt > 0) {
+          var k = Math.min(1, dt * 6);
+          state.visArcs.net  += (tgtNet  - state.visArcs.net)  * k;
+          state.visArcs.stor += (tgtStor - state.visArcs.stor) * k;
+          state.visArcs.red  += (tgtRed  - state.visArcs.red)  * k;
+          state.visArcs.safe += (tgtSafe - state.visArcs.safe) * k;
+        }
+
+        var p = prepareCanvas($('ot4DrillTelemetryCanvas'), 290);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var gauges = [
+          { lbl: '네트워크 건전성', v: state.visArcs.net,  col: '#38bdf8', x: w * 0.25, y: h * 0.30 },
+          { lbl: '스토리지 여유율', v: state.visArcs.stor, col: '#f59e0b', x: w * 0.75, y: h * 0.30 },
+          { lbl: '이중화 무결성',   v: state.visArcs.red,  col: '#a78bfa', x: w * 0.25, y: h * 0.76 },
+          { lbl: '병행 안전 지수',  v: state.visArcs.safe, col: '#10b981', x: w * 0.75, y: h * 0.76 }
+        ];
+        var R = Math.min(w * 0.14, h * 0.18);
+
+        gauges.forEach(function (g) {
+          ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 10;
+          ctx.beginPath(); ctx.arc(g.x, g.y, R, Math.PI * 0.75, Math.PI * 2.25); ctx.stroke();
+          ctx.strokeStyle = g.v < 65 ? '#f43f5e' : g.col; ctx.lineWidth = 10;
+          ctx.beginPath(); ctx.arc(g.x, g.y, R, Math.PI * 0.75, Math.PI * 0.75 + (g.v / 100) * Math.PI * 1.5); ctx.stroke();
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 13.5px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText(Math.round(g.v) + '%', g.x, g.y + 5);
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '800 8.8px sans-serif';
+          ctx.fillText(g.lbl, g.x, g.y + R + 16);
+        });
+      }
+
+      /* ---------------------------------------------------------------
+       * 10. TAB 4: 체크리스트 & 5문제 퀴즈 + CSV 내보내기
+       * --------------------------------------------------------------- */
+      function renderChecklist() {
+        $('t4ChkGrid').innerHTML = CHK_ITEMS.map(function (t, i) {
+          var on = state.chk[i];
+          return '<label class="chk-item ' + (on ? 'done' : '') + '"><input type="checkbox" data-chk="' + i + '"' + (on ? ' checked' : '') + ' /><span>' + t + '</span></label>';
+        }).join('');
+        $('t4ChkGrid').querySelectorAll('input').forEach(function (cb) {
+          cb.addEventListener('change', function () {
+            state.chk[Number(cb.dataset.chk)] = cb.checked;
+            saveChecklist(state.chk);
+            renderChecklist();
+          });
+        });
+        var done = state.chk.filter(Boolean).length;
+        var pct = Math.round((done / CHK_ITEMS.length) * 100);
+        $('t4ChkBadge').textContent = '완료: ' + done + ' / ' + CHK_ITEMS.length + ' (' + pct + '%)';
+        $('t4ChkBar').style.width = pct + '%';
+      }
+
+      function renderQuiz() {
+        $('t4QuizGrid').innerHTML = QUIZ_DATA.map(function (item, qi) {
+          var picked = state.quiz[qi];
+          var done = picked !== null;
+          var isOk = picked === item.ans;
+          var opts = item.opts.map(function (txt, oi) {
+            var cls = 'quiz-opt';
+            if (done) {
+              if (oi === item.ans) cls += ' correct';
+              else if (oi === picked) cls += ' wrong';
+            }
+            return '<button type="button" class="' + cls + '" data-q="' + qi + '" data-o="' + oi + '"' + (done ? ' disabled' : '') + '>' + txt + '</button>';
+          }).join('');
+          return '<div class="quiz-card ' + (qi === 4 ? 'span-2' : '') + '"><div class="quiz-q">' + item.q + '</div><div class="quiz-opts">' + opts + '</div><div class="quiz-fb ' + (done ? (isOk ? 'show ok' : 'show no') : '') + '">' + (done ? (isOk ? item.ok : item.no) : '') + '</div></div>';
+        }).join('');
+
+        $('t4QuizGrid').querySelectorAll('.quiz-opt').forEach(function (b) {
+          b.addEventListener('click', function () {
+            var qi = Number(b.dataset.q), oi = Number(b.dataset.o);
+            if (state.quiz[qi] !== null) return;
+            state.quiz[qi] = oi;
+            pushLog(oi === QUIZ_DATA[qi].ans ? 'PASS' : 'WARN', 'DRILL', '퀴즈 Q' + (qi + 1) + ' 응답 → ' + (oi === QUIZ_DATA[qi].ans ? '정답' : '오답'));
+            renderQuiz();
+          });
+        });
+
+        var doneCnt = state.quiz.filter(function (v) { return v !== null; }).length;
+        var score = state.quiz.reduce(function (a, v, i) { return a + (v === QUIZ_DATA[i].ans ? 1 : 0); }, 0);
+        $('t4QuizScore').textContent = doneCnt < 5
+          ? '📝 5문제를 모두 풀어 보세요! (' + doneCnt + ' / 5 완료 · 현재 ' + score + '점)'
+          : (score === 5 ? '🏆 5 / 5점 만점! [S등급] OT 네트워크 아키텍처 · 데이터 사이징 · HSR/PRP 마스터! 🎉' : '🥇 최종 점수: ' + score + ' / 5점! 해설을 보며 복습해 보세요.');
+      }
+
+      function exportCsv() {
+        try {
+          var esc = function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; };
+          var rows = [['Timestamp (1ms)', 'Severity', 'Category', 'Message']];
+          state.logs.forEach(function (r) { rows.push([r.ts, r.sev, r.cat, r.msg]); });
+          var csv = '\uFEFF' + rows.map(function (r) { return r.map(esc).join(','); }).join('\r\n');
+          var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement('a');
+          a.href = url; a.download = 'ot_comm_04_network_data_sizing_hsr_prp_log.csv';
+          document.body.appendChild(a); a.click(); document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast('📥 네트워크·데이터 사이징 감사 로그 CSV 파일(ot_comm_04_network_data_sizing_hsr_prp_log.csv)을 다운로드했습니다.');
+          pushLog('PASS', 'SIZE', '1ms 감사 로그 CSV 내보내기 완료');
+        } catch (err) {
+          console.error('CSV Export Error:', err);
+        }
+      }
+
+      /* ---------------------------------------------------------------
+       * 11. 입력 동기화, 활성 탭 리드로우, ResizeObserver & 60fps 루프
+       * --------------------------------------------------------------- */
+      function syncInputsFromState() {
+        $('t1SlRacks').value = state.racks; $('t1SlPcs').value = state.pcs; $('t1SlIed').value = state.ied; $('t1SlPv').value = state.pv;
+        $('t1SelSamp').value = String(state.sampleMs); $('t1SelComp').value = state.compMode; $('t1SelLink').value = String(state.linkMbps);
+        $('t1SlRet').value = state.retentionYr; $('t1SlBps').value = state.bytesPerSample;
+
+        $('t2SelProto').value = state.redProto; $('t2SlNodes').value = state.nodes; $('t2SlLoad').value = state.redLoad;
+
+        $('t1BtnSv').textContent = '📡 IEC 61850 SV(4kHz) 스트림 포함: ' + (state.svEnabled ? 'ON' : 'OFF');
+        $('t1BtnSv').className = 'btn-pill ' + (state.svEnabled ? 'active-amber' : '');
+        $('t1BtnSoe').textContent = '⏱️ 1ms SOE/COMTRADE 파형 버퍼: ' + (state.soeEnabled ? 'ON' : 'OFF');
+        $('t1BtnSoe').className = 'btn-pill ' + (state.soeEnabled ? 'active-ok' : '');
+        $('t1BtnTls').textContent = '🔒 TLS/IPsec 보안 오버헤드 (+25%): ' + (state.tlsOverhead ? 'ON' : 'OFF');
+        $('t1BtnTls').className = 'btn-pill ' + (state.tlsOverhead ? 'active-ok' : '');
+        $('t1BtnN1').textContent = '⚡ N-1 링크 장애 시 트래픽 집중 (2x): ' + (state.n1Surge ? 'ON' : 'OFF');
+        $('t1BtnN1').className = 'btn-pill ' + (state.n1Surge ? 'active-amber' : '');
+        $('t1BtnRaid').textContent = '💾 RAID-10 + 오프사이트 이중 백업 (2.5x): ' + (state.raidBackup ? 'ON' : 'OFF');
+        $('t1BtnRaid').className = 'btn-pill ' + (state.raidBackup ? 'active-ok' : '');
+
+        $('t2BtnRedbox').textContent = '📦 RedBox(SAN 보호): ' + (state.redboxOn ? 'ON' : 'OFF');
+        $('t2BtnRedbox').className = 'btn-pill ' + (state.redboxOn ? 'active-ok' : '');
+        $('t2BtnPtp').textContent = '⏱️ PTP 1μs 동기: ' + (state.ptpOn ? 'ON' : 'OFF');
+        $('t2BtnPtp').className = 'btn-pill ' + (state.ptpOn ? 'active-ok' : '');
+        $('t2BtnQos').textContent = '🏷️ VLAN QoS: ' + (state.qosOn ? 'ON' : 'OFF');
+        $('t2BtnQos').className = 'btn-pill ' + (state.qosOn ? 'active-ok' : 'active-rose');
+        $('t2BtnPhys').textContent = '🛤️ 케이블 이원화: ' + (state.physSep ? 'ON' : 'OFF');
+        $('t2BtnPhys').className = 'btn-pill ' + (state.physSep ? 'active-ok' : 'active-amber');
+      }
+
+      function renderActiveTab() {
+        updateAllUI();
+        if (state.activeTab === 'tab1') { renderDataPipeline(); renderBandwidthRetentionChart(); }
+        else if (state.activeTab === 'tab2') { renderRedundancyTopology(); renderFailoverCompare(0); }
+        else if (state.activeTab === 'tab3') { renderDrills(); renderOt4DrillArcs(0); }
+      }
+
+      function mainLoop(ts) {
+        try {
+          if (!state.lastTs) state.lastTs = ts;
+          var dt = Math.min((ts - state.lastTs) / 1000, 0.05);
+          state.lastTs = ts;
+          state.simTime += dt;
+
+          $('hdrClockChip').textContent = '⏱️ ' + formatTs1ms(false);
+
+          if (state.activeTab === 'tab1') renderDataPipeline();
+          else if (state.activeTab === 'tab2') { renderRedundancyTopology(); renderFailoverCompare(dt); }
+          else if (state.activeTab === 'tab3') renderOt4DrillArcs(dt);
+        } catch (err) {
+          console.error('OT4 Loop Error:', err);
+        }
+        requestAnimationFrame(mainLoop);
+      }
+
+      /* ---------------------------------------------------------------
+       * 12. 이벤트 바인딩
+       * --------------------------------------------------------------- */
+      $('btnExportCsv').addEventListener('click', exportCsv);
+      $('t3BtnCsv').addEventListener('click', exportCsv);
+      $('btnCloseToast').addEventListener('click', function () { $('toastBar').classList.remove('show'); });
+
+      $('btnResetAll').addEventListener('click', function () {
+        state.racks = 80; state.pcs = 20; state.ied = 16; state.pv = 0; state.sampleMs = 1000; state.retentionYr = 10; state.bytesPerSample = 24;
+        state.compMode = 'sdt'; state.linkMbps = 1000; state.svEnabled = false; state.soeEnabled = true; state.tlsOverhead = true; state.n1Surge = false; state.raidBackup = true; state.storageStress = false;
+        state.redProto = 'PRP'; state.nodes = 12; state.redLoad = 35; state.faultMode = 'none'; state.redboxOn = true; state.ptpOn = true; state.qosOn = true; state.physSep = true;
+        state.drillIdx = 0; state.drillStatus = ['norm', 'norm', 'norm', 'norm'];
+        syncInputsFromState();
+        pushLog('INFO', 'SIZE', '전 탭 네트워크·데이터 사이징 파라미터 초기화 완료');
+        requestAnimationFrame(function () { renderActiveTab(); });
+      });
+
+      document.querySelectorAll('.tab-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var target = btn.dataset.tab;
+          state.activeTab = target;
+          document.querySelectorAll('.tab-btn').forEach(function (b) {
+            var on = b.dataset.tab === target;
+            b.classList.toggle('active', on);
+            b.setAttribute('aria-selected', String(on));
+          });
+          document.querySelectorAll('.tab-panel').forEach(function (p) {
+            p.classList.toggle('active', p.id === target);
+          });
+          requestAnimationFrame(function () { renderActiveTab(); });
+        });
+      });
+
+      // Tab 1 Presets & Controls
+      document.querySelectorAll('[data-t1-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var p = btn.dataset.t1Pre;
+          document.querySelectorAll('[data-t1-pre]').forEach(function (b) { b.classList.toggle('active-blue', b === btn); });
+          if (p === 'std') { state.racks = 80; state.pcs = 20; state.ied = 16; state.pv = 0; state.sampleMs = 1000; state.retentionYr = 10; state.bytesPerSample = 24; state.compMode = 'sdt'; state.linkMbps = 1000; state.svEnabled = false; state.soeEnabled = true; state.tlsOverhead = true; state.n1Surge = false; state.raidBackup = true; }
+          else if (p === 'sv100') { state.racks = 120; state.pcs = 30; state.ied = 24; state.pv = 10; state.sampleMs = 100; state.retentionYr = 15; state.bytesPerSample = 32; state.compMode = 'zstd'; state.linkMbps = 1000; state.svEnabled = true; state.soeEnabled = true; state.tlsOverhead = true; state.n1Surge = true; state.raidBackup = true; }
+          else if (p === 'hybrid') { state.racks = 60; state.pcs = 16; state.ied = 20; state.pv = 30; state.sampleMs = 500; state.retentionYr = 10; state.bytesPerSample = 24; state.compMode = 'sdt'; state.linkMbps = 1000; state.svEnabled = false; state.soeEnabled = true; state.tlsOverhead = true; state.n1Surge = false; state.raidBackup = true; }
+          else { state.racks = 100; state.pcs = 25; state.ied = 20; state.pv = 20; state.sampleMs = 250; state.retentionYr = 10; state.bytesPerSample = 40; state.compMode = 'raw'; state.linkMbps = 100; state.svEnabled = true; state.soeEnabled = true; state.tlsOverhead = true; state.n1Surge = true; state.raidBackup = true; }
+          state.storageStress = false;
+          syncInputsFromState();
+          renderActiveTab();
+          var m1 = calcTab1();
+          pushLog(m1.utilPct > 70 ? 'WARN' : 'INFO', 'SIZE', '사이징 프리셋: ' + btn.textContent.trim() + ' (점유 ' + m1.utilPct.toFixed(1) + '%)');
+        });
+      });
+
+      $('t1SlRacks').addEventListener('input', function () { state.racks = Number(this.value); renderActiveTab(); });
+      $('t1SlPcs').addEventListener('input', function () { state.pcs = Number(this.value); renderActiveTab(); });
+      $('t1SlIed').addEventListener('input', function () { state.ied = Number(this.value); renderActiveTab(); });
+      $('t1SlPv').addEventListener('input', function () { state.pv = Number(this.value); renderActiveTab(); });
+      $('t1SelSamp').addEventListener('change', function () { state.sampleMs = Number(this.value); renderActiveTab(); });
+      $('t1SelComp').addEventListener('change', function () { state.compMode = this.value; renderActiveTab(); });
+      $('t1SelLink').addEventListener('change', function () { state.linkMbps = Number(this.value); renderActiveTab(); });
+      $('t1SlRet').addEventListener('input', function () { state.retentionYr = Number(this.value); renderActiveTab(); });
+      $('t1SlBps').addEventListener('input', function () { state.bytesPerSample = Number(this.value); renderActiveTab(); });
+
+      $('t1BtnSv').addEventListener('click', function () { state.svEnabled = !state.svEnabled; syncInputsFromState(); renderActiveTab(); });
+      $('t1BtnSoe').addEventListener('click', function () { state.soeEnabled = !state.soeEnabled; syncInputsFromState(); renderActiveTab(); });
+      $('t1BtnTls').addEventListener('click', function () { state.tlsOverhead = !state.tlsOverhead; syncInputsFromState(); renderActiveTab(); });
+      $('t1BtnN1').addEventListener('click', function () { state.n1Surge = !state.n1Surge; syncInputsFromState(); renderActiveTab(); });
+      $('t1BtnRaid').addEventListener('click', function () { state.raidBackup = !state.raidBackup; syncInputsFromState(); renderActiveTab(); });
+
+      // Tab 2 Presets & Controls
+      document.querySelectorAll('[data-t2-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var p = btn.dataset.t2Pre;
+          document.querySelectorAll('[data-t2-pre]').forEach(function (b) { b.classList.toggle('active-blue', b === btn); });
+          if (p === 'prp') { state.redProto = 'PRP'; state.nodes = 12; state.redLoad = 35; state.faultMode = 'none'; state.redboxOn = true; state.ptpOn = true; state.qosOn = true; state.physSep = true; }
+          else if (p === 'hsr') { state.redProto = 'HSR'; state.nodes = 16; state.redLoad = 55; state.faultMode = 'none'; state.redboxOn = true; state.ptpOn = true; state.qosOn = true; state.physSep = true; }
+          else if (p === 'rstp') { state.redProto = 'RSTP'; state.nodes = 16; state.redLoad = 45; state.faultMode = 'single'; state.redboxOn = false; state.ptpOn = false; state.qosOn = false; state.physSep = false; }
+          else { state.redProto = 'PRP'; state.nodes = 12; state.redLoad = 40; state.faultMode = 'dual'; state.redboxOn = true; state.ptpOn = true; state.qosOn = true; state.physSep = false; }
+          syncInputsFromState();
+          renderActiveTab();
+          pushLog(state.faultMode === 'dual' ? 'CRIT' : 'INFO', 'RED', '이중화 프리셋: ' + btn.textContent.trim());
+        });
+      });
+
+      $('t2SelProto').addEventListener('change', function () { state.redProto = this.value; renderActiveTab(); pushLog('INFO', 'RED', '이중화 프로토콜 → ' + this.value); });
+      $('t2SlNodes').addEventListener('input', function () { state.nodes = Number(this.value); renderActiveTab(); });
+      $('t2SlLoad').addEventListener('input', function () { state.redLoad = Number(this.value); renderActiveTab(); });
+
+      $('t2BtnF1').addEventListener('click', function () { state.faultMode = 'single'; renderActiveTab(); pushLog('WARN', 'RED', state.redProto + ' 단일 링크/LAN A 단선 주입'); });
+      $('t2BtnF2').addEventListener('click', function () { state.faultMode = 'node'; renderActiveTab(); pushLog('WARN', 'RED', state.redProto + ' 스위치 노드 장애 주입'); });
+      $('t2BtnF3').addEventListener('click', function () { state.faultMode = 'dual'; renderActiveTab(); pushLog('CRIT', 'RED', state.redProto + ' 이중 장애(Dual Fault) 주입!'); });
+      $('t2BtnRec').addEventListener('click', function () { state.faultMode = 'none'; renderActiveTab(); pushLog('PASS', 'RED', '네트워크 이중화 정상 복구'); });
+
+      $('t2BtnRedbox').addEventListener('click', function () { state.redboxOn = !state.redboxOn; syncInputsFromState(); renderActiveTab(); });
+      $('t2BtnPtp').addEventListener('click', function () { state.ptpOn = !state.ptpOn; syncInputsFromState(); renderActiveTab(); });
+      $('t2BtnQos').addEventListener('click', function () { state.qosOn = !state.qosOn; syncInputsFromState(); renderActiveTab(); });
+      $('t2BtnPhys').addEventListener('click', function () { state.physSep = !state.physSep; syncInputsFromState(); renderActiveTab(); });
+
+      // Tab 3 Drill Actions
+      $('t3BtnInject').addEventListener('click', function () {
+        var cur = DRILLS[state.drillIdx];
+        state.drillStatus[state.drillIdx] = 'inj';
+        cur.applyInj();
+        syncInputsFromState();
+        updateAllUI();
+        $('t3DashTag').textContent = '🚨 장애 상황 발생!';
+        $('t3DashTag').className = 'badge badge-err mono';
+        $('t3StatBadge').textContent = '🚨 ' + cur.tag + ' — 표준 대응 조치 필요!';
+        $('t3StatBadge').className = 'badge badge-err mono';
+        pushLog('CRIT', 'DRILL', cur.tag + ' 상황 발생');
+        renderDrills();
+      });
+
+      $('t3BtnCapa').addEventListener('click', function () {
+        var cur = DRILLS[state.drillIdx];
+        state.drillStatus[state.drillIdx] = 'capa';
+        cur.applyCapa();
+        syncInputsFromState();
+        updateAllUI();
+        $('t3DashTag').textContent = '✅ 표준 대응 조치 완료';
+        $('t3DashTag').className = 'badge badge-ok mono';
+        $('t3StatBadge').textContent = '✅ ' + cur.tag + ' — 대응 완료';
+        $('t3StatBadge').className = 'badge badge-ok mono';
+        pushLog('PASS', 'DRILL', cur.tag + ' 표준 대응 조치 적용 완료');
+        renderDrills();
+      });
+
+      $('t3BtnRecover').addEventListener('click', function () {
+        state.drillStatus[state.drillIdx] = 'norm';
+        state.compMode = 'sdt'; state.sampleMs = 1000; state.linkMbps = 1000; state.svEnabled = false; state.n1Surge = false; state.storageStress = false;
+        state.redProto = 'PRP'; state.faultMode = 'none'; state.redLoad = 35; state.qosOn = true; state.physSep = true;
+        syncInputsFromState();
+        updateAllUI();
+        $('t3DashTag').textContent = '정상 상태 (96%)';
+        $('t3DashTag').className = 'badge badge-ok mono';
+        $('t3StatBadge').textContent = '정상 대기 · 드릴을 선택해 상황을 발생시켜 보세요';
+        $('t3StatBadge').className = 'badge badge-ok mono';
+        pushLog('INFO', 'DRILL', '정상 네트워크·데이터 상태 복구');
+        renderDrills();
+      });
+
+      // Tab 3 Log Filters
+      document.querySelectorAll('[data-log-f]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          state.logFilter = btn.dataset.logF;
+          document.querySelectorAll('[data-log-f]').forEach(function (b) { b.classList.toggle('active-blue', b === btn); });
+          renderLogTable();
+        });
+      });
+      $('t3BtnClearLog').addEventListener('click', function () {
+        state.logs = []; renderLogTable();
+        pushLog('INFO', 'SIZE', '감사 로그 초기화 완료');
+      });
+
+      // Tab 4 Reset
+      $('t4BtnChkReset').addEventListener('click', function () {
+        state.chk = [false, false, false, false, false, false, false, false];
+        saveChecklist(state.chk);
+        renderChecklist();
+      });
+      $('t4BtnQuizReset').addEventListener('click', function () {
+        shuffleQuizOptions(QUIZ_DATA);
+        state.quiz = [null, null, null, null, null];
+        renderQuiz();
+      });
+
+      if (typeof ResizeObserver !== 'undefined') {
+        var ro = new ResizeObserver(function () {
+          requestAnimationFrame(function () { renderActiveTab(); });
+        });
+        document.querySelectorAll('.canvas-wrap').forEach(function (w) { ro.observe(w); });
+      }
+      window.addEventListener('resize', function () {
+        requestAnimationFrame(function () { renderActiveTab(); });
+      });
+
+      // 초기 실행
+      pushLog('PASS', 'SIZE', '[OT 4] 네트워크 아키텍처 & 데이터 사이징(HSR/PRP) 체험실 가동');
+      renderChecklist();
+      renderQuiz();
+      syncInputsFromState();
+      requestAnimationFrame(function () { renderActiveTab(); });
+      requestAnimationFrame(mainLoop);
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,2474 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>[OT 3] 🎛️ PPC(Power Plant Controller) 폐루프 제어 · 출력 분배(PCS/배터리 그룹) &amp; 응답 지연 체험실</title>
+  <style>
+    /* =====================================================================
+     * 1. 다크 인더스트리얼 SCADA 디자인 토큰 & 제로-오버플로우 리셋
+     * ===================================================================== */
+    :root {
+      --bg-page: #0b1120;
+      --bg-card: #111827;
+      --bg-panel: #1e293b;
+      --bg-deep: #070d1a;
+
+      --cyan: #38bdf8;
+      --blue: #3b82f6;
+      --emerald: #34d399;
+      --amber: #fbbf24;
+      --rose: #fb7185;
+      --violet: #a78bfa;
+
+      --border: #334155;
+      --border-sub: #1f2937;
+      --text-main: #f8fafc;
+      --text-sub: #cbd5e1;
+      --text-muted: #94a3b8;
+
+      --radius-lg: 16px;
+      --radius-md: 12px;
+      --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.34);
+      --shadow-md: 0 12px 30px rgba(0, 0, 0, 0.52);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      max-width: 100%;
+      overflow-x: hidden;
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      font-family: 'Pretendard', 'Noto Sans KR', 'Inter', 'Malgun Gothic', system-ui, -apple-system, sans-serif;
+      line-height: 1.56;
+      min-height: 100vh;
+    }
+
+    .mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .container {
+      max-width: 1320px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 16px;
+      box-sizing: border-box;
+      overflow-x: hidden;
+    }
+
+    .container > *,
+    .hero-header > *,
+    .tab-bar > *,
+    .card > *,
+    .grid-2 > *,
+    .ctrl-grid-5 > *,
+    .ctrl-grid-4 > *,
+    .ctrl-grid-3 > *,
+    .ctrl-grid-2 > *,
+    .kpi-6-grid > *,
+    .kpi-4-grid > *,
+    .pcs-4-grid > *,
+    .drill-4-grid > *,
+    .safety-3-grid > *,
+    .chk-grid > *,
+    .quiz-grid > * {
+      min-width: 0;
+      max-width: 100%;
+      box-sizing: border-box;
+    }
+
+    /* =====================================================================
+     * 2. 상단 히어로 헤더 & 토스트 바
+     * ===================================================================== */
+    .hero-header {
+      width: 100%;
+      background: linear-gradient(135deg, #0f172a 0%, #172554 52%, #083344 100%);
+      border: 1.5px solid rgba(56, 189, 248, 0.48);
+      color: #ffffff;
+      border-radius: var(--radius-lg);
+      padding: 16px 18px;
+      box-shadow: var(--shadow-md);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .hero-left {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      flex: 1 1 320px;
+      min-width: 0;
+    }
+
+    .hero-icon {
+      width: 48px;
+      height: 48px;
+      border-radius: 13px;
+      background: linear-gradient(135deg, #38bdf8, #34d399);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 25px;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.38);
+      flex-shrink: 0;
+    }
+
+    .hero-text { min-width: 0; flex: 1; }
+
+    .hero-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+
+    .pill-mod {
+      display: inline-flex;
+      align-items: center;
+      font-size: 0.72rem;
+      font-weight: 800;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.22);
+      border: 1px solid rgba(125, 211, 252, 0.65);
+      color: #e0f2fe;
+    }
+
+    .pill-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 0.71rem;
+      font-weight: 800;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(52, 211, 153, 0.22);
+      border: 1px solid rgba(52, 211, 153, 0.6);
+      color: #d1fae5;
+    }
+    .pill-chip.amber  { background: rgba(251, 191, 36, 0.22); border-color: #fbbf24; color: #fef3c7; }
+    .pill-chip.cyan   { background: rgba(56, 189, 248, 0.22); border-color: #7dd3fc; color: #e0f2fe; }
+    .pill-chip.violet { background: rgba(167, 139, 250, 0.22); border-color: #c4b5fd; color: #ede9fe; }
+    .pill-chip.rose   { background: rgba(251, 113, 133, 0.24); border-color: #fb7185; color: #ffe4e6; }
+
+    .hero-title {
+      font-size: clamp(1.0rem, 2.0vw, 1.32rem);
+      font-weight: 900;
+      letter-spacing: -0.02em;
+      line-height: 1.32;
+      word-break: keep-all;
+    }
+
+    .hero-sub {
+      font-size: 0.78rem;
+      color: #cbd5e1;
+      margin-top: 3px;
+      word-break: keep-all;
+    }
+
+    .hdr-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .util-btn {
+      appearance: none;
+      border: 1.5px solid rgba(255, 255, 255, 0.32);
+      background: rgba(255, 255, 255, 0.10);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 0.79rem;
+      font-weight: 800;
+      padding: 8px 13px;
+      border-radius: 10px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+    }
+    .util-btn:hover { background: rgba(255, 255, 255, 0.22); border-color: #ffffff; }
+    .util-btn.btn-csv {
+      background: rgba(16, 185, 129, 0.26);
+      border-color: rgba(52, 211, 153, 0.72);
+    }
+
+    .toast-bar {
+      display: none;
+      width: 100%;
+      margin-bottom: 12px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: rgba(6, 78, 59, 0.92);
+      color: #d1fae5;
+      border: 1.5px solid var(--emerald);
+      font-size: 0.81rem;
+      font-weight: 800;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .toast-bar.show { display: flex; }
+
+    /* =====================================================================
+     * 3. 4-Tab 네비게이션
+     * ===================================================================== */
+    .tab-bar {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .tab-btn {
+      appearance: none;
+      width: 100%;
+      background: var(--bg-card);
+      border: 1.8px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 10px;
+      font-family: inherit;
+      font-size: 0.82rem;
+      font-weight: 800;
+      color: var(--text-sub);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      text-align: center;
+      box-shadow: var(--shadow-sm);
+      transition: all 0.15s ease;
+    }
+    .tab-btn:hover { border-color: var(--cyan); color: #ffffff; transform: translateY(-1px); }
+    .tab-btn .tab-sub { font-size: 0.69rem; font-weight: 700; color: var(--text-muted); }
+    .tab-btn.active {
+      background: linear-gradient(135deg, #172554, #0284c7);
+      border-color: var(--cyan);
+      color: #ffffff;
+    }
+    .tab-btn.active .tab-sub { color: #bae6fd; }
+
+    .tab-panel { display: none; width: 100%; }
+    .tab-panel.active { display: block; }
+
+    /* =====================================================================
+     * 4. 공통 카드, 경고 배너, 컨트롤, 버튼, 배지, 셀렉트 & 슬라이더
+     * ===================================================================== */
+    .card {
+      width: 100%;
+      background: var(--bg-card);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 16px;
+    }
+
+    .card-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .card-title {
+      font-size: 1.02rem;
+      font-weight: 900;
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      word-break: keep-all;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.74rem;
+      font-weight: 800;
+      padding: 4px 11px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.16);
+      color: #7dd3fc;
+      border: 1.5px solid rgba(56, 189, 248, 0.55);
+      max-width: 100%;
+    }
+    .badge-ok   { background: rgba(52, 211, 153, 0.18); color: #6ee7b7; border-color: rgba(52, 211, 153, 0.6); }
+    .badge-warn { background: rgba(251, 191, 36, 0.18); color: #fde68a; border-color: rgba(251, 191, 36, 0.6); }
+    .badge-err  { background: rgba(251, 113, 133, 0.20); color: #fda4af; border-color: rgba(251, 113, 133, 0.65); }
+
+    .warn-alert {
+      display: none;
+      width: 100%;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: rgba(251, 191, 36, 0.16);
+      border: 1.5px solid var(--amber);
+      color: #fde68a;
+      font-size: 0.79rem;
+      font-weight: 800;
+      margin-bottom: 12px;
+      line-height: 1.5;
+    }
+    .warn-alert.show { display: block; }
+    .warn-alert.crit {
+      background: rgba(251, 113, 133, 0.18);
+      border-color: var(--rose);
+      color: #fecdd3;
+    }
+
+    .ctrl-bar {
+      width: 100%;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 13px;
+      background: rgba(30, 41, 59, 0.85);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-md);
+      margin-bottom: 12px;
+    }
+
+    .ctrl-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .ctrl-label {
+      font-size: 0.76rem;
+      font-weight: 900;
+      color: var(--text-muted);
+      margin-right: 2px;
+    }
+
+    .btn-pill {
+      appearance: none;
+      border: 1.5px solid #475569;
+      background: #0f172a;
+      color: var(--text-sub);
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 800;
+      padding: 7px 11px;
+      border-radius: 10px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      transition: all 0.14s ease;
+    }
+    .btn-pill:hover { border-color: var(--cyan); color: #ffffff; }
+    .btn-pill.active-blue  { background: var(--blue); border-color: #60a5fa;      color: #ffffff; }
+    .btn-pill.active-ok    { background: #059669;     border-color: var(--emerald);color: #ffffff; }
+    .btn-pill.active-amber { background: #b45309;     border-color: var(--amber); color: #ffffff; }
+    .btn-pill.active-rose  { background: #be123c;     border-color: var(--rose);  color: #ffffff; }
+
+    .ctrl-grid-5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .ctrl-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .ctrl-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .ctrl-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .grid-2      { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+    .kpi-6-grid  { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .pcs-4-grid  { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+
+    .ctrl-box {
+      width: 100%;
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .ctrl-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.72rem;
+      font-weight: 800;
+      color: var(--text-sub);
+      gap: 6px;
+    }
+    .ctrl-head strong { color: var(--cyan); font-size: 0.82rem; white-space: nowrap; }
+    .ctrl-box input[type="range"] { width: 100%; height: 7px; cursor: pointer; accent-color: var(--cyan); }
+    .ctrl-box select {
+      width: 100%;
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1.5px solid #475569;
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-family: inherit;
+      font-size: 0.80rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .ctrl-box select:focus { outline: none; border-color: var(--cyan); }
+
+    /* Latency Breakdown Mini Bar */
+    .lat-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 0.73rem;
+      font-weight: 800;
+      color: var(--text-sub);
+      padding: 8px 12px;
+      background: var(--bg-deep);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 12px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    /* PCS Group Control Cards */
+    .pcs-card {
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      transition: border-color 0.15s;
+    }
+    .pcs-card.fault {
+      border-color: var(--rose);
+      background: rgba(136, 19, 55, 0.28);
+    }
+    .pcs-card.derate {
+      border-color: var(--amber);
+    }
+    .pcs-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 0.80rem;
+      font-weight: 900;
+      color: #ffffff;
+    }
+    .pcs-toggle {
+      appearance: none;
+      border: 1.4px solid var(--emerald);
+      background: rgba(16, 185, 129, 0.22);
+      color: #6ee7b7;
+      font-family: inherit;
+      font-size: 0.70rem;
+      font-weight: 900;
+      padding: 3px 8px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+    .pcs-toggle.off {
+      border-color: var(--rose);
+      background: rgba(244, 63, 94, 0.28);
+      color: #fda4af;
+    }
+
+    /* =====================================================================
+     * 5. KPI & 캔버스
+     * ===================================================================== */
+    .kpi-card {
+      width: 100%;
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 11px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .kpi-lbl { font-size: 0.69rem; font-weight: 800; color: var(--text-muted); }
+    .kpi-val { font-size: 0.98rem; font-weight: 900; color: #ffffff; }
+    .kpi-sub { font-size: 0.68rem; font-weight: 700; color: var(--text-sub); line-height: 1.38; }
+
+    .canvas-card {
+      width: 100%;
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .canvas-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.83rem;
+      font-weight: 900;
+      color: #f8fafc;
+    }
+    .canvas-wrap {
+      width: 100%;
+      max-width: 100%;
+      height: 350px;
+      background: var(--bg-deep);
+      border-radius: 11px;
+      overflow: hidden;
+      border: 1.5px solid var(--border);
+      position: relative;
+    }
+    .canvas-wrap.h-290 { height: 290px; }
+    .canvas-wrap canvas {
+      width: 100% !important;
+      max-width: 100% !important;
+      height: 100% !important;
+      display: block;
+    }
+
+    /* =====================================================================
+     * 6. TAB 3: 실전 드릴, 3-Card 병행 안전 섹션 & 1ms 감사 로그
+     * ===================================================================== */
+    .drill-4-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 9px;
+      margin-bottom: 12px;
+    }
+    .drill-tab {
+      appearance: none;
+      width: 100%;
+      text-align: left;
+      cursor: pointer;
+      background: var(--bg-panel);
+      border: 1.8px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-family: inherit;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transition: all 0.14s ease;
+    }
+    .drill-tab:hover { border-color: var(--cyan); }
+    .drill-tab.active     { background: rgba(59, 130, 246, 0.25); border-color: var(--cyan); }
+    .drill-tab.state-inj  { border-color: var(--rose); }
+    .drill-tab.state-capa { border-color: var(--emerald); }
+    .drill-num  { font-size: 0.69rem; font-weight: 900; color: #fde68a; }
+    .drill-name { font-size: 0.79rem; font-weight: 900; color: #ffffff; line-height: 1.35; }
+
+    .drill-stage {
+      width: 100%;
+      background: var(--bg-deep);
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      padding: 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .drill-quote {
+      font-size: 0.85rem;
+      font-weight: 800;
+      color: #f8fafc;
+      background: rgba(30, 41, 59, 0.94);
+      border-left: 4px solid var(--rose);
+      padding: 10px 13px;
+      border-radius: 8px;
+    }
+    .drill-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .drill-fb {
+      padding: 11px 13px;
+      border-radius: 10px;
+      font-size: 0.80rem;
+      line-height: 1.6;
+      background: rgba(30, 41, 59, 0.7);
+      border: 1.5px solid var(--border);
+      color: var(--text-sub);
+    }
+    .drill-fb.inj  { background: rgba(136, 19, 55, 0.45); border-color: var(--rose); color: #ffe4e6; }
+    .drill-fb.capa { background: rgba(6, 78, 59, 0.50);  border-color: var(--emerald); color: #d1fae5; }
+
+    .safety-card {
+      width: 100%;
+      background: linear-gradient(135deg, rgba(52, 211, 153, 0.14), rgba(56, 189, 248, 0.14));
+      border: 1.8px solid rgba(52, 211, 153, 0.65);
+      border-radius: 14px;
+      padding: 15px 16px;
+      margin-top: 14px;
+    }
+    .safety-card h4 { font-size: 0.94rem; font-weight: 900; color: #6ee7b7; margin-bottom: 10px; }
+    .safety-3-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; font-size: 0.79rem; color: var(--text-sub); }
+    .safety-sub { background: rgba(7, 13, 26, 0.82); border: 1px solid var(--border); border-radius: 10px; padding: 11px 13px; }
+    .safety-sub strong { color: #ffffff; display: block; margin-bottom: 4px; }
+
+    .soe-card {
+      width: 100%;
+      background: var(--bg-deep);
+      color: #e2e8f0;
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      margin-top: 14px;
+    }
+    .soe-head {
+      padding: 10px 14px;
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border);
+      font-size: 0.82rem;
+      font-weight: 900;
+      color: var(--cyan);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      border-radius: var(--radius-md);
+      border: 1.5px solid var(--border);
+      margin-bottom: 14px;
+    }
+    .soe-wrap {
+      width: 100%;
+      max-height: 230px;
+      overflow: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    .soe-table { width: 100%; border-collapse: collapse; min-width: 720px; font-size: 0.74rem; }
+    .soe-table th, .soe-table td { padding: 7px 11px; border-bottom: 1px solid rgba(51, 65, 85, 0.75); text-align: left; }
+    .soe-table th { background: #0f172a; color: #94a3b8; position: sticky; top: 0; font-weight: 800; }
+    .sev-pill { display: inline-block; padding: 2px 7px; border-radius: 6px; font-weight: 900; font-size: 0.67rem; color: #fff; }
+    .sev-INFO { background: #0284c7; }
+    .sev-WARN { background: #d97706; }
+    .sev-CRIT { background: #e11d48; }
+    .sev-PASS { background: #059669; }
+
+    /* =====================================================================
+     * 7. TAB 4: 마스터 표, 체크리스트 & 5문제 퀴즈
+     * ===================================================================== */
+    .comp-table { width: 100%; border-collapse: collapse; min-width: 820px; font-size: 0.80rem; }
+    .comp-table th, .comp-table td { padding: 9px 11px; border-bottom: 1px solid var(--border-sub); text-align: left; vertical-align: top; color: var(--text-sub); }
+    .comp-table th { background: var(--bg-panel); color: #f8fafc; font-weight: 900; }
+    .comp-table tr:nth-child(even) td { background: rgba(30, 41, 59, 0.45); }
+    .comp-table td strong { color: #ffffff; }
+    .comp-table tr:last-child td { border-bottom: none; }
+
+    .prog-track { width: 100%; height: 13px; border-radius: 999px; background: var(--bg-panel); overflow: hidden; margin-bottom: 12px; }
+    .prog-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #38bdf8, #34d399); transition: width 0.25s ease; }
+
+    .chk-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+    .chk-item {
+      width: 100%;
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      padding: 10px 12px;
+      border-radius: 11px;
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border);
+      font-size: 0.81rem;
+      color: var(--text-sub);
+      cursor: pointer;
+    }
+    .chk-item input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--emerald); flex-shrink: 0; }
+    .chk-item.done { background: rgba(6, 78, 59, 0.45); border-color: var(--emerald); color: #d1fae5; font-weight: 700; }
+
+    .quiz-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .quiz-card {
+      width: 100%;
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      padding: 15px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .quiz-card.span-2 { grid-column: span 2; }
+    .quiz-q { font-size: 0.9rem; font-weight: 800; color: #ffffff; line-height: 1.48; }
+    .quiz-opts { display: flex; flex-direction: column; gap: 7px; }
+    .quiz-opt {
+      appearance: none;
+      width: 100%;
+      text-align: left;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1.5px solid #475569;
+      background: #0f172a;
+      color: var(--text-sub);
+      font-family: inherit;
+      font-size: 0.81rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .quiz-opt:hover:not(:disabled) { border-color: var(--cyan); color: #ffffff; background: #172554; }
+    .quiz-opt.correct { background: rgba(6, 78, 59, 0.65);  border-color: var(--emerald); color: #d1fae5; }
+    .quiz-opt.wrong   { background: rgba(136, 19, 55, 0.65); border-color: var(--rose);    color: #ffe4e6; }
+    .quiz-fb { display: none; font-size: 0.79rem; font-weight: 700; padding: 9px 12px; border-radius: 10px; }
+    .quiz-fb.show { display: block; }
+    .quiz-fb.ok { background: rgba(6, 78, 59, 0.55); color: #d1fae5; border: 1.5px solid var(--emerald); }
+    .quiz-fb.no { background: rgba(136, 19, 55, 0.55); color: #ffe4e6; border: 1.5px solid var(--rose); }
+    .quiz-footer {
+      width: 100%;
+      margin-top: 14px;
+      padding: 14px 16px;
+      border-radius: 14px;
+      background: var(--bg-deep);
+      border: 1.5px solid var(--border);
+      color: #fde047;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.92rem;
+      font-weight: 900;
+    }
+
+    /* =====================================================================
+     * 8. 반응형 브레이크포인트 (<= 960px: 1열 균등 정렬)
+     * ===================================================================== */
+    @media (max-width: 960px) {
+      .tab-bar,
+      .grid-2,
+      .ctrl-grid-5,
+      .ctrl-grid-4,
+      .ctrl-grid-3,
+      .ctrl-grid-2,
+      .kpi-6-grid,
+      .pcs-4-grid,
+      .drill-4-grid,
+      .safety-3-grid,
+      .chk-grid,
+      .quiz-grid {
+        grid-template-columns: 1fr;
+      }
+      .quiz-card.span-2 { grid-column: span 1; }
+      .hdr-actions { width: 100%; }
+      .hdr-actions .util-btn { flex: 1 1 auto; }
+      .card { padding: 14px; }
+      .canvas-wrap { height: 290px; }
+    }
+    /* 공통 모바일 방어 블록 (2026-12-08 편입 시 추가) */
+    svg, canvas { max-width: 100%; }
+    @media (max-width: 640px) {
+      .container { padding: 12px; }
+      .hero-header { padding: 14px; }
+    }
+    @media (max-width: 480px) {
+      .container { padding: 8px; }
+      .canvas-card, .canvas-wrap { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- ================================================================= -->
+    <!-- 상단 히어로 헤더 -->
+    <!-- ================================================================= -->
+    <header class="hero-header">
+      <div class="hero-left">
+        <div class="hero-icon" aria-hidden="true">🎛️</div>
+        <div class="hero-text">
+          <div class="hero-badges">
+            <span class="pill-mod">[OT 3] 트랙 D · OT 사이버보안 · 전력통신 &amp; VPP</span>
+            <span id="hdrClockChip" class="pill-chip cyan mono">⏱️ 00:00:00.000</span>
+            <span id="hdrLoopChip" class="pill-chip mono">🎛️ 지연 50ms · PM 62° (안정)</span>
+            <span id="hdrDispChip" class="pill-chip violet mono">⚖️ 분배: 60.0 / 60.0 MW</span>
+            <span id="hdrSafeChip" class="pill-chip amber mono">🛡️ 병행 안전: 정상</span>
+          </div>
+          <h1 class="hero-title">[OT 3] 🎛️ PPC(Power Plant Controller) 폐루프 제어 · 출력 분배(PCS/배터리 그룹) &amp; 응답 지연 체험실</h1>
+          <p class="hero-sub">이산시간 PID + Dead-Time 폐루프 응답 · 4그룹 PCS/배터리 SOC 밸런싱 &amp; N-1 자동 재분배 · Watchdog Fail-Safe &amp; 병행 안전</p>
+        </div>
+      </div>
+      <div class="hdr-actions">
+        <button id="btnExportCsv" type="button" class="util-btn btn-csv">📥 1ms 감사 로그 CSV</button>
+        <button id="btnResetAll" type="button" class="util-btn">🔄 초기화</button>
+      </div>
+    </header>
+
+    <!-- 인라인 토스트 -->
+    <div id="toastBar" class="toast-bar" role="status" aria-live="polite">
+      <span id="toastMsg">📥 PPC 제어·분배 감사 로그 CSV 파일(ot_comm_03_ppc_dispatch_latency_log.csv)을 다운로드했습니다.</span>
+      <button id="btnCloseToast" type="button" class="btn-pill" style="padding:4px 10px; font-size:0.74rem;">닫기</button>
+    </div>
+
+    <!-- 4-Tab 네비게이션 -->
+    <nav class="tab-bar" role="tablist" aria-label="OT 3 PPC 폐루프 제어 및 출력 분배 학습 탭">
+      <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="tab1">
+        <span>🎛️ 탭 1: PPC 폐루프 제어 &amp; 응답 지연</span>
+        <span class="tab-sub">PID/Droop · 지연 · 위상여유</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab2">
+        <span>⚖️ 탭 2: 다중 PCS/배터리 출력 분배 &amp; SOC 밸런싱</span>
+        <span class="tab-sub">4그룹 분배 · N-1 · 240분 추이</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab3">
+        <span>🚨 탭 3: 실전 장애 드릴 · 병행 안전 · 1ms 감사 로그</span>
+        <span class="tab-sub">4종 드릴 · CAPA · CSV</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab4">
+        <span>📚 탭 4: 마스터 기준표 · 체크리스트 · 5문제 퀴즈</span>
+        <span class="tab-sub">지연예산 · 알고리즘 · 5퀴즈</span>
+      </button>
+    </nav>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 1] 🎛️ PPC 폐루프 제어(PID · Droop) & 응답 지연(Latency) 분석 -->
+    <!-- ================================================================= -->
+    <section id="tab1" class="tab-panel active">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🎛️ 1. PPC 폐루프 제어(PID · Droop) &amp; 응답 지연(Latency) 분석</h2>
+          <span id="t1TopBadge" class="badge badge-ok mono">✅ Grid Code PASS · Rise 115ms · Overshoot 4.2%</span>
+        </div>
+
+        <div id="t1WarnBox" class="warn-alert"></div>
+
+        <!-- 4 Presets + Step Disturbance Trigger -->
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <span class="ctrl-label">제어 프리셋:</span>
+            <button type="button" class="btn-pill active-blue" data-t1-pre="std">1) 표준 계통연계 (50ms, 안정)</button>
+            <button type="button" class="btn-pill" data-t1-pre="high_lat">2) 고지연 통신 (280ms, 헌팅·오버슈트)</button>
+            <button type="button" class="btn-pill" data-t1-pre="overtune">3) 고이득 PID 과튜닝 (발진 위험)</button>
+            <button type="button" class="btn-pill" data-t1-pre="ffr">4) 저관성 FFR 급전 (100ms 이내 목표)</button>
+          </div>
+          <button id="t1BtnStep" type="button" class="btn-pill active-amber">⚡ 계통 스텝/주파수 외란 주입</button>
+        </div>
+
+        <!-- Controls Row 1 (4 columns) -->
+        <div class="ctrl-grid-4">
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>⚡ 목표 유효전력 P_ref (-100~+100MW)</span><strong id="t1ValPref" class="mono">+80 MW</strong></div>
+            <input id="t1SlPref" type="range" min="-100" max="100" step="5" value="80" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🌀 무효전력/전압 제어 모드</span><strong id="t1ValQmode" class="mono">Volt-VAR</strong></div>
+            <select id="t1SelQmode">
+              <option value="voltvar" selected>Volt-VAR Q(V) 자동 전압제어</option>
+              <option value="fixedq">Fixed Q (정무효전력)</option>
+              <option value="fixedpf">Fixed PF (정역률 0.95)</option>
+            </select>
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>⏱️ 총 제어 루프 지연 (20~400ms)</span><strong id="t1ValLat" class="mono">50 ms</strong></div>
+            <input id="t1SlLat" type="range" min="20" max="400" step="10" value="50" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>📈 Ramp Rate Limit (5~200 MW/s)</span><strong id="t1ValRamp" class="mono">120 MW/s</strong></div>
+            <input id="t1SlRamp" type="range" min="5" max="200" step="5" value="120" />
+          </div>
+        </div>
+
+        <!-- Controls Row 2: PID Gains (3 columns) -->
+        <div class="ctrl-grid-3">
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🎛️ 비례 이득 Kp (0.1~3.0)</span><strong id="t1ValKp" class="mono">0.85</strong></div>
+            <input id="t1SlKp" type="range" min="10" max="300" step="5" value="85" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🎛️ 적분 이득 Ki (0.05~2.0)</span><strong id="t1ValKi" class="mono">0.45</strong></div>
+            <input id="t1SlKi" type="range" min="5" max="200" step="5" value="45" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🎛️ 미분 이득 Kd (0.00~0.50)</span><strong id="t1ValKd" class="mono">0.08</strong></div>
+            <input id="t1SlKd" type="range" min="0" max="50" step="2" value="8" />
+          </div>
+        </div>
+
+        <!-- Latency Budget Breakdown Strip -->
+        <div class="lat-strip mono">
+          <span id="t1LatBreak">📊 루프 지연 분해 (50ms): POI 미터 12ms + 네트워크 8ms + PPC 스캔 15ms + PCS 내부 15ms</span>
+          <span id="t1PmTag" style="color:var(--emerald);">위상여유(PM): 62° (안정)</span>
+        </div>
+
+        <!-- 3 Toggles -->
+        <div class="ctrl-bar" style="background:var(--bg-deep);">
+          <div class="ctrl-group">
+            <button id="t1BtnAw" type="button" class="btn-pill active-ok">🛡️ Anti-Windup(적분 포화 방지): ON</button>
+            <button id="t1BtnFilt" type="button" class="btn-pill active-ok">📉 Deadband &amp; 저역필터: ON</button>
+            <button id="t1BtnWd" type="button" class="btn-pill active-ok">🔒 Watchdog/Heartbeat Fail-Safe: ON</button>
+          </div>
+        </div>
+
+        <!-- 6 Live KPI Cards -->
+        <div class="kpi-6-grid mono">
+          <div class="kpi-card">
+            <span class="kpi-lbl">1. 상승시간 Rise Time (10→90%)</span>
+            <span id="t1KpiRise" class="kpi-val" style="color:var(--cyan);">115 ms</span>
+            <span class="kpi-sub">목표 Grid Code: ≤ 150~200ms</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">2. 정정시간 Settling Time (±2%)</span>
+            <span id="t1KpiSettle" class="kpi-val" style="color:var(--emerald);">285 ms</span>
+            <span class="kpi-sub">목표치 ±2% 밴드 안착 시간</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">3. 오버슈트 Overshoot (%)</span>
+            <span id="t1KpiOver" class="kpi-val" style="color:var(--emerald);">4.2 %</span>
+            <span class="kpi-sub">권고 기준 ≤ 10% (과도 시 헌팅)</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">4. 위상여유 (Phase Margin)</span>
+            <span id="t1KpiPm" class="kpi-val" style="color:var(--emerald);">62° (안정)</span>
+            <span class="kpi-sub">PM &lt; 30° 시 발진·불안정 경고</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">5. 정상상태 오차 (SSE %)</span>
+            <span id="t1KpiSse" class="kpi-val" style="color:var(--cyan);">0.3 %</span>
+            <span class="kpi-sub">2.0s 시점 목표 대비 잔여 편차</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">6. Grid Code 응답 적합 판정</span>
+            <span id="t1KpiVerdict" class="kpi-val" style="color:var(--emerald);">✅ PASS (FFR 적합)</span>
+            <span id="t1KpiVerdSub" class="kpi-sub">90% 응답 및 안정도 모두 충족</span>
+          </div>
+        </div>
+
+        <!-- Dual 60fps Canvases -->
+        <div class="grid-2">
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>🎛️ Canvas 1: 2D PPC 폐루프 제어 블록도 (지연 반영 패킷 속도 · 안정도 경보, 60fps)</span>
+              <span id="t1ArchTag" class="badge badge-ok mono">지연 50ms · 안정</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="ppcClosedLoopArchCanvas"></canvas>
+            </div>
+          </div>
+
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>📈 Canvas 2: 실시간 스텝 응답 오실로스코프 (P_ref · P_poi · Grid Code 90% 포락선, 60fps)</span>
+              <span id="t1OscTag" class="badge badge-ok mono">Rise 115ms</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="ppcStepResponseCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 2] ⚖️ 다중 PCS/배터리 그룹 출력 분배(Dispatch Allocation) & SOC 밸런싱 -->
+    <!-- ================================================================= -->
+    <section id="tab2" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">⚖️ 2. 다중 PCS/배터리 그룹 출력 분배(Dispatch Allocation) &amp; SOC 밸런싱</h2>
+          <span id="t2TopBadge" class="badge badge-ok mono">✅ 추종률 100.0% · 4/4 가동 · ΔSOC 24%</span>
+        </div>
+
+        <!-- 4 Presets -->
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <span class="ctrl-label">분배 프리셋:</span>
+            <button type="button" class="btn-pill" data-t2-pre="equal">1) 균등 분배 (Equal Share, SOC 불균형)</button>
+            <button type="button" class="btn-pill active-blue" data-t2-pre="soc_w">2) SOC 비례 가중 분배 (Proportional)</button>
+            <button type="button" class="btn-pill" data-t2-pre="n1">3) PCS #2 고장 (N-1 자동 재분배)</button>
+            <button type="button" class="btn-pill" data-t2-pre="derate">4) 고온·C-Rate 동시 Derating 제약</button>
+          </div>
+        </div>
+
+        <!-- Plant-Level Controls (3 columns) -->
+        <div class="ctrl-grid-3">
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>⚡ 총 플랜트 지령 P_total (-80~+80MW)</span><strong id="t2ValPtot" class="mono">+60 MW (방전)</strong></div>
+            <input id="t2SlPtot" type="range" min="-80" max="80" step="2" value="60" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>⚖️ 출력 분배 알고리즘</span><strong id="t2ValAlgo" class="mono">SOC-Weighted</strong></div>
+            <select id="t2SelAlgo">
+              <option value="equal">Equal Share (균등 분배)</option>
+              <option value="soc" selected>SOC-Weighted (SOC 비례 가중)</option>
+              <option value="soh_temp">SOH·Temp Weighted (열·건전성 가중)</option>
+              <option value="uc">Priority Unit Commitment (저부하 효율)</option>
+            </select>
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🔋 C-Rate 상한 제한</span><strong id="t2ValCrate" class="mono">0.5C (25 MW/그룹)</strong></div>
+            <select id="t2SelCrate">
+              <option value="0.5" selected>0.5C (그룹당 최대 25 MW · 표준)</option>
+              <option value="1.0">1.0C (그룹당 최대 50 MW · 고율)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- 4 Individual PCS/Battery Group Control Cards -->
+        <div class="pcs-4-grid" id="t2PcsCards"></div>
+
+        <!-- 3 Toggles -->
+        <div class="ctrl-bar" style="background:var(--bg-deep);">
+          <div class="ctrl-group">
+            <button id="t2BtnN1" type="button" class="btn-pill active-ok">🔄 동적 N-1 자동 재분배: ON</button>
+            <button id="t2BtnUc" type="button" class="btn-pill">⚡ 저부하 PCS 효율 최적화(UC): OFF</button>
+            <button id="t2BtnDerate" type="button" class="btn-pill active-ok">🛡️ 강제 병행 안전 Derating(온도&gt;42°C / SOC&lt;15%): ON</button>
+          </div>
+        </div>
+
+        <!-- 6 Live KPI Cards -->
+        <div class="kpi-6-grid mono">
+          <div class="kpi-card">
+            <span class="kpi-lbl">1. 총 목표 vs 실제 출력 (MW)</span>
+            <span id="t2KpiOut" class="kpi-val" style="color:var(--cyan);">+60.0 / +60.0 MW</span>
+            <span class="kpi-sub">4그룹 × 25MW / 50MWh (총 200MWh)</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">2. 그룹 간 SOC 편차 (ΔSOC %)</span>
+            <span id="t2KpiDsoc" class="kpi-val" style="color:var(--amber);">24.0 %</span>
+            <span class="kpi-sub">Max SOC − Min SOC (수렴 목표)</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">3. 최대 그룹 C-Rate</span>
+            <span id="t2KpiCr" class="kpi-val" style="color:var(--emerald);">0.38 C</span>
+            <span id="t2KpiCrSub" class="kpi-sub">상한 0.50C 이내 안전</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">4. Derating / 제약 손실 (MW)</span>
+            <span id="t2KpiDer" class="kpi-val" style="color:var(--emerald);">0.0 MW</span>
+            <span class="kpi-sub">고장·과온·저SOC 출력 제한량</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">5. 가동 PCS 대수</span>
+            <span id="t2KpiOn" class="kpi-val" style="color:var(--emerald);">4 / 4 대</span>
+            <span class="kpi-sub">Online 상태 그룹 수</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">6. 출력 추종률 (%)</span>
+            <span id="t2KpiTrack" class="kpi-val" style="color:var(--emerald);">100.0 %</span>
+            <span class="kpi-sub">실제 총출력 / 목표 지령</span>
+          </div>
+        </div>
+
+        <!-- Dual 60fps Canvases -->
+        <div class="grid-2">
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>⚖️ Canvas 1: PPC Master → 4개 PCS·배터리 그룹 실시간 출력 분배 &amp; N-1 우회 (60fps)</span>
+              <span id="t2AllocTag" class="badge badge-ok mono">SOC-Weighted 활성</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="dispatchAllocatorCanvas"></canvas>
+            </div>
+          </div>
+
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>📈 Canvas 2: 240분 멀티사이클 SOC 수렴 추이 (현재 알고리즘 vs Equal Share 조기 컷오프)</span>
+              <span id="t2SocTag" class="badge badge-ok mono">조기 컷오프 방지</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="socTrajectoryCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 3] 🚨 실전 장애 드릴 · 병행 안전 원칙 · 1ms 감사 로그 -->
+    <!-- ================================================================= -->
+    <section id="tab3" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🚨 3. 실전 PPC 장애 드릴 (4종) · 병행 안전 원칙 &amp; 1ms 감사 로그</h2>
+          <span id="t3StatBadge" class="badge badge-ok mono">정상 대기 · 드릴을 선택해 시나리오를 투입해 보세요</span>
+        </div>
+
+        <!-- 4 Drill Selector Tabs -->
+        <div class="drill-4-grid" id="t3DrillTabs"></div>
+
+        <!-- Drill Stage + 60fps 4-Arc Telemetry -->
+        <div class="grid-2">
+          <div class="drill-stage">
+            <div id="t3DrillQuote" class="drill-quote"></div>
+            <div class="drill-actions">
+              <button id="t3BtnInject" type="button" class="btn-pill active-rose">🚨 장애 시나리오 투입</button>
+              <button id="t3BtnCapa" type="button" class="btn-pill active-ok">🛡️ CAPA · 병행안전 대응 적용</button>
+              <button id="t3BtnRecover" type="button" class="btn-pill active-blue">🔄 정상 상태 복구</button>
+            </div>
+            <div id="t3DrillFb" class="drill-fb"></div>
+          </div>
+
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>📊 Canvas: 60fps 4-Arc 텔레메트리 (제어안정 · 분배균형 · 응답준수 · 병행안전)</span>
+              <span id="t3DashTag" class="badge badge-ok mono">정상 상태 (96%)</span>
+            </div>
+            <div class="canvas-wrap h-290">
+              <canvas id="ot3DrillTelemetryCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Dedicated 3-Card Parallel Safety Principle Section -->
+        <div class="safety-card">
+          <h4>🛡️ 병행 안전 원칙: 장비 보호와 사람의 안전을 병행하여 보호</h4>
+          <div class="safety-3-grid">
+            <div class="safety-sub">
+              <strong>⚙️ 1) 장비 보호 (Equipment Protection)</strong>
+              PCS IGBT 과전류 제한, 배터리 C-Rate 상한 준수, Anti-Windup 및 강제 열적 Derating으로 <strong>제어 헌팅·계통 탈락·과열 열화를 원천 방지</strong>합니다.
+            </div>
+            <div class="safety-sub">
+              <strong>🦺 2) 사람의 안전 (Human Safety)</strong>
+              현장 점검 시 <strong>Local/Remote 하드와이어 인터록(LOTO 우선권)</strong>으로 원격 오조작을 차단하고, 비상 시 <strong>하드와이어드 E-Stop 최우선 차단</strong>으로 작업자의 생명을 보호합니다.
+            </div>
+            <div class="safety-sub">
+              <strong>🔗 3) 병행 안전 통합 프로토콜 (Parallel Safety)</strong>
+              POI 미터·통신 Watchdog 타임아웃 시 무충격 Ramp-Down 및 안전 정지(Fail-Safe)를 실행하고 모든 제어 이력을 1ms SOE로 감사 추적해 <strong>장비 보호와 사람의 안전을 병행하여 보호</strong>합니다.
+            </div>
+          </div>
+        </div>
+
+        <!-- 1ms Precision Audit Log Table -->
+        <div class="soe-card mono">
+          <div class="soe-head">
+            <span>📋 1ms PPC 제어·분배 감사 로그 (YYYY-MM-DD HH:MM:SS.mmm)</span>
+            <div class="ctrl-group">
+              <button type="button" class="btn-pill active-blue" data-log-f="ALL" style="padding:4px 9px; font-size:0.72rem;">전체</button>
+              <button type="button" class="btn-pill" data-log-f="LOOP" style="padding:4px 9px; font-size:0.72rem;">폐루프/PID</button>
+              <button type="button" class="btn-pill" data-log-f="DISP" style="padding:4px 9px; font-size:0.72rem;">출력분배</button>
+              <button type="button" class="btn-pill" data-log-f="DRILL" style="padding:4px 9px; font-size:0.72rem;">드릴</button>
+              <button id="t3BtnClearLog" type="button" class="btn-pill" style="padding:4px 10px; font-size:0.72rem;">🗑️ 로그 초기화</button>
+              <button id="t3BtnCsv" type="button" class="btn-pill active-ok" style="padding:4px 10px; font-size:0.72rem;">📥 CSV 다운로드 (UTF-8 BOM)</button>
+            </div>
+          </div>
+          <div class="soe-wrap">
+            <table class="soe-table">
+              <thead>
+                <tr><th>Timestamp (1ms)</th><th>Event Type</th><th>Parameter Snapshot</th><th>Action / Result</th></tr>
+              </thead>
+              <tbody id="t3LogBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 4] 📚 마스터 기준표 · 현장 검증 체크리스트 · 5문제 퀴즈 -->
+    <!-- ================================================================= -->
+    <section id="tab4" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">📚 4. PPC 폐루프 지연시간 예산표 &amp; 다중 PCS/배터리 출력 분배 알고리즘 4종 비교표</h2>
+          <span class="badge">IEEE 1547 · ENTSO-E · KEPCO FFR/AGC · PPC Engineering</span>
+        </div>
+
+        <!-- Master Table 1: Latency Budget -->
+        <div class="table-wrap">
+          <table class="comp-table">
+            <thead>
+              <tr><th>폐루프 지연 구간</th><th>표준 권고치 (FFR/고속)</th><th>허용 상한</th><th>주요 지연 원인 및 최적화 포인트</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>1. POI 정밀 계측기 (Meter)</strong></td><td class="mono">10 ~ 20 ms</td><td class="mono">≤ 40 ms</td><td>고속 샘플링 PMU/0.2S급 계측기 및 저역필터 시정수 최적화</td></tr>
+              <tr><td><strong>2. 스위치 / OT 네트워크</strong></td><td class="mono">5 ~ 15 ms</td><td class="mono">≤ 30 ms</td><td>광링크 직결, VLAN QoS 우선순위, Modbus TCP/IEC 104 최적화</td></tr>
+              <tr><td><strong>3. PPC 제어 스캔 (Scan Cycle)</strong></td><td class="mono">10 ~ 20 ms</td><td class="mono">≤ 50 ms</td><td>실시간 PLC/RTAC 10~20ms 결정론적(Deterministic) 스캔 주기</td></tr>
+              <tr><td><strong>4. PCS 내부 전류루프 응답</strong></td><td class="mono">15 ~ 30 ms</td><td class="mono">≤ 60 ms</td><td>IGBT PWM 전류제어 및 통신 파싱 지연 최소화</td></tr>
+              <tr><td><strong>총합 (Total Loop Latency)</strong></td><td class="mono" style="color:#6ee7b7;"><strong>40 ~ 85 ms</strong></td><td class="mono" style="color:#fde68a;"><strong>≤ 150 ~ 180 ms</strong></td><td>200ms 초과 시 위상여유(PM) 급감으로 유효/무효전력 헌팅 유발</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Master Table 2: 4 Dispatch Algorithms -->
+        <div class="table-wrap" style="margin-bottom:0;">
+          <table class="comp-table">
+            <thead>
+              <tr><th>출력 분배 알고리즘</th><th>분배 로직</th><th>SOC 수렴 효과</th><th>효율 / 수명 장점</th><th>실무 적용 권장</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>1. Equal Share (균등)</strong></td><td>P_total / N (모든 가동 그룹 동일)</td><td>없음 (편차 유지)</td><td>구현 가장 단순</td><td>초기 시운전·동일 SOC 상태</td></tr>
+              <tr><td><strong>2. SOC-Weighted (비례)</strong></td><td>방전 시 고SOC 우선, 충전 시 저SOC 우선</td><td style="color:#6ee7b7;"><strong>최상 (조기 컷오프 방지)</strong></td><td>전 그룹 가용 에너지 100% 활용</td><td><strong>유틸리티 BESS 표준 권장</strong></td></tr>
+              <tr><td><strong>3. SOH·Temp Weighted</strong></td><td>고온·저SOH 그룹 출력 자동 감량</td><td>양호</td><td style="color:#6ee7b7;"><strong>열화 균등화·수명 극대화</strong></td><td>혹서기·노후 혼용(증설) 단지</td></tr>
+              <tr><td><strong>4. Unit Commitment (UC)</strong></td><td>저부하 시 최소 대수만 고효율 구간 운전</td><td>보통</td><td>PCS 무부하/경부하 손실 절감</td><td>저부하 대기·보조서비스 구간</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 8-Item Persistent Field Verification Checklist -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🛠️ PPC 폐루프 · 출력 분배 현장 검증 체크리스트 (8항목 · localStorage 자동 저장)</h2>
+          <div class="ctrl-group">
+            <span id="t4ChkBadge" class="badge badge-ok mono">완료: 0 / 8 (0%)</span>
+            <button id="t4BtnChkReset" type="button" class="btn-pill">🔄 체크 초기화</button>
+          </div>
+        </div>
+        <div class="prog-track"><div id="t4ChkBar" class="prog-fill"></div></div>
+        <div id="t4ChkGrid" class="chk-grid"></div>
+      </div>
+
+      <!-- 5-Question Practical Quiz -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🎯 [OT 3] PPC 폐루프 제어 · 출력 분배 &amp; 응답 지연 5문제 퀴즈</h2>
+          <span class="badge">즉시 채점 · 상세 해설</span>
+        </div>
+        <div id="t4QuizGrid" class="quiz-grid"></div>
+        <div class="quiz-footer">
+          <span id="t4QuizScore">📝 5문제를 모두 풀어 보세요! (0 / 5 완료)</span>
+          <button id="t4BtnQuizReset" type="button" class="btn-pill">🔄 퀴즈 다시 풀기</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- 단일 DOMContentLoaded · ResizeObserver + DPR 반응형 60fps 엔진 -->
+  <!-- =================================================================== -->
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      'use strict';
+
+      function $(id) {
+        return document.getElementById(id);
+      }
+
+      /* ---------------------------------------------------------------
+       * 엄격한 반응형 Canvas 준비 헬퍼 (Zero-Overflow Guarantee)
+       * --------------------------------------------------------------- */
+      function prepareCanvas(canvas, fallbackH) {
+        if (!canvas || !canvas.parentElement) return null;
+        var ctx = canvas.getContext('2d');
+        if (!ctx) return null;
+        var wrap = canvas.parentElement;
+        var w = Math.max(260, Math.floor(wrap.clientWidth || 320));
+        var h = Math.max(200, Math.floor(wrap.clientHeight || fallbackH || 290));
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+          canvas.width = Math.round(w * dpr);
+          canvas.height = Math.round(h * dpr);
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+        return { ctx: ctx, w: w, h: h };
+      }
+
+      /* ---------------------------------------------------------------
+       * 1. 정적 데이터 (4종 드릴, 8항목 체크리스트, 5문제 퀴즈)
+       * --------------------------------------------------------------- */
+      var DRILLS = [
+        {
+          id: 0, tag: '드릴 1 · POI 미터 통신 두절(Freeze)',
+          title: 'POI 미터 통신 두절(Freeze) → Anti-Windup & Watchdog Fail-Safe',
+          quote: '📡 [제어 긴급]: "POI 정밀 계측기 통신이 500ms 이상 동결(Freeze)되면서 PID 적분항이 무한 누적(Windup)되어 PCS로 최대 출력 폭주 지령이 나가려 합니다!"',
+          injFb: '🚨 [장애 투입]: Anti-Windup과 Watchdog Fail-Safe가 꺼져 있어 PID 출력이 포화 폭주하고, 계통 역조류 및 PCS 과전류 트립 위험이 급증했습니다!',
+          capaFb: '✅ [CAPA 완료]: Watchdog 타임아웃 즉시 무충격 Ramp-Down(Fail-Safe) 전환 및 Anti-Windup 클램핑을 활성화해 장비와 계통을 안전하게 보호했습니다!',
+          applyInj: function () { state.antiWindup = false; state.watchdogOn = false; state.latMs = 320; state.ki = 1.65; },
+          applyCapa: function () { state.antiWindup = true; state.watchdogOn = true; state.latMs = 50; state.ki = 0.45; }
+        },
+        {
+          id: 1, tag: '드릴 2 · 통신 지연 300ms 헌팅(Hunting)',
+          title: '통신 지연 300ms 급증 → 유효/무효전력 헌팅(Hunting) 감쇄',
+          quote: '🌊 [계통 경보]: "스위치 혼잡으로 PPC-PCS 총 루프 지연이 300ms로 급증하면서 위상여유가 18°로 떨어지고 유효전력이 ±25MW로 헌팅(Hunting) 발진하고 있습니다!"',
+          injFb: '🚨 [장애 투입]: 높은 PID 이득과 300ms 지연이 겹쳐 지속적인 오버슈트·헌팅이 발생해 Grid Code 부적합 및 PCS 열적 스트레스가 가중되었습니다!',
+          capaFb: '✅ [CAPA 완료]: VLAN QoS 및 광링크 최적화로 루프 지연을 50ms로 단축하고 Kp/Ki 감쇠 튜닝·저역필터를 적용해 위상여유 62° 안정 응답을 회복했습니다!',
+          applyInj: function () { state.latMs = 300; state.kp = 1.95; state.ki = 1.40; state.filterOn = false; },
+          applyCapa: function () { state.latMs = 50; state.kp = 0.85; state.ki = 0.45; state.filterOn = true; }
+        },
+        {
+          id: 2, tag: '드릴 3 · 운전 중 PCS #2 트립 (N-1)',
+          title: '운전 중 PCS #2 트립(N-1) → 잔여 그룹 C-Rate 한계 내 무충격 재분배',
+          quote: '⚡ [현장 트립]: "+60 MW 방전 중 PCS #2가 IGBT 이상으로 갑자기 트립(N-1)되었으나, 동적 재분배가 꺼져 있어 플랜트 총 출력이 45 MW로 급락했습니다!"',
+          injFb: '🚨 [장애 투입]: N-1 자동 재분배 미동작으로 출력 추종률이 75%로 추락해 계통 주파수 응동 미이행 페널티 위기가 발생했습니다!',
+          capaFb: '✅ [CAPA 완료]: 동적 N-1 자동 재분배와 SOC-Weighted 알고리즘을 가동해 잔여 3개 그룹의 C-Rate 한계(≤0.5C) 내에서 +60 MW 목표 출력을 무충격 유지했습니다!',
+          applyInj: function () { state.groups[1].online = false; state.n1Redist = false; state.pTotal = 60; },
+          applyCapa: function () { state.groups[1].online = false; state.n1Redist = true; state.algo = 'soc'; state.pTotal = 60; }
+        },
+        {
+          id: 3, tag: '드릴 4 · 그룹 #3 과온(46°C) + 저SOC(12%)',
+          title: '그룹 #3 과온(46°C) + 저SOC(12%) → 강제 출력제한 & 병행 안전 격리',
+          quote: '🔥 [병행 안전 긴급]: "그룹 #3 배터리 셀 온도가 46°C로 치솟고 SOC도 12%에 도달했는데, 강제 Derating이 꺼져 있어 계속 20 MW 방전을 강행하고 있습니다!"',
+          injFb: '🚨 [장애 투입]: 과온·과방전 강행으로 셀 열폭주(장비 전손) 및 컨테이너 화재·현장 작업자 안전(인명 중대재해) 위험이 최고조에 달했습니다!',
+          capaFb: '✅ [CAPA 완료]: 강제 병행 안전 Derating(온도>42°C / SOC<15% 자동 출력제한)과 SOH·Temp 가중 분배를 활성화해 그룹 #3을 안전 격리하고 잔여 그룹으로 분산했습니다!',
+          applyInj: function () { state.groups[2].temp = 46; state.groups[2].soc = 12; state.safeDerate = false; state.algo = 'equal'; },
+          applyCapa: function () { state.groups[2].temp = 46; state.groups[2].soc = 12; state.safeDerate = true; state.algo = 'soh_temp'; state.n1Redist = true; }
+        }
+      ];
+
+      var CHK_STORAGE_KEY = 'ot_comm_03_ppc_dispatch_checklist_v1';
+
+      var CHK_ITEMS = [
+        'PPC 폐루프 총 지연시간(POI 미터 + 네트워크 + PPC 스캔 + PCS)이 100~150ms 이내인지 실측 검증했다',
+        '스텝 응답 시험에서 Rise Time(≤150~200ms), Overshoot(≤10%) 및 위상여유(PM ≥45°)를 확인했다',
+        'PID 적분 포화(Anti-Windup) 및 POI 계측기 통신 두절 시 Watchdog Fail-Safe 무충격 정지를 검증했다',
+        '다중 PCS/배터리 그룹에 SOC-Weighted 또는 SOH·Temp 가중 분배를 적용해 조기 컷오프를 방지했다',
+        '운전 중 단일 PCS 트립(N-1) 시 잔여 그룹의 C-Rate 상한 내에서 무충격 출력 재분배를 실증했다',
+        '고온(>42°C) 또는 저SOC(<15%) 도달 시 강제 병행 안전 Derating이 목표 지령보다 최우선 작동함을 확인했다',
+        '🛡️ [장비 보호] PCS IGBT 과전류 제한 및 Ramp Rate Limit으로 계통 충격과 배터리 열화를 차단했다',
+        '👷 [사람 안전] 현장 Local/Remote 하드와이어 인터록과 E-Stop 최우선 차단으로 병행 안전을 완수했다'
+      ];
+
+      var QUIZ_DATA = [
+        {
+          q: 'Q1. PPC 폐루프 제어에서 총 통신·스캔 지연시간(Total Latency)이 50ms에서 280ms 이상으로 길어질 때 발생하는 가장 치명적인 제어 현상은?',
+          opts: [
+            '① 폐루프의 위상여유(Phase Margin)가 급감해 목표 출력 주변에서 심한 오버슈트와 유효/무효전력 헌팅(Hunting·발진)이 발생한다',
+            '② 지연시간이 길어질수록 제어 안정도와 응답 속도가 모두 2배 좋아진다',
+            '③ 지연시간은 PID 제어 안정도와 전혀 무관하다',
+            '④ 지연시간이 300ms이면 정상상태 오차가 자동으로 0%가 된다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 데드타임(Dead-Time) 지연은 위상 지연을 유발해 위상여유(PM)를 깎아먹고 헌팅·발진을 일으키므로 ≤100~150ms 관리가 필수입니다.',
+          no: '❌ 오답입니다. 탭 1의 [2) 고지연 통신 (280ms, 헌팅·오버슈트)] 프리셋과 Canvas 2 오실로스코프를 확인해 보세요!'
+        },
+        {
+          q: 'Q2. POI 계측기 통신이 동결(Freeze)되거나 출력이 정격 한계에 도달했을 때, PID 적분항이 무한 누적되어 복구 순간 과출력 폭주를 일으키는 현상을 막는 필수 기능은?',
+          opts: [
+            '① Anti-Windup (적분 포화 방지) 및 Watchdog/Heartbeat Fail-Safe',
+            '② 비례 이득 Kp를 3.0 이상으로 최대화한다',
+            '③ Ramp Rate Limit을 해제한다',
+            '④ Deadband를 0%로 설정한다'
+          ],
+          ans: 0,
+          ok: '✅ 정확합니다! Anti-Windup은 출력 포화 시 적분 누적을 멈추고, Watchdog Fail-Safe는 통신 두절 시 안전 정지로 전환해 설비를 보호합니다.',
+          no: '❌ 오답입니다. 탭 3의 [드릴 1 · POI 미터 통신 두절]과 탭 1의 Anti-Windup 토글을 확인해 보세요!'
+        },
+        {
+          q: 'Q3. 4개 PCS·배터리 그룹의 초기 SOC가 [82%, 70%, 58%, 45%]로 불균형할 때, "Equal Share(균등 분배)" 대신 "SOC-Weighted(비례 가중 분배)"를 적용하면 얻는 핵심 이점은?',
+          opts: [
+            '① 방전 시 고SOC 그룹이 더 많이 분담해 4개 그룹의 SOC가 점차 수렴하므로, 저SOC 그룹(#4)의 조기 컷오프를 방지하고 플랜트 가용 에너지를 극대화한다',
+            '② 저SOC 그룹(#4)이 가장 먼저 0%에 도달하도록 가속한다',
+            '③ 모든 그룹의 C-Rate를 2.0C로 고정한다',
+            '④ SOC-Weighted는 PCS가 1대일 때만 동작한다'
+          ],
+          ans: 0,
+          ok: '✅ 완벽합니다! SOC 비례 가중 분배는 멀티사이클 운전 중 그룹 간 ΔSOC를 자연스럽게 수렴시켜 조기 컷오프를 방지합니다.',
+          no: '❌ 오답입니다. 탭 2의 Canvas 2(240분 멀티사이클 SOC 수렴 추이)에서 Equal Share 점선과 비교해 보세요!'
+        },
+        {
+          q: 'Q4. +60 MW 방전 중 PCS #2가 고장(Trip) 났을 때, PPC의 "동적 N-1 자동 재분배" 기능이 정상 작동하기 위해 반드시 함께 준수해야 하는 기술적 제약은?',
+          opts: [
+            '① 잔여 가동 그룹(#1, #3, #4)의 개별 정격(25 MW)과 C-Rate 상한, 온도/SOC Derating 한계 이내에서만 안전하게 재분배해야 한다',
+            '② 잔여 그룹이 과온(48°C)이더라도 무조건 1.5C 과부하로 +60 MW를 맞춘다',
+            '③ 고장 난 PCS #2에 원격으로 무한 재투입 지령을 보낸다',
+            '④ N-1 발생 시 플랜트 전체를 무조건 즉시 비상정지(E-Stop)한다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! N-1 자동 재분배는 잔여 그룹의 C-Rate 및 열적 안전 한계 내에서 무충격으로 출력을 보전하는 것이 핵심입니다.',
+          no: '❌ 오답입니다. 탭 2의 [3) PCS #2 고장 (N-1 자동 재분배)] 프리셋과 Canvas 1 우회 애니메이션을 확인해 보세요!'
+        },
+        {
+          q: 'Q5. PPC 폐루프 제어 및 다중 PCS 출력 분배 운영에서 "장비 보호와 사람의 안전을 병행하여 보호"하기 위한 최우선 원칙은?',
+          opts: [
+            '① C-Rate·온도 강제 Derating 및 Watchdog Fail-Safe(장비 보호)와 현장 Local/Remote LOTO 우선권·하드와이어드 E-Stop(사람 안전)을 1ms SOE 감사 추적과 함께 통합 운영한다',
+            '② 계통 추종률 100%만 맞추면 온도 46°C·SOC 12% 그룹의 강제 Derating은 꺼두어도 된다',
+            '③ 장비 보호 인터록만 켜두면 현장 점검 시 Local/Remote 물리 스위치는 생략해도 된다',
+            '④ Watchdog 타임아웃 시 마지막 최대 출력 지령을 유지해 수익을 보전한다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 강제 Derating·Watchdog·LOTO 우선권·하드와이어드 E-Stop의 결합이 장비 보호와 사람의 안전을 병행하여 보호하는 PPC 엔지니어링의 핵심입니다.',
+          no: '❌ 오답입니다. 탭 3의 [🛡️ 병행 안전 원칙] 3단 카드를 다시 확인해 보세요!'
+        }
+      ];
+
+      function shuffleQuizOptions(items) {
+        // 문항 순서와 보기 순서를 Fisher-Yates 로 섞는다. 배열을 그 자리에서 바꾸므로 채점(items[i].ans)·해설은 문항을 따라간다.
+        for (var qi = items.length - 1; qi > 0; qi--) {
+          var qj = Math.floor(Math.random() * (qi + 1));
+          var qt = items[qi]; items[qi] = items[qj]; items[qj] = qt;
+        }
+        items.forEach(function (item, pos) {
+          if (typeof item.q === 'string') item.q = item.q.replace(/^Q\d+\.\s*/, function () { return 'Q' + (pos + 1) + '. '; });
+          if (!Array.isArray(item.opts)) return; // O/X 문항은 보기 없음 — 문항 순서만 섞는다
+          var order = item.opts.map(function (text, index) {
+            return { text: text.replace(/^[①②③④⑤⑥⑦⑧⑨⑩]\s*/, ''), correct: index === item.ans };
+          });
+          for (var oi = order.length - 1; oi > 0; oi--) {
+            var oj = Math.floor(Math.random() * (oi + 1));
+            var ot = order[oi]; order[oi] = order[oj]; order[oj] = ot;
+          }
+          item.opts = order.map(function (entry, n) { return '①②③④⑤⑥⑦⑧⑨⑩'[n] + ' ' + entry.text; });
+          item.ans = order.findIndex(function (entry) { return entry.correct; });
+        });
+      }
+
+      shuffleQuizOptions(QUIZ_DATA);
+
+      /* ---------------------------------------------------------------
+       * 2. 전역 시뮬레이션 상태
+       * --------------------------------------------------------------- */
+      function loadChecklist() {
+        try {
+          var raw = localStorage.getItem(CHK_STORAGE_KEY);
+          if (raw) {
+            var arr = JSON.parse(raw);
+            if (Array.isArray(arr) && arr.length === 8) return arr;
+          }
+        } catch (e) {}
+        return [false, false, false, false, false, false, false, false];
+      }
+
+      function saveChecklist(arr) {
+        try { localStorage.setItem(CHK_STORAGE_KEY, JSON.stringify(arr)); } catch (e) {}
+      }
+
+      var state = {
+        activeTab: 'tab1',
+        lastTs: 0,
+        simTime: 0,
+
+        // Tab 1: PPC Closed-Loop PID & Latency
+        pRef: 80,           // -100..+100 MW
+        qMode: 'voltvar',   // voltvar | fixedq | fixedpf
+        kp: 0.85,           // 0.10..3.00
+        ki: 0.45,           // 0.05..2.00
+        kd: 0.08,           // 0.00..0.50
+        latMs: 50,          // 20..400 ms
+        rampLimit: 120,     // 5..200 MW/s
+        antiWindup: true,
+        filterOn: true,
+        watchdogOn: true,
+        stepAnimT: 0,       // 0..2.0s visual oscilloscope sweep
+
+        // Tab 2: Multi-PCS Dispatch & SOC Balancing
+        pTotal: 60,         // -80..+80 MW
+        algo: 'soc',        // equal | soc | soh_temp | uc
+        cRateLim: 0.5,      // 0.5 | 1.0
+        n1Redist: true,
+        ucOpt: false,
+        safeDerate: true,
+        groups: [
+          { id: 1, soc: 82, temp: 27, soh: 98, online: true },
+          { id: 2, soc: 70, temp: 29, soh: 96, online: true },
+          { id: 3, soc: 58, temp: 31, soh: 94, online: true },
+          { id: 4, soc: 45, temp: 28, soh: 95, online: true }
+        ],
+
+        // Tab 3: Drills & 1ms Audit Log
+        drillIdx: 0,
+        drillStatus: ['norm', 'norm', 'norm', 'norm'],
+        visArcs: { stab: 95, bal: 92, spd: 96, safe: 97 },
+        logs: [],
+        logFilter: 'ALL',
+
+        // Tab 4: Checklist & Quiz
+        chk: loadChecklist(),
+        quiz: [null, null, null, null, null]
+      };
+
+      /* ---------------------------------------------------------------
+       * 3. 1ms 정밀 감사 로그 & 실시간 시계
+       * --------------------------------------------------------------- */
+      function formatTs1ms(full) {
+        var d = new Date();
+        var p2 = function (n) { return String(n).padStart(2, '0'); };
+        var p3 = function (n) { return String(n).padStart(3, '0'); };
+        var tm = p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds()) + '.' + p3(d.getMilliseconds());
+        if (!full) return tm;
+        return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' + tm;
+      }
+
+      function renderLogTable() {
+        var tbody = $('t3LogBody');
+        if (!tbody) return;
+        var rows = state.logs.filter(function (r) {
+          return state.logFilter === 'ALL' || r.cat === state.logFilter;
+        });
+        tbody.innerHTML = rows.map(function (r) {
+          return '<tr><td>' + r.ts + '</td><td><strong>' + r.evt + '</strong></td><td>' + r.snap + '</td><td><span class="sev-pill sev-' + r.sev + '">' + r.res + '</span></td></tr>';
+        }).join('');
+      }
+
+      function pushLog(cat, evt, snap, res, sev) {
+        state.logs.unshift({ ts: formatTs1ms(true), cat: cat, evt: evt, snap: snap, res: res, sev: sev });
+        if (state.logs.length > 75) state.logs.pop();
+        renderLogTable();
+      }
+
+      function showToast(msg) {
+        $('toastMsg').textContent = msg;
+        $('toastBar').classList.add('show');
+      }
+
+      /* ---------------------------------------------------------------
+       * 4. TAB 1: 이산시간 PID + Dead-Time 지연 버퍼 시뮬레이션 엔진
+       * --------------------------------------------------------------- */
+      function simulateStepResponse() {
+        var dt = 0.005; // 5 ms discrete time step
+        var N = 400;    // 2.0 seconds total window
+        var delaySteps = Math.max(1, Math.round((state.latMs / 1000) / dt));
+        var target = state.pRef === 0 ? 50 : state.pRef; // avoid 0 division in % metrics
+        var absTgt = Math.abs(target);
+
+        var delayBuf = new Array(delaySteps).fill(0);
+        var pPoi = 0, pFilt = 0, integ = 0, prevErr = 0, uCmd = 0;
+        var tauPlant = 0.035; // 35ms PCS internal 1st-order lag
+        var tauFilt  = state.filterOn ? 0.015 : 0.001;
+
+        var traceRef = [], tracePoi = [];
+        var t10 = null, t90 = null, maxVal = 0;
+        var settleStep = N - 1;
+
+        for (var k = 0; k < N; k++) {
+          var tSec = k * dt;
+          var ref = tSec >= 0.10 ? target : 0; // Step occurs at t = 100 ms
+          traceRef.push(ref);
+
+          // Delayed measurement feedback from POI Meter
+          var meas = delayBuf[0];
+          delayBuf.shift();
+          delayBuf.push(pPoi);
+
+          // Low-pass filter + Deadband
+          pFilt += (meas - pFilt) * (dt / (tauFilt + dt));
+          var err = ref - pFilt;
+          if (state.filterOn && Math.abs(err) < 0.25) err = 0;
+
+          // PID Controller with Anti-Windup
+          var rawInteg = integ + err * dt;
+          var deriv = (err - prevErr) / dt;
+          prevErr = err;
+
+          var uRaw = state.kp * err + state.ki * rawInteg * 4.5 + state.kd * deriv * 0.08;
+          var uSat = Math.max(-105, Math.min(105, uRaw));
+          if (state.antiWindup && Math.abs(uRaw) > 105) {
+            // Freeze integrator when saturated
+          } else {
+            integ = Math.max(-80, Math.min(80, rawInteg));
+          }
+
+          // Ramp Rate Limiter
+          var maxDelta = state.rampLimit * dt;
+          var delta = Math.max(-maxDelta, Math.min(maxDelta, uSat - uCmd));
+          uCmd += delta;
+
+          // PCS 1st-Order Plant Response
+          pPoi += (uCmd - pPoi) * (dt / (tauPlant + dt));
+          tracePoi.push(pPoi);
+
+          // Track Step Metrics after t = 0.10s
+          if (tSec >= 0.10) {
+            var rel = (pPoi * Math.sign(target)) / absTgt;
+            if (rel > maxVal) maxVal = rel;
+            if (t10 === null && rel >= 0.10) t10 = tSec - 0.10;
+            if (t90 === null && rel >= 0.90) t90 = tSec - 0.10;
+            if (Math.abs(rel - 1.0) > 0.025) settleStep = k;
+          }
+        }
+
+        var riseMs = t90 !== null ? Math.round((t90 - (t10 || 0)) * 1000) : 1900;
+        var t90TotalMs = t90 !== null ? Math.round(t90 * 1000) : 1900;
+        var settleMs = Math.max(riseMs, Math.round((settleStep * dt - 0.10) * 1000));
+        var overshoot = Math.max(0, +((maxVal - 1.0) * 100).toFixed(1));
+        var ssePct = +((Math.abs(target - tracePoi[N - 1]) / absTgt) * 100).toFixed(1);
+
+        // Approximate Phase Margin (°) from loop gain & dead-time delay
+        var effGain = state.kp + state.ki * 0.55;
+        var pmDeg = Math.round(88 - (state.latMs * 0.18 * effGain) - Math.max(0, (state.kp - 1.2) * 16) + (state.kd * 28));
+        pmDeg = Math.max(5, Math.min(85, pmDeg));
+
+        var unstable = pmDeg < 30 || overshoot > 22 || state.latMs > 240;
+        var gridPass = !unstable && t90TotalMs <= 220 && overshoot <= 12 && ssePct <= 2.5;
+
+        return {
+          traceRef: traceRef, tracePoi: tracePoi, target: target,
+          riseMs: riseMs, t90TotalMs: t90TotalMs, settleMs: settleMs,
+          overshoot: overshoot, ssePct: ssePct, pmDeg: pmDeg,
+          unstable: unstable, gridPass: gridPass
+        };
+      }
+
+      /* ---------------------------------------------------------------
+       * 5. TAB 2: 다중 PCS/배터리 출력 분배 엔진
+       * --------------------------------------------------------------- */
+      function calcDispatch() {
+        var isDisch = state.pTotal >= 0;
+        var pReq = Math.abs(state.pTotal);
+        var maxGrpMw = 50 * state.cRateLim; // 50 MWh * 0.5C = 25 MW (or 50 MW at 1.0C)
+
+        var caps = state.groups.map(function (g) {
+          if (!g.online) return { id: g.id, cap: 0, derated: false, reason: 'FAULT' };
+          var cap = Math.min(25, maxGrpMw); // PCS rating 25MW per group
+          var derated = false, reason = '';
+          if (state.safeDerate) {
+            if (g.temp > 42) {
+              var tFac = Math.max(0.20, 1 - (g.temp - 42) * 0.14);
+              cap *= tFac; derated = true; reason = '과온(' + g.temp + '°C)';
+            }
+            if (isDisch && g.soc < 15) {
+              cap *= 0.15; derated = true; reason = (reason ? reason + '+' : '') + '저SOC';
+            } else if (!isDisch && g.soc > 90) {
+              cap *= 0.15; derated = true; reason = (reason ? reason + '+' : '') + '고SOC';
+            }
+          }
+          return { id: g.id, cap: cap, derated: derated, reason: reason };
+        });
+
+        var onlineCnt = state.groups.filter(function (g) { return g.online; }).length;
+        var weights = state.groups.map(function (g, i) {
+          if (!g.online || caps[i].cap <= 0.1) return 0;
+          if (state.algo === 'equal') return 1;
+          if (state.algo === 'soc') return isDisch ? Math.max(5, g.soc - 10) : Math.max(5, 95 - g.soc);
+          if (state.algo === 'soh_temp') {
+            var tW = Math.max(0.2, 1 - Math.max(0, g.temp - 25) * 0.03);
+            var sW = isDisch ? Math.max(5, g.soc - 10) : Math.max(5, 95 - g.soc);
+            return sW * tW * (g.soh / 100);
+          }
+          // Priority Unit Commitment: use minimum units at low load
+          return isDisch ? g.soc : (100 - g.soc);
+        });
+
+        var alloc = [0, 0, 0, 0];
+        if (state.algo === 'uc' || (state.ucOpt && pReq <= 38)) {
+          // Sort online indices by weight desc, fill up to 22MW per unit
+          var order = [0, 1, 2, 3].sort(function (a, b) { return weights[b] - weights[a]; });
+          var rem = pReq;
+          order.forEach(function (idx) {
+            if (rem > 0.01 && caps[idx].cap > 0.1) {
+              var take = Math.min(rem, caps[idx].cap);
+              alloc[idx] = take;
+              rem -= take;
+            }
+          });
+        } else {
+          // If N-1 redistribution OFF and some group offline, each online group only takes its nominal 1/4 share
+          var targetSum = (!state.n1Redist && onlineCnt < 4) ? (pReq * (onlineCnt / 4)) : pReq;
+          var rem2 = targetSum;
+          for (var iter = 0; iter < 4 && rem2 > 0.05; iter++) {
+            var sumW = 0;
+            for (var j = 0; j < 4; j++) {
+              if (alloc[j] < caps[j].cap - 0.05) sumW += weights[j];
+            }
+            if (sumW <= 1e-6) break;
+            var used = 0;
+            for (var k = 0; k < 4; k++) {
+              if (alloc[k] < caps[k].cap - 0.05) {
+                var add = Math.min(caps[k].cap - alloc[k], rem2 * (weights[k] / sumW));
+                alloc[k] += add;
+                used += add;
+              }
+            }
+            rem2 -= used;
+          }
+        }
+
+        var signedAlloc = alloc.map(function (v) { return isDisch ? v : -v; });
+        var totActual = signedAlloc.reduce(function (a, b) { return a + b; }, 0);
+        var derateLoss = Math.max(0, pReq - Math.abs(totActual));
+        var trackPct = pReq > 0.1 ? Math.min(100, (Math.abs(totActual) / pReq) * 100) : 100;
+        var maxCr = Math.max.apply(null, alloc.map(function (v) { return v / 50; })); // 50 MWh per group
+
+        var socs = state.groups.map(function (g) { return g.soc; });
+        var dSoc = Math.max.apply(null, socs) - Math.min.apply(null, socs);
+
+        return {
+          caps: caps, alloc: signedAlloc, totActual: totActual, derateLoss: derateLoss,
+          trackPct: trackPct, maxCr: maxCr, onlineCnt: onlineCnt, dSoc: dSoc
+        };
+      }
+
+      /* ---------------------------------------------------------------
+       * 6. TAB 2 PCS 카드 렌더링 & 전체 UI 동기화
+       * --------------------------------------------------------------- */
+      function renderPcsCards(disp) {
+        var wrap = $('t2PcsCards');
+        if (!wrap) return;
+        wrap.innerHTML = state.groups.map(function (g, i) {
+          var cap = disp.caps[i];
+          var mw = disp.alloc[i];
+          var cls = 'pcs-card' + (!g.online ? ' fault' : (cap.derated ? ' derate' : ''));
+          return '<div class="' + cls + '">' +
+            '<div class="pcs-head"><span>🔋 Group #' + g.id + ' <span class="mono" style="color:var(--cyan);">(' + (mw >= 0 ? '+' : '') + mw.toFixed(1) + 'MW)</span></span>' +
+            '<button type="button" class="pcs-toggle ' + (g.online ? '' : 'off') + '" data-g-tog="' + i + '">' + (g.online ? 'ONLINE' : 'FAULT') + '</button></div>' +
+            '<div class="ctrl-head"><span>SOC (10~95%)</span><strong class="mono">' + g.soc + '%</strong></div>' +
+            '<input type="range" min="10" max="95" step="1" value="' + g.soc + '" data-g-soc="' + i + '" />' +
+            '<div class="ctrl-head"><span>셀 온도 (20~50°C)</span><strong class="mono" style="color:' + (g.temp > 42 ? 'var(--rose)' : 'var(--amber)') + ';">' + g.temp + '°C</strong></div>' +
+            '<input type="range" min="20" max="50" step="1" value="' + g.temp + '" data-g-tmp="' + i + '" />' +
+            '</div>';
+        }).join('');
+
+        wrap.querySelectorAll('[data-g-tog]').forEach(function (b) {
+          b.addEventListener('click', function () {
+            var idx = Number(b.dataset.gTog);
+            state.groups[idx].online = !state.groups[idx].online;
+            renderActiveTab();
+            pushLog('DISP', 'PCS-#' + (idx + 1), '상태=' + (state.groups[idx].online ? 'ONLINE' : 'FAULT'), state.groups[idx].online ? '복구' : 'N-1 트립', state.groups[idx].online ? 'PASS' : 'CRIT');
+          });
+        });
+        wrap.querySelectorAll('[data-g-soc]').forEach(function (sl) {
+          sl.addEventListener('input', function () {
+            state.groups[Number(sl.dataset.gSoc)].soc = Number(this.value);
+            renderActiveTab();
+          });
+        });
+        wrap.querySelectorAll('[data-g-tmp]').forEach(function (sl) {
+          sl.addEventListener('input', function () {
+            state.groups[Number(sl.dataset.gTmp)].temp = Number(this.value);
+            renderActiveTab();
+          });
+        });
+      }
+
+      function updateAllUI() {
+        var s1 = simulateStepResponse();
+        var d2 = calcDispatch();
+
+        // Tab 1 Readouts
+        var qLbls = { voltvar: 'Volt-VAR', fixedq: 'Fixed Q', fixedpf: 'Fixed PF' };
+        $('t1ValPref').textContent = (state.pRef >= 0 ? '+' : '') + state.pRef + ' MW';
+        $('t1ValQmode').textContent = qLbls[state.qMode];
+        $('t1ValLat').textContent = state.latMs + ' ms';
+        $('t1ValRamp').textContent = state.rampLimit + ' MW/s';
+        $('t1ValKp').textContent = state.kp.toFixed(2);
+        $('t1ValKi').textContent = state.ki.toFixed(2);
+        $('t1ValKd').textContent = state.kd.toFixed(2);
+
+        // Latency Breakdown
+        var lMeter = Math.round(state.latMs * 0.24);
+        var lNet   = Math.round(state.latMs * 0.26);
+        var lScan  = Math.round(state.latMs * 0.25);
+        var lPcs   = Math.max(5, state.latMs - lMeter - lNet - lScan);
+        $('t1LatBreak').textContent = '📊 루프 지연 분해 (' + state.latMs + 'ms): POI 미터 ' + lMeter + 'ms + 네트워크 ' + lNet + 'ms + PPC 스캔 ' + lScan + 'ms + PCS 내부 ' + lPcs + 'ms';
+        $('t1PmTag').textContent = '위상여유(PM): ' + s1.pmDeg + '° (' + (s1.unstable ? '🚨 불안정/헌팅!' : (s1.pmDeg < 45 ? '⚠️ 주의' : '안정')) + ')';
+        $('t1PmTag').style.color = s1.unstable ? 'var(--rose)' : (s1.pmDeg < 45 ? 'var(--amber)' : 'var(--emerald)');
+
+        // Tab 1 KPIs
+        $('t1KpiRise').textContent = s1.riseMs + ' ms';
+        $('t1KpiRise').style.color = s1.t90TotalMs <= 200 ? 'var(--cyan)' : 'var(--amber)';
+        $('t1KpiSettle').textContent = s1.settleMs + ' ms';
+        $('t1KpiOver').textContent = s1.overshoot.toFixed(1) + ' %';
+        $('t1KpiOver').style.color = s1.overshoot <= 10 ? 'var(--emerald)' : (s1.overshoot <= 20 ? 'var(--amber)' : 'var(--rose)');
+        $('t1KpiPm').textContent = s1.pmDeg + '° (' + (s1.unstable ? '🚨 위험' : '안정') + ')';
+        $('t1KpiPm').style.color = s1.unstable ? 'var(--rose)' : (s1.pmDeg < 45 ? 'var(--amber)' : 'var(--emerald)');
+        $('t1KpiSse').textContent = s1.ssePct.toFixed(1) + ' %';
+        $('t1KpiVerdict').textContent = s1.gridPass ? '✅ PASS (FFR 적합)' : (s1.unstable ? '🚨 FAIL (헌팅/발진)' : '⚠️ 응답 지연');
+        $('t1KpiVerdict').style.color = s1.gridPass ? 'var(--emerald)' : (s1.unstable ? 'var(--rose)' : 'var(--amber)');
+
+        var wBox = $('t1WarnBox');
+        if (s1.unstable) {
+          wBox.innerHTML = '🚨 [폐루프 불안정 경보] 위상여유(' + s1.pmDeg + '°) 부족 또는 고지연(' + state.latMs + 'ms)으로 출력 헌팅(Hunting) 위험이 높습니다! Kp/Ki 감쇠 및 지연 단축이 필요합니다.';
+          wBox.className = 'warn-alert show crit';
+        } else {
+          wBox.className = 'warn-alert';
+        }
+
+        var t1Cls = s1.gridPass ? 'badge-ok' : (s1.unstable ? 'badge-err' : 'badge-warn');
+        $('t1TopBadge').textContent = (s1.gridPass ? '✅ Grid Code PASS · ' : '🚨 주의/부적합 · ') + 'Rise ' + s1.riseMs + 'ms · OS ' + s1.overshoot + '%';
+        $('t1TopBadge').className = 'badge mono ' + t1Cls;
+        $('t1ArchTag').textContent = '지연 ' + state.latMs + 'ms · PM ' + s1.pmDeg + '°';
+        $('t1ArchTag').className = 'badge mono ' + t1Cls;
+        $('t1OscTag').textContent = 'T90 ' + s1.t90TotalMs + 'ms';
+
+        // Tab 2 Readouts & KPIs
+        var algLbls = { equal: 'Equal Share', soc: 'SOC-Weighted', soh_temp: 'SOH·Temp', uc: 'Unit Commit' };
+        $('t2ValPtot').textContent = (state.pTotal >= 0 ? '+' : '') + state.pTotal + ' MW (' + (state.pTotal >= 0 ? '방전' : '충전') + ')';
+        $('t2ValAlgo').textContent = algLbls[state.algo];
+        $('t2ValCrate').textContent = state.cRateLim.toFixed(1) + 'C (' + Math.round(50 * state.cRateLim) + 'MW/그룹)';
+
+        $('t2KpiOut').textContent = (state.pTotal >= 0 ? '+' : '') + state.pTotal.toFixed(1) + ' / ' + (d2.totActual >= 0 ? '+' : '') + d2.totActual.toFixed(1) + ' MW';
+        $('t2KpiDsoc').textContent = d2.dSoc.toFixed(1) + ' %';
+        $('t2KpiCr').textContent = d2.maxCr.toFixed(2) + ' C';
+        $('t2KpiCr').style.color = d2.maxCr <= state.cRateLim + 0.01 ? 'var(--emerald)' : 'var(--rose)';
+        $('t2KpiDer').textContent = d2.derateLoss.toFixed(1) + ' MW';
+        $('t2KpiDer').style.color = d2.derateLoss > 0.5 ? 'var(--amber)' : 'var(--emerald)';
+        $('t2KpiOn').textContent = d2.onlineCnt + ' / 4 대';
+        $('t2KpiOn').style.color = d2.onlineCnt === 4 ? 'var(--emerald)' : 'var(--rose)';
+        $('t2KpiTrack').textContent = d2.trackPct.toFixed(1) + ' %';
+        $('t2KpiTrack').style.color = d2.trackPct >= 98 ? 'var(--emerald)' : (d2.trackPct >= 80 ? 'var(--amber)' : 'var(--rose)');
+
+        var t2Cls = d2.trackPct >= 98 ? 'badge-ok' : (d2.trackPct >= 80 ? 'badge-warn' : 'badge-err');
+        $('t2TopBadge').textContent = (t2Cls === 'badge-ok' ? '✅ ' : '⚠️ ') + '추종률 ' + d2.trackPct.toFixed(1) + '% · ' + d2.onlineCnt + '/4 가동 · ΔSOC ' + d2.dSoc.toFixed(0) + '%';
+        $('t2TopBadge').className = 'badge mono ' + t2Cls;
+        $('t2AllocTag').textContent = algLbls[state.algo] + ' 활성';
+
+        // Global Header Sync
+        $('hdrLoopChip').textContent = '🎛️ 지연 ' + state.latMs + 'ms · PM ' + s1.pmDeg + '° (' + (s1.unstable ? '🚨 발진' : '안정') + ')';
+        $('hdrLoopChip').className = 'pill-chip mono ' + (s1.unstable ? 'rose' : '');
+        $('hdrDispChip').textContent = '⚖️ 분배: ' + Math.abs(d2.totActual).toFixed(1) + ' / ' + Math.abs(state.pTotal).toFixed(1) + ' MW';
+        var safeOk = !s1.unstable && state.watchdogOn && state.safeDerate;
+        $('hdrSafeChip').textContent = '🛡️ 병행 안전: ' + (safeOk ? '정상' : '🚨 경보!');
+        $('hdrSafeChip').className = 'pill-chip mono ' + (safeOk ? 'amber' : 'rose');
+
+        renderPcsCards(d2);
+      }
+
+      /* ---------------------------------------------------------------
+       * 7. TAB 1 CANVASES (60fps): Closed-Loop Block Diagram & Step Response
+       * --------------------------------------------------------------- */
+      function renderClosedLoopArch() {
+        var s1 = simulateStepResponse();
+        var p = prepareCanvas($('ppcClosedLoopArchCanvas'), 350);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+
+        var yTop = h * 0.36, yBot = h * 0.74;
+        var padL = 22, bw = w - 44;
+
+        var topBlocks = [
+          { x: padL + bw * 0.12, l: 'PID / Droop', s: 'Kp=' + state.kp.toFixed(1), c: '#38bdf8' },
+          { x: padL + bw * 0.38, l: 'Rate Limiter', s: state.rampLimit + 'MW/s', c: '#a78bfa' },
+          { x: padL + bw * 0.64, l: 'Dispatch', s: '4-PCS 분배', c: '#fbbf24' },
+          { x: padL + bw * 0.89, l: 'PCS → POI', s: '계통 연계점', c: '#34d399' }
+        ];
+        var botBlocks = [
+          { x: padL + bw * 0.72, l: 'POI Meter', s: '0.2S 계측', c: '#38bdf8' },
+          { x: padL + bw * 0.32, l: 'Filter / DB', s: state.filterOn ? 'LPF ON' : 'LPF OFF', c: '#a78bfa' }
+        ];
+
+        // Forward Loop Wire & Feedback Loop Wire
+        ctx.strokeStyle = '#334155'; ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(topBlocks[0].x, yTop); ctx.lineTo(topBlocks[3].x, yTop);
+        ctx.lineTo(topBlocks[3].x, yBot); ctx.lineTo(topBlocks[0].x, yBot);
+        ctx.lineTo(topBlocks[0].x, yTop);
+        ctx.stroke();
+
+        // Animated Signal Packets (speed inversely proportional to latency)
+        var spd = 65 / Math.max(20, state.latMs);
+        for (var i = 0; i < 6; i++) {
+          var u = (state.simTime * spd * 0.45 + i / 6) % 1;
+          var px, py;
+          if (u < 0.45) {
+            px = topBlocks[0].x + (u / 0.45) * (topBlocks[3].x - topBlocks[0].x);
+            py = yTop;
+          } else if (u < 0.55) {
+            px = topBlocks[3].x;
+            py = yTop + ((u - 0.45) / 0.10) * (yBot - yTop);
+          } else if (u < 0.92) {
+            px = topBlocks[3].x - ((u - 0.55) / 0.37) * (topBlocks[3].x - topBlocks[0].x);
+            py = yBot;
+          } else {
+            px = topBlocks[0].x;
+            py = yBot - ((u - 0.92) / 0.08) * (yBot - yTop);
+          }
+          ctx.fillStyle = s1.unstable ? '#fb7185' : '#fde047';
+          ctx.beginPath(); ctx.arc(px, py, 4.5, 0, Math.PI * 2); ctx.fill();
+        }
+
+        // Draw Blocks
+        var nw = Math.min(92, bw * 0.22), nh = 44;
+        topBlocks.concat(botBlocks).forEach(function (bl) {
+          var y = topBlocks.indexOf(bl) !== -1 ? yTop : yBot;
+          ctx.fillStyle = '#0f172a'; ctx.strokeStyle = bl.c; ctx.lineWidth = 2;
+          ctx.fillRect(bl.x - nw / 2, y - nh / 2, nw, nh); ctx.strokeRect(bl.x - nw / 2, y - nh / 2, nw, nh);
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 8px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(bl.l, bl.x, y - 3);
+          ctx.fillStyle = '#94a3b8'; ctx.font = '800 7px ui-monospace, monospace';
+          ctx.fillText(bl.s, bl.x, y + 11);
+        });
+
+        // Flashing Warning Banner if Phase Margin < 30° or Latency > 200ms
+        if (s1.pmDeg < 30 || state.latMs > 200) {
+          var pulse = 0.65 + 0.35 * Math.sin(state.simTime * 10);
+          ctx.fillStyle = 'rgba(244, 63, 94, ' + pulse.toFixed(2) + ')';
+          ctx.fillRect(16, 10, w - 32, 24);
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 8.8px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText('🚨 위상여유 부족(' + s1.pmDeg + '°) / 고지연(' + state.latMs + 'ms) — 헌팅·발진 경보!', w / 2, 26);
+        } else {
+          ctx.fillStyle = '#6ee7b7'; ctx.font = '800 8.2px sans-serif'; ctx.textAlign = 'left';
+          ctx.fillText('✅ 폐루프 정상 운전 | Anti-Windup: ' + (state.antiWindup ? 'ON' : 'OFF') + ' | Watchdog: ' + (state.watchdogOn ? 'ON' : 'OFF'), 18, 22);
+        }
+      }
+
+      function renderStepResponse(dt) {
+        var s1 = simulateStepResponse();
+        if (dt > 0) state.stepAnimT = Math.min(2.0, state.stepAnimT + dt * 1.4);
+
+        var p = prepareCanvas($('ppcStepResponseCanvas'), 350);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var pad = { l: 48, r: 16, t: 30, b: 34 };
+        var pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+
+        var absTgt = Math.abs(s1.target);
+        var minY = s1.target >= 0 ? -15 : -absTgt * 1.4;
+        var maxY = s1.target >= 0 ? absTgt * 1.4 : 15;
+        var xOfT = function (t) { return pad.l + (t / 2.0) * pw; };
+        var yOfP = function (v) { return pad.t + (1 - (v - minY) / Math.max(10, maxY - minY)) * ph; };
+
+        // Grid Code 90% Target Band (t = 0.10 + 0.20 = 0.30s)
+        var x90 = xOfT(0.30);
+        ctx.fillStyle = 'rgba(52, 211, 153, 0.12)';
+        ctx.fillRect(x90, yOfP(s1.target * 1.05), (w - pad.r) - x90, Math.abs(yOfP(s1.target * 0.90) - yOfP(s1.target * 1.05)));
+
+        // Zero Line
+        ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.moveTo(pad.l, yOfP(0)); ctx.lineTo(w - pad.r, yOfP(0)); ctx.stroke();
+
+        // Reference P_ref (Amber Dashed)
+        ctx.save(); ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.8; ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        for (var i = 0; i < s1.traceRef.length; i += 2) {
+          var t = i * 0.005;
+          if (i === 0) ctx.moveTo(xOfT(t), yOfP(s1.traceRef[i])); else ctx.lineTo(xOfT(t), yOfP(s1.traceRef[i]));
+        }
+        ctx.stroke(); ctx.restore();
+
+        // Actual P_poi (Cyan / Rose) animated up to stepAnimT
+        var maxIdx = Math.min(s1.tracePoi.length - 1, Math.floor(state.stepAnimT / 0.005));
+        ctx.strokeStyle = s1.unstable ? '#fb7185' : '#38bdf8';
+        ctx.lineWidth = 2.8; ctx.beginPath();
+        for (var j = 0; j <= maxIdx; j++) {
+          var t2 = j * 0.005;
+          if (j === 0) ctx.moveTo(xOfT(t2), yOfP(s1.tracePoi[j])); else ctx.lineTo(xOfT(t2), yOfP(s1.tracePoi[j]));
+        }
+        ctx.stroke();
+
+        [0, 0.5, 1.0, 1.5, 2.0].forEach(function (t) {
+          ctx.fillStyle = '#94a3b8'; ctx.font = '800 8px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText(t.toFixed(1) + 's', xOfT(t), h - 9);
+        });
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 8px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('주황점선: 목표 P_ref | 파랑/빨강실선: 실측 P_poi | 초록음영: Grid Code 90% 포락선', pad.l, 16);
+      }
+
+      /* ---------------------------------------------------------------
+       * 8. TAB 2 CANVASES (60fps): Dispatch Allocator & 240-min SOC
+       * --------------------------------------------------------------- */
+      function renderDispatchAllocator() {
+        var d2 = calcDispatch();
+        var p = prepareCanvas($('dispatchAllocatorCanvas'), 350);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+
+        // Top PPC Master Box
+        var px = w * 0.50, py = 38;
+        ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.4;
+        ctx.fillRect(px - 96, py - 20, 192, 40); ctx.strokeRect(px - 96, py - 20, 192, 40);
+        ctx.fillStyle = '#ffffff'; ctx.font = '900 9px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('PPC Master (' + (state.pTotal >= 0 ? '+' : '') + state.pTotal + ' MW)', px, py - 2);
+        ctx.fillStyle = '#7dd3fc'; ctx.font = '800 7.5px ui-monospace, monospace';
+        ctx.fillText('실제 총출력: ' + (d2.totActual >= 0 ? '+' : '') + d2.totActual.toFixed(1) + ' MW', px, py + 12);
+
+        // 4 PCS + Battery Groups at Bottom
+        var yGrp = h * 0.62, gw = Math.min(110, (w - 50) / 4), gh = 114;
+        for (var i = 0; i < 4; i++) {
+          var g = state.groups[i];
+          var mw = d2.alloc[i];
+          var cap = d2.caps[i];
+          var gx = (w / 4) * (i + 0.5);
+
+          // Power Flow Wire PPC -> Group
+          ctx.save();
+          ctx.strokeStyle = !g.online ? '#fb7185' : (Math.abs(mw) > 0.2 ? '#34d399' : '#475569');
+          ctx.lineWidth = Math.max(1.8, Math.abs(mw) * 0.16);
+          if (!g.online) ctx.setLineDash([4, 4]);
+          ctx.beginPath(); ctx.moveTo(px, py + 20); ctx.lineTo(gx, yGrp - gh / 2); ctx.stroke();
+          ctx.restore();
+
+          // Animated Power Flow Dot
+          if (g.online && Math.abs(mw) > 0.5) {
+            var u = (state.simTime * (0.4 + Math.abs(mw) * 0.03) + i * 0.22) % 1;
+            var dirU = mw >= 0 ? u : (1 - u);
+            ctx.fillStyle = mw >= 0 ? '#fde047' : '#38bdf8';
+            ctx.beginPath();
+            ctx.arc(px + (gx - px) * dirU, (py + 20) + (yGrp - gh / 2 - py - 20) * dirU, 4.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Group Container Box
+          var bCol = !g.online ? '#fb7185' : (cap.derated ? '#fbbf24' : '#38bdf8');
+          ctx.fillStyle = '#0f172a'; ctx.strokeStyle = bCol; ctx.lineWidth = 2;
+          ctx.fillRect(gx - gw / 2, yGrp - gh / 2, gw, gh); ctx.strokeRect(gx - gw / 2, yGrp - gh / 2, gw, gh);
+
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 8.2px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText('PCS/Bat #' + g.id, gx, yGrp - gh / 2 + 16);
+
+          // MW Output Value
+          ctx.fillStyle = !g.online ? '#fda4af' : '#6ee7b7'; ctx.font = '900 10.5px ui-monospace, monospace';
+          ctx.fillText(!g.online ? 'FAULT' : ((mw >= 0 ? '+' : '') + mw.toFixed(1) + 'MW'), gx, yGrp - gh / 2 + 34);
+
+          // SOC Fill Gauge Bar
+          var barX = gx - gw * 0.36, barW = gw * 0.72, barY = yGrp - 6, barH = 14;
+          ctx.fillStyle = '#1e293b'; ctx.fillRect(barX, barY, barW, barH);
+          ctx.fillStyle = g.soc < 15 ? '#fb7185' : '#34d399';
+          ctx.fillRect(barX, barY, barW * (g.soc / 100), barH);
+          ctx.fillStyle = '#ffffff'; ctx.font = '800 7.2px ui-monospace, monospace';
+          ctx.fillText('SOC ' + g.soc + '%', gx, barY + 10);
+
+          // Thermal Badge
+          ctx.fillStyle = g.temp > 42 ? '#fda4af' : '#cbd5e1'; ctx.font = '800 7.5px ui-monospace, monospace';
+          ctx.fillText('🌡️ ' + g.temp + '°C' + (cap.derated ? ' (제한)' : ''), gx, yGrp + 28);
+          ctx.fillStyle = '#94a3b8'; ctx.font = '800 7px ui-monospace, monospace';
+          ctx.fillText((Math.abs(mw) / 50).toFixed(2) + 'C', gx, yGrp + 43);
+        }
+      }
+
+      function renderSocTrajectory() {
+        var p = prepareCanvas($('socTrajectoryCanvas'), 350);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var pad = { l: 44, r: 16, t: 30, b: 34 };
+        var pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+
+        // Simulate 240 minutes (24 steps of 10 min) of discharge/charge under current algorithm
+        var steps = 24;
+        var curSocs = state.groups.map(function (g) { return [g.soc]; });
+        var eqSocs  = state.groups.map(function (g) { return [g.soc]; });
+
+        var isDisch = state.pTotal >= 0;
+        var pReq = Math.abs(state.pTotal);
+        var dtHr = 10 / 60; // 10 min in hours
+
+        for (var s = 1; s <= steps; s++) {
+          var prevCur = curSocs.map(function (arr) { return arr[s - 1]; });
+          var prevEq  = eqSocs.map(function (arr) { return arr[s - 1]; });
+
+          // Current algorithm weights
+          var wCur = prevCur.map(function (sc, i) {
+            if (!state.groups[i].online) return 0;
+            if (isDisch && sc <= 10) return 0;
+            if (!isDisch && sc >= 95) return 0;
+            if (state.algo === 'equal') return 1;
+            return isDisch ? Math.max(2, sc - 10) : Math.max(2, 95 - sc);
+          });
+          var sumW = wCur.reduce(function (a, b) { return a + b; }, 0) || 1;
+
+          for (var g = 0; g < 4; g++) {
+            var pCur = Math.min(25, pReq * (wCur[g] / sumW));
+            var dSocCur = (pCur * dtHr / 50) * 100 * (isDisch ? -1 : 1);
+            curSocs[g].push(Math.max(8, Math.min(96, prevCur[g] + dSocCur)));
+
+            var pEq = state.groups[g].online ? Math.min(25, pReq / 4) : 0;
+            var dSocEq = (pEq * dtHr / 50) * 100 * (isDisch ? -1 : 1);
+            eqSocs[g].push(Math.max(8, Math.min(96, prevEq[g] + dSocEq)));
+          }
+        }
+
+        var xOfS = function (st) { return pad.l + (st / steps) * pw; };
+        var yOf  = function (sc) { return pad.t + (1 - sc / 100) * ph; };
+
+        // 15% Safety Cut-off Line
+        var y15 = yOf(15);
+        ctx.save(); ctx.strokeStyle = '#fb7185'; ctx.lineWidth = 1.4; ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(pad.l, y15); ctx.lineTo(w - pad.r, y15); ctx.stroke(); ctx.restore();
+        ctx.fillStyle = '#fda4af'; ctx.font = '800 7.5px ui-monospace, monospace'; ctx.textAlign = 'right';
+        ctx.fillText('15% 안전 컷오프', w - pad.r - 4, y15 - 3);
+
+        var cols = ['#38bdf8', '#34d399', '#fbbf24', '#a78bfa'];
+        // Equal Share Lowest Group Dashed Reference
+        ctx.save(); ctx.strokeStyle = 'rgba(251, 113, 133, 0.55)'; ctx.lineWidth = 1.6; ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        eqSocs[3].forEach(function (sc, idx) { if (idx === 0) ctx.moveTo(xOfS(idx), yOf(sc)); else ctx.lineTo(xOfS(idx), yOf(sc)); });
+        ctx.stroke(); ctx.restore();
+
+        // 4 Active Algorithm Trajectories
+        curSocs.forEach(function (arr, gi) {
+          ctx.strokeStyle = cols[gi]; ctx.lineWidth = 2.4; ctx.beginPath();
+          arr.forEach(function (sc, idx) { if (idx === 0) ctx.moveTo(xOfS(idx), yOf(sc)); else ctx.lineTo(xOfS(idx), yOf(sc)); });
+          ctx.stroke();
+        });
+
+        [0, 60, 120, 180, 240].forEach(function (min) {
+          ctx.fillStyle = '#94a3b8'; ctx.font = '800 8px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText(min + '분', pad.l + (min / 240) * pw, h - 9);
+        });
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.8px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('실선: 4그룹 SOC 수렴 추이 | 빨강점선: 균등분배 #4 조기 컷오프', pad.l, 16);
+      }
+
+      /* ---------------------------------------------------------------
+       * 9. TAB 3: 실전 드릴 & 60fps 4-Arc 텔레메트리
+       * --------------------------------------------------------------- */
+      function renderDrills() {
+        $('t3DrillTabs').innerHTML = DRILLS.map(function (d, i) {
+          var st = state.drillStatus[i];
+          var cls = 'drill-tab' + (i === state.drillIdx ? ' active' : '') + (st === 'inj' ? ' state-inj' : (st === 'capa' ? ' state-capa' : ''));
+          return '<button type="button" class="' + cls + '" data-di="' + i + '"><span class="drill-num">' + d.tag + '</span><span class="drill-name">' + d.title + '</span></button>';
+        }).join('');
+
+        $('t3DrillTabs').querySelectorAll('button').forEach(function (b) {
+          b.addEventListener('click', function () { state.drillIdx = Number(b.dataset.di); renderDrills(); });
+        });
+
+        var cur = DRILLS[state.drillIdx];
+        var st = state.drillStatus[state.drillIdx];
+        $('t3DrillQuote').textContent = cur.quote;
+
+        var fb = $('t3DrillFb');
+        if (st === 'inj') { fb.textContent = cur.injFb; fb.className = 'drill-fb inj'; }
+        else if (st === 'capa') { fb.textContent = cur.capaFb; fb.className = 'drill-fb capa'; }
+        else { fb.textContent = '💡 [🚨 장애 시나리오 투입]을 클릭하면 실제 PPC 파라미터가 연동되며, [🛡️ CAPA 대응 적용]으로 복구할 수 있습니다.'; fb.className = 'drill-fb'; }
+      }
+
+      function renderOt3DrillArcs(dt) {
+        var s1 = simulateStepResponse();
+        var d2 = calcDispatch();
+        var tgtStab = Math.max(15, Math.min(99, Math.round(s1.pmDeg * 1.45)));
+        var tgtBal  = Math.max(20, Math.min(99, Math.round(d2.trackPct - (state.algo === 'equal' ? 12 : 0))));
+        var tgtSpd  = Math.max(15, Math.min(99, s1.gridPass ? 96 : Math.round(85 - Math.max(0, s1.t90TotalMs - 150) * 0.15)));
+        var tgtSafe = Math.max(15, Math.min(99, (state.watchdogOn ? 40 : 10) + (state.antiWindup ? 28 : 5) + (state.safeDerate ? 30 : 5)));
+
+        if (dt > 0) {
+          var k = Math.min(1, dt * 6);
+          state.visArcs.stab += (tgtStab - state.visArcs.stab) * k;
+          state.visArcs.bal  += (tgtBal  - state.visArcs.bal)  * k;
+          state.visArcs.spd  += (tgtSpd  - state.visArcs.spd)  * k;
+          state.visArcs.safe += (tgtSafe - state.visArcs.safe) * k;
+        }
+
+        var p = prepareCanvas($('ot3DrillTelemetryCanvas'), 290);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var gauges = [
+          { lbl: '제어 안정도',     v: state.visArcs.stab, col: '#38bdf8', x: w * 0.25, y: h * 0.30 },
+          { lbl: '분배 균형도',     v: state.visArcs.bal,  col: '#a78bfa', x: w * 0.75, y: h * 0.30 },
+          { lbl: '응답속도 준수율', v: state.visArcs.spd,  col: '#fbbf24', x: w * 0.25, y: h * 0.76 },
+          { lbl: '병행 안전 지수',  v: state.visArcs.safe, col: '#34d399', x: w * 0.75, y: h * 0.76 }
+        ];
+        var R = Math.min(w * 0.14, h * 0.18);
+
+        gauges.forEach(function (g) {
+          ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 10;
+          ctx.beginPath(); ctx.arc(g.x, g.y, R, Math.PI * 0.75, Math.PI * 2.25); ctx.stroke();
+          ctx.strokeStyle = g.v < 65 ? '#fb7185' : g.col; ctx.lineWidth = 10;
+          ctx.beginPath(); ctx.arc(g.x, g.y, R, Math.PI * 0.75, Math.PI * 0.75 + (g.v / 100) * Math.PI * 1.5); ctx.stroke();
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 13.5px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText(Math.round(g.v) + '%', g.x, g.y + 5);
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '800 8.8px sans-serif';
+          ctx.fillText(g.lbl, g.x, g.y + R + 16);
+        });
+      }
+
+      /* ---------------------------------------------------------------
+       * 10. TAB 4: 체크리스트 & 5문제 퀴즈 + CSV 내보내기
+       * --------------------------------------------------------------- */
+      function renderChecklist() {
+        $('t4ChkGrid').innerHTML = CHK_ITEMS.map(function (t, i) {
+          var on = state.chk[i];
+          return '<label class="chk-item ' + (on ? 'done' : '') + '"><input type="checkbox" data-chk="' + i + '"' + (on ? ' checked' : '') + ' /><span>' + t + '</span></label>';
+        }).join('');
+        $('t4ChkGrid').querySelectorAll('input').forEach(function (cb) {
+          cb.addEventListener('change', function () {
+            state.chk[Number(cb.dataset.chk)] = cb.checked;
+            saveChecklist(state.chk);
+            renderChecklist();
+          });
+        });
+        var done = state.chk.filter(Boolean).length;
+        var pct = Math.round((done / CHK_ITEMS.length) * 100);
+        $('t4ChkBadge').textContent = '완료: ' + done + ' / ' + CHK_ITEMS.length + ' (' + pct + '%)';
+        $('t4ChkBar').style.width = pct + '%';
+      }
+
+      function renderQuiz() {
+        $('t4QuizGrid').innerHTML = QUIZ_DATA.map(function (item, qi) {
+          var picked = state.quiz[qi];
+          var done = picked !== null;
+          var isOk = picked === item.ans;
+          var opts = item.opts.map(function (txt, oi) {
+            var cls = 'quiz-opt';
+            if (done) {
+              if (oi === item.ans) cls += ' correct';
+              else if (oi === picked) cls += ' wrong';
+            }
+            return '<button type="button" class="' + cls + '" data-q="' + qi + '" data-o="' + oi + '"' + (done ? ' disabled' : '') + '>' + txt + '</button>';
+          }).join('');
+          return '<div class="quiz-card ' + (qi === 4 ? 'span-2' : '') + '"><div class="quiz-q">' + item.q + '</div><div class="quiz-opts">' + opts + '</div><div class="quiz-fb ' + (done ? (isOk ? 'show ok' : 'show no') : '') + '">' + (done ? (isOk ? item.ok : item.no) : '') + '</div></div>';
+        }).join('');
+
+        $('t4QuizGrid').querySelectorAll('.quiz-opt').forEach(function (b) {
+          b.addEventListener('click', function () {
+            var qi = Number(b.dataset.q), oi = Number(b.dataset.o);
+            if (state.quiz[qi] !== null) return;
+            state.quiz[qi] = oi;
+            pushLog('DRILL', 'QUIZ-Q' + (qi + 1), '선택 #' + (oi + 1), oi === QUIZ_DATA[qi].ans ? '정답' : '오답', oi === QUIZ_DATA[qi].ans ? 'PASS' : 'WARN');
+            renderQuiz();
+          });
+        });
+
+        var doneCnt = state.quiz.filter(function (v) { return v !== null; }).length;
+        var score = state.quiz.reduce(function (a, v, i) { return a + (v === QUIZ_DATA[i].ans ? 1 : 0); }, 0);
+        $('t4QuizScore').textContent = doneCnt < 5
+          ? '📝 5문제를 모두 풀어 보세요! (' + doneCnt + ' / 5 완료 · 현재 ' + score + '점)'
+          : (score === 5 ? '🏆 5 / 5점 만점! [S등급] PPC 폐루프 제어 · 출력 분배 마스터! 🎉' : '🥇 최종 점수: ' + score + ' / 5점! 해설을 보며 복습해 보세요.');
+      }
+
+      function exportCsv() {
+        try {
+          var esc = function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; };
+          var rows = [['Timestamp (1ms)', 'Event Type', 'Parameter Snapshot', 'Action / Result']];
+          state.logs.forEach(function (r) { rows.push([r.ts, r.evt, r.snap, r.res]); });
+          var csv = '\uFEFF' + rows.map(function (r) { return r.map(esc).join(','); }).join('\r\n');
+          var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement('a');
+          a.href = url; a.download = 'ot_comm_03_ppc_dispatch_latency_log.csv';
+          document.body.appendChild(a); a.click(); document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast('📥 PPC 제어·분배 감사 로그 CSV 파일(ot_comm_03_ppc_dispatch_latency_log.csv)을 다운로드했습니다.');
+          pushLog('LOOP', 'CSV-EXPORT', '1ms 감사 로그 내보내기', '완료', 'PASS');
+        } catch (err) {
+          console.error('CSV Export Error:', err);
+        }
+      }
+
+      /* ---------------------------------------------------------------
+       * 11. 입력 동기화, 활성 탭 리드로우, ResizeObserver & 60fps 루프
+       * --------------------------------------------------------------- */
+      function syncInputsFromState() {
+        $('t1SlPref').value = state.pRef; $('t1SelQmode').value = state.qMode; $('t1SlLat').value = state.latMs; $('t1SlRamp').value = state.rampLimit;
+        $('t1SlKp').value = Math.round(state.kp * 100); $('t1SlKi').value = Math.round(state.ki * 100); $('t1SlKd').value = Math.round(state.kd * 100);
+
+        $('t2SlPtot').value = state.pTotal; $('t2SelAlgo').value = state.algo; $('t2SelCrate').value = String(state.cRateLim);
+
+        $('t1BtnAw').textContent = '🛡️ Anti-Windup(적분 포화 방지): ' + (state.antiWindup ? 'ON' : '🚨 OFF');
+        $('t1BtnAw').className = 'btn-pill ' + (state.antiWindup ? 'active-ok' : 'active-rose');
+        $('t1BtnFilt').textContent = '📉 Deadband & 저역필터: ' + (state.filterOn ? 'ON' : 'OFF');
+        $('t1BtnFilt').className = 'btn-pill ' + (state.filterOn ? 'active-ok' : 'active-amber');
+        $('t1BtnWd').textContent = '🔒 Watchdog/Heartbeat Fail-Safe: ' + (state.watchdogOn ? 'ON' : '🚨 OFF');
+        $('t1BtnWd').className = 'btn-pill ' + (state.watchdogOn ? 'active-ok' : 'active-rose');
+
+        $('t2BtnN1').textContent = '🔄 동적 N-1 자동 재분배: ' + (state.n1Redist ? 'ON' : 'OFF');
+        $('t2BtnN1').className = 'btn-pill ' + (state.n1Redist ? 'active-ok' : 'active-amber');
+        $('t2BtnUc').textContent = '⚡ 저부하 PCS 효율 최적화(UC): ' + (state.ucOpt ? 'ON' : 'OFF');
+        $('t2BtnUc').className = 'btn-pill ' + (state.ucOpt ? 'active-blue' : '');
+        $('t2BtnDerate').textContent = '🛡️ 강제 병행 안전 Derating(온도>42°C / SOC<15%): ' + (state.safeDerate ? 'ON' : '🚨 OFF');
+        $('t2BtnDerate').className = 'btn-pill ' + (state.safeDerate ? 'active-ok' : 'active-rose');
+      }
+
+      function renderActiveTab() {
+        updateAllUI();
+        if (state.activeTab === 'tab1') { renderClosedLoopArch(); renderStepResponse(0); }
+        else if (state.activeTab === 'tab2') { renderDispatchAllocator(); renderSocTrajectory(); }
+        else if (state.activeTab === 'tab3') { renderDrills(); renderOt3DrillArcs(0); }
+      }
+
+      function mainLoop(ts) {
+        try {
+          if (!state.lastTs) state.lastTs = ts;
+          var dt = Math.min((ts - state.lastTs) / 1000, 0.05);
+          state.lastTs = ts;
+          state.simTime += dt;
+
+          $('hdrClockChip').textContent = '⏱️ ' + formatTs1ms(false);
+
+          if (state.activeTab === 'tab1') { renderClosedLoopArch(); renderStepResponse(dt); }
+          else if (state.activeTab === 'tab2') renderDispatchAllocator();
+          else if (state.activeTab === 'tab3') renderOt3DrillArcs(dt);
+        } catch (err) {
+          console.error('OT3 Loop Error:', err);
+        }
+        requestAnimationFrame(mainLoop);
+      }
+
+      /* ---------------------------------------------------------------
+       * 12. 이벤트 바인딩
+       * --------------------------------------------------------------- */
+      $('btnExportCsv').addEventListener('click', exportCsv);
+      $('t3BtnCsv').addEventListener('click', exportCsv);
+      $('btnCloseToast').addEventListener('click', function () { $('toastBar').classList.remove('show'); });
+
+      $('btnResetAll').addEventListener('click', function () {
+        state.pRef = 80; state.qMode = 'voltvar'; state.kp = 0.85; state.ki = 0.45; state.kd = 0.08; state.latMs = 50; state.rampLimit = 120;
+        state.antiWindup = true; state.filterOn = true; state.watchdogOn = true; state.stepAnimT = 0;
+        state.pTotal = 60; state.algo = 'soc'; state.cRateLim = 0.5; state.n1Redist = true; state.ucOpt = false; state.safeDerate = true;
+        state.groups = [
+          { id: 1, soc: 82, temp: 27, soh: 98, online: true },
+          { id: 2, soc: 70, temp: 29, soh: 96, online: true },
+          { id: 3, soc: 58, temp: 31, soh: 94, online: true },
+          { id: 4, soc: 45, temp: 28, soh: 95, online: true }
+        ];
+        state.drillIdx = 0; state.drillStatus = ['norm', 'norm', 'norm', 'norm'];
+        syncInputsFromState();
+        pushLog('LOOP', 'RESET', '전 탭 PPC 파라미터 초기화', '정상', 'INFO');
+        requestAnimationFrame(function () { renderActiveTab(); });
+      });
+
+      document.querySelectorAll('.tab-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var target = btn.dataset.tab;
+          state.activeTab = target;
+          document.querySelectorAll('.tab-btn').forEach(function (b) {
+            var on = b.dataset.tab === target;
+            b.classList.toggle('active', on);
+            b.setAttribute('aria-selected', String(on));
+          });
+          document.querySelectorAll('.tab-panel').forEach(function (p) {
+            p.classList.toggle('active', p.id === target);
+          });
+          requestAnimationFrame(function () { renderActiveTab(); });
+        });
+      });
+
+      // Tab 1 Presets & Controls
+      document.querySelectorAll('[data-t1-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var p = btn.dataset.t1Pre;
+          document.querySelectorAll('[data-t1-pre]').forEach(function (b) { b.classList.toggle('active-blue', b === btn); });
+          if (p === 'std') { state.latMs = 50; state.kp = 0.85; state.ki = 0.45; state.kd = 0.08; state.rampLimit = 120; state.filterOn = true; }
+          else if (p === 'high_lat') { state.latMs = 280; state.kp = 1.25; state.ki = 0.90; state.kd = 0.02; state.rampLimit = 150; state.filterOn = false; }
+          else if (p === 'overtune') { state.latMs = 90; state.kp = 2.65; state.ki = 1.80; state.kd = 0.0; state.rampLimit = 180; state.filterOn = false; }
+          else { state.latMs = 30; state.kp = 1.35; state.ki = 0.65; state.kd = 0.14; state.rampLimit = 200; state.filterOn = true; }
+          state.stepAnimT = 0;
+          syncInputsFromState();
+          renderActiveTab();
+          var s1 = simulateStepResponse();
+          pushLog('LOOP', 'PRESET-' + p.toUpperCase(), 'Lat ' + state.latMs + 'ms · PM ' + s1.pmDeg + '°', s1.gridPass ? 'PASS' : 'WARN', s1.gridPass ? 'PASS' : 'WARN');
+        });
+      });
+
+      $('t1BtnStep').addEventListener('click', function () {
+        state.stepAnimT = 0;
+        var s1 = simulateStepResponse();
+        pushLog('LOOP', 'STEP-INJECT', 'P_ref ' + state.pRef + 'MW · Lat ' + state.latMs + 'ms', 'Rise ' + s1.riseMs + 'ms / OS ' + s1.overshoot + '%', s1.gridPass ? 'PASS' : 'WARN');
+      });
+
+      $('t1SlPref').addEventListener('input', function () { state.pRef = Number(this.value); state.stepAnimT = 2.0; renderActiveTab(); });
+      $('t1SelQmode').addEventListener('change', function () { state.qMode = this.value; renderActiveTab(); });
+      $('t1SlLat').addEventListener('input', function () { state.latMs = Number(this.value); state.stepAnimT = 2.0; renderActiveTab(); });
+      $('t1SlRamp').addEventListener('input', function () { state.rampLimit = Number(this.value); state.stepAnimT = 2.0; renderActiveTab(); });
+      $('t1SlKp').addEventListener('input', function () { state.kp = Number(this.value) / 100; state.stepAnimT = 2.0; renderActiveTab(); });
+      $('t1SlKi').addEventListener('input', function () { state.ki = Number(this.value) / 100; state.stepAnimT = 2.0; renderActiveTab(); });
+      $('t1SlKd').addEventListener('input', function () { state.kd = Number(this.value) / 100; state.stepAnimT = 2.0; renderActiveTab(); });
+      $('t1BtnAw').addEventListener('click', function () { state.antiWindup = !state.antiWindup; syncInputsFromState(); renderActiveTab(); });
+      $('t1BtnFilt').addEventListener('click', function () { state.filterOn = !state.filterOn; syncInputsFromState(); renderActiveTab(); });
+      $('t1BtnWd').addEventListener('click', function () { state.watchdogOn = !state.watchdogOn; syncInputsFromState(); renderActiveTab(); });
+
+      // Tab 2 Presets & Controls
+      document.querySelectorAll('[data-t2-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var p = btn.dataset.t2Pre;
+          document.querySelectorAll('[data-t2-pre]').forEach(function (b) { b.classList.toggle('active-blue', b === btn); });
+          state.groups = [
+            { id: 1, soc: 82, temp: 27, soh: 98, online: true },
+            { id: 2, soc: 70, temp: 29, soh: 96, online: true },
+            { id: 3, soc: 58, temp: 31, soh: 94, online: true },
+            { id: 4, soc: 45, temp: 28, soh: 95, online: true }
+          ];
+          if (p === 'equal') { state.algo = 'equal'; state.pTotal = 60; state.safeDerate = true; }
+          else if (p === 'soc_w') { state.algo = 'soc'; state.pTotal = 60; state.safeDerate = true; }
+          else if (p === 'n1') { state.algo = 'soc'; state.pTotal = 60; state.groups[1].online = false; state.n1Redist = true; }
+          else { state.algo = 'soh_temp'; state.pTotal = 70; state.groups[2].temp = 46; state.groups[3].soc = 13; state.safeDerate = true; }
+          syncInputsFromState();
+          renderActiveTab();
+          pushLog('DISP', 'PRESET-' + p.toUpperCase(), '알고리즘 ' + state.algo + ' · P_total ' + state.pTotal + 'MW', '적용', 'INFO');
+        });
+      });
+
+      $('t2SlPtot').addEventListener('input', function () { state.pTotal = Number(this.value); renderActiveTab(); });
+      $('t2SelAlgo').addEventListener('change', function () { state.algo = this.value; renderActiveTab(); pushLog('DISP', 'ALGO', '분배 알고리즘 → ' + this.value, '변경', 'INFO'); });
+      $('t2SelCrate').addEventListener('change', function () { state.cRateLim = parseFloat(this.value); renderActiveTab(); });
+      $('t2BtnN1').addEventListener('click', function () { state.n1Redist = !state.n1Redist; syncInputsFromState(); renderActiveTab(); });
+      $('t2BtnUc').addEventListener('click', function () { state.ucOpt = !state.ucOpt; syncInputsFromState(); renderActiveTab(); });
+      $('t2BtnDerate').addEventListener('click', function () { state.safeDerate = !state.safeDerate; syncInputsFromState(); renderActiveTab(); });
+
+      // Tab 3 Drill Actions
+      $('t3BtnInject').addEventListener('click', function () {
+        var cur = DRILLS[state.drillIdx];
+        state.drillStatus[state.drillIdx] = 'inj';
+        cur.applyInj();
+        syncInputsFromState();
+        updateAllUI();
+        $('t3DashTag').textContent = '🚨 PPC 장애 투입됨!';
+        $('t3DashTag').className = 'badge badge-err mono';
+        $('t3StatBadge').textContent = '🚨 ' + cur.tag + ' — CAPA 대응 필요!';
+        $('t3StatBadge').className = 'badge badge-err mono';
+        pushLog('DRILL', 'INJECT-0' + (state.drillIdx + 1), cur.tag, '장애 투입', 'CRIT');
+        renderDrills();
+      });
+
+      $('t3BtnCapa').addEventListener('click', function () {
+        var cur = DRILLS[state.drillIdx];
+        state.drillStatus[state.drillIdx] = 'capa';
+        cur.applyCapa();
+        syncInputsFromState();
+        updateAllUI();
+        $('t3DashTag').textContent = '✅ CAPA · 병행안전 완료';
+        $('t3DashTag').className = 'badge badge-ok mono';
+        $('t3StatBadge').textContent = '✅ ' + cur.tag + ' — CAPA 복구 완료';
+        $('t3StatBadge').className = 'badge badge-ok mono';
+        pushLog('DRILL', 'CAPA-0' + (state.drillIdx + 1), cur.tag, 'CAPA 복구', 'PASS');
+        renderDrills();
+      });
+
+      $('t3BtnRecover').addEventListener('click', function () {
+        state.drillStatus[state.drillIdx] = 'norm';
+        state.latMs = 50; state.kp = 0.85; state.ki = 0.45; state.antiWindup = true; state.watchdogOn = true; state.filterOn = true;
+        state.safeDerate = true; state.n1Redist = true; state.algo = 'soc';
+        state.groups[1].online = true; state.groups[2].temp = 31; state.groups[2].soc = 58;
+        syncInputsFromState();
+        updateAllUI();
+        $('t3DashTag').textContent = '정상 상태 (96%)';
+        $('t3DashTag').className = 'badge badge-ok mono';
+        $('t3StatBadge').textContent = '정상 대기 · 드릴을 선택해 시나리오를 투입해 보세요';
+        $('t3StatBadge').className = 'badge badge-ok mono';
+        pushLog('DRILL', 'RECOVER', '정상 PPC 제어 상태 복구', '정상', 'INFO');
+        renderDrills();
+      });
+
+      // Tab 3 Log Filters
+      document.querySelectorAll('[data-log-f]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          state.logFilter = btn.dataset.logF;
+          document.querySelectorAll('[data-log-f]').forEach(function (b) { b.classList.toggle('active-blue', b === btn); });
+          renderLogTable();
+        });
+      });
+      $('t3BtnClearLog').addEventListener('click', function () {
+        state.logs = []; renderLogTable();
+        pushLog('LOOP', 'CLEAR', 'PPC 감사 로그 초기화', '완료', 'INFO');
+      });
+
+      // Tab 4 Reset
+      $('t4BtnChkReset').addEventListener('click', function () {
+        state.chk = [false, false, false, false, false, false, false, false];
+        saveChecklist(state.chk);
+        renderChecklist();
+      });
+      $('t4BtnQuizReset').addEventListener('click', function () {
+        shuffleQuizOptions(QUIZ_DATA);
+        state.quiz = [null, null, null, null, null];
+        renderQuiz();
+      });
+
+      if (typeof ResizeObserver !== 'undefined') {
+        var ro = new ResizeObserver(function () {
+          requestAnimationFrame(function () { renderActiveTab(); });
+        });
+        document.querySelectorAll('.canvas-wrap').forEach(function (w) { ro.observe(w); });
+      }
+      window.addEventListener('resize', function () {
+        requestAnimationFrame(function () { renderActiveTab(); });
+      });
+
+      // 초기 실행
+      state.stepAnimT = 2.0;
+      pushLog('LOOP', 'INIT', '[OT 3] PPC 폐루프 제어 · 출력 분배 & 응답 지연 체험실 가동', 'PASS', 'PASS');
+      renderChecklist();
+      renderQuiz();
+      syncInputsFromState();
+      requestAnimationFrame(function () { renderActiveTab(); });
+      requestAnimationFrame(mainLoop);
+    });
+  </script>
+</body>
+</html>
