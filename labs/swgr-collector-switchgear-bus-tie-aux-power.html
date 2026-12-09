@@ -1,0 +1,2366 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>[SWGR 6] ⚡ 집전 스위치기어(Collector SWGR) · Bus-Tie &amp; 소내전원(Aux) 연계 체험실</title>
+  <style>
+    /* =====================================================================
+     * 1. 다크 인더스트리얼 수배전/SCADA 디자인 토큰 & 제로-오버플로우 리셋
+     * ===================================================================== */
+    :root {
+      --bg-page: #0b1120;
+      --bg-card: #111827;
+      --bg-panel: #1e293b;
+      --bg-deep: #070d1a;
+
+      --cyan: #38bdf8;
+      --blue: #3b82f6;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --rose: #f43f5e;
+      --violet: #a78bfa;
+
+      --border: #1e293b;
+      --border-hi: #334155;
+      --text-main: #f8fafc;
+      --text-sub: #cbd5e1;
+      --text-muted: #94a3b8;
+
+      --radius-lg: 16px;
+      --radius-md: 12px;
+      --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.36);
+      --shadow-md: 0 12px 30px rgba(0, 0, 0, 0.55);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      max-width: 100%;
+      overflow-x: hidden;
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      font-family: 'Pretendard', 'Inter', 'Noto Sans KR', 'Malgun Gothic', system-ui, -apple-system, sans-serif;
+      line-height: 1.56;
+      min-height: 100vh;
+    }
+
+    .mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .container {
+      max-width: 1320px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 16px;
+      box-sizing: border-box;
+      overflow-x: hidden;
+    }
+
+    .container > *,
+    .hero-header > *,
+    .tab-bar > *,
+    .card > *,
+    .grid-2 > *,
+    .ctrl-grid-4 > *,
+    .ctrl-grid-3 > *,
+    .ctrl-grid-2 > *,
+    .kpi-6-grid > *,
+    .drill-4-grid > *,
+    .safety-3-grid > *,
+    .chk-grid > *,
+    .quiz-grid > * {
+      min-width: 0;
+      max-width: 100%;
+      box-sizing: border-box;
+    }
+
+    /* =====================================================================
+     * 2. 상단 스티키 히어로 헤더 & 토스트 바
+     * ===================================================================== */
+    .hero-header {
+      position: sticky;
+      top: 8px;
+      z-index: 40;
+      width: 100%;
+      background: linear-gradient(135deg, rgba(11, 17, 32, 0.96) 0%, rgba(23, 37, 84, 0.96) 52%, rgba(17, 45, 58, 0.96) 100%);
+      backdrop-filter: blur(8px);
+      border: 1.5px solid rgba(56, 189, 248, 0.45);
+      color: #ffffff;
+      border-radius: var(--radius-lg);
+      padding: 14px 18px;
+      box-shadow: var(--shadow-md);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .hero-left {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      flex: 1 1 320px;
+      min-width: 0;
+    }
+
+    .hero-icon {
+      width: 46px;
+      height: 46px;
+      border-radius: 13px;
+      background: linear-gradient(135deg, #38bdf8, #a78bfa);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+      flex-shrink: 0;
+    }
+
+    .hero-text { min-width: 0; flex: 1; }
+
+    .hero-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 5px;
+    }
+
+    .pill-mod {
+      display: inline-flex;
+      align-items: center;
+      font-size: 0.72rem;
+      font-weight: 800;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.22);
+      border: 1px solid rgba(125, 211, 252, 0.65);
+      color: #e0f2fe;
+    }
+
+    .pill-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 0.71rem;
+      font-weight: 800;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.22);
+      border: 1px solid rgba(52, 211, 153, 0.6);
+      color: #d1fae5;
+    }
+    .pill-chip.amber  { background: rgba(245, 158, 11, 0.22); border-color: #fcd34d; color: #fef3c7; }
+    .pill-chip.cyan   { background: rgba(56, 189, 248, 0.22); border-color: #7dd3fc; color: #e0f2fe; }
+    .pill-chip.violet { background: rgba(167, 139, 250, 0.24); border-color: #c4b5fd; color: #ede9fe; }
+    .pill-chip.rose   { background: rgba(244, 63, 94, 0.26);  border-color: #fda4af; color: #ffe4e6; }
+
+    .hero-title {
+      font-size: clamp(0.98rem, 1.9vw, 1.26rem);
+      font-weight: 900;
+      letter-spacing: -0.02em;
+      line-height: 1.3;
+      word-break: keep-all;
+    }
+
+    .hero-sub {
+      font-size: 0.77rem;
+      color: #cbd5e1;
+      margin-top: 2px;
+      word-break: keep-all;
+    }
+
+    .hdr-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .util-btn {
+      appearance: none;
+      border: 1.5px solid rgba(255, 255, 255, 0.32);
+      background: rgba(255, 255, 255, 0.10);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 800;
+      padding: 8px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+    }
+    .util-btn:hover { background: rgba(255, 255, 255, 0.22); border-color: #ffffff; }
+    .util-btn.btn-csv {
+      background: rgba(16, 185, 129, 0.26);
+      border-color: rgba(52, 211, 153, 0.72);
+    }
+
+    .toast-bar {
+      display: none;
+      width: 100%;
+      margin-bottom: 12px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: rgba(6, 78, 59, 0.92);
+      color: #d1fae5;
+      border: 1.5px solid var(--emerald);
+      font-size: 0.81rem;
+      font-weight: 800;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .toast-bar.show { display: flex; }
+
+    /* =====================================================================
+     * 3. 4-Tab 네비게이션
+     * ===================================================================== */
+    .tab-bar {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .tab-btn {
+      appearance: none;
+      width: 100%;
+      background: var(--bg-card);
+      border: 1.8px solid var(--border-hi);
+      border-radius: 14px;
+      padding: 12px 10px;
+      font-family: inherit;
+      font-size: 0.82rem;
+      font-weight: 800;
+      color: var(--text-sub);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      text-align: center;
+      box-shadow: var(--shadow-sm);
+      transition: all 0.15s ease;
+    }
+    .tab-btn:hover { border-color: var(--cyan); color: #ffffff; transform: translateY(-1px); }
+    .tab-btn .tab-sub { font-size: 0.69rem; font-weight: 700; color: var(--text-muted); }
+    .tab-btn.active {
+      background: linear-gradient(135deg, #172554, #0284c7);
+      border-color: var(--cyan);
+      color: #ffffff;
+    }
+    .tab-btn.active .tab-sub { color: #bae6fd; }
+
+    .tab-panel { display: none; width: 100%; }
+    .tab-panel.active { display: block; }
+
+    /* =====================================================================
+     * 4. 공통 카드, 경고 배너, 컨트롤, 버튼, 배지, 셀렉트 & 슬라이더
+     * ===================================================================== */
+    .card {
+      width: 100%;
+      background: var(--bg-card);
+      border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 16px;
+    }
+
+    .card-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .card-title {
+      font-size: 1.02rem;
+      font-weight: 900;
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      word-break: keep-all;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.74rem;
+      font-weight: 800;
+      padding: 4px 11px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.16);
+      color: #7dd3fc;
+      border: 1.5px solid rgba(56, 189, 248, 0.55);
+      max-width: 100%;
+    }
+    .badge-ok   { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border-color: rgba(52, 211, 153, 0.6); }
+    .badge-warn { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border-color: rgba(251, 191, 36, 0.6); }
+    .badge-err  { background: rgba(244, 63, 94, 0.20);  color: #fda4af; border-color: rgba(251, 113, 133, 0.65); }
+
+    .warn-alert {
+      display: none;
+      width: 100%;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: rgba(245, 158, 11, 0.16);
+      border: 1.5px solid var(--amber);
+      color: #fde68a;
+      font-size: 0.79rem;
+      font-weight: 800;
+      margin-bottom: 12px;
+      line-height: 1.5;
+    }
+    .warn-alert.show { display: block; }
+    .warn-alert.crit {
+      background: rgba(244, 63, 94, 0.18);
+      border-color: var(--rose);
+      color: #fecdd3;
+    }
+
+    .ctrl-bar {
+      width: 100%;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 13px;
+      background: rgba(30, 41, 59, 0.85);
+      border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-md);
+      margin-bottom: 12px;
+    }
+
+    .ctrl-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .ctrl-label {
+      font-size: 0.76rem;
+      font-weight: 900;
+      color: var(--text-muted);
+      margin-right: 2px;
+    }
+
+    .btn-pill {
+      appearance: none;
+      border: 1.5px solid #475569;
+      background: #0f172a;
+      color: var(--text-sub);
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 800;
+      padding: 7px 11px;
+      border-radius: 10px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      transition: all 0.14s ease;
+    }
+    .btn-pill:hover { border-color: var(--cyan); color: #ffffff; }
+    .btn-pill.active-blue  { background: var(--blue); border-color: #60a5fa;      color: #ffffff; }
+    .btn-pill.active-ok    { background: #059669;     border-color: #34d399;      color: #ffffff; }
+    .btn-pill.active-amber { background: #b45309;     border-color: var(--amber); color: #ffffff; }
+    .btn-pill.active-rose  { background: #be123c;     border-color: var(--rose);  color: #ffffff; }
+
+    .ctrl-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .ctrl-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .ctrl-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .grid-2      { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+    .kpi-6-grid  { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+
+    .ctrl-box {
+      width: 100%;
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-md);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .ctrl-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.72rem;
+      font-weight: 800;
+      color: var(--text-sub);
+      gap: 6px;
+    }
+    .ctrl-head strong { color: var(--cyan); font-size: 0.82rem; white-space: nowrap; }
+    .ctrl-box input[type="range"] { width: 100%; height: 7px; cursor: pointer; accent-color: var(--cyan); }
+    .ctrl-box select {
+      width: 100%;
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1.5px solid #475569;
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-family: inherit;
+      font-size: 0.80rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .ctrl-box select:focus { outline: none; border-color: var(--cyan); }
+
+    .search-input {
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1.5px solid #475569;
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-family: inherit;
+      font-size: 0.74rem;
+      width: 165px;
+    }
+    .search-input:focus { outline: none; border-color: var(--cyan); }
+
+    /* =====================================================================
+     * 5. KPI & 캔버스
+     * ===================================================================== */
+    .kpi-card {
+      width: 100%;
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-md);
+      padding: 11px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .kpi-lbl { font-size: 0.69rem; font-weight: 800; color: var(--text-muted); }
+    .kpi-val { font-size: 0.96rem; font-weight: 900; color: #ffffff; }
+    .kpi-sub { font-size: 0.68rem; font-weight: 700; color: var(--text-sub); line-height: 1.38; }
+
+    .canvas-card {
+      width: 100%;
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border-hi);
+      border-radius: 14px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .canvas-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.83rem;
+      font-weight: 900;
+      color: #f8fafc;
+    }
+    .canvas-wrap {
+      width: 100%;
+      max-width: 100%;
+      height: 365px;
+      background: var(--bg-deep);
+      border-radius: 11px;
+      overflow: hidden;
+      border: 1.5px solid var(--border-hi);
+      position: relative;
+    }
+    .canvas-wrap.h-290 { height: 290px; }
+    .canvas-wrap canvas {
+      width: 100% !important;
+      max-width: 100% !important;
+      height: 100% !important;
+      display: block;
+    }
+
+    /* =====================================================================
+     * 6. TAB 3: 실전 드릴, 3-Card 병행 안전 섹션 & 1ms 감사 로그
+     * ===================================================================== */
+    .drill-4-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 9px;
+      margin-bottom: 12px;
+    }
+    .drill-tab {
+      appearance: none;
+      width: 100%;
+      text-align: left;
+      cursor: pointer;
+      background: var(--bg-panel);
+      border: 1.8px solid var(--border-hi);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-family: inherit;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transition: all 0.14s ease;
+    }
+    .drill-tab:hover { border-color: var(--cyan); }
+    .drill-tab.active     { background: rgba(59, 130, 246, 0.25); border-color: var(--cyan); }
+    .drill-tab.state-inj  { border-color: var(--rose); }
+    .drill-tab.state-capa { border-color: var(--emerald); }
+    .drill-num  { font-size: 0.69rem; font-weight: 900; color: #fcd34d; }
+    .drill-name { font-size: 0.79rem; font-weight: 900; color: #ffffff; line-height: 1.35; }
+
+    .drill-stage {
+      width: 100%;
+      background: var(--bg-deep);
+      border: 1.5px solid var(--border-hi);
+      border-radius: 14px;
+      padding: 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .drill-quote {
+      font-size: 0.85rem;
+      font-weight: 800;
+      color: #f8fafc;
+      background: rgba(30, 41, 59, 0.94);
+      border-left: 4px solid var(--rose);
+      padding: 10px 13px;
+      border-radius: 8px;
+    }
+    .drill-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .drill-fb {
+      padding: 11px 13px;
+      border-radius: 10px;
+      font-size: 0.80rem;
+      line-height: 1.6;
+      background: rgba(30, 41, 59, 0.75);
+      border: 1.5px solid var(--border-hi);
+      color: var(--text-sub);
+    }
+    .drill-fb.inj  { background: rgba(136, 19, 55, 0.45); border-color: var(--rose); color: #ffe4e6; }
+    .drill-fb.capa { background: rgba(6, 78, 59, 0.50);  border-color: var(--emerald); color: #d1fae5; }
+
+    .safety-card {
+      width: 100%;
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(56, 189, 248, 0.14));
+      border: 1.8px solid rgba(52, 211, 153, 0.65);
+      border-radius: 14px;
+      padding: 15px 16px;
+      margin-top: 14px;
+    }
+    .safety-card h4 { font-size: 0.94rem; font-weight: 900; color: #6ee7b7; margin-bottom: 10px; }
+    .safety-3-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; font-size: 0.79rem; color: var(--text-sub); }
+    .safety-sub { background: rgba(7, 13, 26, 0.85); border: 1px solid var(--border-hi); border-radius: 10px; padding: 11px 13px; }
+    .safety-sub strong { color: #ffffff; display: block; margin-bottom: 4px; }
+
+    .soe-card {
+      width: 100%;
+      background: var(--bg-deep);
+      color: #e2e8f0;
+      border: 1.5px solid var(--border-hi);
+      border-radius: 14px;
+      overflow: hidden;
+      margin-top: 14px;
+    }
+    .soe-head {
+      padding: 10px 14px;
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border-hi);
+      font-size: 0.82rem;
+      font-weight: 900;
+      color: var(--cyan);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      border-radius: var(--radius-md);
+      border: 1.5px solid var(--border-hi);
+      margin-bottom: 14px;
+    }
+    .soe-wrap {
+      width: 100%;
+      max-height: 230px;
+      overflow: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    .soe-table { width: 100%; border-collapse: collapse; min-width: 720px; font-size: 0.74rem; }
+    .soe-table th, .soe-table td { padding: 7px 11px; border-bottom: 1px solid rgba(51, 65, 85, 0.75); text-align: left; }
+    .soe-table th { background: #0f172a; color: #94a3b8; position: sticky; top: 0; font-weight: 800; }
+    .sev-pill { display: inline-block; padding: 2px 7px; border-radius: 6px; font-weight: 900; font-size: 0.67rem; color: #fff; }
+    .sev-INFO { background: #0284c7; }
+    .sev-WARN { background: #d97706; }
+    .sev-CRIT { background: #e11d48; }
+    .sev-SAFE { background: #059669; }
+
+    /* =====================================================================
+     * 7. TAB 4: 마스터 표, 체크리스트 & 5문제 퀴즈
+     * ===================================================================== */
+    .comp-table { width: 100%; border-collapse: collapse; min-width: 820px; font-size: 0.80rem; }
+    .comp-table th, .comp-table td { padding: 9px 11px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; color: var(--text-sub); }
+    .comp-table th { background: var(--bg-panel); color: #f8fafc; font-weight: 900; }
+    .comp-table tr:nth-child(even) td { background: rgba(30, 41, 59, 0.45); }
+    .comp-table td strong { color: #ffffff; }
+    .comp-table tr:last-child td { border-bottom: none; }
+
+    .prog-track { width: 100%; height: 13px; border-radius: 999px; background: var(--bg-panel); overflow: hidden; margin-bottom: 12px; }
+    .prog-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #38bdf8, #10b981); transition: width 0.25s ease; }
+
+    .chk-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+    .chk-item {
+      width: 100%;
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      padding: 10px 12px;
+      border-radius: 11px;
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border-hi);
+      font-size: 0.81rem;
+      color: var(--text-sub);
+      cursor: pointer;
+    }
+    .chk-item input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--emerald); flex-shrink: 0; }
+    .chk-item.done { background: rgba(6, 78, 59, 0.45); border-color: var(--emerald); color: #d1fae5; font-weight: 700; }
+
+    .quiz-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .quiz-card {
+      width: 100%;
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border-hi);
+      border-radius: 14px;
+      padding: 15px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .quiz-card.span-2 { grid-column: span 2; }
+    .quiz-q { font-size: 0.9rem; font-weight: 800; color: #ffffff; line-height: 1.48; }
+    .quiz-opts { display: flex; flex-direction: column; gap: 7px; }
+    .quiz-opt {
+      appearance: none;
+      width: 100%;
+      text-align: left;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1.5px solid #475569;
+      background: #0f172a;
+      color: var(--text-sub);
+      font-family: inherit;
+      font-size: 0.81rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .quiz-opt:hover:not(:disabled) { border-color: var(--cyan); color: #ffffff; background: #172554; }
+    .quiz-opt.correct { background: rgba(6, 78, 59, 0.65);  border-color: var(--emerald); color: #d1fae5; }
+    .quiz-opt.wrong   { background: rgba(136, 19, 55, 0.65); border-color: var(--rose);    color: #ffe4e6; }
+    .quiz-fb { display: none; font-size: 0.79rem; font-weight: 700; padding: 9px 12px; border-radius: 10px; }
+    .quiz-fb.show { display: block; }
+    .quiz-fb.ok { background: rgba(6, 78, 59, 0.55); color: #d1fae5; border: 1.5px solid var(--emerald); }
+    .quiz-fb.no { background: rgba(136, 19, 55, 0.55); color: #ffe4e6; border: 1.5px solid var(--rose); }
+    .quiz-footer {
+      width: 100%;
+      margin-top: 14px;
+      padding: 14px 16px;
+      border-radius: 14px;
+      background: var(--bg-deep);
+      border: 1.5px solid var(--border-hi);
+      color: #fde047;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.92rem;
+      font-weight: 900;
+    }
+
+    /* =====================================================================
+     * 8. 반응형 브레이크포인트 (<= 960px: 1열 균등 정렬)
+     * ===================================================================== */
+    @media (max-width: 960px) {
+      .hero-header { position: relative; top: 0; }
+      .tab-bar,
+      .grid-2,
+      .ctrl-grid-4,
+      .ctrl-grid-3,
+      .ctrl-grid-2,
+      .kpi-6-grid,
+      .drill-4-grid,
+      .safety-3-grid,
+      .chk-grid,
+      .quiz-grid {
+        grid-template-columns: 1fr;
+      }
+      .quiz-card.span-2 { grid-column: span 1; }
+      .hdr-actions { width: 100%; }
+      .hdr-actions .util-btn { flex: 1 1 auto; }
+      .card { padding: 14px; }
+      .canvas-wrap { height: 290px; }
+    }
+    /* 공통 모바일 방어 블록 (2026-12-08 편입 시 추가) */
+    svg, canvas { max-width: 100%; }
+    @media (max-width: 640px) {
+      .container { padding: 12px; }
+      .hero-header { padding: 14px; }
+    }
+    @media (max-width: 480px) {
+      .container { padding: 8px; }
+      .canvas-card, .canvas-wrap { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- ================================================================= -->
+    <!-- 상단 스티키 히어로 헤더 -->
+    <!-- ================================================================= -->
+    <header class="hero-header">
+      <div class="hero-left">
+        <div class="hero-icon" aria-hidden="true">⚡</div>
+        <div class="hero-text">
+          <div class="hero-badges">
+            <span class="pill-mod">[SWGR 6] 트랙 E · 스위치기어 · RMU &amp; 수배전 연계</span>
+            <span id="hdrClockChip" class="pill-chip cyan mono">⏱️ 00:00:00.000</span>
+            <span id="hdrBusChip" class="pill-chip mono">🏗️ Bus-Tie NO · I_sc 22.4kA</span>
+            <span id="hdrAuxChip" class="pill-chip violet mono">🔋 DC 110V · 8.5h (PASS)</span>
+            <span id="hdrSafeChip" class="pill-chip amber mono">🛡️ 병행 안전: 정상</span>
+          </div>
+          <h1 class="hero-title">[SWGR 6] ⚡ 집전 스위치기어(Collector SWGR) · Bus-Tie &amp; 소내전원(Aux) 연계 체험실</h1>
+          <p class="hero-sub">Sectionalized Bus-Tie · BZT/ATS 고속·동기(25)·잔류전압 절체 · 87B Lockout · DC 110/125V(IEEE 485) &amp; UPS/EDG 이중화</p>
+        </div>
+      </div>
+      <div class="hdr-actions">
+        <button id="btnExportCsv" type="button" class="util-btn btn-csv">📥 1ms 감사 로그 CSV</button>
+        <button id="btnResetAll" type="button" class="util-btn">🔄 초기화</button>
+      </div>
+    </header>
+
+    <!-- 인라인 토스트 -->
+    <div id="toastBar" class="toast-bar" role="status" aria-live="polite">
+      <span id="toastMsg">📥 집전반·Bus-Tie·소내전원 1ms 감사 로그 CSV 파일(swgr_rmu_06_collector_swgr_bustie_aux_log.csv)을 다운로드했습니다.</span>
+      <button id="btnCloseToast" type="button" class="btn-pill" style="padding:4px 10px; font-size:0.74rem;">닫기</button>
+    </div>
+
+    <!-- 4-Tab 네비게이션 -->
+    <nav class="tab-bar" role="tablist" aria-label="SWGR 6 집전반 및 소내전원 학습 탭">
+      <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="tab1">
+        <span>🏗️ 1. 집전 모선 · Bus-Tie &amp; BZT/ATS</span>
+        <span class="tab-sub">NO/NC 단락 · 87B Lockout · ANSI 25</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab2">
+        <span>🔋 2. 소내전원(Aux) · DC 110/125V &amp; UPS</span>
+        <span class="tab-sub">IEEE 485 · EDG · 45°C HVAC</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab3">
+        <span>🚨 3. 실전 장애 드릴 · 병행 안전 &amp; 1ms 로그</span>
+        <span class="tab-sub">4종 드릴 · CAPA · CSV</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab4">
+        <span>📚 4. 글로벌 5개국 기준표 · 체크리스트 &amp; 퀴즈</span>
+        <span class="tab-sub">5개국 표준 · BZT 비교 · 5퀴즈</span>
+      </button>
+    </nav>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 1] 🏗️ 집전 모선 아키텍처 · Bus-Tie & 자동절체(BZT/ATS) -->
+    <!-- ================================================================= -->
+    <section id="tab1" class="tab-panel active">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🏗️ 1. 집전 모선 아키텍처 · Bus-Tie &amp; 자동절체(BZT/ATS) 시뮬레이터</h2>
+          <span id="t1TopBadge" class="badge badge-ok mono">✅ NORMAL · I_sc 22.4kA ≤ 31.5kA · 부하율 65%</span>
+        </div>
+
+        <div id="t1WarnBox" class="warn-alert"></div>
+
+        <!-- 5 Global Country Presets -->
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <span class="ctrl-label">글로벌 5개국 프리셋:</span>
+            <button type="button" class="btn-pill active-blue" data-t1-pre="kr">1) 🇰🇷 한국 22.9kV-Y (KEPCO/KEC · DC 110V · Bus-Tie NO)</button>
+            <button type="button" class="btn-pill" data-t1-pre="eu">2) 🇪🇺 유럽/영국 33kV (IEC 62271-200 / G99 · DC 110V)</button>
+            <button type="button" class="btn-pill" data-t1-pre="au">3) 🇦🇺 호주 33kV NEM (AS/NZS 62271-200 / AS 2067 / AEMO · 45°C)</button>
+            <button type="button" class="btn-pill" data-t1-pre="us">4) 🇺🇸 미국 34.5kV (IEEE C37.20.2 / 485 · DC 125V · Main-Tie-Main)</button>
+            <button type="button" class="btn-pill" data-t1-pre="jp">5) 🇯🇵 일본 22kV (JEC/JEAC · DC 110V · 이중 모선)</button>
+          </div>
+        </div>
+
+        <!-- Controls Row 1 (4 columns) -->
+        <div class="ctrl-grid-4">
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🏗️ 모선 아키텍처</span><strong id="t1ValTopo" class="mono">Sectionalized Bus</strong></div>
+            <select id="t1SelTopo">
+              <option value="single">Single Bus (단일 모선 · 저가/정전취약)</option>
+              <option value="sect" selected>Sectionalized Bus (Main-Tie-Main / Bus-Tie)</option>
+              <option value="double">Double Bus (이중 모선 · 최고 신뢰도)</option>
+            </select>
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>⚡ 공칭전압 Un</span><strong id="t1ValUn" class="mono">22.9 kV</strong></div>
+            <select id="t1SelUn">
+              <option value="22">22.0 kV (일본)</option>
+              <option value="22.9" selected>22.9 kV (한국)</option>
+              <option value="33">33.0 kV (유럽/호주)</option>
+              <option value="34.5">34.5 kV (미국)</option>
+            </select>
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🔋 Main Tr A/B 각 정격 (30~120MVA)</span><strong id="t1ValMva" class="mono">60 MVA × 2</strong></div>
+            <input id="t1SlMva" type="range" min="30" max="120" step="10" value="60" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🔀 Bus-Tie 정상 상태</span><strong id="t1ValBt" class="mono">NO (분할 운전)</strong></div>
+            <select id="t1SelBt">
+              <option value="NO" selected>Normally Open (NO · 분할 운전 · 단락↓)</option>
+              <option value="NC">Normally Closed (NC · 병렬 운전 · 단락↑)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Controls Row 2: BZT Mode + Fault Injection Buttons -->
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <span class="ctrl-label">BZT/ATS 절체 방식:</span>
+            <select id="t1SelBzt" style="background:#0f172a; color:#f8fafc; border:1.5px solid #475569; border-radius:8px; padding:6px 10px; font-size:0.78rem; font-weight:800;">
+              <option value="fast" selected>Fast Transfer (&lt;100ms · 동위상 고속절체)</option>
+              <option value="sync25">In-Phase / Sync-Check 25 (동기검정 25)</option>
+              <option value="res">Residual Voltage (&lt;25% V_res · 잔류전압 절체)</option>
+              <option value="manual">Manual (수동 절체 · 정전 길음)</option>
+            </select>
+          </div>
+          <div class="ctrl-group">
+            <button id="t1BtnNorm" type="button" class="btn-pill active-ok">✅ 정상 운전 복구</button>
+            <button id="t1BtnTrA" type="button" class="btn-pill active-amber">⚡ Main Tr A / 인입 고장 (BZT 작동)</button>
+            <button id="t1BtnBusA" type="button" class="btn-pill active-rose">🔥 Bus A 모선 단락 (87B Lockout!)</button>
+          </div>
+        </div>
+
+        <!-- 4 Safety / Protection Toggles -->
+        <div class="ctrl-bar" style="background:var(--bg-deep);">
+          <div class="ctrl-group">
+            <button id="t1BtnSync25" type="button" class="btn-pill active-ok">🔄 동기검정 계전기 (ANSI 25 Sync-Check): ON</button>
+            <button id="t1Btn87b" type="button" class="btn-pill active-ok">🔒 모선 차동보호 Lockout (87B → BZT 차단): ON</button>
+            <button id="t1Btn50bf" type="button" class="btn-pill active-ok">🛡️ 차단기 실패 보호 (50BF → Bus-Tie 트립): ON</button>
+            <button id="t1BtnPpc" type="button" class="btn-pill active-ok">🎛️ PPC 자동 출력 제한 (N-1 과부하 방지): ON</button>
+          </div>
+        </div>
+
+        <!-- 6 Live KPI Cards -->
+        <div class="kpi-6-grid mono">
+          <div class="kpi-card">
+            <span class="kpi-lbl">1. 모선 단락전류 I_sc vs 정격</span>
+            <span id="t1KpiIsc" class="kpi-val" style="color:var(--emerald);">22.4 / 31.5 kA</span>
+            <span id="t1KpiIscSub" class="kpi-sub">Bus-Tie NO 분할 운전 (안전 마진 29%)</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">2. 변압기 부하율 (정상 / N-1)</span>
+            <span id="t1KpiLoad" class="kpi-val" style="color:var(--cyan);">65% (N-1: 95%)</span>
+            <span id="t1KpiLoadSub" class="kpi-sub">PPC 자동 출력제한(Curtailment) 적용</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">3. BZT 절체시간 &amp; 비동기 위험</span>
+            <span id="t1KpiBzt" class="kpi-val" style="color:var(--emerald);">75 ms (안전)</span>
+            <span id="t1KpiBztSub" class="kpi-sub">Fast Transfer · 위상차 ≤ 18°</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">4. 87B Lockout / 인터록 상태</span>
+            <span id="t1Kpi87b" class="kpi-val" style="color:var(--emerald);">정상 감시 (해제)</span>
+            <span class="kpi-sub">모선 내부 고장 시 BZT 투입 차단</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">5. N-1 절체 후 BESS 가용률</span>
+            <span id="t1KpiAvl" class="kpi-val" style="color:var(--emerald);">100 %</span>
+            <span id="t1KpiAvlSub" class="kpi-sub">정상 6/6 피더 운전</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">6. 종합 모선 운전 상태</span>
+            <span id="t1KpiStat" class="kpi-val" style="color:var(--emerald);">NORMAL (정상)</span>
+            <span class="kpi-sub">Main Tr A+B · Bus A+B 정상</span>
+          </div>
+        </div>
+
+        <!-- Dual 60fps Canvases -->
+        <div class="grid-2">
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>🏗️ Canvas 1: 집전 스위치기어 SLD (Main Tr A/B · 52-A/B · 52-BT · BESS F1~F6 · 87B, 60fps)</span>
+              <span id="t1SldTag" class="badge badge-ok mono">NORMAL</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="collectorBusSldCanvas"></canvas>
+            </div>
+          </div>
+
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>〰️ Canvas 2: BZT 절체 과도 파형 (Bus A 잔류전압 감쇠 · 위상각 편차 · 안전 절체 창, 60fps)</span>
+              <span id="t1WaveTag" class="badge badge-ok mono">위상차 안전</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="bztTransientWaveCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 2] 🔋 소내전원(Aux Power) · DC 110/125V 배터리 & UPS 이중화 -->
+    <!-- ================================================================= -->
+    <section id="tab2" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🔋 2. 소내전원(Aux Power) · DC 110/125V 배터리(IEEE 485) &amp; UPS/EDG 이중화</h2>
+          <span id="t2TopBadge" class="badge badge-ok mono">✅ IEEE 485 PASS · DC 8.6h · 트립전압 94.2%</span>
+        </div>
+
+        <div id="t2WarnBox" class="warn-alert"></div>
+
+        <div class="edu-simplify-note" style="margin:0 0 12px;padding:10px 12px;border:1px solid #f59e0b;border-radius:10px;background:rgba(245,158,11,.10);color:inherit;font-size:.82rem;line-height:1.6;overflow-wrap:anywhere;">ℹ️ 교육용 단순화 안내: IEC 62271-1 은 차단기 개방(트립) 릴리스가 직류 정격의 70~110%, 투입 릴리스가 85~110%에서 동작하도록 정합니다. 화면의 "트립 시 >85% Un" 은 투입 범위에 맞춘 보수적 설계 기준입니다. IEEE 485 의 노후계수 1.25·설계 여유 1.10 과 HVAC·소내 부하 산식은 교육용 근사이며, 실제 사이징은 부하 듀티 사이클로 계산하세요.</div>
+
+        <!-- 5 Presets -->
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <span class="ctrl-label">소내전원 프리셋:</span>
+            <button type="button" class="btn-pill active-blue" data-t2-pre="kr">1) 🇰🇷 한국 표준 이중화 (DC 110V · 300Ah)</button>
+            <button type="button" class="btn-pill" data-t2-pre="au_hot">2) 🇦🇺 호주 45°C 혹서기 HVAC + Blackout</button>
+            <button type="button" class="btn-pill" data-t2-pre="us_125">3) 🇺🇸 미국 IEEE 485 DC 125V (400Ah · 10h)</button>
+            <button type="button" class="btn-pill" data-t2-pre="eu_dual">4) 🇪🇺 유럽 이중 충전기 + 분리 모선</button>
+            <button type="button" class="btn-pill" data-t2-pre="aged">5) ⚠️ 배터리 노후(SOH 75%) + 정전 트립 위기</button>
+          </div>
+        </div>
+
+        <!-- Controls Row 1 (4 columns) -->
+        <div class="ctrl-grid-4">
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🔋 DC 제어전원 전압</span><strong id="t2ValDcV" class="mono">110 V DC</strong></div>
+            <select id="t2SelDcV">
+              <option value="110" selected>110 V DC (IEC / 한국 / 호주 / 일본)</option>
+              <option value="125">125 V DC (IEEE / 미국 표준)</option>
+            </select>
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🌡️ 주위 온도 (10~50°C · HVAC 연동)</span><strong id="t2ValTemp" class="mono">32 °C</strong></div>
+            <input id="t2SlTemp" type="range" min="10" max="50" step="1" value="32" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>⚡ BESS 단지 규모 (20~200 MW)</span><strong id="t2ValMw" class="mono">100 MW</strong></div>
+            <input id="t2SlMw" type="range" min="20" max="200" step="10" value="100" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🔌 AC 소내전원 이벤트</span><strong id="t2ValEv" class="mono">정상 (Aux A+B)</strong></div>
+            <select id="t2SelEv">
+              <option value="norm" selected>정상 운전 (Aux Tr A + B)</option>
+              <option value="trA_out">⚡ Aux Tr A 정전 (LV ATS 절체)</option>
+              <option value="blackout">🌑 전소 정전 (Total Blackout · EDG/DC/UPS)</option>
+              <option value="dc_gnd">🔥 충전기 A 고장 + DC 지락 (64DC)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Controls Row 2 (4 Sliders) -->
+        <div class="ctrl-grid-4">
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🔋 DC 배터리 용량 (100~600 Ah)</span><strong id="t2ValAh" class="mono">300 Ah</strong></div>
+            <input id="t2SlAh" type="range" min="100" max="600" step="20" value="300" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>⏱️ 목표 백업시간 (4~12 h)</span><strong id="t2ValHr" class="mono">8 시간</strong></div>
+            <input id="t2SlHr" type="range" min="4" max="12" step="1" value="8" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>📉 배터리 SOH / 노후도 (70~100%)</span><strong id="t2ValSoh" class="mono">95 %</strong></div>
+            <input id="t2SlSoh" type="range" min="70" max="100" step="1" value="95" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🖥️ AC UPS 정격 (10~60 kVA)</span><strong id="t2ValUps" class="mono">30 kVA</strong></div>
+            <input id="t2SlUps" type="range" min="10" max="60" step="5" value="30" />
+          </div>
+        </div>
+
+        <!-- 4 Redundancy Toggles -->
+        <div class="ctrl-bar" style="background:var(--bg-deep);">
+          <div class="ctrl-group">
+            <button id="t2BtnAts" type="button" class="btn-pill active-ok">🔄 LV ATS 이중 소내변압기 자동절체 (A↔B): ON</button>
+            <button id="t2BtnEdg" type="button" class="btn-pill active-ok">⛽ 비상발전기(EDG) 자동기동 (15초 내 HVAC 복구): ON</button>
+            <button id="t2BtnDual" type="button" class="btn-pill active-ok">🔋 이중 DC 충전기 &amp; 분리 모선 (Dual Trip Coil): ON</button>
+            <button id="t2BtnImd" type="button" class="btn-pill active-ok">🔍 DC 절연감시장치 (IMD / 64DC 경보): ON</button>
+          </div>
+        </div>
+
+        <!-- 6 Live KPI Cards -->
+        <div class="kpi-6-grid mono">
+          <div class="kpi-card">
+            <span class="kpi-lbl">1. 총 AC 소내부하 (Essential/HVAC)</span>
+            <span id="t2KpiAc" class="kpi-val" style="color:var(--cyan);">245 kW</span>
+            <span id="t2KpiAcSub" class="kpi-sub">HVAC/칠러 168kW · 필수/일반 77kW</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">2. IEEE 485 필요 Ah vs 설치 Ah</span>
+            <span id="t2KpiAh" class="kpi-val" style="color:var(--emerald);">242 / 300 Ah (PASS)</span>
+            <span id="t2KpiAhSub" class="kpi-sub">연속 22A · 순간트립 85A · 노후 1.25</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">3. DC 백업시간 &amp; 트립 시 전압강하</span>
+            <span id="t2KpiDcV" class="kpi-val" style="color:var(--emerald);">9.4h · 103.8V (94%)</span>
+            <span class="kpi-sub">트립 코일 최소 보장 기준 &gt;85% Un</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">4. AC UPS 백업 &amp; SCADA/소방 상태</span>
+            <span id="t2KpiUps" class="kpi-val" style="color:var(--cyan);">48분 · 정상 무정전</span>
+            <span class="kpi-sub">SCADA · PPC · FACP 화재반 무중단</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">5. BESS 열관리(HVAC) 냉각 연속성</span>
+            <span id="t2KpiHvac" class="kpi-val" style="color:var(--emerald);">✅ 정상 냉각 유지</span>
+            <span id="t2KpiHvacSub" class="kpi-sub">정전 시 EDG 15초 내 칠러 복구</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">6. DC 지락 / IMD (64DC) 상태</span>
+            <span id="t2KpiImd" class="kpi-val" style="color:var(--emerald);">✅ 절연 정상 (&gt;100kΩ)</span>
+            <span class="kpi-sub">비접지 DC 모선 상시 절연감시</span>
+          </div>
+        </div>
+
+        <!-- Dual 60fps Canvases -->
+        <div class="grid-2">
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>🔋 Canvas 1: 소내전원 이중화 계통도 (Aux Tr A/B → LV ATS/EDG → HVAC · UPS · Dual DC/TC, 60fps)</span>
+              <span id="t2ArchTag" class="badge badge-ok mono">정상 이중 급전</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="auxPowerArchitectureCanvas"></canvas>
+            </div>
+          </div>
+
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>📉 Canvas 2: IEEE 485 DC 배터리 방전 프로파일 (0~12h · 초기/말기 트립 돌입 · 85% 하한선, 60fps)</span>
+              <span id="t2DcTag" class="badge badge-ok mono">IEEE 485 PASS</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="dcDischargeCurveCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 3] 🚨 실전 장애 드릴 · 병행 안전 원칙 · 1ms 감사 로그 -->
+    <!-- ================================================================= -->
+    <section id="tab3" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🚨 3. 실전 집전반·소내전원 장애 드릴 (4종) · 병행 안전 원칙 &amp; 1ms 감사 로그</h2>
+          <span id="t3StatBadge" class="badge badge-ok mono">정상 대기 · 드릴을 선택해 상황을 투입해 보세요</span>
+        </div>
+
+        <!-- 4 Drill Selector Tabs -->
+        <div class="drill-4-grid" id="t3DrillTabs"></div>
+
+        <!-- Drill Stage + 60fps 4-Arc Telemetry -->
+        <div class="grid-2">
+          <div class="drill-stage">
+            <div id="t3DrillQuote" class="drill-quote"></div>
+            <div class="drill-actions">
+              <button id="t3BtnInject" type="button" class="btn-pill active-rose">🚨 장애 상황 투입</button>
+              <button id="t3BtnCapa" type="button" class="btn-pill active-ok">🛡️ 표준 대응(CAPA) 적용</button>
+              <button id="t3BtnRecover" type="button" class="btn-pill active-blue">🔄 정상 상태 복구</button>
+            </div>
+            <div id="t3DrillFb" class="drill-fb"></div>
+          </div>
+
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>📊 Canvas: 60fps 4-Arc 텔레메트리 (단락마진 · BZT/인터록 · DC/UPS · 병행안전)</span>
+              <span id="t3DashTag" class="badge badge-ok mono">정상 상태 (97%)</span>
+            </div>
+            <div class="canvas-wrap h-290">
+              <canvas id="swgr6DrillTelemetryCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Dedicated 3-Card Parallel Safety Section -->
+        <div class="safety-card">
+          <h4>🛡️ 집전반·소내전원 설계의 절대 원칙: 장비 보호와 사람의 안전을 병행하여 보호</h4>
+          <div class="safety-3-grid">
+            <div class="safety-sub">
+              <strong>🛡️ 1) 장비 보호 (Equipment Protection)</strong>
+              87B Lockout으로 고장 모선 재투입을 방지하고, ANSI 25 동기검정으로 비동기 토크 충격을 차단하며, <strong>IEEE 485 DC 용량·이중 트립코일(TC1/TC2)과 EDG로 차단기 보호 확실성 및 BESS 칠러 냉각을 유지</strong>합니다.
+            </div>
+            <div class="safety-sub">
+              <strong>🦺 2) 사람의 안전 (Human Safety)</strong>
+              Bus-Tie 양측 가압(Backfeed) 방지를 위한 기계적/전기적 인터록·LOTO, 단락전류 정격 초과 운전 금지로 아크 폭발을 예방하고, <strong>정전 시에도 비상조명·화재감지·가스소화 제어전원(DC/UPS)을 무중단 유지</strong>합니다.
+            </div>
+            <div class="safety-sub">
+              <strong>⚖️ 3) 병행 통합 안전 (Parallel Integrated Safety)</strong>
+              장비의 무정전·건전 절체와 작업자의 감전·아크 차단을 <strong>단일 보호 시퀀스(87B–50BF–25–IMD–LOTO)로 통합 관리</strong>하여 장비 보호와 사람의 안전을 병행하여 보호합니다.
+            </div>
+          </div>
+        </div>
+
+        <!-- 1ms Precision Audit Log Console -->
+        <div class="soe-card mono">
+          <div class="soe-head">
+            <span>📋 1ms 집전반·Bus-Tie·소내전원 감사 로그 (YYYY-MM-DD HH:MM:SS.mmm)</span>
+            <div class="ctrl-group">
+              <input id="t3LogSearch" type="text" class="search-input" placeholder="🔍 로그 검색 (예: 87B, DC, BZT)..." />
+              <select id="t3LogSev" style="background:#0f172a; color:#f8fafc; border:1.5px solid #475569; border-radius:8px; padding:4px 8px; font-size:0.72rem; font-weight:800;">
+                <option value="ALL">전체 등급</option>
+                <option value="INFO">INFO</option>
+                <option value="WARN">WARN</option>
+                <option value="CRIT">CRIT</option>
+                <option value="SAFE">SAFE</option>
+              </select>
+              <button id="t3BtnClearLog" type="button" class="btn-pill" style="padding:4px 10px; font-size:0.72rem;">🗑️ 초기화</button>
+              <button id="t3BtnCsv" type="button" class="btn-pill active-ok" style="padding:4px 10px; font-size:0.72rem;">📥 CSV 다운로드 (UTF-8 BOM)</button>
+            </div>
+          </div>
+          <div class="soe-wrap">
+            <table class="soe-table">
+              <thead>
+                <tr><th>Timestamp (1ms)</th><th>Severity</th><th>Category</th><th>Collector SWGR / Bus-Tie / Aux Audit Event</th></tr>
+              </thead>
+              <tbody id="t3LogBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 4] 📚 글로벌 5개국 기준표 · 체크리스트 & 5문제 퀴즈 -->
+    <!-- ================================================================= -->
+    <section id="tab4" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">📚 4. 글로벌 5개국 집전반·Bus-Tie·소내전원 기준표 &amp; 모선/BZT 비교표</h2>
+          <span class="badge">KEC · IEC 62271-200 · AS 2067 · IEEE C37.20.2 / 485 · JEC</span>
+        </div>
+
+        <!-- Master Table 1: Global 5 Countries -->
+        <div class="table-wrap">
+          <table class="comp-table">
+            <thead>
+              <tr><th>국가 / 시장</th><th>표준 전압</th><th>적용 규격</th><th>DC 제어전압</th><th>Bus-Tie 운전 실무</th><th>소내전원(Aux) / HVAC 핵심</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>🇰🇷 한국</strong></td><td class="mono">22.9 kV-Y</td><td>KEPCO / KEC</td><td class="mono">110 V DC</td><td>Sectionalized Bus-Tie NO (분할)</td><td>이중 소내변압기 LV ATS + UPS/DC 8h</td></tr>
+              <tr><td><strong>🇪🇺 유럽/영국</strong></td><td class="mono">33 kV</td><td>IEC 62271-200 / G99</td><td class="mono">110 V DC</td><td>Open/Closed Bus-Tie + 87B Lockout</td><td>이중 충전기·분리 모선·IMD(64DC) 의무</td></tr>
+              <tr><td><strong>🇦🇺 호주 NEM</strong></td><td class="mono" style="color:#6ee7b7;"><strong>33 kV (45°C)</strong></td><td><strong>AS/NZS 62271-200 · AS 2067 · AEMO GPS</strong></td><td class="mono">110 V DC</td><td><strong>Main-Tie-Main NO + PPC 출력제한</strong></td><td><strong>45°C 혹서기 HVAC 부하 급증 → EDG 15s 기동 필수</strong></td></tr>
+              <tr><td><strong>🇺🇸 미국</strong></td><td class="mono">34.5 kV</td><td>IEEE C37.20.2 / IEEE 485</td><td class="mono" style="color:#fcd34d;"><strong>125 V DC</strong></td><td>Main-Tie-Main (52-A/52-BT/52-B)</td><td>IEEE 485 노후계수 1.25 · Dual Trip Coil</td></tr>
+              <tr><td><strong>🇯🇵 일본</strong></td><td class="mono">22 kV</td><td>JEC / JEAC</td><td class="mono">110 V DC</td><td>고신뢰 이중 모선 / Sectionalized</td><td>내진 배터리 랙 · 정전 시 소방/배기 무중단</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Master Table 2: Busbar Topology & BZT Modes -->
+        <div class="table-wrap" style="margin-bottom:0;">
+          <table class="comp-table">
+            <thead>
+              <tr><th>구분</th><th>유형 / 방식</th><th>절체 시간 / 신뢰도</th><th>핵심 장점</th><th>실무 주의사항</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>모선 구조</strong></td><td><strong>Single / Sectionalized / Double</strong></td><td>낮음 / 높음 / 최상</td><td>Sectionalized(Bus-Tie)는 비용·신뢰도 최적</td><td>Bus-Tie NC 시 단락전류 ~1.85배 급증 주의</td></tr>
+              <tr><td><strong>BZT 방식</strong></td><td><strong>Fast Transfer (&lt;100ms)</strong></td><td class="mono">60 ~ 100 ms</td><td>모선 전압·위상 유지로 무충격 절체</td><td>위상차 &lt;20° 및 87B 미동작 확인 필수</td></tr>
+              <tr><td><strong>BZT 방식</strong></td><td><strong>In-Phase / Sync-Check (25)</strong></td><td class="mono">150 ~ 400 ms</td><td>양 모선 위상 일치 시점(ANSI 25) 안전 투입</td><td>주파수 슬립 과다 시 투입 지연 가능</td></tr>
+              <tr><td><strong>BZT 방식</strong></td><td><strong>Residual Voltage (&lt;25% V_res)</strong></td><td class="mono">800 ~ 1,500 ms</td><td>잔류전압 감쇠 후 투입으로 비동기 충격 0</td><td>순시 정전 발생 → UPS/DC 백업 필수</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 8-Item Persistent Engineering Checklist -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🛠️ 집전 스위치기어 · Bus-Tie &amp; 소내전원 체크리스트 (8항목 · localStorage 자동 저장)</h2>
+          <div class="ctrl-group">
+            <span id="t4ChkBadge" class="badge badge-ok mono">완료: 0 / 8 (0%)</span>
+            <button id="t4BtnChkReset" type="button" class="btn-pill">🔄 체크 초기화</button>
+          </div>
+        </div>
+        <div class="prog-track"><div id="t4ChkBar" class="prog-fill"></div></div>
+        <div id="t4ChkGrid" class="chk-grid"></div>
+      </div>
+
+      <!-- 5-Question Technical Quiz -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🎯 [SWGR 6] 집전 스위치기어 · Bus-Tie &amp; 소내전원(Aux) 5문제 퀴즈</h2>
+          <span class="badge">즉시 채점 · 상세 해설</span>
+        </div>
+        <div id="t4QuizGrid" class="quiz-grid"></div>
+        <div class="quiz-footer">
+          <span id="t4QuizScore">📝 5문제를 모두 풀어 보세요! (0 / 5 완료)</span>
+          <button id="t4BtnQuizReset" type="button" class="btn-pill">🔄 퀴즈 다시 풀기</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- 단일 DOMContentLoaded · ResizeObserver + DPR 반응형 60fps 엔진 -->
+  <!-- =================================================================== -->
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      'use strict';
+
+      function $(id) {
+        return document.getElementById(id);
+      }
+
+      /* ---------------------------------------------------------------
+       * 엄격한 반응형 Canvas 준비 헬퍼 (Zero-Overflow Guarantee)
+       * --------------------------------------------------------------- */
+      function prepareCanvas(canvas, fallbackH) {
+        if (!canvas || !canvas.parentElement) return null;
+        var ctx = canvas.getContext('2d');
+        if (!ctx) return null;
+        var wrap = canvas.parentElement;
+        var w = Math.max(260, Math.floor(wrap.clientWidth || 320));
+        var h = Math.max(200, Math.floor(wrap.clientHeight || fallbackH || 290));
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+          canvas.width = Math.round(w * dpr);
+          canvas.height = Math.round(h * dpr);
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+        return { ctx: ctx, w: w, h: h };
+      }
+
+      /* ---------------------------------------------------------------
+       * 1. 정적 데이터 (4종 드릴, 8항목 체크리스트, 5문제 퀴즈)
+       * --------------------------------------------------------------- */
+      var DRILLS = [
+        {
+          id: 0, tag: '드릴 1 · 🇦🇺 호주 46°C Main Tr A 트립 과부하',
+          title: '🇦🇺 호주 33kV NEM 혹서기(46°C) Main Tr A 트립 → Tr B 과부하(135%)',
+          quote: '🇦🇺 [호주 NEM 긴급]: "호주 46°C 혹서기 운전 중 Main Tr A가 트립되어 BZT가 Bus-Tie를 투입했으나, PPC 출력제한이 꺼져 있어 Main Tr B 부하율이 135%로 과부하되고 HVAC 전압강하가 발생했습니다!"',
+          injFb: '🚨 [장애 투입]: N-1 절체 후 잔여 Main Tr B 과부하(135%)로 변압기 권선 과열 및 연쇄 트립(전소 정전) 위험이 임박했습니다!',
+          capaFb: '✅ [CAPA 완료]: PPC 자동 출력제한(Curtailment)을 연동해 Main Tr B 부하율을 95% 이내로 즉시 제어하고, LV ATS + EDG로 46°C BESS HVAC 냉각을 무중단 유지했습니다!',
+          applyInj: function () { state.un = '33'; state.trMva = 60; state.btNormal = 'NO'; state.faultType = 'trA'; state.ppcCurtail = false; state.ambTemp = 46; state.bessMw = 140; },
+          applyCapa: function () { state.ppcCurtail = true; state.sync25 = true; state.lvAts = true; state.edgAuto = true; state.faultType = 'trA'; }
+        },
+        {
+          id: 1, tag: '드릴 2 · Bus A 단락(87B) 시 BZT 오투입 확대',
+          title: 'Bus A 모선 내부 단락(87B) 시 BZT 인터록 누락 → Main Tr B 연쇄 고장',
+          quote: '🔥 [모선 단락]: "Bus A 내부에서 3상 단락이 발생해 87B가 동작했으나, 87B→BZT 차단 인터록이 누락되어 Bus-Tie가 고장 모선으로 오투입되며 건전한 Main Tr B까지 연쇄 트립되었습니다!"',
+          injFb: '🚨 [장애 투입]: 87B Lockout 누락으로 고장 모선에 건전 전원이 재투입되어 대형 2차 아크 폭발 및 변전소 전체 정전이 발생했습니다!',
+          capaFb: '✅ [CAPA 완료]: 87B 모선 차동보호 Lockout(87B→BZT 차단)과 50BF 차단기 실패 보호를 활성화해 고장 모선 A만 완벽 격리하고 건전한 Bus B·Main Tr B를 보호했습니다!',
+          applyInj: function () { state.faultType = 'busA'; state.lockout87b = false; state.bf50 = false; },
+          applyCapa: function () { state.faultType = 'busA'; state.lockout87b = true; state.bf50 = true; }
+        },
+        {
+          id: 2, tag: '드릴 3 · Bus-Tie NC 단락전류 44kA 정격 초과',
+          title: 'Bus-Tie 상시 투입(NC) 운전 중 단락전류 44kA 초과 (정격 31.5kA)',
+          quote: '💥 [단락 초과]: "100MVA×2 대용량 변압기를 Bus-Tie 상시 투입(NC)으로 병렬 운전하던 중 모선 단락전류가 44.2kA로 치솟아 스위치기어 정격(31.5kA)을 초과했습니다!"',
+          injFb: '🚨 [장애 투입]: 두 변압기의 병렬 단락기여 합산으로 차단기 차단용량을 초과해 차단기 파열·모선 변형 및 아크 폭발 위험이 발생했습니다!',
+          capaFb: '✅ [CAPA 완료]: Bus-Tie를 Normally Open(NO · 분할 운전)으로 전환해 모선 단락전류를 23kA 수준으로 반감시키고, 정전 시에만 BZT 자동절체하도록 표준화했습니다!',
+          applyInj: function () { state.topo = 'sect'; state.trMva = 100; state.btNormal = 'NC'; state.faultType = 'norm'; },
+          applyCapa: function () { state.topo = 'sect'; state.trMva = 100; state.btNormal = 'NO'; state.bztMode = 'fast'; state.sync25 = true; }
+        },
+        {
+          id: 3, tag: '드릴 4 · 전소 정전 + DC 배터리 노후 트립 불능',
+          title: '전소 정전(Blackout) + DC 배터리 노후(SOH 75%) → 트립 전압 <85%',
+          quote: '🌑 [Blind Substation]: "전소 정전(Blackout) 중 노후된 DC 배터리(160Ah, SOH 75%)에서 차단기 트립 돌입전류가 흐르자 DC 전압이 82%로 강하해 보호계전기 트립 불능 위기입니다!"',
+          injFb: '🚨 [장애 투입]: DC 제어전압이 85% Un 미만으로 강하해 사고 시 차단기가 열리지 않는 Blind Substation 상태와 HVAC 정지(열폭주 위험)가 동시 발생했습니다!',
+          capaFb: '✅ [CAPA 완료]: IEEE 485 기준에 따라 DC 배터리를 360Ah(SOH 98% 신품) + 이중 충전기/트립코일로 보강하고 EDG 15초 자동기동을 활성화해 장비와 인명을 동시 보호했습니다!',
+          applyInj: function () { state.acEvent = 'blackout'; state.dcAh = 160; state.dcSoh = 75; state.edgAuto = false; state.dualDc = false; state.ambTemp = 45; },
+          applyCapa: function () { state.acEvent = 'blackout'; state.dcAh = 360; state.dcSoh = 98; state.edgAuto = true; state.dualDc = true; state.imdOn = true; }
+        }
+      ];
+
+      var CHK_STORAGE_KEY = 'swgr_rmu_06_collector_bustie_aux_checklist_v1';
+
+      var CHK_ITEMS = [
+        '집전 스위치기어 Bus-Tie NO(분할) vs NC(병렬) 운전 시 모선 단락전류(I_sc)가 차단기 정격 이내인지 검증했다',
+        '모선 내부 단락(87B 동작) 시 BZT 자동절체(Bus-Tie 투입)가 즉시 Lockout 차단되는 인터록을 확인했다',
+        'BZT 절체 시 비동기 투입 토크 충격을 막기 위해 Fast(<100ms), ANSI 25 동기검정 또는 잔류전압(<25%)을 적용했다',
+        'N-1 Main Tr 고장 절체 시 잔여 변압기 과부하를 방지하는 PPC 자동 출력 제한(Curtailment)을 연동했다',
+        '호주 45°C 혹서기 등 고온 환경의 BESS HVAC/칠러 소내부하를 반영해 LV ATS와 EDG(15초 기동)를 설계했다',
+        'IEEE 485 기준(노후계수 1.25 · 이중 트립코일)으로 DC 110/125V 배터리 용량과 트립 시 전압(>85% Un)을 검증했다',
+        '🛡️ [장비 보호] 87B-50BF-25 보호협조, 이중 충전기 및 IMD(64DC) 지락감시로 핵심 수배전 설비를 보호한다',
+        '👷 [사람 안전] Bus-Tie Backfeed 방지 LOTO 및 정전 시 비상조명·소방제어전원(DC/UPS) 무중단 유지로 병행 안전을 지킨다'
+      ];
+
+      var QUIZ_DATA = [
+        {
+          q: 'Q1. 2대의 Main 변압기를 연계한 Sectionalized Bus 집전 스위치기어에서 Bus-Tie 차단기를 상시 투입(NC) 대신 상시 개방(NO)으로 운전하는 가장 핵심적인 이유는?',
+          opts: [
+            '① Bus-Tie를 NC로 병렬 운전하면 양측 변압기의 단락기여가 합산되어 모선 단락전류(I_sc)가 약 1.8~2배 급증하므로, NO 분할 운전으로 단락전류를 차단기 정격 이내로 억제하기 위해',
+            '② Bus-Tie를 NO로 두면 Main Tr A 고장 시 절체가 불가능하기 때문',
+            '③ Bus-Tie를 NC로 두면 단락전류가 절반으로 줄어들기 때문',
+            '④ Bus-Tie는 DC 110V 제어전원만 연결하는 스위치이기 때문'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! Bus-Tie NO(분할) 운전은 모선 단락전류를 억제하면서도 고장 시 BZT로 신속히 N-1 절체할 수 있는 최적의 설계입니다.',
+          no: '❌ 오답입니다. 탭 1에서 Bus-Tie 정상 상태를 NO ↔ NC로 전환해 1번 KPI(모선 단락전류 I_sc) 변화를 확인해 보세요!'
+        },
+        {
+          q: 'Q2. Bus A 모선 내부 단락으로 모선 차동보호(87B)가 동작했을 때, BZT/ATS 자동절체(Bus-Tie 투입)를 반드시 Lockout(차단)해야 하는 이유는?',
+          opts: [
+            '① 고장이 제거되지 않은 Bus A로 건전한 Main Tr B의 전원을 Bus-Tie로 투입하면 2차 대형 단락 아크와 Main Tr B 연쇄 트립(전소 정전)을 유발하기 때문',
+            '② 87B가 동작하면 Bus A의 단락 고장이 자동으로 수리되기 때문',
+            '③ BZT를 투입해야 87B 계전기가 리셋되기 때문',
+            '④ 87B는 오직 DC 배터리 과충전만 감시하기 때문'
+          ],
+          ans: 0,
+          ok: '✅ 정확합니다! 87B Lockout은 고장 모선으로의 건전 전원 재투입을 막는 가장 중요한 보호 인터록입니다.',
+          no: '❌ 오답입니다. 탭 1의 [🔥 Bus A 모선 단락 (87B Lockout!)] 버튼과 탭 3의 [드릴 2]를 확인해 보세요!'
+        },
+        {
+          q: 'Q3. BZT 자동절체 시 Fast Transfer(<100ms) 또는 동기검정(ANSI 25) 조건이 충족되지 못했을 때 "잔류전압 절체(Residual Voltage < 25% V_res)"를 사용하는 이유는?',
+          opts: [
+            '① 전동기·변압기·PCS 잔류전압의 위상이 건전 모선과 어긋난 상태(비동기)로 투입될 때 발생하는 과대 돌입전류와 축 토크 충격을 방지하기 위해 잔류전압이 25% 이하로 감쇠한 뒤 투입한다',
+            '② 잔류전압 절체가 Fast Transfer보다 절체 속도가 10배 빠르기 때문',
+            '③ 잔류전압이 100%일 때 위상차 180°로 투입하는 것이 가장 안전하기 때문',
+            '④ 잔류전압 절체 시에는 UPS와 DC 배터리가 전혀 필요 없기 때문'
+          ],
+          ans: 0,
+          ok: '✅ 완벽합니다! 비동기 투입 충격을 피하기 위해 Fast(<100ms) → Sync-Check(25) → Residual(<25% V_res) 순으로 안전한 절체 창을 확보합니다.',
+          no: '❌ 오답입니다. 탭 1의 Canvas 2(BZT 절체 과도 파형)에서 잔류전압 감쇠와 안전 절체 창을 확인해 보세요!'
+        },
+        {
+          q: 'Q4. 호주 33kV NEM BESS(AS/NZS 62271-200 · AS 2067 · AEMO GPS) 등 45°C 혹서기 현장에서 전소 정전(Blackout) 발생 시 소내전원(Aux) 설계에서 가장 중요한 요소는?',
+          opts: [
+            '① 45°C 고온에서 BESS 컨테이너 칠러/HVAC 냉각 부하가 급증하므로, 15초 내 자동 기동하는 비상발전기(EDG)와 무중단 UPS/DC 백업으로 배터리 열폭주와 보호 공백을 동시 차단해야 한다',
+            '② 전소 정전 시 HVAC 냉각은 24시간 이상 꺼두어도 배터리 온도에 영향이 없다',
+            '③ 호주 NEM은 겨울철만 존재하므로 10°C 기준으로만 Aux 부하를 산정한다',
+            '④ EDG 없이 소형 UPS만으로 200MW BESS의 모든 칠러를 12시간 운전한다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 혹서기 BESS는 정전 중에도 냉각(HVAC) 연속성이 필수이므로 EDG 15초 자동기동과 DC/UPS 이중화가 핵심입니다.',
+          no: '❌ 오답입니다. 탭 2의 [2) 🇦🇺 호주 45°C 혹서기 HVAC + Blackout] 프리셋을 확인해 보세요!'
+        },
+        {
+          q: 'Q5. IEEE 485 기준 변전소 DC 110V/125V 배터리 사이징에서 "노후계수 1.25"와 "순간 트립 돌입 시 전압 >85% Un 유지"가 장비 보호와 사람 안전에 중요한 이유는?',
+          opts: [
+            '① 배터리 수명 말기(SOH 80%)와 전소 정전 중에도 차단기 이중 트립코일(TC1/TC2)이 확실히 동작해 사고를 차단(장비 보호)하고, 비상조명·화재감지 제어전원을 유지(사람 안전)하기 때문',
+            '② DC 전압이 50% 이하로 떨어져도 차단기 트립코일은 항상 정상 동작하기 때문',
+            '③ 노후계수 1.25는 배터리 용량을 25% 줄여 원가를 절감하는 계수이기 때문',
+            '④ DC 지락 감시(IMD)가 있으면 배터리 용량은 50Ah로 충분하기 때문'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! IEEE 485 기반 DC 배터리 용량·전압 강하 검증은 정전 시 변전소가 Blind 상태에 빠지지 않게 지키는 최후의 보루입니다.',
+          no: '❌ 오답입니다. 탭 2의 Canvas 2(IEEE 485 DC 방전 프로파일)와 탭 3의 [드릴 4]를 확인해 보세요!'
+        }
+      ];
+
+      function shuffleQuizOptions(items) {
+        // 문항 순서와 보기 순서를 Fisher-Yates 로 섞는다. 배열을 그 자리에서 바꾸므로 채점(items[i].ans)·해설은 문항을 따라간다.
+        for (var qi = items.length - 1; qi > 0; qi--) {
+          var qj = Math.floor(Math.random() * (qi + 1));
+          var qt = items[qi]; items[qi] = items[qj]; items[qj] = qt;
+        }
+        items.forEach(function (item, pos) {
+          if (typeof item.q === 'string') item.q = item.q.replace(/^Q\d+\.\s*/, function () { return 'Q' + (pos + 1) + '. '; });
+          if (!Array.isArray(item.opts)) return; // O/X 문항은 보기 없음 — 문항 순서만 섞는다
+          var order = item.opts.map(function (text, index) {
+            return { text: text.replace(/^[①②③④⑤⑥⑦⑧⑨⑩]\s*/, ''), correct: index === item.ans };
+          });
+          for (var oi = order.length - 1; oi > 0; oi--) {
+            var oj = Math.floor(Math.random() * (oi + 1));
+            var ot = order[oi]; order[oi] = order[oj]; order[oj] = ot;
+          }
+          item.opts = order.map(function (entry, n) { return '①②③④⑤⑥⑦⑧⑨⑩'[n] + ' ' + entry.text; });
+          item.ans = order.findIndex(function (entry) { return entry.correct; });
+        });
+      }
+
+      shuffleQuizOptions(QUIZ_DATA);
+
+      /* ---------------------------------------------------------------
+       * 2. 전역 시뮬레이션 상태
+       * --------------------------------------------------------------- */
+      function loadChecklist() {
+        try {
+          var raw = localStorage.getItem(CHK_STORAGE_KEY);
+          if (raw) {
+            var arr = JSON.parse(raw);
+            if (Array.isArray(arr) && arr.length === 8) return arr;
+          }
+        } catch (e) {}
+        return [false, false, false, false, false, false, false, false];
+      }
+
+      function saveChecklist(arr) {
+        try { localStorage.setItem(CHK_STORAGE_KEY, JSON.stringify(arr)); } catch (e) {}
+      }
+
+      var state = {
+        activeTab: 'tab1',
+        lastTs: 0,
+        simTime: 0,
+
+        // Tab 1: Collector SWGR & Bus-Tie
+        topo: 'sect',         // single | sect | double
+        un: '22.9',           // 22 | 22.9 | 33 | 34.5
+        trMva: 60,            // 30..120 MVA each
+        btNormal: 'NO',       // NO | NC
+        bztMode: 'fast',      // fast | sync25 | res | manual
+        faultType: 'norm',    // norm | trA | busA
+        sync25: true,
+        lockout87b: true,
+        bf50: true,
+        ppcCurtail: true,
+        bztAnimT: 1.0,
+
+        // Tab 2: Aux Power, DC 110/125V & UPS
+        dcVolt: 110,          // 110 | 125
+        ambTemp: 32,          // 10..50 C
+        bessMw: 100,          // 20..200 MW
+        dcAh: 300,            // 100..600 Ah
+        backupHr: 8,          // 4..12 h
+        dcSoh: 95,            // 70..100 %
+        upsKva: 30,           // 10..60 kVA
+        acEvent: 'norm',      // norm | trA_out | blackout | dc_gnd
+        lvAts: true,
+        edgAuto: true,
+        dualDc: true,
+        imdOn: true,
+
+        // Tab 3: Drills & 1ms Audit Log
+        drillIdx: 0,
+        drillStatus: ['norm', 'norm', 'norm', 'norm'],
+        visArcs: { sc: 95, bzt: 98, dc: 96, sf: 98 },
+        logs: [],
+        logSevFilter: 'ALL',
+        logQuery: '',
+
+        // Tab 4: Checklist & Quiz
+        chk: loadChecklist(),
+        quiz: [null, null, null, null, null]
+      };
+
+      /* ---------------------------------------------------------------
+       * 3. 1ms 정밀 감사 로그 & 실시간 시계
+       * --------------------------------------------------------------- */
+      function formatTs1ms(full) {
+        var d = new Date();
+        var p2 = function (n) { return String(n).padStart(2, '0'); };
+        var p3 = function (n) { return String(n).padStart(3, '0'); };
+        var tm = p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds()) + '.' + p3(d.getMilliseconds());
+        if (!full) return tm;
+        return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' + tm;
+      }
+
+      function renderLogTable() {
+        var tbody = $('t3LogBody');
+        if (!tbody) return;
+        var q = state.logQuery.trim().toLowerCase();
+        var rows = state.logs.filter(function (r) {
+          var sevOk = (state.logSevFilter === 'ALL' || r.sev === state.logSevFilter);
+          var qOk = !q || r.msg.toLowerCase().indexOf(q) !== -1 || r.cat.toLowerCase().indexOf(q) !== -1;
+          return sevOk && qOk;
+        });
+        tbody.innerHTML = rows.map(function (r) {
+          return '<tr><td>' + r.ts + '</td><td><span class="sev-pill sev-' + r.sev + '">' + r.sev + '</span></td><td><strong>' + r.cat + '</strong></td><td>' + r.msg + '</td></tr>';
+        }).join('');
+      }
+
+      function pushLog(sev, cat, msg) {
+        state.logs.unshift({ ts: formatTs1ms(true), sev: sev, cat: cat, msg: msg });
+        if (state.logs.length > 90) state.logs.pop();
+        renderLogTable();
+      }
+
+      function showToast(msg) {
+        $('toastMsg').textContent = msg;
+        $('toastBar').classList.add('show');
+      }
+
+      /* ---------------------------------------------------------------
+       * 4. TAB 1: 집전 모선 · Bus-Tie · BZT 계산 엔진
+       * --------------------------------------------------------------- */
+      function calcTab1() {
+        var unKv = parseFloat(state.un);
+        var swgrRatedKa = unKv >= 33 ? 31.5 : 31.5;
+        if (state.trMva >= 100 && unKv <= 22.9) swgrRatedKa = 40.0;
+
+        // Single Transformer Base Short-Circuit Current (assuming Z% = 11% + Grid contribution)
+        var iBaseTr = (state.trMva / (Math.sqrt(3) * unKv * 0.125)); // kA
+        var isParallel = (state.btNormal === 'NC' && state.faultType === 'norm' && state.topo !== 'single') || (state.topo === 'single');
+        var iScKa = +(isParallel ? (iBaseTr * 1.85) : (iBaseTr * 1.05)).toFixed(1);
+        var iscOver = iScKa > swgrRatedKa;
+
+        // Transformer Loading (Normal vs N-1)
+        var normLoadPct = Math.round(62 + (state.bessMw / (state.trMva * 2)) * 18);
+        var rawN1Load = Math.round(normLoadPct * 1.95);
+        var effN1Load = state.ppcCurtail ? Math.min(96, rawN1Load) : rawN1Load;
+        var curLoad = (state.faultType === 'trA' && state.topo !== 'single') ? effN1Load : normLoadPct;
+        var trOverload = (state.faultType === 'trA' && curLoad > 105);
+
+        // BZT Transfer Time & Out-of-Phase Risk
+        var bztMs = { fast: 75, sync25: 240, res: 1050, manual: 15000 }[state.bztMode];
+        var outOfPhaseRisk = (state.bztMode === 'fast' && !state.sync25);
+
+        // Breaker States & 87B Lockout Logic
+        var cbAClosed = (state.faultType === 'norm');
+        var cbBClosed = true;
+        var btClosed = (state.btNormal === 'NC' && state.faultType === 'norm');
+        var lockoutActive = false;
+        var cascadeFault = false;
+        var bessAvl = 100;
+        var sysStat = 'NORMAL';
+
+        if (state.faultType === 'trA') {
+          cbAClosed = false;
+          if (state.topo === 'single') {
+            btClosed = false; bessAvl = 0; sysStat = 'OUTAGE';
+          } else if (state.bztMode === 'manual') {
+            btClosed = false; bessAvl = 50; sysStat = 'MANUAL WAIT';
+          } else {
+            btClosed = true;
+            bessAvl = state.ppcCurtail ? Math.min(100, Math.round((96 / Math.max(96, rawN1Load)) * 100)) : 100;
+            sysStat = trOverload ? 'OVERLOAD' : 'N-1 STABLE';
+          }
+        } else if (state.faultType === 'busA') {
+          cbAClosed = false;
+          if (state.lockout87b) {
+            lockoutActive = true;
+            btClosed = false;
+            bessAvl = 50;
+            sysStat = '87B LOCKOUT';
+          } else {
+            // 87B Lockout missing -> BZT closes into faulted Bus A -> Cascade Trip!
+            btClosed = true;
+            cbBClosed = false;
+            cascadeFault = true;
+            bessAvl = 0;
+            sysStat = 'CASCADE TRIP!';
+          }
+        } else if (iscOver) {
+          sysStat = 'I_SC OVER!';
+        }
+
+        return {
+          swgrRatedKa: swgrRatedKa, iScKa: iScKa, iscOver: iscOver,
+          normLoadPct: normLoadPct, effN1Load: effN1Load, curLoad: curLoad, trOverload: trOverload,
+          bztMs: bztMs, outOfPhaseRisk: outOfPhaseRisk,
+          cbAClosed: cbAClosed, cbBClosed: cbBClosed, btClosed: btClosed,
+          lockoutActive: lockoutActive, cascadeFault: cascadeFault, bessAvl: bessAvl, sysStat: sysStat
+        };
+      }
+
+      /* ---------------------------------------------------------------
+       * 5. TAB 2: 소내전원(Aux) · IEEE 485 DC 배터리 & UPS 계산 엔진
+       * --------------------------------------------------------------- */
+      function calcTab2() {
+        // AC Aux Load (kW): HVAC scales strongly with BESS MW and Ambient Temp > 30°C
+        var tempFac = 0.65 + Math.max(0, state.ambTemp - 20) * 0.048; // 45°C -> 1.85x HVAC!
+        var hvacKw  = Math.round(state.bessMw * 1.45 * tempFac);
+        var essKw   = Math.round(18 + state.bessMw * 0.25); // SCADA, UPS, Fire, Chargers
+        var genKw   = Math.round(15 + state.bessMw * 0.15); // Lighting, general
+        var totAcKw = hvacKw + essKw + genKw;
+
+        // DC Continuous + Momentary Trip Load (A)
+        var dcContA = +(10 + (state.bessMw / 20) * 2.2 * (110 / state.dcVolt)).toFixed(1);
+        var dcTripA = +(dcContA + 62 * (110 / state.dcVolt)).toFixed(1); // 1-min breaker trip/close inrush
+
+        // IEEE 485 Required Ah (Aging Factor 1.25, Design Margin 1.10)
+        var reqAh = Math.round((dcContA * state.backupHr + dcTripA * 0.15) * 1.25 * 1.10);
+        var effAh = Math.round(state.dcAh * (state.dcSoh / 100));
+        var ahPass = effAh >= reqAh;
+
+        // Estimated DC Autonomy (Hours)
+        var dcAutonHr = +((effAh * 0.85) / Math.max(1, dcContA)).toFixed(1);
+
+        // Voltage Drop during Momentary Breaker Trip Inrush
+        var rInt = 0.08 + ((100 - state.dcSoh) / 30) * 0.16 + (state.dcAh < 200 ? 0.07 : 0);
+        var vDrop = dcTripA * rInt;
+        var vMinTrip = +(state.dcVolt - vDrop).toFixed(1);
+        var vMinPct  = +((vMinTrip / state.dcVolt) * 100).toFixed(1);
+        var tripVoltOk = vMinPct >= 85.0;
+
+        // AC UPS Autonomy (min)
+        var upsLoadKw = Math.min(state.upsKva * 0.85, essKw * 0.42);
+        var upsMin = Math.round((state.upsKva / Math.max(4, upsLoadKw)) * 22);
+
+        // HVAC Cooling Continuity during Blackout / Fault
+        var hvacOk = true;
+        var hvacTxt = '✅ 정상 냉각 유지';
+        if (state.acEvent === 'trA_out' && !state.lvAts) {
+          hvacOk = false; hvacTxt = '🚨 Aux A 정전 (ATS 미동작)';
+        } else if (state.acEvent === 'blackout') {
+          if (state.edgAuto) { hvacOk = true; hvacTxt = '⛽ EDG 15초 내 HVAC 복구'; }
+          else { hvacOk = false; hvacTxt = '🚨 정전 냉각 중단 (열폭주 주의!)'; }
+        }
+
+        // DC Ground Fault / IMD Status
+        var dcGndFault = (state.acEvent === 'dc_gnd');
+        var imdTxt = dcGndFault ? (state.imdOn ? '⚠️ 64DC 지락 경보 (감지됨)' : '🚨 DC 지락 미감지 (오트립 위험!)') : '✅ 절연 정상 (>100kΩ)';
+
+        return {
+          hvacKw: hvacKw, essKw: essKw, genKw: genKw, totAcKw: totAcKw,
+          dcContA: dcContA, dcTripA: dcTripA, reqAh: reqAh, effAh: effAh, ahPass: ahPass,
+          dcAutonHr: dcAutonHr, vMinTrip: vMinTrip, vMinPct: vMinPct, tripVoltOk: tripVoltOk,
+          upsMin: upsMin, hvacOk: hvacOk, hvacTxt: hvacTxt, dcGndFault: dcGndFault, imdTxt: imdTxt
+        };
+      }
+
+      /* ---------------------------------------------------------------
+       * 6. UI 전체 동기화
+       * --------------------------------------------------------------- */
+      function updateAllUI() {
+        var m1 = calcTab1();
+        var m2 = calcTab2();
+
+        // Tab 1 Readouts
+        var tNames = { single: 'Single Bus', sect: 'Sectionalized Bus', double: 'Double Bus' };
+        $('t1ValTopo').textContent = tNames[state.topo];
+        $('t1ValUn').textContent   = state.un + ' kV';
+        $('t1ValMva').textContent  = state.trMva + ' MVA × 2';
+        $('t1ValBt').textContent   = state.btNormal === 'NO' ? 'NO (분할 운전)' : 'NC (병렬 운전)';
+
+        $('t1KpiIsc').textContent  = m1.iScKa + ' / ' + m1.swgrRatedKa + ' kA';
+        $('t1KpiIsc').style.color  = m1.iscOver ? 'var(--rose)' : 'var(--emerald)';
+        $('t1KpiIscSub').textContent = m1.iscOver ? '🚨 단락전류 정격 초과! Bus-Tie NO 전환 필수' : ('Bus-Tie ' + state.btNormal + ' 안전 마진 확보');
+
+        $('t1KpiLoad').textContent = m1.normLoadPct + '% (N-1: ' + m1.effN1Load + '%)';
+        $('t1KpiLoad').style.color = m1.trOverload ? 'var(--rose)' : 'var(--cyan)';
+        $('t1KpiLoadSub').textContent = state.ppcCurtail ? 'PPC 자동 출력제한(Curtailment) 활성' : '⚠️ PPC 제한 OFF — N-1 과부하 주의';
+
+        $('t1KpiBzt').textContent  = (m1.bztMs >= 1000 ? (m1.bztMs / 1000).toFixed(1) + 's' : m1.bztMs + ' ms') + (m1.outOfPhaseRisk ? ' (🚨 비동기!)' : ' (안전)');
+        $('t1KpiBzt').style.color  = m1.outOfPhaseRisk ? 'var(--rose)' : 'var(--emerald)';
+        $('t1Kpi87b').textContent  = m1.lockoutActive ? '🔒 87B LOCKOUT (차단됨)' : (m1.cascadeFault ? '🚨 87B 누락 연쇄고장!' : '정상 감시 (해제)');
+        $('t1Kpi87b').style.color  = m1.cascadeFault ? 'var(--rose)' : (m1.lockoutActive ? 'var(--amber)' : 'var(--emerald)');
+        $('t1KpiAvl').textContent  = m1.bessAvl + ' %';
+        $('t1KpiAvl').style.color  = m1.bessAvl >= 90 ? 'var(--emerald)' : (m1.bessAvl >= 50 ? 'var(--amber)' : 'var(--rose)');
+        $('t1KpiStat').textContent = m1.sysStat;
+        $('t1KpiStat').style.color = (m1.sysStat === 'NORMAL' || m1.sysStat === 'N-1 STABLE') ? 'var(--emerald)' : (m1.sysStat === '87B LOCKOUT' ? 'var(--amber)' : 'var(--rose)');
+
+        var w1 = $('t1WarnBox');
+        var w1List = [];
+        if (m1.iscOver) w1List.push('🚨 [단락전류 정격 초과] Bus-Tie NC 병렬 운전으로 I_sc(' + m1.iScKa + 'kA) > 정격(' + m1.swgrRatedKa + 'kA)! 즉시 NO 분할 운전으로 전환하세요.');
+        if (m1.cascadeFault) w1List.push('🚨 [87B Lockout 누락 연쇄 고장!] 고장 난 Bus A에 Bus-Tie가 오투입되어 건전한 Main Tr B까지 연쇄 트립되었습니다!');
+        if (m1.trOverload) w1List.push('⚠️ [N-1 변압기 과부하] Main Tr B 부하율이 ' + m1.curLoad + '%입니다. PPC 자동 출력 제한(Curtailment)을 활성화하세요.');
+        if (m1.outOfPhaseRisk) w1List.push('⚠️ [비동기 투입 위험] ANSI 25 동기검정 계전기가 꺼져 있어 Fast Transfer 시 위상차 서지 위험이 높습니다.');
+        if (w1List.length > 0) { w1.innerHTML = w1List.join('<br/>'); w1.className = 'warn-alert show crit'; }
+        else { w1.className = 'warn-alert'; }
+
+        var t1Cls = (m1.iscOver || m1.cascadeFault || m1.trOverload) ? 'badge-err' : (m1.lockoutActive ? 'badge-warn' : 'badge-ok');
+        $('t1TopBadge').textContent = (t1Cls === 'badge-ok' ? '✅ ' : '🚨 ') + m1.sysStat + ' · I_sc ' + m1.iScKa + 'kA · 부하 ' + m1.curLoad + '%';
+        $('t1TopBadge').className = 'badge mono ' + t1Cls;
+        $('t1SldTag').textContent = m1.sysStat;
+        $('t1SldTag').className   = 'badge mono ' + t1Cls;
+        $('t1WaveTag').textContent = m1.outOfPhaseRisk ? '🚨 비동기 서지 위험!' : '안전 절체 창 준수';
+        $('t1WaveTag').className   = 'badge mono ' + (m1.outOfPhaseRisk ? 'badge-err' : 'badge-ok');
+
+        // Tab 2 Readouts & KPIs
+        var evNames = { norm: '정상 (Aux A+B)', trA_out: 'Aux A 정전', blackout: '전소 정전', dc_gnd: '충전기A+DC지락' };
+        $('t2ValDcV').textContent  = state.dcVolt + ' V DC';
+        $('t2ValTemp').textContent = state.ambTemp + ' °C';
+        $('t2ValMw').textContent   = state.bessMw + ' MW';
+        $('t2ValEv').textContent   = evNames[state.acEvent];
+        $('t2ValAh').textContent   = state.dcAh + ' Ah';
+        $('t2ValHr').textContent   = state.backupHr + ' 시간';
+        $('t2ValSoh').textContent  = state.dcSoh + ' %';
+        $('t2ValUps').textContent  = state.upsKva + ' kVA';
+
+        $('t2KpiAc').textContent   = m2.totAcKw + ' kW';
+        $('t2KpiAcSub').textContent = 'HVAC/칠러 ' + m2.hvacKw + 'kW · 필수/일반 ' + (m2.essKw + m2.genKw) + 'kW';
+        $('t2KpiAh').textContent   = m2.reqAh + ' / ' + m2.effAh + ' Ah (' + (m2.ahPass ? 'PASS' : '🚨 FAIL') + ')';
+        $('t2KpiAh').style.color   = m2.ahPass ? 'var(--emerald)' : 'var(--rose)';
+        $('t2KpiAhSub').textContent = '연속 ' + m2.dcContA + 'A · 순간트립 ' + m2.dcTripA + 'A · 노후 1.25';
+        $('t2KpiDcV').textContent  = m2.dcAutonHr + 'h · ' + m2.vMinTrip + 'V (' + m2.vMinPct + '%)';
+        $('t2KpiDcV').style.color  = m2.tripVoltOk ? 'var(--emerald)' : 'var(--rose)';
+        $('t2KpiUps').textContent  = m2.upsMin + '분 · ' + (state.acEvent === 'blackout' && !state.edgAuto ? 'UPS 백업중' : '정상 무정전');
+        $('t2KpiHvac').textContent = m2.hvacTxt;
+        $('t2KpiHvac').style.color = m2.hvacOk ? 'var(--emerald)' : 'var(--rose)';
+        $('t2KpiImd').textContent  = m2.imdTxt;
+        $('t2KpiImd').style.color  = m2.dcGndFault ? (state.imdOn ? 'var(--amber)' : 'var(--rose)') : 'var(--emerald)';
+
+        var w2 = $('t2WarnBox');
+        var w2List = [];
+        if (!m2.tripVoltOk) w2List.push('🚨 [Blind Substation 위험!] 트립 돌입 시 DC 전압이 ' + m2.vMinPct + '% (<85% Un)로 강하해 차단기 트립 불능 위험! 배터리 증설/교체가 시급합니다.');
+        if (!m2.ahPass) w2List.push('⚠️ [IEEE 485 용량 미달] 실효 용량(' + m2.effAh + 'Ah) < 필요 용량(' + m2.reqAh + 'Ah).');
+        if (!m2.hvacOk) w2List.push('🚨 [BESS 냉각 중단 위험] 정전 중 HVAC/칠러 전원이 상실되었습니다! LV ATS 및 EDG(15초 자동기동)를 활성화하세요.');
+        if (w2List.length > 0) { w2.innerHTML = w2List.join('<br/>'); w2.className = 'warn-alert show crit'; }
+        else { w2.className = 'warn-alert'; }
+
+        var t2Cls = (m2.ahPass && m2.tripVoltOk && m2.hvacOk) ? 'badge-ok' : 'badge-err';
+        $('t2TopBadge').textContent = (t2Cls === 'badge-ok' ? '✅ IEEE 485 PASS · ' : '🚨 소내전원 경보 · ') + 'DC ' + m2.dcAutonHr + 'h · 트립전압 ' + m2.vMinPct + '%';
+        $('t2TopBadge').className = 'badge mono ' + t2Cls;
+        $('t2DcTag').textContent = (m2.ahPass && m2.tripVoltOk) ? 'IEEE 485 PASS' : '🚨 용량/전압 미달!';
+        $('t2DcTag').className   = 'badge mono ' + ((m2.ahPass && m2.tripVoltOk) ? 'badge-ok' : 'badge-err');
+
+        // Global Header Sync
+        $('hdrBusChip').textContent = '🏗️ Bus-Tie ' + state.btNormal + ' · I_sc ' + m1.iScKa + 'kA';
+        $('hdrBusChip').className   = 'pill-chip mono ' + (m1.iscOver || m1.cascadeFault ? 'rose' : '');
+        $('hdrAuxChip').textContent = '🔋 DC ' + state.dcVolt + 'V · ' + m2.dcAutonHr + 'h (' + (m2.tripVoltOk && m2.ahPass ? 'PASS' : 'FAIL') + ')';
+        $('hdrAuxChip').className   = 'pill-chip mono ' + (m2.tripVoltOk && m2.ahPass ? 'violet' : 'rose');
+        var allSafe = (!m1.iscOver && !m1.cascadeFault && !m1.trOverload && m2.tripVoltOk && m2.hvacOk);
+        $('hdrSafeChip').textContent = '🛡️ 병행 안전: ' + (allSafe ? '정상' : '🚨 경보!');
+        $('hdrSafeChip').className   = 'pill-chip mono ' + (allSafe ? 'amber' : 'rose');
+      }
+
+      /* ---------------------------------------------------------------
+       * 7. TAB 1 CANVASES (60fps): Collector SLD & BZT Transient Wave
+       * --------------------------------------------------------------- */
+      function renderCollectorSld() {
+        var m1 = calcTab1();
+        var p = prepareCanvas($('collectorBusSldCanvas'), 365);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var xA = w * 0.25, xB = w * 0.75, xMid = w * 0.50;
+        var yTr = 46, yCb = 112, yBus = 176, yFdr = h - 46;
+        var pulse = 0.55 + 0.45 * Math.sin(state.simTime * 12);
+
+        // Main Tr A & B Boxes
+        function box(x, y, nw, nh, l, s, c) {
+          ctx.fillStyle = '#0f172a'; ctx.strokeStyle = c; ctx.lineWidth = 2;
+          ctx.fillRect(x - nw / 2, y - nh / 2, nw, nh); ctx.strokeRect(x - nw / 2, y - nh / 2, nw, nh);
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 7.8px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(l, x, y - 3);
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '800 6.8px ui-monospace, monospace';
+          ctx.fillText(s, x, y + 11);
+        }
+
+        box(xA, yTr, 108, 40, 'Main Tr A', state.faultType === 'trA' ? '⚡ FAULT' : (state.trMva + 'MVA'), state.faultType === 'trA' ? '#f43f5e' : '#38bdf8');
+        box(xB, yTr, 108, 40, 'Main Tr B', m1.cascadeFault ? '🚨 연쇄트립' : (m1.curLoad + '% 부하'), m1.cascadeFault || m1.trOverload ? '#f43f5e' : '#10b981');
+
+        // Vertical Incomer Lines & CBs (52-A, 52-B)
+        ctx.strokeStyle = m1.cbAClosed ? '#38bdf8' : '#475569'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(xA, yTr + 20); ctx.lineTo(xA, yBus); ctx.stroke();
+        ctx.strokeStyle = m1.cbBClosed ? '#10b981' : '#475569'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(xB, yTr + 20); ctx.lineTo(xB, yBus); ctx.stroke();
+
+        box(xA, yCb, 74, 30, '52-A', m1.cbAClosed ? 'CLOSED' : 'OPEN', m1.cbAClosed ? '#38bdf8' : '#f43f5e');
+        box(xB, yCb, 74, 30, '52-B', m1.cbBClosed ? 'CLOSED' : 'OPEN', m1.cbBClosed ? '#10b981' : '#f43f5e');
+
+        // Bus A (Left) & Bus B (Right) Horizontal Busbars
+        var busALive = m1.cbAClosed || (m1.btClosed && m1.cbBClosed && !m1.cascadeFault);
+        var busBLive = m1.cbBClosed;
+        ctx.strokeStyle = state.faultType === 'busA' ? '#f43f5e' : (busALive ? '#38bdf8' : '#475569');
+        ctx.lineWidth = 6;
+        ctx.beginPath(); ctx.moveTo(26, yBus); ctx.lineTo(xMid - 34, yBus); ctx.stroke();
+
+        ctx.strokeStyle = busBLive ? '#10b981' : '#475569';
+        ctx.beginPath(); ctx.moveTo(xMid + 34, yBus); ctx.lineTo(w - 26, yBus); ctx.stroke();
+
+        // 87B Protection Zone Dashed Rectangles around Bus A & Bus B
+        ctx.save(); ctx.strokeStyle = state.faultType === 'busA' ? '#f43f5e' : 'rgba(167,139,250,0.45)';
+        ctx.lineWidth = 1.4; ctx.setLineDash([4, 3]);
+        ctx.strokeRect(22, yBus - 18, xMid - 58, 36);
+        ctx.strokeRect(xMid + 36, yBus - 18, xMid - 58, 36);
+        ctx.restore();
+        ctx.fillStyle = '#c4b5fd'; ctx.font = '800 7px monospace'; ctx.textAlign = 'left';
+        ctx.fillText('87B Zone A', 26, yBus - 22);
+        ctx.textAlign = 'right';
+        ctx.fillText('87B Zone B', w - 26, yBus - 22);
+
+        // Bus-Tie CB (52-BT) in Center
+        if (state.topo !== 'single') {
+          ctx.strokeStyle = m1.btClosed ? '#fde047' : '#475569'; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.moveTo(xMid - 34, yBus); ctx.lineTo(xMid + 34, yBus); ctx.stroke();
+          box(xMid, yBus, 68, 34, '52-BT', m1.lockoutActive ? '87B LOCK' : (m1.btClosed ? 'CLOSED' : 'OPEN'), m1.lockoutActive ? '#f43f5e' : (m1.btClosed ? '#fde047' : '#64748b'));
+        }
+
+        // Animated Power Flow Particles across Bus-Tie when BZT transfers
+        if (m1.btClosed && m1.cbBClosed && !m1.cbAClosed && !m1.cascadeFault) {
+          var u = (state.simTime * 1.1) % 1;
+          ctx.fillStyle = '#fde047';
+          ctx.beginPath(); ctx.arc(xB - u * (xB - xA), yBus, 4.8, 0, Math.PI * 2); ctx.fill();
+        }
+
+        // 6 BESS MV Feeders (F1~F3 under Bus A, F4~F6 under Bus B)
+        for (var i = 0; i < 6; i++) {
+          var fx = (i < 3) ? (44 + i * ((xMid - 70) / 2)) : (xMid + 46 + (i - 3) * ((xMid - 70) / 2));
+          var live = (i < 3) ? busALive && state.faultType !== 'busA' : busBLive;
+          ctx.strokeStyle = live ? '#38bdf8' : '#475569'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(fx, yBus + 3); ctx.lineTo(fx, yFdr - 18); ctx.stroke();
+          box(fx, yFdr, 44, 34, 'F' + (i + 1), live ? 'ON' : 'OFF', live ? '#10b981' : '#64748b');
+        }
+
+        // Fault Arc Overlay on Bus A
+        if (state.faultType === 'busA') {
+          ctx.fillStyle = 'rgba(244, 63, 94, ' + pulse.toFixed(2) + ')';
+          ctx.beginPath(); ctx.arc(xA, yBus, 22, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#fde047'; ctx.font = '900 9.5px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText('🔥 Bus A 단락!', xA, yBus - 26);
+        }
+      }
+
+      function renderBztWave(dt) {
+        if (dt > 0 && state.bztAnimT < 1.0) state.bztAnimT = Math.min(1.0, state.bztAnimT + dt * 0.9);
+        var m1 = calcTab1();
+        var p = prepareCanvas($('bztTransientWaveCanvas'), 365);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var pad = { l: 44, r: 16, t: 30, b: 36 };
+        var pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+
+        var xOfT = function (ms) { return pad.l + (ms / 1200) * pw; };
+        var yOfV = function (pu) { return pad.t + (1 - Math.max(0, Math.min(1.6, pu)) / 1.6) * ph; };
+
+        // Safe Residual Voltage Zone (<0.25 pu)
+        var y25 = yOfV(0.25);
+        ctx.fillStyle = 'rgba(16, 185, 129, 0.14)';
+        ctx.fillRect(pad.l, y25, pw, h - pad.b - y25);
+        ctx.fillStyle = '#6ee7b7'; ctx.font = '800 7.2px ui-monospace, monospace'; ctx.textAlign = 'right';
+        ctx.fillText('잔류전압 안전대 (<25% V_res)', w - pad.r - 4, y25 - 3);
+
+        // Fast Transfer Window (<100ms)
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+        ctx.fillRect(xOfT(0), pad.t, xOfT(100) - xOfT(0), ph);
+
+        // Bus B Reference Voltage (1.0 pu Emerald Dashed)
+        ctx.save(); ctx.strokeStyle = '#10b981'; ctx.lineWidth = 1.6; ctx.setLineDash([5, 4]);
+        ctx.beginPath(); ctx.moveTo(pad.l, yOfV(1.0)); ctx.lineTo(w - pad.r, yOfV(1.0)); ctx.stroke(); ctx.restore();
+
+        // Bus A Residual Voltage Decay Curve (Amber) + Reclose Spike
+        var tClose = Math.min(1150, m1.bztMs);
+        ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.6; ctx.beginPath();
+        for (var ms = 0; ms <= 1200; ms += 10) {
+          var v = 1.0;
+          if (state.faultType === 'trA') {
+            if (ms < tClose) {
+              v = Math.exp(-ms / 620); // Exponential residual decay
+            } else {
+              var spike = m1.outOfPhaseRisk ? (0.55 * Math.exp(-(ms - tClose) / 90) * Math.cos((ms - tClose) * 0.12)) : 0;
+              v = 1.0 + spike;
+            }
+          }
+          if (ms === 0) ctx.moveTo(xOfT(ms), yOfV(v)); else ctx.lineTo(xOfT(ms), yOfV(v));
+        }
+        ctx.stroke();
+
+        // Transfer Point Vertical Marker
+        if (state.faultType === 'trA') {
+          var xt = xOfT(tClose);
+          ctx.save(); ctx.strokeStyle = m1.outOfPhaseRisk ? '#f43f5e' : '#fde047'; ctx.lineWidth = 2; ctx.setLineDash([4, 3]);
+          ctx.beginPath(); ctx.moveTo(xt, pad.t); ctx.lineTo(xt, h - pad.b); ctx.stroke(); ctx.restore();
+          ctx.fillStyle = m1.outOfPhaseRisk ? '#fda4af' : '#fde047'; ctx.font = '900 7.6px ui-monospace, monospace'; ctx.textAlign = 'left';
+          ctx.fillText('BZT 투입 (' + m1.bztMs + 'ms)', Math.min(w - 110, xt + 5), pad.t + 14);
+        }
+
+        [0, 300, 600, 900, 1200].forEach(function (t) {
+          ctx.fillStyle = '#94a3b8'; ctx.font = '800 7.6px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText(t + 'ms', xOfT(t), h - 10);
+        });
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.6px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('초록점선: Bus B 기준(1.0pu) | 파랑실선: Bus A 잔류전압 & BZT 재투입', pad.l, 16);
+      }
+
+      /* ---------------------------------------------------------------
+       * 8. TAB 2 CANVASES (60fps): Aux Power Architecture & DC Discharge
+       * --------------------------------------------------------------- */
+      function renderAuxArch() {
+        var m2 = calcTab2();
+        var p = prepareCanvas($('auxPowerArchitectureCanvas'), 365);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var yTop = 44, yLv = 128, yMid = 216, yBot = h - 44;
+
+        function box(x, y, nw, nh, l, s, c) {
+          ctx.fillStyle = '#0f172a'; ctx.strokeStyle = c; ctx.lineWidth = 2;
+          ctx.fillRect(x - nw / 2, y - nh / 2, nw, nh); ctx.strokeRect(x - nw / 2, y - nh / 2, nw, nh);
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 7.5px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(l, x, y - 3);
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '800 6.6px ui-monospace, monospace';
+          ctx.fillText(s, x, y + 10);
+        }
+
+        var auxAOn = (state.acEvent === 'norm' || state.acEvent === 'dc_gnd');
+        var auxBOn = (state.acEvent !== 'blackout');
+        var edgOn  = (state.acEvent === 'blackout' && state.edgAuto);
+        var lvLive = auxAOn || (auxBOn && state.lvAts) || edgOn;
+
+        // Top: Aux Tr A, Aux Tr B, EDG
+        box(w * 0.22, yTop, 92, 36, 'Aux Tr A', auxAOn ? '400V ON' : '⚡ 정전', auxAOn ? '#38bdf8' : '#f43f5e');
+        box(w * 0.50, yTop, 92, 36, 'Aux Tr B', auxBOn ? '400V ON' : '🌑 정전', auxBOn ? '#10b981' : '#f43f5e');
+        box(w * 0.80, yTop, 92, 36, '비상발전 EDG', edgOn ? '⛽ 가동(15s)' : '대기', edgOn ? '#f59e0b' : '#64748b');
+
+        // LV Switchboard + LV ATS
+        ctx.strokeStyle = lvLive ? '#38bdf8' : '#475569'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(w * 0.22, yTop + 18); ctx.lineTo(w * 0.22, yLv - 18);
+        ctx.moveTo(w * 0.50, yTop + 18); ctx.lineTo(w * 0.50, yLv - 18);
+        ctx.moveTo(w * 0.80, yTop + 18); ctx.lineTo(w * 0.80, yLv - 18); ctx.stroke();
+
+        box(w * 0.50, yLv, w * 0.72, 34, 'LV Switchboard (400V/480V) · LV ATS ' + (state.lvAts ? 'ON' : 'OFF'), '총 소내부하 ' + m2.totAcKw + ' kW', lvLive ? '#38bdf8' : '#f43f5e');
+
+        // 3 Branches Downward: HVAC/Fire | Dual AC UPS | Dual DC Chargers & Battery
+        var x1 = w * 0.18, x2 = w * 0.50, x3 = w * 0.82;
+        [x1, x2, x3].forEach(function (x) {
+          ctx.strokeStyle = lvLive ? '#10b981' : '#475569'; ctx.lineWidth = 2.4;
+          ctx.beginPath(); ctx.moveTo(x, yLv + 17); ctx.lineTo(x, yMid - 20); ctx.stroke();
+        });
+
+        box(x1, yMid, 108, 40, 'HVAC / 칠러 · 소방', m2.hvacKw + 'kW (' + (m2.hvacOk ? '운전' : '정지!') + ')', m2.hvacOk ? '#10b981' : '#f43f5e');
+        box(x2, yMid, 108, 40, 'Dual AC UPS', state.upsKva + 'kVA (' + m2.upsMin + 'm)', '#38bdf8');
+        box(x3, yMid, 114, 40, 'DC ' + state.dcVolt + 'V + ' + (state.dualDc ? '2×Chg' : '1×Chg'), m2.effAh + 'Ah · ' + m2.vMinPct + '%', m2.tripVoltOk ? '#a78bfa' : '#f43f5e');
+
+        // Bottom Critical Loads
+        [x2, x3].forEach(function (x) {
+          ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(x, yMid + 20); ctx.lineTo(x, yBot - 18); ctx.stroke();
+        });
+        box(x2, yBot, 126, 36, 'SCADA · PPC · FACP', '무정전 감시·화재반', '#10b981');
+        box(x3, yBot, 126, 36, 'Dual Trip Coils (TC1/2)', m2.tripVoltOk ? '보호 트립 정상' : '🚨 트립 불능!', m2.tripVoltOk ? '#10b981' : '#f43f5e');
+
+        // Animated Power Dots
+        if (lvLive) {
+          var u = (state.simTime * 0.8) % 1;
+          ctx.fillStyle = '#fde047';
+          ctx.beginPath(); ctx.arc(x1, yLv + 17 + u * (yMid - yLv - 37), 3.6, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(x2, yLv + 17 + u * (yBot - yLv - 35), 3.6, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(x3, yLv + 17 + u * (yBot - yLv - 35), 3.6, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+
+      function renderDcDischarge() {
+        var m2 = calcTab2();
+        var p = prepareCanvas($('dcDischargeCurveCanvas'), 365);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var pad = { l: 46, r: 16, t: 30, b: 36 };
+        var pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+
+        var xOfH = function (hr) { return pad.l + (hr / 12) * pw; };
+        var yOfP = function (pct) { return pad.t + (1 - (Math.max(70, Math.min(115, pct)) - 70) / 45) * ph; };
+
+        // 85% Un Minimum Trip Coil Threshold Line (Rose Dashed)
+        var y85 = yOfP(85);
+        ctx.save(); ctx.strokeStyle = '#f43f5e'; ctx.lineWidth = 1.8; ctx.setLineDash([5, 4]);
+        ctx.beginPath(); ctx.moveTo(pad.l, y85); ctx.lineTo(w - pad.r, y85); ctx.stroke(); ctx.restore();
+        ctx.fillStyle = '#fda4af'; ctx.font = '800 7.4px ui-monospace, monospace'; ctx.textAlign = 'right';
+        ctx.fillText('트립 코일 하한 85% Un (' + Math.round(state.dcVolt * 0.85) + 'V)', w - pad.r - 4, y85 - 4);
+
+        // Target Backup Hour Vertical Line
+        var xTgt = xOfH(state.backupHr);
+        ctx.save(); ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 1.4; ctx.setLineDash([3, 3]);
+        ctx.beginPath(); ctx.moveTo(xTgt, pad.t); ctx.lineTo(xTgt, h - pad.b); ctx.stroke(); ctx.restore();
+        ctx.fillStyle = '#fcd34d'; ctx.font = '800 7.2px ui-monospace, monospace'; ctx.textAlign = 'center';
+        ctx.fillText('목표 ' + state.backupHr + 'h', xTgt, pad.t + 12);
+
+        // IEEE 485 Discharge Voltage Profile (Initial 1-min trip dip -> steady -> final 1-min trip dip)
+        var dipPct = 100 - m2.vMinPct;
+        ctx.strokeStyle = m2.tripVoltOk && m2.ahPass ? '#38bdf8' : '#f43f5e';
+        ctx.lineWidth = 2.6; ctx.beginPath();
+        for (var i = 0; i <= 120; i++) {
+          var hr = (i / 120) * 12;
+          var basePct = 105 - (hr / Math.max(1, m2.dcAutonHr)) * 16;
+          // Initial 1-min inrush dip at t=0.2h and final trip dip at t=backupHr
+          if (Math.abs(hr - 0.25) < 0.16) basePct -= dipPct;
+          if (Math.abs(hr - state.backupHr) < 0.16) basePct -= dipPct * 1.15;
+          if (i === 0) ctx.moveTo(xOfH(hr), yOfP(basePct)); else ctx.lineTo(xOfH(hr), yOfP(basePct));
+        }
+        ctx.stroke();
+
+        [0, 3, 6, 9, 12].forEach(function (hr) {
+          ctx.fillStyle = '#94a3b8'; ctx.font = '800 7.6px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText(hr + 'h', xOfH(hr), h - 10);
+        });
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.6px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('파랑/빨강: DC 모선전압(% Un) · 초기/말기 1분 트립 돌입 강하 반영', pad.l, 16);
+      }
+
+      /* ---------------------------------------------------------------
+       * 9. TAB 3: 실전 드릴 & 60fps 4-Arc 텔레메트리
+       * --------------------------------------------------------------- */
+      function renderDrills() {
+        $('t3DrillTabs').innerHTML = DRILLS.map(function (d, i) {
+          var st = state.drillStatus[i];
+          var cls = 'drill-tab' + (i === state.drillIdx ? ' active' : '') + (st === 'inj' ? ' state-inj' : (st === 'capa' ? ' state-capa' : ''));
+          return '<button type="button" class="' + cls + '" data-di="' + i + '"><span class="drill-num">' + d.tag + '</span><span class="drill-name">' + d.title + '</span></button>';
+        }).join('');
+
+        $('t3DrillTabs').querySelectorAll('button').forEach(function (b) {
+          b.addEventListener('click', function () { state.drillIdx = Number(b.dataset.di); renderDrills(); });
+        });
+
+        var cur = DRILLS[state.drillIdx];
+        var st = state.drillStatus[state.drillIdx];
+        $('t3DrillQuote').textContent = cur.quote;
+
+        var fb = $('t3DrillFb');
+        if (st === 'inj') { fb.textContent = cur.injFb; fb.className = 'drill-fb inj'; }
+        else if (st === 'capa') { fb.textContent = cur.capaFb; fb.className = 'drill-fb capa'; }
+        else { fb.textContent = '💡 [🚨 장애 상황 투입]을 클릭하면 탭 1/2 실제 상태가 연동되며, [🛡️ 표준 대응(CAPA) 적용]으로 복구할 수 있습니다.'; fb.className = 'drill-fb'; }
+      }
+
+      function renderSwgr6DrillArcs(dt) {
+        var m1 = calcTab1();
+        var m2 = calcTab2();
+        var tgtSc  = m1.iscOver ? 28 : Math.min(99, Math.round(70 + (m1.swgrRatedKa - m1.iScKa) * 2.5));
+        var tgtBzt = (m1.cascadeFault || m1.outOfPhaseRisk) ? 26 : (state.lockout87b && state.sync25 ? 98 : 72);
+        var tgtDc  = (m2.tripVoltOk && m2.ahPass && m2.hvacOk) ? 97 : 34;
+        var tgtSf  = Math.round((tgtSc + tgtBzt + tgtDc) / 3);
+
+        if (dt > 0) {
+          var k = Math.min(1, dt * 6);
+          state.visArcs.sc  += (tgtSc  - state.visArcs.sc)  * k;
+          state.visArcs.bzt += (tgtBzt - state.visArcs.bzt) * k;
+          state.visArcs.dc  += (tgtDc  - state.visArcs.dc)  * k;
+          state.visArcs.sf  += (tgtSf  - state.visArcs.sf)  * k;
+        }
+
+        var p = prepareCanvas($('swgr6DrillTelemetryCanvas'), 290);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var gauges = [
+          { lbl: '단락 내량 마진',   v: state.visArcs.sc,  col: '#38bdf8', x: w * 0.25, y: h * 0.30 },
+          { lbl: 'BZT/인터록 무결',  v: state.visArcs.bzt, col: '#f59e0b', x: w * 0.75, y: h * 0.30 },
+          { lbl: 'DC/UPS 백업 여유', v: state.visArcs.dc,  col: '#a78bfa', x: w * 0.25, y: h * 0.76 },
+          { lbl: '병행 안전 지수',   v: state.visArcs.sf,  col: '#10b981', x: w * 0.75, y: h * 0.76 }
+        ];
+        var R = Math.min(w * 0.14, h * 0.18);
+
+        gauges.forEach(function (g) {
+          ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 10;
+          ctx.beginPath(); ctx.arc(g.x, g.y, R, Math.PI * 0.75, Math.PI * 2.25); ctx.stroke();
+          ctx.strokeStyle = g.v < 65 ? '#f43f5e' : g.col; ctx.lineWidth = 10;
+          ctx.beginPath(); ctx.arc(g.x, g.y, R, Math.PI * 0.75, Math.PI * 0.75 + (Math.max(2, g.v) / 100) * Math.PI * 1.5); ctx.stroke();
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 13.5px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText(Math.round(g.v) + '%', g.x, g.y + 5);
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '800 8.8px sans-serif';
+          ctx.fillText(g.lbl, g.x, g.y + R + 16);
+        });
+      }
+
+      /* ---------------------------------------------------------------
+       * 10. TAB 4: 체크리스트 & 5문제 퀴즈 + CSV 내보내기
+       * --------------------------------------------------------------- */
+      function renderChecklist() {
+        $('t4ChkGrid').innerHTML = CHK_ITEMS.map(function (t, i) {
+          var on = state.chk[i];
+          return '<label class="chk-item ' + (on ? 'done' : '') + '"><input type="checkbox" data-chk="' + i + '"' + (on ? ' checked' : '') + ' /><span>' + t + '</span></label>';
+        }).join('');
+        $('t4ChkGrid').querySelectorAll('input').forEach(function (cb) {
+          cb.addEventListener('change', function () {
+            state.chk[Number(cb.dataset.chk)] = cb.checked;
+            saveChecklist(state.chk);
+            renderChecklist();
+          });
+        });
+        var done = state.chk.filter(Boolean).length;
+        var pct = Math.round((done / CHK_ITEMS.length) * 100);
+        $('t4ChkBadge').textContent = '완료: ' + done + ' / ' + CHK_ITEMS.length + ' (' + pct + '%)';
+        $('t4ChkBar').style.width = pct + '%';
+      }
+
+      function renderQuiz() {
+        $('t4QuizGrid').innerHTML = QUIZ_DATA.map(function (item, qi) {
+          var picked = state.quiz[qi];
+          var done = picked !== null;
+          var isOk = picked === item.ans;
+          var opts = item.opts.map(function (txt, oi) {
+            var cls = 'quiz-opt';
+            if (done) {
+              if (oi === item.ans) cls += ' correct';
+              else if (oi === picked) cls += ' wrong';
+            }
+            return '<button type="button" class="' + cls + '" data-q="' + qi + '" data-o="' + oi + '"' + (done ? ' disabled' : '') + '>' + txt + '</button>';
+          }).join('');
+          return '<div class="quiz-card ' + (qi === 4 ? 'span-2' : '') + '"><div class="quiz-q">' + item.q + '</div><div class="quiz-opts">' + opts + '</div><div class="quiz-fb ' + (done ? (isOk ? 'show ok' : 'show no') : '') + '">' + (done ? (isOk ? item.ok : item.no) : '') + '</div></div>';
+        }).join('');
+
+        $('t4QuizGrid').querySelectorAll('.quiz-opt').forEach(function (b) {
+          b.addEventListener('click', function () {
+            var qi = Number(b.dataset.q), oi = Number(b.dataset.o);
+            if (state.quiz[qi] !== null) return;
+            state.quiz[qi] = oi;
+            pushLog(oi === QUIZ_DATA[qi].ans ? 'SAFE' : 'WARN', 'QUIZ', '퀴즈 Q' + (qi + 1) + ' 응답 → ' + (oi === QUIZ_DATA[qi].ans ? '정답' : '오답'));
+            renderQuiz();
+          });
+        });
+
+        var doneCnt = state.quiz.filter(function (v) { return v !== null; }).length;
+        var score = state.quiz.reduce(function (a, v, i) { return a + (v === QUIZ_DATA[i].ans ? 1 : 0); }, 0);
+        $('t4QuizScore').textContent = doneCnt < 5
+          ? '📝 5문제를 모두 풀어 보세요! (' + doneCnt + ' / 5 완료 · 현재 ' + score + '점)'
+          : (score === 5 ? '🏆 5 / 5점 만점! [S등급] 집전 스위치기어 · Bus-Tie & 소내전원 마스터! 🎉' : '🥇 최종 점수: ' + score + ' / 5점! 해설을 보며 복습해 보세요.');
+      }
+
+      function exportCsv() {
+        try {
+          var esc = function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; };
+          var rows = [['Timestamp (1ms)', 'Severity', 'Category', 'Collector SWGR / Bus-Tie / Aux Audit Event']];
+          state.logs.forEach(function (r) { rows.push([r.ts, r.sev, r.cat, r.msg]); });
+          var csv = '\uFEFF' + rows.map(function (r) { return r.map(esc).join(','); }).join('\r\n');
+          var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement('a');
+          a.href = url; a.download = 'swgr_rmu_06_collector_swgr_bustie_aux_log.csv';
+          document.body.appendChild(a); a.click(); document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast('📥 집전반·Bus-Tie·소내전원 1ms 감사 로그 CSV 파일(swgr_rmu_06_collector_swgr_bustie_aux_log.csv)을 다운로드했습니다.');
+          pushLog('SAFE', 'CSV', '1ms 감사 로그 CSV 내보내기 완료');
+        } catch (err) {
+          console.error('CSV Export Error:', err);
+        }
+      }
+
+      /* ---------------------------------------------------------------
+       * 11. 입력 동기화, 활성 탭 리드로우, ResizeObserver & 60fps 루프
+       * --------------------------------------------------------------- */
+      function syncInputsFromState() {
+        $('t1SelTopo').value = state.topo; $('t1SelUn').value = state.un;
+        $('t1SlMva').value = state.trMva; $('t1SelBt').value = state.btNormal; $('t1SelBzt').value = state.bztMode;
+
+        $('t2SelDcV').value = String(state.dcVolt); $('t2SlTemp').value = state.ambTemp;
+        $('t2SlMw').value = state.bessMw; $('t2SelEv').value = state.acEvent;
+        $('t2SlAh').value = state.dcAh; $('t2SlHr').value = state.backupHr;
+        $('t2SlSoh').value = state.dcSoh; $('t2SlUps').value = state.upsKva;
+
+        $('t1BtnSync25').textContent = '🔄 동기검정 계전기 (ANSI 25 Sync-Check): ' + (state.sync25 ? 'ON' : '🚨 OFF');
+        $('t1BtnSync25').className   = 'btn-pill ' + (state.sync25 ? 'active-ok' : 'active-rose');
+        $('t1Btn87b').textContent    = '🔒 모선 차동보호 Lockout (87B → BZT 차단): ' + (state.lockout87b ? 'ON' : '🚨 OFF');
+        $('t1Btn87b').className      = 'btn-pill ' + (state.lockout87b ? 'active-ok' : 'active-rose');
+        $('t1Btn50bf').textContent   = '🛡️ 차단기 실패 보호 (50BF → Bus-Tie 트립): ' + (state.bf50 ? 'ON' : 'OFF');
+        $('t1Btn50bf').className     = 'btn-pill ' + (state.bf50 ? 'active-ok' : 'active-amber');
+        $('t1BtnPpc').textContent    = '🎛️ PPC 자동 출력 제한 (N-1 과부하 방지): ' + (state.ppcCurtail ? 'ON' : 'OFF');
+        $('t1BtnPpc').className      = 'btn-pill ' + (state.ppcCurtail ? 'active-ok' : 'active-amber');
+
+        $('t2BtnAts').textContent    = '🔄 LV ATS 이중 소내변압기 자동절체 (A↔B): ' + (state.lvAts ? 'ON' : '🚨 OFF');
+        $('t2BtnAts').className      = 'btn-pill ' + (state.lvAts ? 'active-ok' : 'active-rose');
+        $('t2BtnEdg').textContent    = '⛽ 비상발전기(EDG) 자동기동 (15초 내 HVAC 복구): ' + (state.edgAuto ? 'ON' : '🚨 OFF');
+        $('t2BtnEdg').className      = 'btn-pill ' + (state.edgAuto ? 'active-ok' : 'active-rose');
+        $('t2BtnDual').textContent   = '🔋 이중 DC 충전기 & 분리 모선 (Dual Trip Coil): ' + (state.dualDc ? 'ON' : 'OFF');
+        $('t2BtnDual').className     = 'btn-pill ' + (state.dualDc ? 'active-ok' : 'active-amber');
+        $('t2BtnImd').textContent    = '🔍 DC 절연감시장치 (IMD / 64DC 경보): ' + (state.imdOn ? 'ON' : '🚨 OFF');
+        $('t2BtnImd').className      = 'btn-pill ' + (state.imdOn ? 'active-ok' : 'active-rose');
+      }
+
+      function renderActiveTab() {
+        updateAllUI();
+        if (state.activeTab === 'tab1') { renderCollectorSld(); renderBztWave(0); }
+        else if (state.activeTab === 'tab2') { renderAuxArch(); renderDcDischarge(); }
+        else if (state.activeTab === 'tab3') { renderDrills(); renderSwgr6DrillArcs(0); }
+      }
+
+      function mainLoop(ts) {
+        try {
+          if (!state.lastTs) state.lastTs = ts;
+          var dt = Math.min((ts - state.lastTs) / 1000, 0.05);
+          state.lastTs = ts;
+          state.simTime += dt;
+
+          $('hdrClockChip').textContent = '⏱️ ' + formatTs1ms(false);
+
+          if (state.activeTab === 'tab1') { renderCollectorSld(); renderBztWave(dt); }
+          else if (state.activeTab === 'tab2') renderAuxArch();
+          else if (state.activeTab === 'tab3') renderSwgr6DrillArcs(dt);
+        } catch (err) {
+          console.error('SWGR6 Loop Error:', err);
+        }
+        requestAnimationFrame(mainLoop);
+      }
+
+      /* ---------------------------------------------------------------
+       * 12. 이벤트 바인딩
+       * --------------------------------------------------------------- */
+      $('btnExportCsv').addEventListener('click', exportCsv);
+      $('t3BtnCsv').addEventListener('click', exportCsv);
+      $('btnCloseToast').addEventListener('click', function () { $('toastBar').classList.remove('show'); });
+
+      $('btnResetAll').addEventListener('click', function () {
+        state.topo = 'sect'; state.un = '22.9'; state.trMva = 60; state.btNormal = 'NO'; state.bztMode = 'fast'; state.faultType = 'norm';
+        state.sync25 = true; state.lockout87b = true; state.bf50 = true; state.ppcCurtail = true;
+        state.dcVolt = 110; state.ambTemp = 32; state.bessMw = 100; state.dcAh = 300; state.backupHr = 8; state.dcSoh = 95; state.upsKva = 30; state.acEvent = 'norm';
+        state.lvAts = true; state.edgAuto = true; state.dualDc = true; state.imdOn = true;
+        state.drillIdx = 0; state.drillStatus = ['norm', 'norm', 'norm', 'norm'];
+        syncInputsFromState();
+        pushLog('INFO', 'SYSTEM', '전 탭 집전반·Bus-Tie·소내전원 파라미터 초기화 완료');
+        requestAnimationFrame(function () { renderActiveTab(); });
+      });
+
+      document.querySelectorAll('.tab-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var target = btn.dataset.tab;
+          state.activeTab = target;
+          document.querySelectorAll('.tab-btn').forEach(function (b) {
+            var on = b.dataset.tab === target;
+            b.classList.toggle('active', on);
+            b.setAttribute('aria-selected', String(on));
+          });
+          document.querySelectorAll('.tab-panel').forEach(function (p) {
+            p.classList.toggle('active', p.id === target);
+          });
+          requestAnimationFrame(function () { renderActiveTab(); });
+        });
+      });
+
+      // Tab 1 Presets & Controls
+      document.querySelectorAll('[data-t1-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var p = btn.dataset.t1Pre;
+          document.querySelectorAll('[data-t1-pre]').forEach(function (b) { b.classList.toggle('active-blue', b === btn); });
+          state.faultType = 'norm';
+          if (p === 'kr') { state.un = '22.9'; state.topo = 'sect'; state.trMva = 60; state.btNormal = 'NO'; state.dcVolt = 110; state.ambTemp = 32; }
+          else if (p === 'eu') { state.un = '33'; state.topo = 'sect'; state.trMva = 80; state.btNormal = 'NO'; state.dcVolt = 110; state.ambTemp = 30; }
+          else if (p === 'au') { state.un = '33'; state.topo = 'sect'; state.trMva = 80; state.btNormal = 'NO'; state.dcVolt = 110; state.ambTemp = 45; state.bessMw = 140; state.edgAuto = true; }
+          else if (p === 'us') { state.un = '34.5'; state.topo = 'sect'; state.trMva = 90; state.btNormal = 'NO'; state.dcVolt = 125; state.ambTemp = 36; }
+          else { state.un = '22'; state.topo = 'double'; state.trMva = 50; state.btNormal = 'NO'; state.dcVolt = 110; state.ambTemp = 32; }
+          syncInputsFromState();
+          renderActiveTab();
+          pushLog('INFO', 'PRESET', '국가 프리셋 적용: ' + btn.textContent.trim());
+        });
+      });
+
+      $('t1SelTopo').addEventListener('change', function () { state.topo = this.value; renderActiveTab(); });
+      $('t1SelUn').addEventListener('change', function () { state.un = this.value; renderActiveTab(); });
+      $('t1SlMva').addEventListener('input', function () { state.trMva = Number(this.value); renderActiveTab(); });
+      $('t1SelBt').addEventListener('change', function () { state.btNormal = this.value; renderActiveTab(); pushLog('INFO', 'BUSTIE', 'Bus-Tie 정상 상태 → ' + this.value); });
+      $('t1SelBzt').addEventListener('change', function () { state.bztMode = this.value; renderActiveTab(); });
+
+      $('t1BtnNorm').addEventListener('click', function () { state.faultType = 'norm'; renderActiveTab(); pushLog('SAFE', 'BZT', '정상 운전 복구'); });
+      $('t1BtnTrA').addEventListener('click', function () { state.faultType = 'trA'; state.bztAnimT = 0; renderActiveTab(); pushLog('WARN', 'BZT', 'Main Tr A 고장 주입 → BZT 절체 시퀀스 가동'); });
+      $('t1BtnBusA').addEventListener('click', function () { state.faultType = 'busA'; renderActiveTab(); pushLog(state.lockout87b ? 'SAFE' : 'CRIT', '87B', 'Bus A 모선 단락 주입 → ' + (state.lockout87b ? '87B Lockout 차단 성공' : '87B 누락 연쇄 고장!')); });
+
+      $('t1BtnSync25').addEventListener('click', function () { state.sync25 = !state.sync25; syncInputsFromState(); renderActiveTab(); });
+      $('t1Btn87b').addEventListener('click', function () { state.lockout87b = !state.lockout87b; syncInputsFromState(); renderActiveTab(); });
+      $('t1Btn50bf').addEventListener('click', function () { state.bf50 = !state.bf50; syncInputsFromState(); renderActiveTab(); });
+      $('t1BtnPpc').addEventListener('click', function () { state.ppcCurtail = !state.ppcCurtail; syncInputsFromState(); renderActiveTab(); });
+
+      // Tab 2 Presets & Controls
+      document.querySelectorAll('[data-t2-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var p = btn.dataset.t2Pre;
+          document.querySelectorAll('[data-t2-pre]').forEach(function (b) { b.classList.toggle('active-blue', b === btn); });
+          if (p === 'kr') { state.dcVolt = 110; state.ambTemp = 32; state.bessMw = 100; state.dcAh = 300; state.backupHr = 8; state.dcSoh = 95; state.acEvent = 'norm'; state.edgAuto = true; }
+          else if (p === 'au_hot') { state.dcVolt = 110; state.ambTemp = 45; state.bessMw = 150; state.dcAh = 360; state.backupHr = 8; state.dcSoh = 95; state.acEvent = 'blackout'; state.edgAuto = true; }
+          else if (p === 'us_125') { state.dcVolt = 125; state.ambTemp = 35; state.bessMw = 120; state.dcAh = 400; state.backupHr = 10; state.dcSoh = 96; state.acEvent = 'norm'; state.dualDc = true; }
+          else if (p === 'eu_dual') { state.dcVolt = 110; state.ambTemp = 28; state.bessMw = 100; state.dcAh = 320; state.backupHr = 8; state.dcSoh = 98; state.acEvent = 'trA_out'; state.lvAts = true; state.dualDc = true; }
+          else { state.dcVolt = 110; state.ambTemp = 42; state.bessMw = 120; state.dcAh = 160; state.backupHr = 8; state.dcSoh = 75; state.acEvent = 'blackout'; state.edgAuto = false; }
+          syncInputsFromState();
+          renderActiveTab();
+          pushLog('INFO', 'AUX', '소내전원 프리셋 적용: ' + btn.textContent.trim());
+        });
+      });
+
+      $('t2SelDcV').addEventListener('change', function () { state.dcVolt = Number(this.value); renderActiveTab(); });
+      $('t2SlTemp').addEventListener('input', function () { state.ambTemp = Number(this.value); renderActiveTab(); });
+      $('t2SlMw').addEventListener('input', function () { state.bessMw = Number(this.value); renderActiveTab(); });
+      $('t2SelEv').addEventListener('change', function () { state.acEvent = this.value; renderActiveTab(); pushLog(this.value === 'norm' ? 'SAFE' : 'WARN', 'AUX', 'AC 소내 이벤트 → ' + this.value); });
+      $('t2SlAh').addEventListener('input', function () { state.dcAh = Number(this.value); renderActiveTab(); });
+      $('t2SlHr').addEventListener('input', function () { state.backupHr = Number(this.value); renderActiveTab(); });
+      $('t2SlSoh').addEventListener('input', function () { state.dcSoh = Number(this.value); renderActiveTab(); });
+      $('t2SlUps').addEventListener('input', function () { state.upsKva = Number(this.value); renderActiveTab(); });
+
+      $('t2BtnAts').addEventListener('click', function () { state.lvAts = !state.lvAts; syncInputsFromState(); renderActiveTab(); });
+      $('t2BtnEdg').addEventListener('click', function () { state.edgAuto = !state.edgAuto; syncInputsFromState(); renderActiveTab(); });
+      $('t2BtnDual').addEventListener('click', function () { state.dualDc = !state.dualDc; syncInputsFromState(); renderActiveTab(); });
+      $('t2BtnImd').addEventListener('click', function () { state.imdOn = !state.imdOn; syncInputsFromState(); renderActiveTab(); });
+
+      // Tab 3 Drill Actions
+      $('t3BtnInject').addEventListener('click', function () {
+        var cur = DRILLS[state.drillIdx];
+        state.drillStatus[state.drillIdx] = 'inj';
+        cur.applyInj();
+        syncInputsFromState();
+        updateAllUI();
+        $('t3DashTag').textContent = '🚨 장애 상황 투입됨!';
+        $('t3DashTag').className = 'badge badge-err mono';
+        $('t3StatBadge').textContent = '🚨 ' + cur.tag + ' — CAPA 대응 필요!';
+        $('t3StatBadge').className = 'badge badge-err mono';
+        pushLog('CRIT', 'DRILL', cur.tag + ' 장애 투입');
+        renderDrills();
+      });
+
+      $('t3BtnCapa').addEventListener('click', function () {
+        var cur = DRILLS[state.drillIdx];
+        state.drillStatus[state.drillIdx] = 'capa';
+        cur.applyCapa();
+        syncInputsFromState();
+        updateAllUI();
+        $('t3DashTag').textContent = '✅ CAPA · 병행안전 완료';
+        $('t3DashTag').className = 'badge badge-ok mono';
+        $('t3StatBadge').textContent = '✅ ' + cur.tag + ' — CAPA 완료';
+        $('t3StatBadge').className = 'badge badge-ok mono';
+        pushLog('SAFE', 'DRILL', cur.tag + ' CAPA 조치 완료');
+        renderDrills();
+      });
+
+      $('t3BtnRecover').addEventListener('click', function () {
+        state.drillStatus[state.drillIdx] = 'norm';
+        state.topo = 'sect'; state.btNormal = 'NO'; state.faultType = 'norm'; state.lockout87b = true; state.sync25 = true; state.ppcCurtail = true;
+        state.acEvent = 'norm'; state.dcAh = 300; state.dcSoh = 95; state.edgAuto = true; state.lvAts = true; state.dualDc = true; state.imdOn = true;
+        syncInputsFromState();
+        updateAllUI();
+        $('t3DashTag').textContent = '정상 상태 (97%)';
+        $('t3DashTag').className = 'badge badge-ok mono';
+        $('t3StatBadge').textContent = '정상 대기 · 드릴을 선택해 상황을 투입해 보세요';
+        $('t3StatBadge').className = 'badge badge-ok mono';
+        pushLog('INFO', 'DRILL', '정상 집전반·소내전원 상태 복구');
+        renderDrills();
+      });
+
+      // Tab 3 Log Search & Filter
+      $('t3LogSearch').addEventListener('input', function () { state.logQuery = this.value; renderLogTable(); });
+      $('t3LogSev').addEventListener('change', function () { state.logSevFilter = this.value; renderLogTable(); });
+      $('t3BtnClearLog').addEventListener('click', function () {
+        state.logs = []; renderLogTable();
+        pushLog('INFO', 'SYSTEM', '1ms 감사 로그 초기화 완료');
+      });
+
+      // Tab 4 Reset
+      $('t4BtnChkReset').addEventListener('click', function () {
+        state.chk = [false, false, false, false, false, false, false, false];
+        saveChecklist(state.chk);
+        renderChecklist();
+      });
+      $('t4BtnQuizReset').addEventListener('click', function () {
+        shuffleQuizOptions(QUIZ_DATA);
+        state.quiz = [null, null, null, null, null];
+        renderQuiz();
+      });
+
+      if (typeof ResizeObserver !== 'undefined') {
+        var ro = new ResizeObserver(function () {
+          requestAnimationFrame(function () { renderActiveTab(); });
+        });
+        document.querySelectorAll('.canvas-wrap').forEach(function (w) { ro.observe(w); });
+      }
+      window.addEventListener('resize', function () {
+        requestAnimationFrame(function () { renderActiveTab(); });
+      });
+
+      // 초기 실행
+      pushLog('SAFE', 'SYSTEM', '[SWGR 6] 집전 스위치기어(Collector SWGR) · Bus-Tie & 소내전원(Aux) 체험실 가동');
+      renderChecklist();
+      renderQuiz();
+      syncInputsFromState();
+      requestAnimationFrame(function () { renderActiveTab(); });
+      requestAnimationFrame(mainLoop);
+    });
+  </script>
+</body>
+</html>

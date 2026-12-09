@@ -1,0 +1,2406 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>[SWGR 1] ⚡ MV/HV 스위치기어 아키텍처 &amp; 정격 선정 (AIS · GIS · C-GIS · IEC 62271-200 · 단락내량 · SF6-Free) 체험실</title>
+  <style>
+    /* =====================================================================
+     * 1. 다크 인더스트리얼 수배전 디자인 토큰 & 제로-오버플로우 리셋
+     * ===================================================================== */
+    :root {
+      --bg-page: #0b111e;
+      --bg-card: #111827;
+      --bg-panel: #151f32;
+      --bg-deep: #070c17;
+
+      --cyan: #38bdf8;
+      --blue: #3b82f6;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --rose: #f43f5e;
+      --violet: #a78bfa;
+
+      --border: #1e293b;
+      --border-hi: #334155;
+      --text-main: #f8fafc;
+      --text-sub: #cbd5e1;
+      --text-muted: #94a3b8;
+
+      --radius-lg: 16px;
+      --radius-md: 12px;
+      --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.36);
+      --shadow-md: 0 12px 30px rgba(0, 0, 0, 0.55);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      max-width: 100%;
+      overflow-x: hidden;
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      font-family: 'Pretendard', 'Noto Sans KR', 'Inter', 'Malgun Gothic', system-ui, -apple-system, sans-serif;
+      line-height: 1.56;
+      min-height: 100vh;
+    }
+
+    .mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .container {
+      max-width: 1320px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 16px;
+      box-sizing: border-box;
+      overflow-x: hidden;
+    }
+
+    .container > *,
+    .hero-header > *,
+    .tab-bar > *,
+    .card > *,
+    .grid-2 > *,
+    .ctrl-grid-4 > *,
+    .ctrl-grid-3 > *,
+    .ctrl-grid-2 > *,
+    .kpi-6-grid > *,
+    .drill-4-grid > *,
+    .safety-3-grid > *,
+    .chk-grid > *,
+    .quiz-grid > * {
+      min-width: 0;
+      max-width: 100%;
+      box-sizing: border-box;
+    }
+
+    /* =====================================================================
+     * 2. 상단 스티키 히어로 헤더 & 토스트 바
+     * ===================================================================== */
+    .hero-header {
+      position: sticky;
+      top: 8px;
+      z-index: 40;
+      width: 100%;
+      background: linear-gradient(135deg, rgba(11, 17, 30, 0.96) 0%, rgba(23, 37, 84, 0.96) 52%, rgba(15, 45, 62, 0.96) 100%);
+      backdrop-filter: blur(8px);
+      border: 1.5px solid rgba(56, 189, 248, 0.45);
+      color: #ffffff;
+      border-radius: var(--radius-lg);
+      padding: 14px 18px;
+      box-shadow: var(--shadow-md);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .hero-left {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      flex: 1 1 320px;
+      min-width: 0;
+    }
+
+    .hero-icon {
+      width: 46px;
+      height: 46px;
+      border-radius: 13px;
+      background: linear-gradient(135deg, #38bdf8, #10b981);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+      flex-shrink: 0;
+    }
+
+    .hero-text { min-width: 0; flex: 1; }
+
+    .hero-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 5px;
+    }
+
+    .pill-mod {
+      display: inline-flex;
+      align-items: center;
+      font-size: 0.72rem;
+      font-weight: 800;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.22);
+      border: 1px solid rgba(125, 211, 252, 0.65);
+      color: #e0f2fe;
+    }
+
+    .pill-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 0.71rem;
+      font-weight: 800;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.22);
+      border: 1px solid rgba(52, 211, 153, 0.6);
+      color: #d1fae5;
+    }
+    .pill-chip.amber  { background: rgba(245, 158, 11, 0.22); border-color: #fcd34d; color: #fef3c7; }
+    .pill-chip.cyan   { background: rgba(56, 189, 248, 0.22); border-color: #7dd3fc; color: #e0f2fe; }
+    .pill-chip.violet { background: rgba(167, 139, 250, 0.24); border-color: #c4b5fd; color: #ede9fe; }
+    .pill-chip.rose   { background: rgba(244, 63, 94, 0.26);  border-color: #fda4af; color: #ffe4e6; }
+
+    .hero-title {
+      font-size: clamp(0.98rem, 1.9vw, 1.26rem);
+      font-weight: 900;
+      letter-spacing: -0.02em;
+      line-height: 1.3;
+      word-break: keep-all;
+    }
+
+    .hero-sub {
+      font-size: 0.77rem;
+      color: #cbd5e1;
+      margin-top: 2px;
+      word-break: keep-all;
+    }
+
+    .hdr-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .util-btn {
+      appearance: none;
+      border: 1.5px solid rgba(255, 255, 255, 0.32);
+      background: rgba(255, 255, 255, 0.10);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 800;
+      padding: 8px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+    }
+    .util-btn:hover { background: rgba(255, 255, 255, 0.22); border-color: #ffffff; }
+    .util-btn.btn-csv {
+      background: rgba(16, 185, 129, 0.26);
+      border-color: rgba(52, 211, 153, 0.72);
+    }
+
+    .toast-bar {
+      display: none;
+      width: 100%;
+      margin-bottom: 12px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: rgba(6, 78, 59, 0.92);
+      color: #d1fae5;
+      border: 1.5px solid var(--emerald);
+      font-size: 0.81rem;
+      font-weight: 800;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .toast-bar.show { display: flex; }
+
+    /* =====================================================================
+     * 3. 4-Tab 네비게이션
+     * ===================================================================== */
+    .tab-bar {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .tab-btn {
+      appearance: none;
+      width: 100%;
+      background: var(--bg-card);
+      border: 1.8px solid var(--border-hi);
+      border-radius: 14px;
+      padding: 12px 10px;
+      font-family: inherit;
+      font-size: 0.82rem;
+      font-weight: 800;
+      color: var(--text-sub);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      text-align: center;
+      box-shadow: var(--shadow-sm);
+      transition: all 0.15s ease;
+    }
+    .tab-btn:hover { border-color: var(--cyan); color: #ffffff; transform: translateY(-1px); }
+    .tab-btn .tab-sub { font-size: 0.69rem; font-weight: 700; color: var(--text-muted); }
+    .tab-btn.active {
+      background: linear-gradient(135deg, #172554, #0284c7);
+      border-color: var(--cyan);
+      color: #ffffff;
+    }
+    .tab-btn.active .tab-sub { color: #bae6fd; }
+
+    .tab-panel { display: none; width: 100%; }
+    .tab-panel.active { display: block; }
+
+    /* =====================================================================
+     * 4. 공통 카드, 경고 배너, 컨트롤, 버튼, 배지, 셀렉트 & 슬라이더
+     * ===================================================================== */
+    .card {
+      width: 100%;
+      background: var(--bg-card);
+      border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 16px;
+    }
+
+    .card-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .card-title {
+      font-size: 1.02rem;
+      font-weight: 900;
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      word-break: keep-all;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.74rem;
+      font-weight: 800;
+      padding: 4px 11px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.16);
+      color: #7dd3fc;
+      border: 1.5px solid rgba(56, 189, 248, 0.55);
+      max-width: 100%;
+    }
+    .badge-ok   { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border-color: rgba(52, 211, 153, 0.6); }
+    .badge-warn { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border-color: rgba(251, 191, 36, 0.6); }
+    .badge-err  { background: rgba(244, 63, 94, 0.20);  color: #fda4af; border-color: rgba(251, 113, 133, 0.65); }
+
+    .warn-alert {
+      display: none;
+      width: 100%;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: rgba(245, 158, 11, 0.16);
+      border: 1.5px solid var(--amber);
+      color: #fde68a;
+      font-size: 0.79rem;
+      font-weight: 800;
+      margin-bottom: 12px;
+      line-height: 1.5;
+    }
+    .warn-alert.show { display: block; }
+    .warn-alert.crit {
+      background: rgba(244, 63, 94, 0.18);
+      border-color: var(--rose);
+      color: #fecdd3;
+    }
+
+    .ctrl-bar {
+      width: 100%;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 13px;
+      background: rgba(21, 31, 50, 0.90);
+      border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-md);
+      margin-bottom: 12px;
+    }
+
+    .ctrl-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .ctrl-label {
+      font-size: 0.76rem;
+      font-weight: 900;
+      color: var(--text-muted);
+      margin-right: 2px;
+    }
+
+    .btn-pill {
+      appearance: none;
+      border: 1.5px solid #475569;
+      background: #0f172a;
+      color: var(--text-sub);
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 800;
+      padding: 7px 11px;
+      border-radius: 10px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      transition: all 0.14s ease;
+    }
+    .btn-pill:hover { border-color: var(--cyan); color: #ffffff; }
+    .btn-pill.active-blue  { background: var(--blue); border-color: #60a5fa;      color: #ffffff; }
+    .btn-pill.active-ok    { background: #059669;     border-color: #34d399;      color: #ffffff; }
+    .btn-pill.active-amber { background: #b45309;     border-color: var(--amber); color: #ffffff; }
+    .btn-pill.active-rose  { background: #be123c;     border-color: var(--rose);  color: #ffffff; }
+
+    .ctrl-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .ctrl-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .ctrl-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .grid-2      { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+    .kpi-6-grid  { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+
+    .ctrl-box {
+      width: 100%;
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-md);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .ctrl-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.72rem;
+      font-weight: 800;
+      color: var(--text-sub);
+      gap: 6px;
+    }
+    .ctrl-head strong { color: var(--cyan); font-size: 0.82rem; white-space: nowrap; }
+    .ctrl-box input[type="range"] { width: 100%; height: 7px; cursor: pointer; accent-color: var(--cyan); }
+    .ctrl-box select {
+      width: 100%;
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1.5px solid #475569;
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-family: inherit;
+      font-size: 0.80rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .ctrl-box select:focus { outline: none; border-color: var(--cyan); }
+
+    .search-input {
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1.5px solid #475569;
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-family: inherit;
+      font-size: 0.74rem;
+      width: 165px;
+    }
+    .search-input:focus { outline: none; border-color: var(--cyan); }
+
+    /* =====================================================================
+     * 5. KPI & 캔버스
+     * ===================================================================== */
+    .kpi-card {
+      width: 100%;
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-md);
+      padding: 11px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .kpi-lbl { font-size: 0.69rem; font-weight: 800; color: var(--text-muted); }
+    .kpi-val { font-size: 0.96rem; font-weight: 900; color: #ffffff; }
+    .kpi-sub { font-size: 0.68rem; font-weight: 700; color: var(--text-sub); line-height: 1.38; }
+
+    .canvas-card {
+      width: 100%;
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border-hi);
+      border-radius: 14px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .canvas-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.83rem;
+      font-weight: 900;
+      color: #f8fafc;
+    }
+    .canvas-wrap {
+      width: 100%;
+      max-width: 100%;
+      height: 360px;
+      background: var(--bg-deep);
+      border-radius: 11px;
+      overflow: hidden;
+      border: 1.5px solid var(--border-hi);
+      position: relative;
+    }
+    .canvas-wrap.h-290 { height: 290px; }
+    .canvas-wrap canvas {
+      width: 100% !important;
+      max-width: 100% !important;
+      height: 100% !important;
+      display: block;
+    }
+
+    /* =====================================================================
+     * 6. TAB 3: 실전 드릴, 3-Card 병행 안전 섹션 & 1ms 감사 로그
+     * ===================================================================== */
+    .drill-4-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 9px;
+      margin-bottom: 12px;
+    }
+    .drill-tab {
+      appearance: none;
+      width: 100%;
+      text-align: left;
+      cursor: pointer;
+      background: var(--bg-panel);
+      border: 1.8px solid var(--border-hi);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-family: inherit;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transition: all 0.14s ease;
+    }
+    .drill-tab:hover { border-color: var(--cyan); }
+    .drill-tab.active     { background: rgba(59, 130, 246, 0.25); border-color: var(--cyan); }
+    .drill-tab.state-inj  { border-color: var(--rose); }
+    .drill-tab.state-capa { border-color: var(--emerald); }
+    .drill-num  { font-size: 0.69rem; font-weight: 900; color: #fcd34d; }
+    .drill-name { font-size: 0.79rem; font-weight: 900; color: #ffffff; line-height: 1.35; }
+
+    .drill-stage {
+      width: 100%;
+      background: var(--bg-deep);
+      border: 1.5px solid var(--border-hi);
+      border-radius: 14px;
+      padding: 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .drill-quote {
+      font-size: 0.85rem;
+      font-weight: 800;
+      color: #f8fafc;
+      background: rgba(21, 31, 50, 0.94);
+      border-left: 4px solid var(--rose);
+      padding: 10px 13px;
+      border-radius: 8px;
+    }
+    .drill-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .drill-fb {
+      padding: 11px 13px;
+      border-radius: 10px;
+      font-size: 0.80rem;
+      line-height: 1.6;
+      background: rgba(21, 31, 50, 0.75);
+      border: 1.5px solid var(--border-hi);
+      color: var(--text-sub);
+    }
+    .drill-fb.inj  { background: rgba(136, 19, 55, 0.45); border-color: var(--rose); color: #ffe4e6; }
+    .drill-fb.capa { background: rgba(6, 78, 59, 0.50);  border-color: var(--emerald); color: #d1fae5; }
+
+    .safety-card {
+      width: 100%;
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(56, 189, 248, 0.14));
+      border: 1.8px solid rgba(52, 211, 153, 0.65);
+      border-radius: 14px;
+      padding: 15px 16px;
+      margin-top: 14px;
+    }
+    .safety-card h4 { font-size: 0.94rem; font-weight: 900; color: #6ee7b7; margin-bottom: 10px; }
+    .safety-3-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; font-size: 0.79rem; color: var(--text-sub); }
+    .safety-sub { background: rgba(7, 12, 23, 0.85); border: 1px solid var(--border-hi); border-radius: 10px; padding: 11px 13px; }
+    .safety-sub strong { color: #ffffff; display: block; margin-bottom: 4px; }
+
+    .soe-card {
+      width: 100%;
+      background: var(--bg-deep);
+      color: #e2e8f0;
+      border: 1.5px solid var(--border-hi);
+      border-radius: 14px;
+      overflow: hidden;
+      margin-top: 14px;
+    }
+    .soe-head {
+      padding: 10px 14px;
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border-hi);
+      font-size: 0.82rem;
+      font-weight: 900;
+      color: var(--cyan);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      border-radius: var(--radius-md);
+      border: 1.5px solid var(--border-hi);
+      margin-bottom: 14px;
+    }
+    .soe-wrap {
+      width: 100%;
+      max-height: 230px;
+      overflow: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    .soe-table { width: 100%; border-collapse: collapse; min-width: 720px; font-size: 0.74rem; }
+    .soe-table th, .soe-table td { padding: 7px 11px; border-bottom: 1px solid rgba(51, 65, 85, 0.75); text-align: left; }
+    .soe-table th { background: #0f172a; color: #94a3b8; position: sticky; top: 0; font-weight: 800; }
+    .sev-pill { display: inline-block; padding: 2px 7px; border-radius: 6px; font-weight: 900; font-size: 0.67rem; color: #fff; }
+    .sev-INFO { background: #0284c7; }
+    .sev-WARN { background: #d97706; }
+    .sev-CRIT { background: #e11d48; }
+    .sev-PASS { background: #059669; }
+
+    /* =====================================================================
+     * 7. TAB 4: 마스터 표, 체크리스트 & 5문제 퀴즈
+     * ===================================================================== */
+    .comp-table { width: 100%; border-collapse: collapse; min-width: 820px; font-size: 0.80rem; }
+    .comp-table th, .comp-table td { padding: 9px 11px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; color: var(--text-sub); }
+    .comp-table th { background: var(--bg-panel); color: #f8fafc; font-weight: 900; }
+    .comp-table tr:nth-child(even) td { background: rgba(21, 31, 50, 0.55); }
+    .comp-table td strong { color: #ffffff; }
+    .comp-table tr:last-child td { border-bottom: none; }
+
+    .prog-track { width: 100%; height: 13px; border-radius: 999px; background: var(--bg-panel); overflow: hidden; margin-bottom: 12px; }
+    .prog-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #38bdf8, #10b981); transition: width 0.25s ease; }
+
+    .chk-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+    .chk-item {
+      width: 100%;
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      padding: 10px 12px;
+      border-radius: 11px;
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border-hi);
+      font-size: 0.81rem;
+      color: var(--text-sub);
+      cursor: pointer;
+    }
+    .chk-item input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--emerald); flex-shrink: 0; }
+    .chk-item.done { background: rgba(6, 78, 59, 0.45); border-color: var(--emerald); color: #d1fae5; font-weight: 700; }
+
+    .quiz-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .quiz-card {
+      width: 100%;
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border-hi);
+      border-radius: 14px;
+      padding: 15px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .quiz-card.span-2 { grid-column: span 2; }
+    .quiz-q { font-size: 0.9rem; font-weight: 800; color: #ffffff; line-height: 1.48; }
+    .quiz-opts { display: flex; flex-direction: column; gap: 7px; }
+    .quiz-opt {
+      appearance: none;
+      width: 100%;
+      text-align: left;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1.5px solid #475569;
+      background: #0f172a;
+      color: var(--text-sub);
+      font-family: inherit;
+      font-size: 0.81rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .quiz-opt:hover:not(:disabled) { border-color: var(--cyan); color: #ffffff; background: #172554; }
+    .quiz-opt.correct { background: rgba(6, 78, 59, 0.65);  border-color: var(--emerald); color: #d1fae5; }
+    .quiz-opt.wrong   { background: rgba(136, 19, 55, 0.65); border-color: var(--rose);    color: #ffe4e6; }
+    .quiz-fb { display: none; font-size: 0.79rem; font-weight: 700; padding: 9px 12px; border-radius: 10px; }
+    .quiz-fb.show { display: block; }
+    .quiz-fb.ok { background: rgba(6, 78, 59, 0.55); color: #d1fae5; border: 1.5px solid var(--emerald); }
+    .quiz-fb.no { background: rgba(136, 19, 55, 0.55); color: #ffe4e6; border: 1.5px solid var(--rose); }
+    .quiz-footer {
+      width: 100%;
+      margin-top: 14px;
+      padding: 14px 16px;
+      border-radius: 14px;
+      background: var(--bg-deep);
+      border: 1.5px solid var(--border-hi);
+      color: #fde047;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.92rem;
+      font-weight: 900;
+    }
+
+    /* =====================================================================
+     * 8. 반응형 브레이크포인트 (<= 960px: 1열 균등 정렬)
+     * ===================================================================== */
+    @media (max-width: 960px) {
+      .hero-header { position: relative; top: 0; }
+      .tab-bar,
+      .grid-2,
+      .ctrl-grid-4,
+      .ctrl-grid-3,
+      .ctrl-grid-2,
+      .kpi-6-grid,
+      .drill-4-grid,
+      .safety-3-grid,
+      .chk-grid,
+      .quiz-grid {
+        grid-template-columns: 1fr;
+      }
+      .quiz-card.span-2 { grid-column: span 1; }
+      .hdr-actions { width: 100%; }
+      .hdr-actions .util-btn { flex: 1 1 auto; }
+      .card { padding: 14px; }
+      .canvas-wrap { height: 290px; }
+    }
+    /* 공통 모바일 방어 블록 (2026-12-08 편입 시 추가) */
+    svg, canvas { max-width: 100%; }
+    @media (max-width: 640px) {
+      .container { padding: 12px; }
+      .hero-header { padding: 14px; }
+    }
+    @media (max-width: 480px) {
+      .container { padding: 8px; }
+      .canvas-card, .canvas-wrap { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- ================================================================= -->
+    <!-- 상단 스티키 히어로 헤더 -->
+    <!-- ================================================================= -->
+    <header class="hero-header">
+      <div class="hero-left">
+        <div class="hero-icon" aria-hidden="true">⚡</div>
+        <div class="hero-text">
+          <div class="hero-badges">
+            <span class="pill-mod">[TRACK E · SWGR 1 / 8] 스위치기어 · RMU &amp; 수배전 연계</span>
+            <span id="hdrClockChip" class="pill-chip cyan mono">⏱️ 00:00:00.000</span>
+            <span id="hdrArchChip" class="pill-chip mono">🏗️ LSC2B-PM · IAC AFLR</span>
+            <span id="hdrRateChip" class="pill-chip violet mono">📐 정격: PASS (25.8kV / 25kA)</span>
+            <span id="hdrSafeChip" class="pill-chip amber mono">🛡️ 병행 안전: 정상</span>
+          </div>
+          <h1 class="hero-title">[SWGR 1] ⚡ MV/HV 스위치기어 아키텍처 &amp; 정격 선정 (AIS · GIS · C-GIS · IEC 62271-200 · 단락내량 · SF6-Free) 체험실</h1>
+          <p class="hero-sub">4구획 단면·LSC2B-PM·자동셔터·SF6-Free · Ur/Ir/Icw/Ipk 비대칭 피크 &amp; 고도(Ka)·온도(Kt) 디레이팅 · 병행 안전</p>
+        </div>
+      </div>
+      <div class="hdr-actions">
+        <button id="btnExportCsv" type="button" class="util-btn btn-csv">📥 1ms 감사 로그 CSV</button>
+        <button id="btnResetAll" type="button" class="util-btn">🔄 초기화</button>
+      </div>
+    </header>
+
+    <!-- 인라인 토스트 -->
+    <div id="toastBar" class="toast-bar" role="status" aria-live="polite">
+      <span id="toastMsg">📥 스위치기어 1ms 감사 로그 CSV 파일(swgr_rmu_01_architecture_rating_log.csv)을 다운로드했습니다.</span>
+      <button id="btnCloseToast" type="button" class="btn-pill" style="padding:4px 10px; font-size:0.74rem;">닫기</button>
+    </div>
+
+    <!-- 4-Tab 네비게이션 -->
+    <nav class="tab-bar" role="tablist" aria-label="SWGR 1 스위치기어 아키텍처 및 정격 선정 학습 탭">
+      <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="tab1">
+        <span>🏗️ 1. 아키텍처 · IEC 62271-200 &amp; SF6-Free</span>
+        <span class="tab-sub">LSC2B-PM · 4구획 · 자동셔터</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab2">
+        <span>📐 2. 정격 선정 (Ur·Ir·Icw·Ipk) &amp; 디레이팅</span>
+        <span class="tab-sub">비대칭 피크 · 고도 Ka · 온도 Kt</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab3">
+        <span>🎯 3. 실전 설계 드릴 · 병행 안전 · 1ms 로그</span>
+        <span class="tab-sub">4종 드릴 · CAPA · CSV</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab4">
+        <span>📚 4. 마스터 기준표 · 체크리스트 · 5문제 퀴즈</span>
+        <span class="tab-sub">AIS/GIS/SF6-Free · 정격표 · 5퀴즈</span>
+      </button>
+    </nav>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 1] 🏗️ 아키텍처 · IEC 62271-200 (LSC/PM) & SF6-Free -->
+    <!-- ================================================================= -->
+    <section id="tab1" class="tab-panel active">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🏗️ 1. MV/HV 스위치기어 아키텍처 · IEC 62271-200 (LSC/PM) &amp; SF6-Free 체험실</h2>
+          <span id="t1TopBadge" class="badge badge-ok mono">✅ LSC2B-PM · IAC AFLR · 정상 운전</span>
+        </div>
+
+        <div id="t1WarnBox" class="warn-alert"></div>
+
+        <!-- 5 Country / Project Presets -->
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <span class="ctrl-label">국가·프로젝트 프리셋:</span>
+            <button type="button" class="btn-pill active-blue" data-t1-pre="kr">1) 🇰🇷 한국 22.9kV-Y Metal-Clad (AIS, LSC2B-PM)</button>
+            <button type="button" class="btn-pill" data-t1-pre="eu">2) 🇪🇺/🇬🇧 유럽·영국 33kV C-GIS (SF6-Free Dry-Air, LSC2B)</button>
+            <button type="button" class="btn-pill" data-t1-pre="au">3) 🇦🇺 호주 33kV NEM (AS/NZS 62271-200 · AS 2067 · 45°C)</button>
+            <button type="button" class="btn-pill" data-t1-pre="us">4) 🇺🇸 미국 34.5kV 옥외 AIS (IEEE C37.20.2, LSC1)</button>
+            <button type="button" class="btn-pill" data-t1-pre="jp">5) 🇯🇵 일본 22kV/66kV 고밀도 GIS (JEC/JIS 변전소)</button>
+          </div>
+        </div>
+
+        <!-- 4 Selects -->
+        <div class="ctrl-grid-4">
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🏗️ 스위치기어 유형</span><strong id="t1ValType" class="mono">AIS Metal-Clad</strong></div>
+            <select id="t1SelType">
+              <option value="ais_mc" selected>AIS Metal-Clad (인출형 · 고신뢰)</option>
+              <option value="cgis_sf6">C-GIS (SF6 밀폐형 · 콤팩트)</option>
+              <option value="gis_free">SF6-Free Clean-Air GIS (친환경)</option>
+              <option value="ais_me">AIS Metal-Enclosed (고정형 · 저가)</option>
+            </select>
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🧱 구획 격벽 등급 (Partition)</span><strong id="t1ValPart" class="mono">PM (금속 격벽)</strong></div>
+            <select id="t1SelPart">
+              <option value="PM" selected>PM — 접지된 금속 격벽 (최고 안전)</option>
+              <option value="PI">PI — 절연물 격벽 (비금속)</option>
+            </select>
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>⚡ 운전연속성 (LSC)</span><strong id="t1ValLsc" class="mono">LSC2B</strong></div>
+            <select id="t1SelLsc">
+              <option value="LSC2B" selected>LSC2B — 모선+케이블 완전 독립</option>
+              <option value="LSC2A">LSC2A — 모선 독립 (케이블 연동)</option>
+              <option value="LSC1">LSC1 — 단일 구획 (점검 시 전체 정전)</option>
+            </select>
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>💨 절연 매질 (Medium)</span><strong id="t1ValMed" class="mono">Air (GWP 0)</strong></div>
+            <select id="t1SelMed">
+              <option value="air" selected>Air (대기압 공기 · GWP 0)</option>
+              <option value="sf6">SF6 (0.14MPa · GWP 24,300)</option>
+              <option value="clean">Clean/Dry Air + VI (GWP 0)</option>
+              <option value="g3">Fluoro-nitrile g3 (GWP ~400)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- 4 Toggles + Compartment Inspection Selector -->
+        <div class="ctrl-bar" style="background:var(--bg-deep);">
+          <div class="ctrl-group">
+            <button id="t1BtnDraw" type="button" class="btn-pill active-ok">🔄 인출형 VCB (Draw-out): ON</button>
+            <button id="t1BtnShut" type="button" class="btn-pill active-ok">🛡️ 자동 금속 셔터 (Shutter): ON</button>
+            <button id="t1BtnIac" type="button" class="btn-pill active-ok">💨 내부 아크 덕트 (IAC AFLR): ON</button>
+            <button id="t1BtnSalt" type="button" class="btn-pill">🌊 해안 고습·염해 환경 (오손 d): OFF</button>
+          </div>
+          <div class="ctrl-group">
+            <span class="ctrl-label">구획 점검 모드:</span>
+            <button type="button" class="btn-pill active-blue" data-insp="run">정상 운전</button>
+            <button type="button" class="btn-pill" data-insp="vcb">차단기실 점검</button>
+            <button type="button" class="btn-pill" data-insp="cable">케이블실 점검</button>
+            <button type="button" class="btn-pill" data-insp="bus">모선실 점검</button>
+          </div>
+        </div>
+
+        <!-- 6 Live KPI Cards -->
+        <div class="kpi-6-grid mono">
+          <div class="kpi-card">
+            <span class="kpi-lbl">1. IEC 62271-200 등급</span>
+            <span id="t1KpiClass" class="kpi-val" style="color:var(--cyan);">LSC2B-PM</span>
+            <span class="kpi-sub">구획 연속성 및 격벽 등급</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">2. 상대 설치면적 (Footprint)</span>
+            <span id="t1KpiFoot" class="kpi-val" style="color:var(--amber);">100 % (기준)</span>
+            <span class="kpi-sub">AIS=100% 대비 GIS 45~55% 절감</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">3. 점검 시 정전·안전 상태</span>
+            <span id="t1KpiInsp" class="kpi-val" style="color:var(--emerald);">✅ 정상 통전 운전</span>
+            <span id="t1KpiInspSub" class="kpi-sub">전 구획 도어 인터록 잠금</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">4. 절연가스 GWP (온난화지수)</span>
+            <span id="t1KpiGwp" class="kpi-val" style="color:var(--emerald);">0 (Zero-SF6)</span>
+            <span id="t1KpiFgasSub" class="kpi-sub">EU F-Gas 2026+ 규제 적합</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">5. 내환경·절연 신뢰도</span>
+            <span id="t1KpiEnv" class="kpi-val" style="color:var(--emerald);">92 % (양호)</span>
+            <span class="kpi-sub">염해·결로·오손 환경 대응력</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">6. 아크 방호 등급 (IAC)</span>
+            <span id="t1KpiIac" class="kpi-val" style="color:var(--emerald);">IAC AFLR 1s</span>
+            <span class="kpi-sub">전면·측면·후면 점검자 방호</span>
+          </div>
+        </div>
+
+        <!-- Dual 60fps Canvases -->
+        <div class="grid-2">
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>🏗️ Canvas 1: 4구획 스위치기어 2D 단면도 (모선·VCB 인출·자동셔터·케이블·IAC 덕트, 60fps)</span>
+              <span id="t1CutTag" class="badge badge-ok mono">정상 운전</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="swgrCrossSectionCanvas"></canvas>
+            </div>
+          </div>
+
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>🕸️ Canvas 2: 4대 스위치기어 유형 5축 성능 레이더 (설치면적·CAPEX·ESG·유지보수·내환경)</span>
+              <span id="t1RadTag" class="badge mono">AIS Metal-Clad</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="swgrArchCompareCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 2] 📐 정격 선정 엔진 (Ur · Ir · Icw · Ipk) & 고도·온도 디레이팅 -->
+    <!-- ================================================================= -->
+    <section id="tab2" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">📐 2. 스위치기어 정격 선정 엔진 (Ur · Ir · Icw · Ipk) &amp; 고도·온도 디레이팅</h2>
+          <span id="t2TopBadge" class="badge badge-ok mono">✅ PASS · 부하율 78% · Ip 62.4kA ≤ Ipk 65.0kA</span>
+        </div>
+
+        <div id="t2WarnBox" class="warn-alert"></div>
+
+        <div class="edu-simplify-note" style="margin:0 0 12px;padding:10px 12px;border:1px solid #f59e0b;border-radius:10px;background:rgba(245,158,11,.10);color:inherit;font-size:.82rem;line-height:1.6;overflow-wrap:anywhere;">ℹ️ 교육용 단순화 안내: 전압별 정격(Ur·BIL)은 IEC 62271-1 표준값(12/75·24/125·36/170·72.5/325 kV)을 기준으로 둔 예시입니다. 한국 22.9 kV-Y 계통의 25.8 kV 반은 제조사·전력회사 규격에서 BIL 150 kV 를 쓰는 경우가 많고, 미국 38 kV 금속폐쇄형(IEEE C37.20.2)은 제조사 자료상 BIL 150 kV, 일본은 JEC 정격을 따르므로 실제 값은 해당 규격과 형식시험 성적서로 확인하세요. EU F-Gas 규정(EU 2024/573)의 신규 개폐장치 SF₆ 금지는 24 kV 이하 2026년, 24~52 kV 2030년부터라 33 kV 반은 2030년 구간이며, 영국은 별도 규정을 따릅니다. 단락 피크 검산: Ik″ 24 kA·X/R 22 이면 κ = 1.02 + 0.98·e^(−3/22) ≈ 1.875, Ip = √2 × 1.875 × 24 ≈ 63.6 kA 로 Ipk 65 kA 대비 여유가 약 2% 뿐이고, 화면의 BESS 단락 기여(고정 +1.8 kA)를 더하면 Ip ≈ 68.4 kA 로 초과합니다. 온도 디레이팅 Kt = √((105−Ta)/65)는 교육용 근사식입니다.</div>
+
+        <!-- 5 Engineering Presets -->
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <span class="ctrl-label">정격 설계 프리셋:</span>
+            <button type="button" class="btn-pill active-blue" data-t2-pre="bess100">1) 🇰🇷 한국 22.9kV 100MW 집전반 (25kA/1s)</button>
+            <button type="button" class="btn-pill" data-t2-pre="bess200">2) 🇪🇺 유럽 33kV 200MW 대용량 (31.5kA/3s)</button>
+            <button type="button" class="btn-pill" data-t2-pre="au_hot">3) 🇦🇺 호주 33kV 사막 고온 (48°C, AS 2067 디레이팅)</button>
+            <button type="button" class="btn-pill" data-t2-pre="chile">4) ⛰️ 고산 3,200m 22.9kV (고도 BIL 디레이팅)</button>
+            <button type="button" class="btn-pill" data-t2-pre="desert">5) 🇺🇸 미국 34.5kV 고 X/R(20) 옥외 (50°C)</button>
+          </div>
+        </div>
+
+        <!-- Controls Row 1 (4 columns) -->
+        <div class="ctrl-grid-4">
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>⚡ 공칭전압 Un (→ Ur / BIL)</span><strong id="t2ValUn" class="mono">22.9kV (25.8/125)</strong></div>
+            <select id="t2SelUn">
+              <option value="11">11 kV (Ur 12kV · BIL 75kV)</option>
+              <option value="22.9" selected>22.9 kV (Ur 25.8kV · BIL 125kV)</option>
+              <option value="33">33 kV (Ur 36kV · BIL 170kV)</option>
+              <option value="34.5">34.5 kV (Ur 38kV · BIL 200kV)</option>
+              <option value="66">66 kV (Ur 72.5kV · BIL 325kV)</option>
+            </select>
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🔌 운전 부하전류 Ib (200~3500A)</span><strong id="t2ValIb" class="mono">1,550 A</strong></div>
+            <input id="t2SlIb" type="range" min="200" max="3500" step="50" value="1550" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>📏 모선 정격전류 Ir (A)</span><strong id="t2ValIr" class="mono">2,500 A</strong></div>
+            <select id="t2SelIr">
+              <option value="630">630 A</option>
+              <option value="1250">1,250 A</option>
+              <option value="2000">2,000 A</option>
+              <option value="2500" selected>2,500 A</option>
+              <option value="3150">3,150 A</option>
+              <option value="4000">4,000 A</option>
+            </select>
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>💥 계통 3상 단락전류 Ik'' (10~45kA)</span><strong id="t2ValIk" class="mono">21.0 kA</strong></div>
+            <input id="t2SlIk" type="range" min="10" max="45" step="0.5" value="21" />
+          </div>
+        </div>
+
+        <!-- Controls Row 2 (4 columns) -->
+        <div class="ctrl-grid-4">
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🛡️ 반 정격 Icw &amp; 시간 tk</span><strong id="t2ValIcw" class="mono">25 kA / 1s</strong></div>
+            <div style="display:flex; gap:6px;">
+              <select id="t2SelIcw" style="flex:2;">
+                <option value="20">20 kA</option>
+                <option value="25" selected>25 kA</option>
+                <option value="31.5">31.5 kA</option>
+                <option value="40">40 kA</option>
+                <option value="50">50 kA</option>
+              </select>
+              <select id="t2SelTk" style="flex:1;">
+                <option value="1" selected>1s</option>
+                <option value="3">3s</option>
+              </select>
+            </div>
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>〰️ 계통 주파수 &amp; X/R 비 (5~25)</span><strong id="t2ValXr" class="mono">60Hz · X/R 14</strong></div>
+            <div style="display:flex; gap:6px; align-items:center;">
+              <select id="t2SelFreq" style="width:78px; flex-shrink:0;">
+                <option value="60" selected>60Hz</option>
+                <option value="50">50Hz</option>
+              </select>
+              <input id="t2SlXr" type="range" min="5" max="25" step="1" value="14" />
+            </div>
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>⛰️ 설치 해발고도 H (0~4000m)</span><strong id="t2ValAlt" class="mono">200 m (Ka=1.00)</strong></div>
+            <input id="t2SlAlt" type="range" min="0" max="4000" step="100" value="200" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🌡️ 주위 온도 Ta (20~55°C)</span><strong id="t2ValTemp" class="mono">35 °C (Kt=1.00)</strong></div>
+            <input id="t2SlTemp" type="range" min="20" max="55" step="1" value="35" />
+          </div>
+        </div>
+
+        <!-- 3 Toggles -->
+        <div class="ctrl-bar" style="background:var(--bg-deep);">
+          <div class="ctrl-group">
+            <button id="t2BtnFan" type="button" class="btn-pill">🌀 강제 냉각 팬 (+12% 통전): OFF</button>
+            <button id="t2BtnMar" type="button" class="btn-pill active-ok">📐 EPC 20% 설계 여유 적용: ON</button>
+            <button id="t2BtnBess" type="button" class="btn-pill active-ok">🔋 BESS 양방향 단락기여(+1.2pu) 반영: ON</button>
+          </div>
+        </div>
+
+        <!-- 6 Live KPI Cards -->
+        <div class="kpi-6-grid mono">
+          <div class="kpi-card">
+            <span class="kpi-lbl">1. 실효 통전용량 (Derated Ir)</span>
+            <span id="t2KpiDerIr" class="kpi-val" style="color:var(--cyan);">2,500 A</span>
+            <span id="t2KpiKtSub" class="kpi-sub">온도 Kt=1.00 · 팬 보정 반영</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">2. 통전 부하율 (설계여유 포함)</span>
+            <span id="t2KpiLoad" class="kpi-val" style="color:var(--emerald);">74.4 %</span>
+            <span class="kpi-sub">100% 초과 시 모선 과열 위험</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">3. 비대칭 피크 Ip vs 정격 Ipk</span>
+            <span id="t2KpiIp" class="kpi-val" style="color:var(--emerald);">57.8 / 65.0 kA</span>
+            <span id="t2KpiKapSub" class="kpi-sub">κ=1.81 · Ipk=2.6×Icw (60Hz)</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">4. 단락 열적 내량 (I²t)</span>
+            <span id="t2KpiI2t" class="kpi-val" style="color:var(--violet);">515 / 625 kA²s</span>
+            <span class="kpi-sub">실효 Ik²×tk vs 정격 Icw²×tk</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">5. 고도 보정 필요 BIL (Ka)</span>
+            <span id="t2KpiBil" class="kpi-val" style="color:var(--emerald);">125 / 125 kV</span>
+            <span id="t2KpiKaSub" class="kpi-sub">Ka=1.00 (1,000m 이하 보정없음)</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">6. 종합 정격 판정 (PASS/FAIL)</span>
+            <span id="t2KpiVerd" class="kpi-val" style="color:var(--emerald);">✅ PASS (적합)</span>
+            <span id="t2KpiVerdSub" class="kpi-sub">통전·단락·피크·BIL 전항목 만족</span>
+          </div>
+        </div>
+
+        <!-- Dual 60fps Canvases -->
+        <div class="grid-2">
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>〰️ Canvas 1: 비대칭 단락전류 파형 i(t) (DC 오프셋 감쇠 · 피크 Ip vs 정격 Ipk 한계선, 60fps)</span>
+              <span id="t2OscTag" class="badge badge-ok mono">Ip ≤ Ipk 안전</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="ratingOscilloscopeCanvas"></canvas>
+            </div>
+          </div>
+
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>📈 Canvas 2: 좌측 고도(0~4000m) 절연보정 Ka + 우측 온도(20~55°C) 통전 디레이팅 Kt</span>
+              <span id="t2DerTag" class="badge badge-ok mono">Ka 1.00 · Kt 1.00</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="deratingCurveCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 3] 🎯 실전 설계 드릴 · 병행 안전 원칙 · 1ms 감사 로그 -->
+    <!-- ================================================================= -->
+    <section id="tab3" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🎯 3. 실전 스위치기어 설계 드릴 (4종) · 병행 안전 원칙 &amp; 1ms 감사 로그</h2>
+          <span id="t3StatBadge" class="badge badge-ok mono">정상 대기 · 드릴을 선택해 시나리오를 투입해 보세요</span>
+        </div>
+
+        <!-- 4 Drill Selector Tabs -->
+        <div class="drill-4-grid" id="t3DrillTabs"></div>
+
+        <!-- Drill Stage + 60fps 4-Arc Telemetry -->
+        <div class="grid-2">
+          <div class="drill-stage">
+            <div id="t3DrillQuote" class="drill-quote"></div>
+            <div class="drill-actions">
+              <button id="t3BtnInject" type="button" class="btn-pill active-rose">🚨 설계 결함/위기 투입</button>
+              <button id="t3BtnCapa" type="button" class="btn-pill active-ok">🛡️ 권장 설계 조치(CAPA) 적용</button>
+              <button id="t3BtnRecover" type="button" class="btn-pill active-blue">🔄 정상 상태 복구</button>
+            </div>
+            <div id="t3DrillFb" class="drill-fb"></div>
+          </div>
+
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>📊 Canvas: 60fps 4-Arc 텔레메트리 (절연여유 · 단락마진 · 통전열여유 · 병행안전)</span>
+              <span id="t3DashTag" class="badge badge-ok mono">정상 상태 (96%)</span>
+            </div>
+            <div class="canvas-wrap h-290">
+              <canvas id="swgr1DrillTelemetryCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Dedicated 3-Card Parallel Safety Section -->
+        <div class="safety-card">
+          <h4>🛡️ 스위치기어 설계·선정의 절대 원칙: 장비 보호와 사람의 안전을 병행하여 보호</h4>
+          <div class="safety-3-grid">
+            <div class="safety-sub">
+              <strong>⚙️ 1) 장비 보호 (Equipment Protection)</strong>
+              계통 단락전류와 고 X/R비 비대칭 피크(Ipk), 열적 내량(Icw²t), 고도 BIL(Ka) 및 염해·결로 오손을 정확히 계산해 <strong>모선 변형·절연 섬락·차단기 파손을 원천 방지</strong>합니다.
+            </div>
+            <div class="safety-sub">
+              <strong>🦺 2) 사람의 안전 (Human Safety)</strong>
+              <strong>LSC2B-PM 접지 금속 격벽, VCB 인출 시 자동 금속 셔터 폐쇄 및 IAC AFLR 상부 아크 배기 덕트</strong>를 적용해 케이블실·차단기실 점검자를 활선 감전과 내부 아크로부터 원천 방호합니다.
+            </div>
+            <div class="safety-sub">
+              <strong>🔗 3) 병행 통합 보호 (Parallel Safety Engineering)</strong>
+              장비의 전기적·열적 정격 한계와 작업자의 물리적 안전 구획(LSC/IAC)을 <strong>단일 EPC 스펙에서 동시 검증</strong>하여 장비 보호와 사람의 안전을 병행하여 보호합니다.
+            </div>
+          </div>
+        </div>
+
+        <!-- 1ms Precision Audit Log Table with Search & Filter -->
+        <div class="soe-card mono">
+          <div class="soe-head">
+            <span>📋 1ms 스위치기어 설계·정격 감사 로그 (YYYY-MM-DD HH:MM:SS.mmm)</span>
+            <div class="ctrl-group">
+              <input id="t3LogSearch" type="text" class="search-input" placeholder="🔍 로그 검색 (예: BIL, Ipk)..." />
+              <button type="button" class="btn-pill active-blue" data-log-f="ALL" style="padding:4px 9px; font-size:0.72rem;">전체</button>
+              <button type="button" class="btn-pill" data-log-f="ARCH" style="padding:4px 9px; font-size:0.72rem;">아키텍처</button>
+              <button type="button" class="btn-pill" data-log-f="RATE" style="padding:4px 9px; font-size:0.72rem;">정격/디레이팅</button>
+              <button type="button" class="btn-pill" data-log-f="DRILL" style="padding:4px 9px; font-size:0.72rem;">설계드릴</button>
+              <button id="t3BtnClearLog" type="button" class="btn-pill" style="padding:4px 10px; font-size:0.72rem;">🗑️ 초기화</button>
+              <button id="t3BtnCsv" type="button" class="btn-pill active-ok" style="padding:4px 10px; font-size:0.72rem;">📥 CSV 다운로드 (UTF-8 BOM)</button>
+            </div>
+          </div>
+          <div class="soe-wrap">
+            <table class="soe-table">
+              <thead>
+                <tr><th>Timestamp (1ms)</th><th>Severity</th><th>Category</th><th>Switchgear Architecture &amp; Rating Audit Event</th></tr>
+              </thead>
+              <tbody id="t3LogBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 4] 📚 마스터 기준표 · 체크리스트 · 5문제 퀴즈 -->
+    <!-- ================================================================= -->
+    <section id="tab4" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">📚 4. 스위치기어 4대 유형 비교표 &amp; IEC 62271-200 구획·전압 정격 마스터표</h2>
+          <span class="badge">IEC 62271-1 · IEC 62271-200 · EU F-Gas Regulation</span>
+        </div>
+
+        <!-- Master Table 1: 4 Switchgear Types -->
+        <div class="table-wrap">
+          <table class="comp-table">
+            <thead>
+              <tr><th>스위치기어 유형</th><th>절연 매질 / GWP</th><th>상대 면적</th><th>유지보수성</th><th>염해·고산 내환경</th><th>BESS EPC 적용 권장</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>AIS Metal-Clad (인출형)</strong></td><td>Air (GWP 0)</td><td class="mono">100%</td><td style="color:#6ee7b7;"><strong>최상 (VCB 인출 교체)</strong></td><td>보통 (결로·염해 히터 필수)</td><td><strong>한국 22.9kV-Y 실내 집전반 표준</strong></td></tr>
+              <tr><td><strong>C-GIS (SF6 밀폐형)</strong></td><td>SF6 (GWP 24,300)</td><td class="mono" style="color:#6ee7b7;"><strong>45 ~ 55%</strong></td><td>보통 (밀폐 탱크)</td><td style="color:#6ee7b7;"><strong>최상 (완전 밀폐)</strong></td><td>일본 22/66kV · 협소 도심 변전소 (EU 규제 주의)</td></tr>
+              <tr><td><strong>SF6-Free Clean-Air GIS</strong></td><td style="color:#6ee7b7;"><strong>Dry Air + VI (GWP 0)</strong></td><td class="mono">55 ~ 65%</td><td>양호 (가스 회수 불필요)</td><td style="color:#6ee7b7;"><strong>최상 (밀폐 + ESG)</strong></td><td><strong>유럽/영국 2026+ F-Gas 대응 최우선</strong></td></tr>
+              <tr><td><strong>AIS Metal-Enclosed (고정형)</strong></td><td>Air (GWP 0)</td><td class="mono">85 ~ 95%</td><td>낮음 (고정형·정전 점검)</td><td>보통</td><td>저비용 옥외 34.5kV 단순 피더 (LSC1 주의)</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Master Table 2: IEC 62271-200 LSC/PM & Global 5-Country Standards -->
+        <div class="table-wrap" style="margin-bottom:0;">
+          <table class="comp-table">
+            <thead>
+              <tr><th>국가 / 시장</th><th>공칭전압 Un (Ur / BIL)</th><th>적용 규격</th><th>표준 Icw / Ipk</th><th>권장 구획·아크 등급 &amp; 특이사항</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>🇰🇷 한국 (KEPCO)</strong></td><td class="mono">22.9 kV (25.8 / 125 kV)</td><td>KEC / KSC IEC 62271-200</td><td class="mono">25 / 31.5 kA (60Hz 2.6×)</td><td><strong>LSC2B-PM + IAC AFLR 1s</strong> (실내 AIS Metal-Clad 표준)</td></tr>
+              <tr><td><strong>🇪🇺/🇬🇧 유럽·영국</strong></td><td class="mono">33 kV (36 / 170 kV)</td><td>IEC 62271-200 · EU F-Gas</td><td class="mono">25 / 31.5 kA (50Hz 2.5×)</td><td><strong>LSC2B-PM (SF6-Free C-GIS)</strong> · 2026+ SF6 금지 대응</td></tr>
+              <tr><td><strong>🇦🇺 호주 (NEM)</strong></td><td class="mono" style="color:#6ee7b7;"><strong>33 kV (36 / 170 kV)</strong></td><td><strong>AS/NZS 62271-200 · AS 2067 · AEMO GPS</strong></td><td class="mono">31.5 kA / 78.8 kA (50Hz)</td><td><strong>45~50°C 고온 통전 디레이팅(Kt)</strong> · LSC2B-PM · IAC AFLR 필수</td></tr>
+              <tr><td><strong>🇺🇸 미국 (UL/IEEE)</strong></td><td class="mono">34.5 kV (38 / 200 kV)</td><td>IEEE C37.20.2 / ANSI</td><td class="mono">25 / 31.5 / 40 kA (60Hz)</td><td>Metal-Clad (LSC2B 동등) · 고 X/R비 비대칭 피크(Ipk) 검토</td></tr>
+              <tr><td><strong>🇯🇵 일본 (OCCTO)</strong></td><td class="mono">22 / 66 kV (72.5 / 325 kV)</td><td>JEC / JIS / 전기설비기준</td><td class="mono">25 / 31.5 / 40 kA (50/60Hz)</td><td>밀폐형 C-GIS/GIS · 내진 및 협소 변전소 콤팩트화</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 8-Item Persistent EPC Design & Procurement Checklist -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🛠️ 스위치기어 EPC 설계·조달 체크리스트 (8항목 · localStorage 자동 저장)</h2>
+          <div class="ctrl-group">
+            <span id="t4ChkBadge" class="badge badge-ok mono">완료: 0 / 8 (0%)</span>
+            <button id="t4BtnChkReset" type="button" class="btn-pill">🔄 체크 초기화</button>
+          </div>
+        </div>
+        <div class="prog-track"><div id="t4ChkBar" class="prog-fill"></div></div>
+        <div id="t4ChkGrid" class="chk-grid"></div>
+      </div>
+
+      <!-- 5-Question Multiple-Choice Engineering Quiz -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🎯 [SWGR 1] MV/HV 스위치기어 아키텍처 &amp; 정격 선정 5문제 퀴즈</h2>
+          <span class="badge">즉시 채점 · 상세 해설</span>
+        </div>
+        <div id="t4QuizGrid" class="quiz-grid"></div>
+        <div class="quiz-footer">
+          <span id="t4QuizScore">📝 5문제를 모두 풀어 보세요! (0 / 5 완료)</span>
+          <button id="t4BtnQuizReset" type="button" class="btn-pill">🔄 퀴즈 다시 풀기</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- 단일 DOMContentLoaded · ResizeObserver + DPR 반응형 60fps 엔진 -->
+  <!-- =================================================================== -->
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      'use strict';
+
+      function $(id) {
+        return document.getElementById(id);
+      }
+
+      /* ---------------------------------------------------------------
+       * 엄격한 반응형 Canvas 준비 헬퍼 (Zero-Overflow Guarantee)
+       * --------------------------------------------------------------- */
+      function prepareCanvas(canvas, fallbackH) {
+        if (!canvas || !canvas.parentElement) return null;
+        var ctx = canvas.getContext('2d');
+        if (!ctx) return null;
+        var wrap = canvas.parentElement;
+        var w = Math.max(260, Math.floor(wrap.clientWidth || 320));
+        var h = Math.max(200, Math.floor(wrap.clientHeight || fallbackH || 290));
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+          canvas.width = Math.round(w * dpr);
+          canvas.height = Math.round(h * dpr);
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+        return { ctx: ctx, w: w, h: h };
+      }
+
+      /* ---------------------------------------------------------------
+       * 1. 정적 데이터 (전압 매핑, 4종 드릴, 체크리스트, 5문제 퀴즈)
+       * --------------------------------------------------------------- */
+      var VOLT_MAP = {
+        '11':   { ur: 12.0, bil: 75 },
+        '22.9': { ur: 25.8, bil: 125 },
+        '33':   { ur: 36.0, bil: 170 },
+        '34.5': { ur: 38.0, bil: 200 },
+        '66':   { ur: 72.5, bil: 325 }
+      };
+
+      var DRILLS = [
+        {
+          id: 0, tag: '드릴 1 · 🇦🇺 호주 48°C 고온 모선 과열 대응',
+          title: '🇦🇺 호주 48°C 사막 고온 모선 과열·디레이팅 대응 (AS 2067)',
+          quote: '🌡️ [호주 고온 설계]: "호주 NEM 33kV 사막 BESS(주위온도 48°C, AS 2067)에서 2,000A 모선에 1,650A(+20% 여유)가 흐르자 온도 디레이팅(Kt=0.94)으로 부하율이 105%를 초과해 모선 과열 위기입니다!"',
+          injFb: '🚨 [결함 투입]: 40°C 초과 고온 디레이팅(Kt)을 누락해 모선 부하율이 100%를 초과하며, 절연물 열화 및 접속부 열폭주 위험이 발생했습니다!',
+          capaFb: '✅ [CAPA 완료]: AS/NZS 62271-200 기준에 따라 모선 정격을 2,500A로 상향하고 강제 통풍 팬(+12%)을 적용해 48°C 사막 환경에서도 부하율 약 76%(Kt 0.94·팬 +12% 반영)로 안전 운전 여유를 확보했습니다!',
+          applyInj: function () { state.un = '33'; state.ib = 1650; state.ir = 2000; state.tempC = 48; state.fanOn = false; state.epcMargin = true; },
+          applyCapa: function () { state.un = '33'; state.ib = 1650; state.ir = 2500; state.tempC = 48; state.fanOn = true; state.epcMargin = true; }
+        },
+        {
+          id: 1, tag: '드릴 2 · 60Hz 고 X/R비 Ipk 초과 대응',
+          title: '60Hz 고 X/R비 모선 단락 피크전류(Ipk) 초과 대응',
+          quote: '💥 [단락 검토]: "60Hz 100MW BESS 집전반(정격 Icw 25kA / Ipk 65kA)에서 BESS 양방향 단락기여와 높은 X/R비(22)로 비대칭 피크전류 Ip가 70kA를 초과했습니다!"',
+          injFb: '🚨 [결함 투입]: 비대칭 피크전류 Ip가 스위치기어 기계적 내량(Ipk)을 초과해 단락 시 모선 지지애자 파손 및 차단기 투입 실패 위험이 발생했습니다!',
+          capaFb: '✅ [CAPA 완료]: 스위치기어 단락 정격을 31.5kA(Ipk 81.9kA)로 상향 선정해 기계적 피크 내량과 열적 내량(I²t) 마진을 동시에 확보했습니다!',
+          applyInj: function () { state.freq = 60; state.ik = 24.5; state.xr = 22; state.icw = 25; state.bessContrib = true; },
+          applyCapa: function () { state.freq = 60; state.ik = 24.5; state.xr = 22; state.icw = 31.5; state.bessContrib = true; }
+        },
+        {
+          id: 2, tag: '드릴 3 · LSC1 케이블실 활선 감전·아크 제거',
+          title: 'LSC1 반 케이블실 점검 중 활선 감전·아크 위험 제거',
+          quote: '🦺 [인명 안전]: "LSC1·PI 절연격벽·셔터 미적용 반에서 모선이 살아있는 상태로 케이블실 도어를 열고 점검하려 해 감전·아크 중대재해 위험이 발생했습니다!"',
+          injFb: '🚨 [위기 투입]: LSC1 단일 구획 및 금속 셔터 부재로 점검자가 활선 모선에 직접 노출되며, IAC 아크 덕트도 없어 아크 폭발 시 치명적입니다!',
+          capaFb: '✅ [CAPA 완료]: IEC 62271-200 LSC2B-PM(접지 금속 격벽), 인출형 VCB 자동 금속 셔터 및 IAC AFLR 상부 아크 덕트를 적용해 장비 보호와 사람의 안전을 병행 확보했습니다!',
+          applyInj: function () { state.lsc = 'LSC1'; state.part = 'PI'; state.shutterOn = false; state.iacOn = false; state.inspect = 'cable'; },
+          applyCapa: function () { state.lsc = 'LSC2B'; state.part = 'PM'; state.drawOut = true; state.shutterOn = true; state.iacOn = true; state.inspect = 'cable'; }
+        },
+        {
+          id: 3, tag: '드릴 4 · EU F-Gas 규제 SF6-Free 전환',
+          title: 'EU F-Gas 규제(2026~) 대응 SF6-Free 전환 설계',
+          quote: '🌍 [환경 규제]: "유럽 24kV 이하 신규 스위치기어에 EU F-Gas 규제(2026년부터 SF6 금지)가 발효되었으나, 기존 SF6 C-GIS(GWP 24,300) 사양으로 입찰하려 합니다!"',
+          injFb: '🚨 [결함 투입]: SF6 가스(GWP 24,300) 사용으로 유럽 환경 인허가 탈락 및 ESG 금융(PF) 심사 부적격 리스크가 발생했습니다!',
+          capaFb: '✅ [CAPA 완료]: Clean/Dry Air + 진공차단기(VI) 기반의 SF6-Free GIS(GWP 0)로 전환해 콤팩트 면적·해안 내환경성과 Zero-SF6 규제를 동시 달성했습니다!',
+          applyInj: function () { state.swgrType = 'cgis_sf6'; state.medium = 'sf6'; state.saltEnv = true; },
+          applyCapa: function () { state.swgrType = 'gis_free'; state.medium = 'clean'; state.saltEnv = true; }
+        }
+      ];
+
+      var CHK_STORAGE_KEY = 'swgr_rmu_01_architecture_rating_checklist_v1';
+
+      var CHK_ITEMS = [
+        '설치 공간·유지보수·염해 환경 및 EU F-Gas(SF6-Free) 규제를 종합해 AIS/C-GIS/SF6-Free GIS를 선정했다',
+        'IEC 62271-200 구획 등급(LSC2B-PM 금속 격벽)과 인출형 VCB 자동 금속 셔터 적용을 명문화했다',
+        '공칭전압(Un)에 따른 표준 정격전압(Ur) 및 뇌충격내전압(BIL)을 확인하고 고도 1,000m 초과 시 Ka를 적용했다',
+        '주위온도 40°C 초과 시 통전 디레이팅(Kt)과 EPC 20% 설계 여유를 반영해 모선 정격전류(Ir)를 선정했다',
+        '계통 3상 단락전류(Ik")에 BESS 양방향 단락기여(+1.2pu)와 X/R비 기반 비대칭 피크(Ip ≤ Ipk)를 검증했다',
+        '단락 지속시간(tk 1s/3s)에 따른 열적 내량(Icw²t)이 계통 보호계전 백업 차단시간 이상임을 확인했다',
+        '🛡️ [장비 보호] 염해·결로 오손 방지 히터 및 밀폐 절연 설계로 모선·부싱 절연 열화를 차단했다',
+        '👷 [사람 안전] IAC AFLR 상부 아크 배기 덕트와 LSC2B-PM 격벽으로 장비 보호와 사람의 안전을 병행 보호한다'
+      ];
+
+      var QUIZ_DATA = [
+        {
+          q: 'Q1. IEC 62271-200에서 케이블실이나 차단기실을 개방해 점검할 때, 주 모선(Busbar)과 인접 피더를 정전시키지 않고 안전하게 작업할 수 있는 최고 수준의 구획 등급은?',
+          opts: [
+            '① LSC2B-PM (모선·차단기·케이블실이 접지된 금속 격벽으로 완전 독립 구획)',
+            '② LSC1-PI (단일 구획·절연 격벽 — 점검 시 전체 모선 정전 필요)',
+            '③ IP2X 개방형 오픈 랙',
+            '④ LSC0 (구획 없음)'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! LSC2B-PM은 접지된 금속 격벽(PM)과 모선·케이블 완전 독립(LSC2B)으로 운전 연속성과 점검자 안전을 동시 극대화합니다.',
+          no: '❌ 오답입니다. 탭 1에서 LSC2B-PM vs LSC1-PI로 전환하며 [케이블실 점검] 시 Canvas 1 단면도 변화를 확인해 보세요!'
+        },
+        {
+          q: 'Q2. IEC 62271-1에 따라 해발고도 1,000m를 초과하는 고산지대(예: 칠레 3,200m)에 대기압 공기절연(AIS) 스위치기어를 설치할 때 반드시 적용해야 하는 고도 절연 보정계수 Ka의 효과는?',
+          opts: [
+            '① 기압 저하로 공기 절연내력이 감소하므로 Ka = exp((H−1000)/8150) ≈ 1.31배만큼 더 높은 BIL(예: 125kV → 170kV 상위 계급) 또는 밀폐형 GIS를 선정해야 한다',
+            '② 고도가 높을수록 공기 절연이 좋아지므로 BIL을 절반으로 낮춘다',
+            '③ 밀폐형 GIS는 대기압 변화에 매우 취약해 고산지대에 쓸 수 없다',
+            '④ 고도 보정은 오직 해발 100m 이하에서만 적용한다'
+          ],
+          ans: 0,
+          ok: '✅ 정확합니다! 공기 밀도가 낮아지는 1,000m 초과 고산지대에서는 Ka 보정에 맞춰 상위 BIL 계급을 쓰거나 대기압과 무관한 밀폐형 GIS를 적용합니다.',
+          no: '❌ 오답입니다. 탭 2의 [4) ⛰️ 고산 3,200m 22.9kV] 프리셋과 Canvas 2 좌측 Ka 곡선을 확인해 보세요!'
+        },
+        {
+          q: 'Q3. 60Hz 계통(Ipk = 2.6 × Icw)에서 정격 Icw = 25kA(Ipk = 65kA)인 스위치기어에 계통 단락전류 Ik" = 24kA가 발생하고 X/R비가 매우 높을 때(예: X/R = 22) 주의해야 할 점은?',
+          opts: [
+            '① 직류분(DC Offset) 감쇠가 느려 비대칭 피크전류 Ip = √2 × κ × Ik"가 정격 Ipk(65kA)를 초과할 수 있으므로, Icw 31.5kA(Ipk 81.9kA) 등 상위 정격 선정이 필요하다',
+            '② Ik"(24kA)가 Icw(25kA)보다 작으므로 X/R비와 무관하게 항상 안전하다',
+            '③ 60Hz 계통의 표준 Ipk 배수는 50Hz(2.5)보다 작은 2.0이다',
+            '④ BESS 인버터는 단락전류에 전혀 기여하지 않는다'
+          ],
+          ans: 0,
+          ok: '✅ 완벽합니다! X/R비가 높으면 직류분 오프셋이 커져 κ가 1.9에 근접하므로, 실효치(Ik")뿐 아니라 비대칭 피크치(Ip ≤ Ipk)를 반드시 검증해야 합니다.',
+          no: '❌ 오답입니다. 탭 2의 Canvas 1(비대칭 단락전류 파형 i(t))에서 X/R비를 22로 올려 Ip와 Ipk 한계선을 비교해 보세요!'
+        },
+        {
+          q: 'Q4. 호주 NEM 33kV 사막 BESS(AS/NZS 62271-200 · AS 2067) 환경처럼 주위온도가 45~50°C에 달할 때 모선 정격전류(Ir) 선정 시 반드시 적용해야 하는 보정은?',
+          opts: [
+            '① 표준 기준온도(40°C) 초과에 따른 온도 통전 디레이팅 계수 Kt = √((105−Ta)/(105−40))를 적용해 실효 통전용량(Derated Ir)을 산정하고, 부족 시 상위 정격(Ir) 또는 강제 통풍을 반영한다',
+            '② 주위온도가 50°C여도 40°C 정격전류를 100% 그대로 적용한다',
+            '③ 온도가 높을수록 모선 저항이 줄어들어 허용전류가 20% 증가한다',
+            '④ 호주 AS 2067은 실내 온도만 규정하므로 옥외 고온 디레이팅은 불필요하다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 호주 사막 등 40°C 초과 고온 지역에서는 Kt 디레이팅을 반영해 모선·접속부 과열을 원천 방지해야 합니다.',
+          no: '❌ 오답입니다. 탭 2의 [3) 🇦🇺 호주 33kV 사막 고온 (48°C, AS 2067)] 프리셋과 Canvas 2 우측 Kt 곡선을 확인해 보세요!'
+        },
+        {
+          q: 'Q5. MV/HV 스위치기어 설계·선정에서 "장비 보호와 사람의 안전을 병행하여 보호"하는 가장 올바른 EPC 접근 방식은?',
+          opts: [
+            '① 단락 내량(Ipk/Icw)·고도 BIL(Ka)·온도 디레이팅(Kt)으로 설비 파손을 막고(장비 보호), LSC2B-PM 금속 격벽·자동 셔터·IAC AFLR 아크 덕트로 점검자를 방호(사람 안전)하는 스펙을 동시 검증한다',
+            '② 초기 투자비를 줄이기 위해 IAC AFLR 아크 덕트와 자동 금속 셔터를 모두 삭제한다',
+            '③ 장비 단락 내량만 만족하면 LSC1 단일 구획으로 활선 점검을 강행해도 된다',
+            '④ 아크 방호 등급(IAC)만 높으면 모선 통전 디레이팅과 BIL 고도 보정은 생략한다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 장비의 전기·열적 정격과 점검자의 물리적 구획·아크 방호를 동시에 검증하는 것이 병행 안전 수배전 설계의 핵심입니다.',
+          no: '❌ 오답입니다. 탭 3의 [🛡️ 병행 안전 원칙] 3단 카드를 다시 확인해 보세요!'
+        }
+      ];
+
+      function shuffleQuizOptions(items) {
+        // 문항 순서와 보기 순서를 Fisher-Yates 로 섞는다. 배열을 그 자리에서 바꾸므로 채점(items[i].ans)·해설은 문항을 따라간다.
+        for (var qi = items.length - 1; qi > 0; qi--) {
+          var qj = Math.floor(Math.random() * (qi + 1));
+          var qt = items[qi]; items[qi] = items[qj]; items[qj] = qt;
+        }
+        items.forEach(function (item, pos) {
+          if (typeof item.q === 'string') item.q = item.q.replace(/^Q\d+\.\s*/, function () { return 'Q' + (pos + 1) + '. '; });
+          if (!Array.isArray(item.opts)) return; // O/X 문항은 보기 없음 — 문항 순서만 섞는다
+          var order = item.opts.map(function (text, index) {
+            return { text: text.replace(/^[①②③④⑤⑥⑦⑧⑨⑩]\s*/, ''), correct: index === item.ans };
+          });
+          for (var oi = order.length - 1; oi > 0; oi--) {
+            var oj = Math.floor(Math.random() * (oi + 1));
+            var ot = order[oi]; order[oi] = order[oj]; order[oj] = ot;
+          }
+          item.opts = order.map(function (entry, n) { return '①②③④⑤⑥⑦⑧⑨⑩'[n] + ' ' + entry.text; });
+          item.ans = order.findIndex(function (entry) { return entry.correct; });
+        });
+      }
+
+      shuffleQuizOptions(QUIZ_DATA);
+
+      /* ---------------------------------------------------------------
+       * 2. 전역 시뮬레이션 상태
+       * --------------------------------------------------------------- */
+      function loadChecklist() {
+        try {
+          var raw = localStorage.getItem(CHK_STORAGE_KEY);
+          if (raw) {
+            var arr = JSON.parse(raw);
+            if (Array.isArray(arr) && arr.length === 8) return arr;
+          }
+        } catch (e) {}
+        return [false, false, false, false, false, false, false, false];
+      }
+
+      function saveChecklist(arr) {
+        try { localStorage.setItem(CHK_STORAGE_KEY, JSON.stringify(arr)); } catch (e) {}
+      }
+
+      var state = {
+        activeTab: 'tab1',
+        lastTs: 0,
+        simTime: 0,
+
+        // Tab 1: Architecture & IEC 62271-200
+        swgrType: 'ais_mc',   // ais_mc | cgis_sf6 | gis_free | ais_me
+        part: 'PM',           // PM | PI
+        lsc: 'LSC2B',         // LSC2B | LSC2A | LSC1
+        medium: 'air',        // air | sf6 | clean | g3
+        drawOut: true,
+        shutterOn: true,
+        iacOn: true,
+        saltEnv: false,
+        inspect: 'run',       // run | vcb | cable | bus
+        rackAnim: 0,          // 0 = racked in, 1 = racked out
+
+        // Tab 2: Rating & Derating Engine
+        un: '22.9',           // 11 | 22.9 | 33 | 34.5 | 66
+        ib: 1550,             // 200..3500 A
+        ir: 2500,             // 630..4000 A
+        ik: 21.0,             // 10..45 kA
+        icw: 25,              // 20..50 kA
+        tk: 1,                // 1 | 3 s
+        freq: 60,             // 60 | 50 Hz
+        xr: 14,               // 5..25
+        altM: 200,            // 0..4000 m
+        tempC: 35,            // 20..55 C
+        fanOn: false,
+        epcMargin: true,
+        bessContrib: true,
+
+        // Tab 3: Drills & 1ms Audit Log
+        drillIdx: 0,
+        drillStatus: ['norm', 'norm', 'norm', 'norm'],
+        visArcs: { ins: 96, sc: 94, th: 95, sf: 98 },
+        logs: [],
+        logFilter: 'ALL',
+        logQuery: '',
+
+        // Tab 4: Checklist & Quiz
+        chk: loadChecklist(),
+        quiz: [null, null, null, null, null]
+      };
+
+      /* ---------------------------------------------------------------
+       * 3. 1ms 정밀 감사 로그 & 실시간 시계
+       * --------------------------------------------------------------- */
+      function formatTs1ms(full) {
+        var d = new Date();
+        var p2 = function (n) { return String(n).padStart(2, '0'); };
+        var p3 = function (n) { return String(n).padStart(3, '0'); };
+        var tm = p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds()) + '.' + p3(d.getMilliseconds());
+        if (!full) return tm;
+        return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' + tm;
+      }
+
+      function renderLogTable() {
+        var tbody = $('t3LogBody');
+        if (!tbody) return;
+        var q = state.logQuery.trim().toLowerCase();
+        var rows = state.logs.filter(function (r) {
+          var catOk = (state.logFilter === 'ALL' || r.cat === state.logFilter);
+          var qOk = !q || r.msg.toLowerCase().indexOf(q) !== -1 || r.cat.toLowerCase().indexOf(q) !== -1;
+          return catOk && qOk;
+        });
+        tbody.innerHTML = rows.map(function (r) {
+          return '<tr><td>' + r.ts + '</td><td><span class="sev-pill sev-' + r.sev + '">' + r.sev + '</span></td><td><strong>' + r.cat + '</strong></td><td>' + r.msg + '</td></tr>';
+        }).join('');
+      }
+
+      function pushLog(sev, cat, msg) {
+        state.logs.unshift({ ts: formatTs1ms(true), sev: sev, cat: cat, msg: msg });
+        if (state.logs.length > 80) state.logs.pop();
+        renderLogTable();
+      }
+
+      function showToast(msg) {
+        $('toastMsg').textContent = msg;
+        $('toastBar').classList.add('show');
+      }
+
+      /* ---------------------------------------------------------------
+       * 4. TAB 1: 스위치기어 아키텍처 & 안전 상태 계산
+       * --------------------------------------------------------------- */
+      function calcTab1() {
+        var isGis = (state.swgrType === 'cgis_sf6' || state.swgrType === 'gis_free');
+        var footPct = { ais_mc: 100, cgis_sf6: 48, gis_free: 58, ais_me: 88 }[state.swgrType];
+        var gwpVal  = { air: 0, sf6: 24300, clean: 0, g3: 400 }[state.medium];
+        var envRel  = isGis ? (state.saltEnv ? 94 : 98) : (state.saltEnv ? 68 : 92);
+
+        // Inspection Hazard Logic
+        var inspDanger = false;
+        var inspTxt = '✅ 정상 통전 운전';
+        var inspSub = '전 구획 도어 인터록 잠금';
+        if (state.inspect === 'vcb') {
+          if (state.drawOut && state.shutterOn && state.part === 'PM') {
+            inspTxt = '✅ 안전 격리 (VCB 인출·셔터 폐쇄)';
+            inspSub = '모선 활선 유지 · 점검자 완전 방호';
+          } else {
+            inspDanger = true;
+            inspTxt = '🚨 활선 노출 위험 (셔터/격벽 미흡)';
+            inspSub = '모선 전구간 정전 및 LOTO 필수!';
+          }
+        } else if (state.inspect === 'cable') {
+          if (state.lsc === 'LSC2B' && state.part === 'PM') {
+            inspTxt = '✅ 안전 격리 (LSC2B-PM 독립)';
+            inspSub = '모선·차단기 활선 유지 중 케이블 점검 가능';
+          } else {
+            inspDanger = true;
+            inspTxt = '🚨 활선 감전·아크 위험 (' + state.lsc + ')';
+            inspSub = 'LSC2B-PM 미충족 — 인접 모선 전체 정전 필요!';
+          }
+        } else if (state.inspect === 'bus') {
+          inspDanger = true;
+          inspTxt = '⚠️ 모선실 점검 (전체 정전·접지 필수)';
+          inspSub = '주모선 무전압 검전 및 접지개폐기 투입 후 작업';
+        }
+
+        return {
+          isGis: isGis, footPct: footPct, gwpVal: gwpVal, envRel: envRel,
+          inspDanger: inspDanger, inspTxt: inspTxt, inspSub: inspSub
+        };
+      }
+
+      /* ---------------------------------------------------------------
+       * 5. TAB 2: 정격 선정 (Ur · Ir · Icw · Ipk) & 고도·온도 디레이팅 엔진
+       * --------------------------------------------------------------- */
+      function calcTab2() {
+        var vm = VOLT_MAP[state.un];
+        var ur = vm.ur, stdBil = vm.bil;
+        var isGis = (state.swgrType === 'cgis_sf6' || state.swgrType === 'gis_free');
+
+        // Altitude Insulation Factor Ka (IEC 62271-1): Ka = exp((H-1000)/8150) for H > 1000m (AIS external air)
+        var ka = state.altM > 1000 ? Math.exp((state.altM - 1000) / 8150) : 1.0;
+        var effKa = isGis ? 1.0 : ka; // Sealed GIS internal gas tank is immune to altitude!
+        var reqBil = Math.round(stdBil * effKa);
+        var bilPass = reqBil <= stdBil * 1.02;
+
+        // Ambient Temperature Derating Kt above 40°C
+        var kt = state.tempC > 40 ? Math.max(0.65, Math.sqrt(Math.max(0.2, (105 - state.tempC) / (105 - 40)))) : 1.0;
+        var fanMult = state.fanOn ? 1.12 : 1.0;
+        var derIr = Math.round(state.ir * kt * fanMult);
+        var designIb = state.ib * (state.epcMargin ? 1.20 : 1.0);
+        var loadPct = (designIb / Math.max(1, derIr)) * 100;
+        var currPass = loadPct <= 100.0;
+
+        // Short-Circuit & Asymmetric Peak Ip
+        var effIk = state.ik + (state.bessContrib ? 1.8 : 0); // BESS bidirectional fault contribution
+        var kappa = 1.02 + 0.98 * Math.exp(-3.0 / Math.max(1, state.xr));
+        var ipKa  = +(Math.SQRT2 * kappa * effIk).toFixed(1);
+        var kMult = state.freq === 60 ? 2.6 : 2.5;
+        var ipkRated = +(kMult * state.icw).toFixed(1);
+
+        var ipPass  = ipKa <= ipkRated;
+        var icwPass = effIk <= state.icw;
+        var i2tAct  = Math.round(effIk * effIk * state.tk);
+        var i2tRate = Math.round(state.icw * state.icw * state.tk);
+        var allPass = bilPass && currPass && ipPass && icwPass;
+
+        return {
+          ur: ur, stdBil: stdBil, ka: ka, effKa: effKa, reqBil: reqBil, bilPass: bilPass,
+          kt: kt, derIr: derIr, designIb: designIb, loadPct: loadPct, currPass: currPass,
+          effIk: effIk, kappa: kappa, ipKa: ipKa, ipkRated: ipkRated, ipPass: ipPass,
+          icwPass: icwPass, i2tAct: i2tAct, i2tRate: i2tRate, allPass: allPass
+        };
+      }
+
+      /* ---------------------------------------------------------------
+       * 6. UI 전체 동기화
+       * --------------------------------------------------------------- */
+      function updateAllUI() {
+        var m1 = calcTab1();
+        var m2 = calcTab2();
+        var tNames = { ais_mc: 'AIS Metal-Clad', cgis_sf6: 'C-GIS (SF6)', gis_free: 'SF6-Free GIS', ais_me: 'AIS Metal-Enclosed' };
+        var mNames = { air: 'Air (GWP 0)', sf6: 'SF6 (24,300)', clean: 'Clean Air (0)', g3: 'g3 (400)' };
+
+        // Tab 1 Readouts
+        $('t1ValType').textContent = tNames[state.swgrType];
+        $('t1ValPart').textContent = state.part === 'PM' ? 'PM (금속 격벽)' : 'PI (절연 격벽)';
+        $('t1ValLsc').textContent  = state.lsc;
+        $('t1ValMed').textContent  = mNames[state.medium];
+
+        $('t1KpiClass').textContent = state.lsc + '-' + state.part;
+        $('t1KpiFoot').textContent  = m1.footPct + ' %' + (m1.footPct <= 60 ? ' (콤팩트)' : ' (표준)');
+        $('t1KpiInsp').textContent  = m1.inspTxt;
+        $('t1KpiInsp').style.color  = m1.inspDanger ? 'var(--rose)' : 'var(--emerald)';
+        $('t1KpiInspSub').textContent = m1.inspSub;
+        $('t1KpiGwp').textContent   = m1.gwpVal.toLocaleString() + (m1.gwpVal === 0 ? ' (Zero-SF6)' : ' (규제주의)');
+        $('t1KpiGwp').style.color   = m1.gwpVal === 0 ? 'var(--emerald)' : (m1.gwpVal < 1000 ? 'var(--amber)' : 'var(--rose)');
+        $('t1KpiFgasSub').textContent = m1.gwpVal === 0 ? 'EU F-Gas 2026+ 규제 완전 적합' : 'EU F-Gas 24kV 이하 신규 금지 대상';
+        $('t1KpiEnv').textContent   = m1.envRel + ' % (' + (m1.envRel >= 85 ? '우수' : '⚠️ 염해 주의') + ')';
+        $('t1KpiEnv').style.color   = m1.envRel >= 85 ? 'var(--emerald)' : 'var(--amber)';
+        $('t1KpiIac').textContent   = state.iacOn ? 'IAC AFLR 1s' : '⚠️ 미적용 (아크위험)';
+        $('t1KpiIac').style.color   = state.iacOn ? 'var(--emerald)' : 'var(--rose)';
+
+        var w1 = $('t1WarnBox');
+        if (m1.inspDanger) {
+          w1.innerHTML = '🚨 [점검 구획 안전 경보] ' + m1.inspTxt + ' — ' + m1.inspSub;
+          w1.className = 'warn-alert show crit';
+        } else if (m1.gwpVal > 1000) {
+          w1.innerHTML = '⚠️ [EU F-Gas 환경 규제 주의] SF6 가스(GWP 24,300)는 2026년부터 유럽 24kV 이하 신규 설비에서 금지됩니다. SF6-Free Clean-Air GIS 전환을 검토하세요.';
+          w1.className = 'warn-alert show';
+        } else {
+          w1.className = 'warn-alert';
+        }
+
+        var t1Cls = (!m1.inspDanger && state.iacOn) ? 'badge-ok' : 'badge-err';
+        $('t1TopBadge').textContent = (t1Cls === 'badge-ok' ? '✅ ' : '🚨 ') + state.lsc + '-' + state.part + ' · ' + (state.iacOn ? 'IAC AFLR' : 'IAC 미적용');
+        $('t1TopBadge').className = 'badge mono ' + t1Cls;
+        $('t1CutTag').textContent = m1.inspTxt;
+        $('t1CutTag').className = 'badge mono ' + (m1.inspDanger ? 'badge-err' : 'badge-ok');
+        $('t1RadTag').textContent = tNames[state.swgrType];
+
+        // Tab 2 Readouts & KPIs
+        $('t2ValUn').textContent   = state.un + 'kV (' + m2.ur + '/' + m2.stdBil + ')';
+        $('t2ValIb').textContent   = state.ib.toLocaleString() + ' A';
+        $('t2ValIr').textContent   = state.ir.toLocaleString() + ' A';
+        $('t2ValIk').textContent   = state.ik.toFixed(1) + ' kA';
+        $('t2ValIcw').textContent  = state.icw + ' kA / ' + state.tk + 's';
+        $('t2ValXr').textContent   = state.freq + 'Hz · X/R ' + state.xr;
+        $('t2ValAlt').textContent  = state.altM.toLocaleString() + ' m (Ka=' + m2.effKa.toFixed(2) + ')';
+        $('t2ValTemp').textContent = state.tempC + ' °C (Kt=' + m2.kt.toFixed(2) + ')';
+
+        $('t2KpiDerIr').textContent = m2.derIr.toLocaleString() + ' A';
+        $('t2KpiKtSub').textContent = '온도 Kt=' + m2.kt.toFixed(2) + (state.fanOn ? ' · 팬 +12%' : '');
+        $('t2KpiLoad').textContent  = m2.loadPct.toFixed(1) + ' %';
+        $('t2KpiLoad').style.color  = m2.currPass ? 'var(--emerald)' : 'var(--rose)';
+        $('t2KpiIp').textContent    = m2.ipKa.toFixed(1) + ' / ' + m2.ipkRated.toFixed(1) + ' kA';
+        $('t2KpiIp').style.color    = m2.ipPass ? 'var(--emerald)' : 'var(--rose)';
+        $('t2KpiKapSub').textContent = 'κ=' + m2.kappa.toFixed(2) + ' · Ipk=' + (state.freq === 60 ? '2.6' : '2.5') + '×Icw';
+        $('t2KpiI2t').textContent   = m2.i2tAct + ' / ' + m2.i2tRate + ' kA²s';
+        $('t2KpiI2t').style.color   = m2.icwPass ? 'var(--violet)' : 'var(--rose)';
+        $('t2KpiBil').textContent   = m2.reqBil + ' / ' + m2.stdBil + ' kV';
+        $('t2KpiBil').style.color   = m2.bilPass ? 'var(--emerald)' : 'var(--rose)';
+        $('t2KpiKaSub').textContent = m1.isGis ? '밀폐 GIS (고도 영향 없음)' : ('Ka=' + m2.ka.toFixed(2) + ' (고도 ' + state.altM + 'm)');
+        $('t2KpiVerd').textContent  = m2.allPass ? '✅ PASS (적합)' : '🚨 FAIL (정격 초과!)';
+        $('t2KpiVerd').style.color  = m2.allPass ? 'var(--emerald)' : 'var(--rose)';
+
+        var fails = [];
+        if (!m2.currPass) fails.push('통전 부하율 초과(' + m2.loadPct.toFixed(0) + '%)');
+        if (!m2.ipPass)   fails.push('비대칭 피크 Ip(' + m2.ipKa + 'kA) > Ipk(' + m2.ipkRated + 'kA)');
+        if (!m2.icwPass)  fails.push('단락 실효치 Ik(' + m2.effIk.toFixed(1) + 'kA) > Icw(' + state.icw + 'kA)');
+        if (!m2.bilPass)  fails.push('고도 보정 필요 BIL(' + m2.reqBil + 'kV) > 정격(' + m2.stdBil + 'kV)');
+        var w2 = $('t2WarnBox');
+        if (fails.length > 0) {
+          w2.innerHTML = '🚨 [정격 부적합 경보] ' + fails.join(' | ') + ' — 상위 정격 상향 또는 밀폐형 GIS 전환이 필요합니다!';
+          w2.className = 'warn-alert show crit';
+        } else {
+          w2.className = 'warn-alert';
+        }
+
+        var t2Cls = m2.allPass ? 'badge-ok' : 'badge-err';
+        $('t2TopBadge').textContent = (m2.allPass ? '✅ PASS · ' : '🚨 FAIL · ') + '부하 ' + m2.loadPct.toFixed(0) + '% · Ip ' + m2.ipKa + '/' + m2.ipkRated + 'kA';
+        $('t2TopBadge').className = 'badge mono ' + t2Cls;
+        $('t2OscTag').textContent = m2.ipPass ? 'Ip ≤ Ipk 안전' : '🚨 Ip > Ipk 초과!';
+        $('t2OscTag').className = 'badge mono ' + (m2.ipPass ? 'badge-ok' : 'badge-err');
+        $('t2DerTag').textContent = 'Ka ' + m2.effKa.toFixed(2) + ' · Kt ' + m2.kt.toFixed(2);
+
+        // Global Header Sync
+        $('hdrArchChip').textContent = '🏗️ ' + state.lsc + '-' + state.part + ' · ' + (state.iacOn ? 'IAC AFLR' : 'No-IAC');
+        $('hdrRateChip').textContent = '📐 정격: ' + (m2.allPass ? 'PASS' : '🚨 FAIL') + ' (' + m2.ur + 'kV / ' + state.icw + 'kA)';
+        $('hdrRateChip').className   = 'pill-chip mono ' + (m2.allPass ? 'violet' : 'rose');
+        var allSafe = m2.allPass && !m1.inspDanger && state.iacOn;
+        $('hdrSafeChip').textContent = '🛡️ 병행 안전: ' + (allSafe ? '정상' : '🚨 경보!');
+        $('hdrSafeChip').className   = 'pill-chip mono ' + (allSafe ? 'amber' : 'rose');
+      }
+
+      /* ---------------------------------------------------------------
+       * 7. TAB 1 CANVASES (60fps): 4-Compartment Cutaway & 5-Axis Radar
+       * --------------------------------------------------------------- */
+      function renderCrossSection(dt) {
+        var tgtRack = (state.inspect === 'vcb') ? 1 : 0;
+        if (dt > 0) state.rackAnim += (tgtRack - state.rackAnim) * Math.min(1, dt * 6);
+
+        var m1 = calcTab1();
+        var p = prepareCanvas($('swgrCrossSectionCanvas'), 360);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var padX = 28, topY = 44, cabW = w - padX * 2, cabH = h - 78;
+
+        // Top IAC AFLR Arc Exhaust Duct
+        if (state.iacOn) {
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.16)'; ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.6;
+          ctx.fillRect(padX + cabW * 0.18, 12, cabW * 0.64, 24); ctx.strokeRect(padX + cabW * 0.18, 12, cabW * 0.64, 24);
+          ctx.fillStyle = '#7dd3fc'; ctx.font = '800 7.6px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText('💨 IAC AFLR 상부 아크 압력방출 덕트 (점검자 방호)', w / 2, 28);
+        }
+
+        // Main Cabinet Outer Shell
+        ctx.fillStyle = '#0f172a'; ctx.strokeStyle = '#475569'; ctx.lineWidth = 2.2;
+        ctx.fillRect(padX, topY, cabW, cabH); ctx.strokeRect(padX, topY, cabW, cabH);
+
+        // 4 Compartments Coordinates
+        var splitX = padX + cabW * 0.52;
+        var lvH    = cabH * 0.24;
+        var busH   = cabH * 0.42;
+
+        // Partition Style (PM = Thick Solid Metal, PI = Dashed Insulator)
+        var partCol = state.part === 'PM' ? '#94a3b8' : '#f59e0b';
+        ctx.save();
+        ctx.strokeStyle = partCol; ctx.lineWidth = state.part === 'PM' ? 3 : 2;
+        if (state.part === 'PI') ctx.setLineDash([5, 4]);
+        // Vertical wall separating Front (LV/VCB) and Rear (Busbar/Cable)
+        if (state.lsc !== 'LSC1') {
+          ctx.beginPath(); ctx.moveTo(splitX, topY); ctx.lineTo(splitX, topY + cabH); ctx.stroke();
+        }
+        // Horizontal wall under LV compartment
+        ctx.beginPath(); ctx.moveTo(padX, topY + lvH); ctx.lineTo(splitX, topY + lvH); ctx.stroke();
+        // Horizontal wall between Busbar & Cable (only in LSC2B!)
+        if (state.lsc === 'LSC2B') {
+          ctx.beginPath(); ctx.moveTo(splitX, topY + busH); ctx.lineTo(padX + cabW, topY + busH); ctx.stroke();
+        }
+        ctx.restore();
+
+        // 1) LV Relay Compartment (Top-Left)
+        ctx.fillStyle = '#cbd5e1'; ctx.font = '800 7.6px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('① 저압 계전실 (IED/Relay)', padX + 8, topY + 18);
+
+        // 2) Busbar Compartment (Top-Right)
+        ctx.fillStyle = '#fde68a';
+        ctx.fillText('② 주 모선실 (3상 Busbar)', splitX + 8, topY + 18);
+        // 3-Phase Live Copper Busbars
+        var busLive = (state.inspect !== 'bus');
+        for (var b = 0; b < 3; b++) {
+          var by = topY + 34 + b * 20;
+          ctx.fillStyle = busLive ? '#f59e0b' : '#475569';
+          ctx.fillRect(splitX + 18, by, cabW * 0.48 - 36, 8);
+          if (busLive) {
+            var u = (state.simTime * 0.7 + b * 0.3) % 1;
+            ctx.fillStyle = '#fde047';
+            ctx.beginPath(); ctx.arc(splitX + 18 + u * (cabW * 0.48 - 36), by + 4, 3.5, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+
+        // GIS Gas Tank Pressure Gauge (if C-GIS or SF6-Free GIS)
+        if (m1.isGis) {
+          ctx.fillStyle = '#064e3b'; ctx.strokeStyle = '#10b981'; ctx.lineWidth = 1.4;
+          ctx.fillRect(splitX + 18, topY + busH - 28, 118, 20); ctx.strokeRect(splitX + 18, topY + busH - 28, 118, 20);
+          ctx.fillStyle = '#6ee7b7'; ctx.font = '800 7px ui-monospace, monospace'; ctx.textAlign = 'left';
+          ctx.fillText('밀폐 탱크 0.14MPa (OK)', splitX + 24, topY + busH - 15);
+        }
+
+        // 3) VCB Draw-out Compartment (Bottom-Left)
+        ctx.fillStyle = '#7dd3fc'; ctx.font = '800 7.6px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('③ 차단기실 (VCB ' + (state.drawOut ? '인출형' : '고정형') + ')', padX + 8, topY + lvH + 18);
+
+        var vcbX = padX + 22 - state.rackAnim * 18;
+        var vcbY = topY + lvH + 42;
+        var vcbW = (splitX - padX) * 0.62, vcbH = 92;
+        ctx.fillStyle = '#1e293b'; ctx.strokeStyle = state.inspect === 'vcb' ? '#38bdf8' : '#10b981'; ctx.lineWidth = 2;
+        ctx.fillRect(vcbX, vcbY, vcbW, vcbH); ctx.strokeRect(vcbX, vcbY, vcbW, vcbH);
+        ctx.fillStyle = '#ffffff'; ctx.font = '900 8.5px ui-monospace, monospace'; ctx.textAlign = 'center';
+        ctx.fillText('VCB (VI)', vcbX + vcbW / 2, vcbY + 38);
+        ctx.fillStyle = state.rackAnim > 0.5 ? '#fde047' : '#6ee7b7'; ctx.font = '800 7.4px sans-serif';
+        ctx.fillText(state.rackAnim > 0.5 ? '인출 (TEST/ISO)' : '투입 (SERVICE)', vcbX + vcbW / 2, vcbY + 58);
+
+        // Automatic Metallic Shutter at Spouts (when VCB racked out)
+        if (state.rackAnim > 0.3) {
+          ctx.fillStyle = state.shutterOn ? '#10b981' : '#f43f5e';
+          ctx.fillRect(splitX - 8, vcbY + 10, 8, vcbH - 20);
+          ctx.fillStyle = state.shutterOn ? '#6ee7b7' : '#fda4af'; ctx.font = '800 7px sans-serif'; ctx.textAlign = 'right';
+          ctx.fillText(state.shutterOn ? '셔터 폐쇄' : '⚠️ 활선 노출!', splitX - 12, vcbY + vcbH + 14);
+        }
+
+        // 4) Cable Termination Compartment (Bottom-Right)
+        ctx.fillStyle = '#cbd5e1'; ctx.font = '800 7.6px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('④ 케이블실 (CT · 접지개폐기)', splitX + 8, topY + busH + 18);
+        // 3-Phase MV Cables going down
+        for (var c = 0; c < 3; c++) {
+          var cx = splitX + 34 + c * 32;
+          ctx.strokeStyle = state.inspect === 'cable' ? '#64748b' : '#38bdf8'; ctx.lineWidth = 5;
+          ctx.beginPath(); ctx.moveTo(cx, topY + busH + 34); ctx.lineTo(cx, topY + cabH - 12); ctx.stroke();
+        }
+
+        // Inspection Danger / Safe Banner at Bottom
+        var yMsg = h - 26;
+        ctx.fillStyle = m1.inspDanger ? 'rgba(244, 63, 94, 0.30)' : 'rgba(16, 185, 129, 0.18)';
+        ctx.strokeStyle = m1.inspDanger ? '#f43f5e' : '#10b981'; ctx.lineWidth = 1.4;
+        ctx.fillRect(padX, yMsg, cabW, 22); ctx.strokeRect(padX, yMsg, cabW, 22);
+        ctx.fillStyle = m1.inspDanger ? '#fda4af' : '#6ee7b7'; ctx.font = '900 8px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText(m1.inspTxt + ' — ' + m1.inspSub, w / 2, yMsg + 14);
+      }
+
+      function renderArchRadar() {
+        var p = prepareCanvas($('swgrArchCompareCanvas'), 360);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var cx = w * 0.50, cy = h * 0.54, R = Math.min(w * 0.31, h * 0.34);
+        var axes = ['콤팩트 면적', 'CAPEX 경쟁력', 'ESG (Zero-SF6)', '유지보수 용이', '염해·고산 내성'];
+
+        var data = [
+          { k: 'ais_mc',   l: 'AIS MC',  c: '#38bdf8', v: [50, 75, 98, 96, 65] },
+          { k: 'cgis_sf6', l: 'C-GIS',   c: '#f59e0b', v: [96, 60, 15, 62, 98] },
+          { k: 'gis_free', l: 'SF6-Free',c: '#10b981', v: [86, 52, 98, 76, 95] },
+          { k: 'ais_me',   l: 'AIS ME',  c: '#a78bfa', v: [62, 94, 98, 45, 55] }
+        ];
+
+        // 5 Rings
+        for (var lv = 1; lv <= 5; lv++) {
+          var r = R * (lv / 5);
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)'; ctx.lineWidth = 1;
+          ctx.beginPath();
+          for (var j = 0; j < 5; j++) {
+            var a = -Math.PI / 2 + (j * Math.PI * 2) / 5;
+            if (j === 0) ctx.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+            else ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+          }
+          ctx.closePath(); ctx.stroke();
+        }
+
+        axes.forEach(function (lbl, k) {
+          var a = -Math.PI / 2 + (k * Math.PI * 2) / 5;
+          ctx.fillStyle = '#e2e8f0'; ctx.font = '800 8px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(lbl, cx + Math.cos(a) * (R + 26), cy + Math.sin(a) * (R + 18) + 3);
+        });
+
+        data.forEach(function (d) {
+          var isSel = d.k === state.swgrType;
+          ctx.beginPath();
+          d.v.forEach(function (val, idx) {
+            var a = -Math.PI / 2 + (idx * Math.PI * 2) / 5;
+            var rv = R * (val / 100);
+            if (idx === 0) ctx.moveTo(cx + Math.cos(a) * rv, cy + Math.sin(a) * rv);
+            else ctx.lineTo(cx + Math.cos(a) * rv, cy + Math.sin(a) * rv);
+          });
+          ctx.closePath();
+          ctx.strokeStyle = d.c; ctx.lineWidth = isSel ? 3 : 1.4; ctx.stroke();
+          ctx.fillStyle = d.c; ctx.globalAlpha = isSel ? 0.24 : 0.05; ctx.fill(); ctx.globalAlpha = 1.0;
+        });
+
+        data.forEach(function (d, idx) {
+          var lx = 14 + idx * 78;
+          ctx.fillStyle = d.c; ctx.fillRect(lx, 10, 8, 8);
+          ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.4px sans-serif'; ctx.textAlign = 'left';
+          ctx.fillText(d.l, lx + 10, 17);
+        });
+      }
+
+      /* ---------------------------------------------------------------
+       * 8. TAB 2 CANVASES (60fps): Short-Circuit Oscilloscope & Derating Curves
+       * --------------------------------------------------------------- */
+      function renderRatingOscilloscope() {
+        var m2 = calcTab2();
+        var p = prepareCanvas($('ratingOscilloscopeCanvas'), 360);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var pad = { l: 48, r: 16, t: 30, b: 34 };
+        var pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+
+        var maxY = Math.max(m2.ipkRated * 1.25, m2.ipKa * 1.18, 60);
+        var xOfT = function (tMs) { return pad.l + (tMs / 120) * pw; };
+        var yOfI = function (ka)  { return pad.t + (1 - (ka + maxY * 0.55) / (maxY * 1.55)) * ph; };
+        var y0   = yOfI(0);
+
+        // Zero Axis
+        ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.moveTo(pad.l, y0); ctx.lineTo(w - pad.r, y0); ctx.stroke();
+
+        // Rated Ipk Limit Line (Emerald or Rose Flashing)
+        var yLim = yOfI(m2.ipkRated);
+        ctx.save(); ctx.strokeStyle = m2.ipPass ? '#10b981' : '#f43f5e'; ctx.lineWidth = 1.8; ctx.setLineDash([5, 4]);
+        ctx.beginPath(); ctx.moveTo(pad.l, yLim); ctx.lineTo(w - pad.r, yLim); ctx.stroke(); ctx.restore();
+        ctx.fillStyle = m2.ipPass ? '#6ee7b7' : '#fda4af'; ctx.font = '800 7.8px ui-monospace, monospace'; ctx.textAlign = 'right';
+        ctx.fillText('정격 Ipk = ' + m2.ipkRated + ' kA', w - pad.r - 4, yLim - 4);
+
+        // Asymmetric Short-Circuit Waveform i(t) = sqrt(2)*Ik * [ exp(-t/Ta) - cos(w*t) ]
+        var omega = 2 * Math.PI * state.freq;
+        var tauDc = Math.max(0.01, state.xr / omega); // L/R time constant (sec)
+        var amp   = Math.SQRT2 * m2.effIk;
+
+        // DC Offset Decay Envelope (Amber Dashed)
+        ctx.save(); ctx.strokeStyle = 'rgba(245, 158, 11, 0.65)'; ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        for (var i = 0; i <= 120; i++) {
+          var tSec = i / 1000;
+          var dc = amp * Math.exp(-tSec / tauDc);
+          if (i === 0) ctx.moveTo(xOfT(i), yOfI(dc)); else ctx.lineTo(xOfT(i), yOfI(dc));
+        }
+        ctx.stroke(); ctx.restore();
+
+        // Total Asymmetric Current i(t) (Cyan or Rose)
+        ctx.strokeStyle = m2.ipPass ? '#38bdf8' : '#f43f5e'; ctx.lineWidth = 2.6; ctx.beginPath();
+        var peakT = 8.3, peakVal = 0;
+        for (var j = 0; j <= 240; j++) {
+          var tMs = j * 0.5;
+          var ts = tMs / 1000;
+          var val = amp * (Math.exp(-ts / tauDc) - Math.cos(omega * ts));
+          if (val > peakVal) { peakVal = val; peakT = tMs; }
+          if (j === 0) ctx.moveTo(xOfT(tMs), yOfI(val)); else ctx.lineTo(xOfT(tMs), yOfI(val));
+        }
+        ctx.stroke();
+
+        // Pulsing Peak Ip Marker
+        var pulse = 5.5 + Math.sin(state.simTime * 8) * 2;
+        ctx.fillStyle = m2.ipPass ? '#fde047' : '#f43f5e';
+        ctx.beginPath(); ctx.arc(xOfT(peakT), yOfI(m2.ipKa), pulse, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ffffff'; ctx.font = '900 8px ui-monospace, monospace'; ctx.textAlign = 'left';
+        ctx.fillText('Ip = ' + m2.ipKa + ' kA', xOfT(peakT) + 8, yOfI(m2.ipKa) + 3);
+
+        [0, 30, 60, 90, 120].forEach(function (ms) {
+          ctx.fillStyle = '#94a3b8'; ctx.font = '800 8px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText(ms + 'ms', xOfT(ms), h - 10);
+        });
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.8px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('파랑/빨강: 비대칭 단락전류 i(t) | 주황점선: DC 오프셋 감쇠 (X/R=' + state.xr + ')', pad.l, 16);
+      }
+
+      function renderDeratingCurves() {
+        var m2 = calcTab2();
+        var p = prepareCanvas($('deratingCurveCanvas'), 360);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var midX = w * 0.50;
+
+        ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(midX, 12); ctx.lineTo(midX, h - 12); ctx.stroke();
+
+        // --- LEFT: Altitude (0~4000m) vs Insulation Factor Ka ---
+        var pL = { l: 42, r: 14, t: 32, b: 34 };
+        var lw = midX - pL.l - pL.r, lh = h - pL.t - pL.b;
+        var xAlt = function (m) { return pL.l + (m / 4000) * lw; };
+        var yKa  = function (k) { return pL.t + (1 - (k - 0.95) / 0.60) * lh; };
+
+        ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.6; ctx.beginPath();
+        for (var m = 0; m <= 4000; m += 100) {
+          var k = m > 1000 ? Math.exp((m - 1000) / 8150) : 1.0;
+          if (m === 0) ctx.moveTo(xAlt(m), yKa(k)); else ctx.lineTo(xAlt(m), yKa(k));
+        }
+        ctx.stroke();
+
+        // Operating Point on Ka Curve
+        ctx.fillStyle = m2.bilPass ? '#10b981' : '#f43f5e';
+        ctx.beginPath(); ctx.arc(xAlt(state.altM), yKa(m2.ka), 6, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.6; ctx.stroke();
+
+        [0, 1000, 2000, 3000, 4000].forEach(function (al) {
+          ctx.fillStyle = '#94a3b8'; ctx.font = '800 7.4px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText((al / 1000) + 'km', xAlt(al), h - 10);
+        });
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.8px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('고도 보정계수 Ka (1,000m↑)', pL.l, 16);
+
+        // --- RIGHT: Ambient Temp (20~55°C) vs Current Derating Kt ---
+        var pR = { l: midX + 38, r: 14, t: 32, b: 34 };
+        var rw = w - pR.l - pR.r, rh = h - pR.t - pR.b;
+        var xTmp = function (t) { return pR.l + ((t - 20) / 35) * rw; };
+        var yKt  = function (k) { return pR.t + (1 - (k - 0.65) / 0.40) * rh; };
+
+        // Highlight Australia 45~50°C Hot-Climate Derating Zone
+        ctx.fillStyle = 'rgba(245, 158, 11, 0.14)';
+        ctx.fillRect(xTmp(45), pR.t, xTmp(50) - xTmp(45), rh);
+        ctx.fillStyle = '#fcd34d'; ctx.font = '800 6.8px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('🇦🇺 45~50°C', (xTmp(45) + xTmp(50)) / 2, pR.t + 12);
+
+        ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 2.6; ctx.beginPath();
+        for (var t = 20; t <= 55; t++) {
+          var kt = t > 40 ? Math.max(0.65, Math.sqrt(Math.max(0.2, (105 - t) / 65))) : 1.0;
+          if (t === 20) ctx.moveTo(xTmp(t), yKt(kt)); else ctx.lineTo(xTmp(t), yKt(kt));
+        }
+        ctx.stroke();
+
+        ctx.fillStyle = m2.currPass ? '#10b981' : '#f43f5e';
+        ctx.beginPath(); ctx.arc(xTmp(state.tempC), yKt(m2.kt), 6, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.6; ctx.stroke();
+
+        [20, 30, 40, 50].forEach(function (tp) {
+          ctx.fillStyle = '#94a3b8'; ctx.font = '800 7.4px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText(tp + '°C', xTmp(tp), h - 10);
+        });
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.8px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('온도 통전 디레이팅 Kt (40°C↑)', pR.l, 16);
+      }
+
+      /* ---------------------------------------------------------------
+       * 9. TAB 3: 실전 드릴 & 60fps 4-Arc 텔레메트리
+       * --------------------------------------------------------------- */
+      function renderDrills() {
+        $('t3DrillTabs').innerHTML = DRILLS.map(function (d, i) {
+          var st = state.drillStatus[i];
+          var cls = 'drill-tab' + (i === state.drillIdx ? ' active' : '') + (st === 'inj' ? ' state-inj' : (st === 'capa' ? ' state-capa' : ''));
+          return '<button type="button" class="' + cls + '" data-di="' + i + '"><span class="drill-num">' + d.tag + '</span><span class="drill-name">' + d.title + '</span></button>';
+        }).join('');
+
+        $('t3DrillTabs').querySelectorAll('button').forEach(function (b) {
+          b.addEventListener('click', function () { state.drillIdx = Number(b.dataset.di); renderDrills(); });
+        });
+
+        var cur = DRILLS[state.drillIdx];
+        var st = state.drillStatus[state.drillIdx];
+        $('t3DrillQuote').textContent = cur.quote;
+
+        var fb = $('t3DrillFb');
+        if (st === 'inj') { fb.textContent = cur.injFb; fb.className = 'drill-fb inj'; }
+        else if (st === 'capa') { fb.textContent = cur.capaFb; fb.className = 'drill-fb capa'; }
+        else { fb.textContent = '💡 [🚨 설계 결함/위기 투입]을 클릭하면 탭 1/2 실제 상태가 연동되며, [🛡️ 권장 설계 조치 적용]으로 해결할 수 있습니다.'; fb.className = 'drill-fb'; }
+      }
+
+      function renderSwgr1DrillArcs(dt) {
+        var m1 = calcTab1();
+        var m2 = calcTab2();
+        var tgtIns = m2.bilPass ? Math.min(98, Math.round(92 + (m2.stdBil - m2.reqBil) * 0.2)) : 38;
+        var tgtSc  = (m2.ipPass && m2.icwPass) ? Math.min(98, Math.round(80 + (m2.ipkRated - m2.ipKa) * 1.2)) : 32;
+        var tgtTh  = m2.currPass ? Math.min(98, Math.round(125 - m2.loadPct * 0.5)) : 35;
+        var tgtSf  = (!m1.inspDanger && state.iacOn && state.part === 'PM') ? 98 : 42;
+
+        if (dt > 0) {
+          var k = Math.min(1, dt * 6);
+          state.visArcs.ins += (tgtIns - state.visArcs.ins) * k;
+          state.visArcs.sc  += (tgtSc  - state.visArcs.sc)  * k;
+          state.visArcs.th  += (tgtTh  - state.visArcs.th)  * k;
+          state.visArcs.sf  += (tgtSf  - state.visArcs.sf)  * k;
+        }
+
+        var p = prepareCanvas($('swgr1DrillTelemetryCanvas'), 290);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var gauges = [
+          { lbl: '절연 여유율 (BIL)', v: state.visArcs.ins, col: '#38bdf8', x: w * 0.25, y: h * 0.30 },
+          { lbl: '단락 내량 마진',    v: state.visArcs.sc,  col: '#a78bfa', x: w * 0.75, y: h * 0.30 },
+          { lbl: '통전 열여유',       v: state.visArcs.th,  col: '#f59e0b', x: w * 0.25, y: h * 0.76 },
+          { lbl: '병행 안전 지수',    v: state.visArcs.sf,  col: '#10b981', x: w * 0.75, y: h * 0.76 }
+        ];
+        var R = Math.min(w * 0.14, h * 0.18);
+
+        gauges.forEach(function (g) {
+          ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 10;
+          ctx.beginPath(); ctx.arc(g.x, g.y, R, Math.PI * 0.75, Math.PI * 2.25); ctx.stroke();
+          ctx.strokeStyle = g.v < 65 ? '#f43f5e' : g.col; ctx.lineWidth = 10;
+          ctx.beginPath(); ctx.arc(g.x, g.y, R, Math.PI * 0.75, Math.PI * 0.75 + (Math.max(2, g.v) / 100) * Math.PI * 1.5); ctx.stroke();
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 13.5px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText(Math.round(g.v) + '%', g.x, g.y + 5);
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '800 8.8px sans-serif';
+          ctx.fillText(g.lbl, g.x, g.y + R + 16);
+        });
+      }
+
+      /* ---------------------------------------------------------------
+       * 10. TAB 4: 체크리스트 & 5문제 퀴즈 + CSV 내보내기
+       * --------------------------------------------------------------- */
+      function renderChecklist() {
+        $('t4ChkGrid').innerHTML = CHK_ITEMS.map(function (t, i) {
+          var on = state.chk[i];
+          return '<label class="chk-item ' + (on ? 'done' : '') + '"><input type="checkbox" data-chk="' + i + '"' + (on ? ' checked' : '') + ' /><span>' + t + '</span></label>';
+        }).join('');
+        $('t4ChkGrid').querySelectorAll('input').forEach(function (cb) {
+          cb.addEventListener('change', function () {
+            state.chk[Number(cb.dataset.chk)] = cb.checked;
+            saveChecklist(state.chk);
+            renderChecklist();
+          });
+        });
+        var done = state.chk.filter(Boolean).length;
+        var pct = Math.round((done / CHK_ITEMS.length) * 100);
+        $('t4ChkBadge').textContent = '완료: ' + done + ' / ' + CHK_ITEMS.length + ' (' + pct + '%)';
+        $('t4ChkBar').style.width = pct + '%';
+      }
+
+      function renderQuiz() {
+        $('t4QuizGrid').innerHTML = QUIZ_DATA.map(function (item, qi) {
+          var picked = state.quiz[qi];
+          var done = picked !== null;
+          var isOk = picked === item.ans;
+          var opts = item.opts.map(function (txt, oi) {
+            var cls = 'quiz-opt';
+            if (done) {
+              if (oi === item.ans) cls += ' correct';
+              else if (oi === picked) cls += ' wrong';
+            }
+            return '<button type="button" class="' + cls + '" data-q="' + qi + '" data-o="' + oi + '"' + (done ? ' disabled' : '') + '>' + txt + '</button>';
+          }).join('');
+          return '<div class="quiz-card ' + (qi === 4 ? 'span-2' : '') + '"><div class="quiz-q">' + item.q + '</div><div class="quiz-opts">' + opts + '</div><div class="quiz-fb ' + (done ? (isOk ? 'show ok' : 'show no') : '') + '">' + (done ? (isOk ? item.ok : item.no) : '') + '</div></div>';
+        }).join('');
+
+        $('t4QuizGrid').querySelectorAll('.quiz-opt').forEach(function (b) {
+          b.addEventListener('click', function () {
+            var qi = Number(b.dataset.q), oi = Number(b.dataset.o);
+            if (state.quiz[qi] !== null) return;
+            state.quiz[qi] = oi;
+            pushLog(oi === QUIZ_DATA[qi].ans ? 'PASS' : 'WARN', 'DRILL', '퀴즈 Q' + (qi + 1) + ' 응답 → ' + (oi === QUIZ_DATA[qi].ans ? '정답' : '오답'));
+            renderQuiz();
+          });
+        });
+
+        var doneCnt = state.quiz.filter(function (v) { return v !== null; }).length;
+        var score = state.quiz.reduce(function (a, v, i) { return a + (v === QUIZ_DATA[i].ans ? 1 : 0); }, 0);
+        $('t4QuizScore').textContent = doneCnt < 5
+          ? '📝 5문제를 모두 풀어 보세요! (' + doneCnt + ' / 5 완료 · 현재 ' + score + '점)'
+          : (score === 5 ? '🏆 5 / 5점 만점! [S등급] MV/HV 스위치기어 아키텍처 & 정격 선정 마스터! 🎉' : '🥇 최종 점수: ' + score + ' / 5점! 해설을 보며 복습해 보세요.');
+      }
+
+      function exportCsv() {
+        try {
+          var esc = function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; };
+          var rows = [['Timestamp (1ms)', 'Severity', 'Category', 'Switchgear Architecture & Rating Audit Event']];
+          state.logs.forEach(function (r) { rows.push([r.ts, r.sev, r.cat, r.msg]); });
+          var csv = '\uFEFF' + rows.map(function (r) { return r.map(esc).join(','); }).join('\r\n');
+          var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement('a');
+          a.href = url; a.download = 'swgr_rmu_01_architecture_rating_log.csv';
+          document.body.appendChild(a); a.click(); document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast('📥 스위치기어 1ms 감사 로그 CSV 파일(swgr_rmu_01_architecture_rating_log.csv)을 다운로드했습니다.');
+          pushLog('PASS', 'ARCH', '1ms 감사 로그 CSV 내보내기 완료');
+        } catch (err) {
+          console.error('CSV Export Error:', err);
+        }
+      }
+
+      /* ---------------------------------------------------------------
+       * 11. 입력 동기화, 활성 탭 리드로우, ResizeObserver & 60fps 루프
+       * --------------------------------------------------------------- */
+      function syncInputsFromState() {
+        $('t1SelType').value = state.swgrType; $('t1SelPart').value = state.part;
+        $('t1SelLsc').value = state.lsc; $('t1SelMed').value = state.medium;
+
+        $('t2SelUn').value = state.un; $('t2SlIb').value = state.ib; $('t2SelIr').value = String(state.ir);
+        $('t2SlIk').value = state.ik; $('t2SelIcw').value = String(state.icw); $('t2SelTk').value = String(state.tk);
+        $('t2SelFreq').value = String(state.freq); $('t2SlXr').value = state.xr;
+        $('t2SlAlt').value = state.altM; $('t2SlTemp').value = state.tempC;
+
+        $('t1BtnDraw').textContent = '🔄 인출형 VCB (Draw-out): ' + (state.drawOut ? 'ON' : 'OFF');
+        $('t1BtnDraw').className = 'btn-pill ' + (state.drawOut ? 'active-ok' : 'active-amber');
+        $('t1BtnShut').textContent = '🛡️ 자동 금속 셔터 (Shutter): ' + (state.shutterOn ? 'ON' : '🚨 OFF');
+        $('t1BtnShut').className = 'btn-pill ' + (state.shutterOn ? 'active-ok' : 'active-rose');
+        $('t1BtnIac').textContent = '💨 내부 아크 덕트 (IAC AFLR): ' + (state.iacOn ? 'ON' : '🚨 OFF');
+        $('t1BtnIac').className = 'btn-pill ' + (state.iacOn ? 'active-ok' : 'active-rose');
+        $('t1BtnSalt').textContent = '🌊 해안 고습·염해 환경 (오손 d): ' + (state.saltEnv ? 'ON' : 'OFF');
+        $('t1BtnSalt').className = 'btn-pill ' + (state.saltEnv ? 'active-amber' : '');
+
+        document.querySelectorAll('[data-insp]').forEach(function (b) {
+          b.classList.toggle('active-blue', b.dataset.insp === state.inspect);
+        });
+
+        $('t2BtnFan').textContent = '🌀 강제 냉각 팬 (+12% 통전): ' + (state.fanOn ? 'ON' : 'OFF');
+        $('t2BtnFan').className = 'btn-pill ' + (state.fanOn ? 'active-ok' : '');
+        $('t2BtnMar').textContent = '📐 EPC 20% 설계 여유 적용: ' + (state.epcMargin ? 'ON' : 'OFF');
+        $('t2BtnMar').className = 'btn-pill ' + (state.epcMargin ? 'active-ok' : '');
+        $('t2BtnBess').textContent = '🔋 BESS 양방향 단락기여(+1.2pu) 반영: ' + (state.bessContrib ? 'ON' : 'OFF');
+        $('t2BtnBess').className = 'btn-pill ' + (state.bessContrib ? 'active-ok' : '');
+      }
+
+      function renderActiveTab() {
+        updateAllUI();
+        if (state.activeTab === 'tab1') { renderCrossSection(0); renderArchRadar(); }
+        else if (state.activeTab === 'tab2') { renderRatingOscilloscope(); renderDeratingCurves(); }
+        else if (state.activeTab === 'tab3') { renderDrills(); renderSwgr1DrillArcs(0); }
+      }
+
+      function mainLoop(ts) {
+        try {
+          if (!state.lastTs) state.lastTs = ts;
+          var dt = Math.min((ts - state.lastTs) / 1000, 0.05);
+          state.lastTs = ts;
+          state.simTime += dt;
+
+          $('hdrClockChip').textContent = '⏱️ ' + formatTs1ms(false);
+
+          if (state.activeTab === 'tab1') renderCrossSection(dt);
+          else if (state.activeTab === 'tab2') renderRatingOscilloscope();
+          else if (state.activeTab === 'tab3') renderSwgr1DrillArcs(dt);
+        } catch (err) {
+          console.error('SWGR1 Loop Error:', err);
+        }
+        requestAnimationFrame(mainLoop);
+      }
+
+      /* ---------------------------------------------------------------
+       * 12. 이벤트 바인딩
+       * --------------------------------------------------------------- */
+      $('btnExportCsv').addEventListener('click', exportCsv);
+      $('t3BtnCsv').addEventListener('click', exportCsv);
+      $('btnCloseToast').addEventListener('click', function () { $('toastBar').classList.remove('show'); });
+
+      $('btnResetAll').addEventListener('click', function () {
+        state.swgrType = 'ais_mc'; state.part = 'PM'; state.lsc = 'LSC2B'; state.medium = 'air';
+        state.drawOut = true; state.shutterOn = true; state.iacOn = true; state.saltEnv = false; state.inspect = 'run';
+        state.un = '22.9'; state.ib = 1550; state.ir = 2500; state.ik = 21.0; state.icw = 25; state.tk = 1;
+        state.freq = 60; state.xr = 14; state.altM = 200; state.tempC = 35; state.fanOn = false; state.epcMargin = true; state.bessContrib = true;
+        state.drillIdx = 0; state.drillStatus = ['norm', 'norm', 'norm', 'norm'];
+        syncInputsFromState();
+        pushLog('INFO', 'ARCH', '전 탭 스위치기어 아키텍처·정격 파라미터 초기화 완료');
+        requestAnimationFrame(function () { renderActiveTab(); });
+      });
+
+      document.querySelectorAll('.tab-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var target = btn.dataset.tab;
+          state.activeTab = target;
+          document.querySelectorAll('.tab-btn').forEach(function (b) {
+            var on = b.dataset.tab === target;
+            b.classList.toggle('active', on);
+            b.setAttribute('aria-selected', String(on));
+          });
+          document.querySelectorAll('.tab-panel').forEach(function (p) {
+            p.classList.toggle('active', p.id === target);
+          });
+          requestAnimationFrame(function () { renderActiveTab(); });
+        });
+      });
+
+      // Tab 1 Presets & Controls
+      document.querySelectorAll('[data-t1-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var p = btn.dataset.t1Pre;
+          document.querySelectorAll('[data-t1-pre]').forEach(function (b) { b.classList.toggle('active-blue', b === btn); });
+          if (p === 'kr') { state.swgrType = 'ais_mc'; state.part = 'PM'; state.lsc = 'LSC2B'; state.medium = 'air'; state.drawOut = true; state.shutterOn = true; state.iacOn = true; }
+          else if (p === 'eu') { state.swgrType = 'gis_free'; state.part = 'PM'; state.lsc = 'LSC2B'; state.medium = 'clean'; state.drawOut = false; state.shutterOn = true; state.iacOn = true; }
+          else if (p === 'au') { state.swgrType = 'gis_free'; state.part = 'PM'; state.lsc = 'LSC2B'; state.medium = 'clean'; state.drawOut = true; state.shutterOn = true; state.iacOn = true; state.un = '33'; state.tempC = 45; state.freq = 50; state.icw = 31.5; }
+          else if (p === 'us') { state.swgrType = 'ais_me'; state.part = 'PI'; state.lsc = 'LSC1'; state.medium = 'air'; state.drawOut = false; state.shutterOn = false; state.iacOn = false; }
+          else { state.swgrType = 'cgis_sf6'; state.part = 'PM'; state.lsc = 'LSC2B'; state.medium = 'sf6'; state.drawOut = false; state.shutterOn = true; state.iacOn = true; }
+          state.inspect = 'run';
+          syncInputsFromState();
+          renderActiveTab();
+          pushLog('INFO', 'ARCH', '국가 프리셋 적용: ' + btn.textContent.trim());
+        });
+      });
+
+      document.querySelectorAll('[data-insp]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          state.inspect = btn.dataset.insp;
+          syncInputsFromState();
+          renderActiveTab();
+          var m1 = calcTab1();
+          pushLog(m1.inspDanger ? 'WARN' : 'INFO', 'ARCH', '구획 점검 모드 → ' + btn.textContent.trim() + ' (' + m1.inspTxt + ')');
+        });
+      });
+
+      $('t1SelType').addEventListener('change', function () { state.swgrType = this.value; renderActiveTab(); });
+      $('t1SelPart').addEventListener('change', function () { state.part = this.value; renderActiveTab(); });
+      $('t1SelLsc').addEventListener('change', function () { state.lsc = this.value; renderActiveTab(); });
+      $('t1SelMed').addEventListener('change', function () { state.medium = this.value; renderActiveTab(); });
+      $('t1BtnDraw').addEventListener('click', function () { state.drawOut = !state.drawOut; syncInputsFromState(); renderActiveTab(); });
+      $('t1BtnShut').addEventListener('click', function () { state.shutterOn = !state.shutterOn; syncInputsFromState(); renderActiveTab(); });
+      $('t1BtnIac').addEventListener('click', function () { state.iacOn = !state.iacOn; syncInputsFromState(); renderActiveTab(); });
+      $('t1BtnSalt').addEventListener('click', function () { state.saltEnv = !state.saltEnv; syncInputsFromState(); renderActiveTab(); });
+
+      // Tab 2 Presets & Controls
+      document.querySelectorAll('[data-t2-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var p = btn.dataset.t2Pre;
+          document.querySelectorAll('[data-t2-pre]').forEach(function (b) { b.classList.toggle('active-blue', b === btn); });
+          if (p === 'bess100') { state.un = '22.9'; state.ib = 1550; state.ir = 2500; state.ik = 21.0; state.icw = 25; state.tk = 1; state.freq = 60; state.xr = 14; state.altM = 200; state.tempC = 35; }
+          else if (p === 'bess200') { state.un = '33'; state.ib = 2400; state.ir = 3150; state.ik = 28.0; state.icw = 31.5; state.tk = 3; state.freq = 50; state.xr = 16; state.altM = 300; state.tempC = 38; }
+          else if (p === 'au_hot') { state.un = '33'; state.ib = 1750; state.ir = 2500; state.ik = 24.0; state.icw = 31.5; state.tk = 1; state.freq = 50; state.xr = 15; state.altM = 200; state.tempC = 48; state.fanOn = false; }
+          else if (p === 'chile') { state.un = '22.9'; state.ib = 1400; state.ir = 2000; state.ik = 18.0; state.icw = 25; state.tk = 1; state.freq = 50; state.xr = 12; state.altM = 3200; state.tempC = 25; state.swgrType = 'ais_mc'; }
+          else { state.un = '34.5'; state.ib = 1950; state.ir = 2500; state.ik = 22.0; state.icw = 25; state.tk = 1; state.freq = 60; state.xr = 20; state.altM = 100; state.tempC = 50; state.fanOn = false; }
+          syncInputsFromState();
+          renderActiveTab();
+          var m2 = calcTab2();
+          pushLog(m2.allPass ? 'PASS' : 'WARN', 'RATE', '정격 프리셋: ' + btn.textContent.trim() + ' → ' + (m2.allPass ? 'PASS' : 'FAIL'));
+        });
+      });
+
+      $('t2SelUn').addEventListener('change', function () { state.un = this.value; renderActiveTab(); });
+      $('t2SlIb').addEventListener('input', function () { state.ib = Number(this.value); renderActiveTab(); });
+      $('t2SelIr').addEventListener('change', function () { state.ir = Number(this.value); renderActiveTab(); });
+      $('t2SlIk').addEventListener('input', function () { state.ik = parseFloat(this.value); renderActiveTab(); });
+      $('t2SelIcw').addEventListener('change', function () { state.icw = parseFloat(this.value); renderActiveTab(); });
+      $('t2SelTk').addEventListener('change', function () { state.tk = Number(this.value); renderActiveTab(); });
+      $('t2SelFreq').addEventListener('change', function () { state.freq = Number(this.value); renderActiveTab(); });
+      $('t2SlXr').addEventListener('input', function () { state.xr = Number(this.value); renderActiveTab(); });
+      $('t2SlAlt').addEventListener('input', function () { state.altM = Number(this.value); renderActiveTab(); });
+      $('t2SlTemp').addEventListener('input', function () { state.tempC = Number(this.value); renderActiveTab(); });
+      $('t2BtnFan').addEventListener('click', function () { state.fanOn = !state.fanOn; syncInputsFromState(); renderActiveTab(); });
+      $('t2BtnMar').addEventListener('click', function () { state.epcMargin = !state.epcMargin; syncInputsFromState(); renderActiveTab(); });
+      $('t2BtnBess').addEventListener('click', function () { state.bessContrib = !state.bessContrib; syncInputsFromState(); renderActiveTab(); });
+
+      // Tab 3 Drill Actions
+      $('t3BtnInject').addEventListener('click', function () {
+        var cur = DRILLS[state.drillIdx];
+        state.drillStatus[state.drillIdx] = 'inj';
+        cur.applyInj();
+        syncInputsFromState();
+        updateAllUI();
+        $('t3DashTag').textContent = '🚨 설계 결함/위기 투입됨!';
+        $('t3DashTag').className = 'badge badge-err mono';
+        $('t3StatBadge').textContent = '🚨 ' + cur.tag + ' — 설계 조치 필요!';
+        $('t3StatBadge').className = 'badge badge-err mono';
+        pushLog('CRIT', 'DRILL', cur.tag + ' 위기 투입');
+        renderDrills();
+      });
+
+      $('t3BtnCapa').addEventListener('click', function () {
+        var cur = DRILLS[state.drillIdx];
+        state.drillStatus[state.drillIdx] = 'capa';
+        cur.applyCapa();
+        syncInputsFromState();
+        updateAllUI();
+        $('t3DashTag').textContent = '✅ 권장 조치(CAPA) 완료';
+        $('t3DashTag').className = 'badge badge-ok mono';
+        $('t3StatBadge').textContent = '✅ ' + cur.tag + ' — CAPA 완료';
+        $('t3StatBadge').className = 'badge badge-ok mono';
+        pushLog('PASS', 'DRILL', cur.tag + ' CAPA 조치 완료');
+        renderDrills();
+      });
+
+      $('t3BtnRecover').addEventListener('click', function () {
+        state.drillStatus[state.drillIdx] = 'norm';
+        state.swgrType = 'ais_mc'; state.part = 'PM'; state.lsc = 'LSC2B'; state.medium = 'air'; state.shutterOn = true; state.iacOn = true; state.inspect = 'run';
+        state.un = '22.9'; state.altM = 200; state.icw = 25; state.ik = 21.0; state.xr = 14;
+        syncInputsFromState();
+        updateAllUI();
+        $('t3DashTag').textContent = '정상 상태 (96%)';
+        $('t3DashTag').className = 'badge badge-ok mono';
+        $('t3StatBadge').textContent = '정상 대기 · 드릴을 선택해 시나리오를 투입해 보세요';
+        $('t3StatBadge').className = 'badge badge-ok mono';
+        pushLog('INFO', 'DRILL', '정상 스위치기어 설계 상태 복원');
+        renderDrills();
+      });
+
+      // Tab 3 Log Search & Filters
+      $('t3LogSearch').addEventListener('input', function () { state.logQuery = this.value; renderLogTable(); });
+      document.querySelectorAll('[data-log-f]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          state.logFilter = btn.dataset.logF;
+          document.querySelectorAll('[data-log-f]').forEach(function (b) { b.classList.toggle('active-blue', b === btn); });
+          renderLogTable();
+        });
+      });
+      $('t3BtnClearLog').addEventListener('click', function () {
+        state.logs = []; renderLogTable();
+        pushLog('INFO', 'ARCH', '1ms 감사 로그 초기화 완료');
+      });
+
+      // Tab 4 Reset
+      $('t4BtnChkReset').addEventListener('click', function () {
+        state.chk = [false, false, false, false, false, false, false, false];
+        saveChecklist(state.chk);
+        renderChecklist();
+      });
+      $('t4BtnQuizReset').addEventListener('click', function () {
+        shuffleQuizOptions(QUIZ_DATA);
+        state.quiz = [null, null, null, null, null];
+        renderQuiz();
+      });
+
+      if (typeof ResizeObserver !== 'undefined') {
+        var ro = new ResizeObserver(function () {
+          requestAnimationFrame(function () { renderActiveTab(); });
+        });
+        document.querySelectorAll('.canvas-wrap').forEach(function (w) { ro.observe(w); });
+      }
+      window.addEventListener('resize', function () {
+        requestAnimationFrame(function () { renderActiveTab(); });
+      });
+
+      // 초기 실행
+      pushLog('PASS', 'ARCH', '[SWGR 1] MV/HV 스위치기어 아키텍처 & 정격 선정 체험실 가동');
+      renderChecklist();
+      renderQuiz();
+      syncInputsFromState();
+      requestAnimationFrame(function () { renderActiveTab(); });
+      requestAnimationFrame(mainLoop);
+    });
+  </script>
+</body>
+</html>
