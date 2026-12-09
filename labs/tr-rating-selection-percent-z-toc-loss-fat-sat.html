@@ -1,0 +1,2337 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>[2-TR-03] 📐 변압기 정격 선정(%Z · 손실평가 TOC) &amp; 공장/현장 시험(FAT/SAT) 체험실</title>
+  <style>
+    /* =====================================================================
+     * 1. 다크 인더스트리얼 변압기/SCADA 디자인 토큰 & 제로-오버플로우 리셋
+     * ===================================================================== */
+    :root {
+      --bg-page: #0b1120;
+      --bg-card: #111827;
+      --bg-panel: #1e293b;
+      --bg-deep: #070d1a;
+
+      --cyan: #38bdf8;
+      --blue: #3b82f6;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --rose: #f43f5e;
+      --violet: #a78bfa;
+
+      --border: #1f2937;
+      --border-hi: #334155;
+      --text-main: #f8fafc;
+      --text-sub: #cbd5e1;
+      --text-muted: #94a3b8;
+
+      --radius-lg: 16px;
+      --radius-md: 12px;
+      --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.36);
+      --shadow-md: 0 12px 30px rgba(0, 0, 0, 0.55);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      max-width: 100%;
+      overflow-x: hidden;
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      font-family: 'Pretendard', 'Noto Sans KR', 'Inter', 'Malgun Gothic', system-ui, -apple-system, sans-serif;
+      line-height: 1.56;
+      min-height: 100vh;
+    }
+
+    .mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .container {
+      max-width: 1320px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 16px;
+      box-sizing: border-box;
+      overflow-x: hidden;
+    }
+
+    .container > *,
+    .hero-header > *,
+    .tab-bar > *,
+    .card > *,
+    .grid-2 > *,
+    .ctrl-grid-4 > *,
+    .ctrl-grid-3 > *,
+    .ctrl-grid-2 > *,
+    .kpi-6-grid > *,
+    .drill-4-grid > *,
+    .safety-3-grid > *,
+    .chk-grid > *,
+    .quiz-grid > * {
+      min-width: 0;
+      max-width: 100%;
+      box-sizing: border-box;
+    }
+
+    /* =====================================================================
+     * 2. 상단 스티키 히어로 헤더 & 토스트 바
+     * ===================================================================== */
+    .hero-header {
+      position: sticky;
+      top: 8px;
+      z-index: 40;
+      width: 100%;
+      background: linear-gradient(135deg, rgba(11, 17, 32, 0.96) 0%, rgba(23, 37, 84, 0.96) 52%, rgba(22, 78, 99, 0.95) 100%);
+      backdrop-filter: blur(8px);
+      border: 1.5px solid rgba(56, 189, 248, 0.45);
+      color: #ffffff;
+      border-radius: var(--radius-lg);
+      padding: 14px 18px;
+      box-shadow: var(--shadow-md);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .hero-left {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      flex: 1 1 320px;
+      min-width: 0;
+    }
+
+    .hero-icon {
+      width: 46px;
+      height: 46px;
+      border-radius: 13px;
+      background: linear-gradient(135deg, #38bdf8, #10b981);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+      flex-shrink: 0;
+    }
+
+    .hero-text { min-width: 0; flex: 1; }
+
+    .hero-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 5px;
+    }
+
+    .pill-mod {
+      display: inline-flex;
+      align-items: center;
+      font-size: 0.72rem;
+      font-weight: 800;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.22);
+      border: 1px solid rgba(125, 211, 252, 0.65);
+      color: #e0f2fe;
+    }
+
+    .pill-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 0.71rem;
+      font-weight: 800;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.22);
+      border: 1px solid rgba(52, 211, 153, 0.6);
+      color: #d1fae5;
+    }
+    .pill-chip.amber  { background: rgba(245, 158, 11, 0.22); border-color: #fcd34d; color: #fef3c7; }
+    .pill-chip.cyan   { background: rgba(56, 189, 248, 0.22); border-color: #7dd3fc; color: #e0f2fe; }
+    .pill-chip.violet { background: rgba(167, 139, 250, 0.24); border-color: #c4b5fd; color: #ede9fe; }
+    .pill-chip.rose   { background: rgba(244, 63, 94, 0.26);  border-color: #fda4af; color: #ffe4e6; }
+
+    .hero-title {
+      font-size: clamp(0.96rem, 1.85vw, 1.24rem);
+      font-weight: 900;
+      letter-spacing: -0.02em;
+      line-height: 1.3;
+      word-break: keep-all;
+    }
+
+    .hero-sub {
+      font-size: 0.77rem;
+      color: #cbd5e1;
+      margin-top: 2px;
+      word-break: keep-all;
+    }
+
+    .hdr-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .util-btn {
+      appearance: none;
+      border: 1.5px solid rgba(255, 255, 255, 0.32);
+      background: rgba(255, 255, 255, 0.10);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 800;
+      padding: 8px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+    }
+    .util-btn:hover { background: rgba(255, 255, 255, 0.22); border-color: #ffffff; }
+    .util-btn.btn-csv {
+      background: rgba(16, 185, 129, 0.26);
+      border-color: rgba(52, 211, 153, 0.72);
+    }
+
+    .toast-bar {
+      display: none;
+      width: 100%;
+      margin-bottom: 12px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: rgba(6, 78, 59, 0.92);
+      color: #d1fae5;
+      border: 1.5px solid var(--emerald);
+      font-size: 0.81rem;
+      font-weight: 800;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .toast-bar.show { display: flex; }
+
+    /* =====================================================================
+     * 3. 4-Tab 네비게이션
+     * ===================================================================== */
+    .tab-bar {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .tab-btn {
+      appearance: none;
+      width: 100%;
+      background: var(--bg-card);
+      border: 1.8px solid var(--border-hi);
+      border-radius: 14px;
+      padding: 12px 10px;
+      font-family: inherit;
+      font-size: 0.82rem;
+      font-weight: 800;
+      color: var(--text-sub);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      text-align: center;
+      box-shadow: var(--shadow-sm);
+      transition: all 0.15s ease;
+    }
+    .tab-btn:hover { border-color: var(--cyan); color: #ffffff; transform: translateY(-1px); }
+    .tab-btn .tab-sub { font-size: 0.69rem; font-weight: 700; color: var(--text-muted); }
+    .tab-btn.active {
+      background: linear-gradient(135deg, #172554, #0284c7);
+      border-color: var(--cyan);
+      color: #ffffff;
+    }
+    .tab-btn.active .tab-sub { color: #bae6fd; }
+
+    .tab-panel { display: none; width: 100%; }
+    .tab-panel.active { display: block; }
+
+    /* =====================================================================
+     * 4. 공통 카드, 경고 배너, 컨트롤, 버튼, 배지, 셀렉트 & 슬라이더
+     * ===================================================================== */
+    .card {
+      width: 100%;
+      background: var(--bg-card);
+      border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 16px;
+    }
+
+    .card-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .card-title {
+      font-size: 1.02rem;
+      font-weight: 900;
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      word-break: keep-all;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.74rem;
+      font-weight: 800;
+      padding: 4px 11px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.16);
+      color: #7dd3fc;
+      border: 1.5px solid rgba(56, 189, 248, 0.55);
+      max-width: 100%;
+    }
+    .badge-ok   { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border-color: rgba(52, 211, 153, 0.6); }
+    .badge-warn { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border-color: rgba(251, 191, 36, 0.6); }
+    .badge-err  { background: rgba(244, 63, 94, 0.20);  color: #fda4af; border-color: rgba(251, 113, 133, 0.65); }
+
+    .warn-alert {
+      display: none;
+      width: 100%;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: rgba(245, 158, 11, 0.16);
+      border: 1.5px solid var(--amber);
+      color: #fde68a;
+      font-size: 0.79rem;
+      font-weight: 800;
+      margin-bottom: 12px;
+      line-height: 1.5;
+    }
+    .warn-alert.show { display: block; }
+    .warn-alert.crit {
+      background: rgba(244, 63, 94, 0.18);
+      border-color: var(--rose);
+      color: #fecdd3;
+    }
+
+    .ctrl-bar {
+      width: 100%;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 13px;
+      background: rgba(30, 41, 59, 0.85);
+      border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-md);
+      margin-bottom: 12px;
+    }
+
+    .ctrl-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .ctrl-label {
+      font-size: 0.76rem;
+      font-weight: 900;
+      color: var(--text-muted);
+      margin-right: 2px;
+    }
+
+    .btn-pill {
+      appearance: none;
+      border: 1.5px solid #475569;
+      background: #0f172a;
+      color: var(--text-sub);
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 800;
+      padding: 7px 11px;
+      border-radius: 10px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      transition: all 0.14s ease;
+    }
+    .btn-pill:hover { border-color: var(--cyan); color: #ffffff; }
+    .btn-pill.active-blue  { background: var(--blue); border-color: #60a5fa;      color: #ffffff; }
+    .btn-pill.active-ok    { background: #059669;     border-color: #34d399;      color: #ffffff; }
+    .btn-pill.active-amber { background: #b45309;     border-color: var(--amber); color: #ffffff; }
+    .btn-pill.active-rose  { background: #be123c;     border-color: var(--rose);  color: #ffffff; }
+
+    .ctrl-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .ctrl-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .ctrl-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .grid-2      { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+    .kpi-6-grid  { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+
+    .ctrl-box {
+      width: 100%;
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-md);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .ctrl-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.72rem;
+      font-weight: 800;
+      color: var(--text-sub);
+      gap: 6px;
+    }
+    .ctrl-head strong { color: var(--cyan); font-size: 0.82rem; white-space: nowrap; }
+    .ctrl-box input[type="range"] { width: 100%; height: 7px; cursor: pointer; accent-color: var(--cyan); }
+    .ctrl-box select {
+      width: 100%;
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1.5px solid #475569;
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-family: inherit;
+      font-size: 0.80rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .ctrl-box select:focus { outline: none; border-color: var(--cyan); }
+
+    .search-input {
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1.5px solid #475569;
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-family: inherit;
+      font-size: 0.74rem;
+      width: 165px;
+    }
+    .search-input:focus { outline: none; border-color: var(--cyan); }
+
+    /* =====================================================================
+     * 5. KPI & 캔버스
+     * ===================================================================== */
+    .kpi-card {
+      width: 100%;
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-md);
+      padding: 11px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .kpi-lbl { font-size: 0.69rem; font-weight: 800; color: var(--text-muted); }
+    .kpi-val { font-size: 0.96rem; font-weight: 900; color: #ffffff; }
+    .kpi-sub { font-size: 0.68rem; font-weight: 700; color: var(--text-sub); line-height: 1.38; }
+
+    .canvas-card {
+      width: 100%;
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border-hi);
+      border-radius: 14px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .canvas-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.83rem;
+      font-weight: 900;
+      color: #f8fafc;
+    }
+    .canvas-wrap {
+      width: 100%;
+      max-width: 100%;
+      height: 365px;
+      background: var(--bg-deep);
+      border-radius: 11px;
+      overflow: hidden;
+      border: 1.5px solid var(--border-hi);
+      position: relative;
+    }
+    .canvas-wrap.h-290 { height: 290px; }
+    .canvas-wrap canvas {
+      width: 100% !important;
+      max-width: 100% !important;
+      height: 100% !important;
+      display: block;
+    }
+
+    /* =====================================================================
+     * 6. TAB 3: 실전 드릴, 3-Card 병행 안전 섹션 & 1ms 감사 로그
+     * ===================================================================== */
+    .drill-4-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 9px;
+      margin-bottom: 12px;
+    }
+    .drill-tab {
+      appearance: none;
+      width: 100%;
+      text-align: left;
+      cursor: pointer;
+      background: var(--bg-panel);
+      border: 1.8px solid var(--border-hi);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-family: inherit;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transition: all 0.14s ease;
+    }
+    .drill-tab:hover { border-color: var(--cyan); }
+    .drill-tab.active     { background: rgba(59, 130, 246, 0.25); border-color: var(--cyan); }
+    .drill-tab.state-capa { border-color: var(--emerald); }
+    .drill-num  { font-size: 0.69rem; font-weight: 900; color: #fcd34d; }
+    .drill-name { font-size: 0.79rem; font-weight: 900; color: #ffffff; line-height: 1.35; }
+    .drill-live { font-size: 0.68rem; font-weight: 800; color: var(--text-muted); }
+
+    .drill-stage {
+      width: 100%;
+      background: var(--bg-deep);
+      border: 1.5px solid var(--border-hi);
+      border-radius: 14px;
+      padding: 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .drill-quote {
+      font-size: 0.85rem;
+      font-weight: 800;
+      color: #f8fafc;
+      background: rgba(30, 41, 59, 0.94);
+      border-left: 4px solid var(--rose);
+      padding: 10px 13px;
+      border-radius: 8px;
+    }
+    .drill-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .drill-fb {
+      padding: 11px 13px;
+      border-radius: 10px;
+      font-size: 0.80rem;
+      line-height: 1.6;
+      background: rgba(30, 41, 59, 0.75);
+      border: 1.5px solid var(--border-hi);
+      color: var(--text-sub);
+    }
+    .drill-fb.capa { background: rgba(6, 78, 59, 0.50); border-color: var(--emerald); color: #d1fae5; }
+
+    .safety-card {
+      width: 100%;
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(56, 189, 248, 0.14));
+      border: 1.8px solid rgba(52, 211, 153, 0.65);
+      border-radius: 14px;
+      padding: 15px 16px;
+      margin-top: 14px;
+    }
+    .safety-card h4 { font-size: 0.94rem; font-weight: 900; color: #6ee7b7; margin-bottom: 10px; }
+    .safety-3-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; font-size: 0.79rem; color: var(--text-sub); }
+    .safety-sub { background: rgba(7, 13, 26, 0.85); border: 1px solid var(--border-hi); border-radius: 10px; padding: 11px 13px; }
+    .safety-sub strong { color: #ffffff; display: block; margin-bottom: 4px; }
+
+    .soe-card {
+      width: 100%;
+      background: var(--bg-deep);
+      color: #e2e8f0;
+      border: 1.5px solid var(--border-hi);
+      border-radius: 14px;
+      overflow: hidden;
+      margin-top: 14px;
+    }
+    .soe-head {
+      padding: 10px 14px;
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border-hi);
+      font-size: 0.82rem;
+      font-weight: 900;
+      color: var(--cyan);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      border-radius: var(--radius-md);
+      border: 1.5px solid var(--border-hi);
+      margin-bottom: 14px;
+    }
+    .soe-wrap {
+      width: 100%;
+      max-height: 230px;
+      overflow: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    .soe-table { width: 100%; border-collapse: collapse; min-width: 760px; font-size: 0.74rem; }
+    .soe-table th, .soe-table td { padding: 7px 11px; border-bottom: 1px solid rgba(51, 65, 85, 0.75); text-align: left; }
+    .soe-table th { background: #0f172a; color: #94a3b8; position: sticky; top: 0; font-weight: 800; }
+    .sev-pill { display: inline-block; padding: 2px 7px; border-radius: 6px; font-weight: 900; font-size: 0.67rem; color: #fff; }
+    .sev-INFO { background: #0284c7; }
+    .sev-WARN { background: #d97706; }
+    .sev-CRIT { background: #e11d48; }
+    .sev-PASS { background: #059669; }
+
+    /* =====================================================================
+     * 7. TAB 4: 마스터 표, 체크리스트 & 5문제 퀴즈
+     * ===================================================================== */
+    .comp-table { width: 100%; border-collapse: collapse; min-width: 820px; font-size: 0.80rem; }
+    .comp-table th, .comp-table td { padding: 9px 11px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; color: var(--text-sub); }
+    .comp-table th { background: var(--bg-panel); color: #f8fafc; font-weight: 900; }
+    .comp-table tr:nth-child(even) td { background: rgba(30, 41, 59, 0.45); }
+    .comp-table td strong { color: #ffffff; }
+    .comp-table tr:last-child td { border-bottom: none; }
+
+    .prog-track { width: 100%; height: 13px; border-radius: 999px; background: var(--bg-panel); overflow: hidden; margin-bottom: 12px; }
+    .prog-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #38bdf8, #10b981); transition: width 0.25s ease; }
+
+    .chk-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+    .chk-item {
+      width: 100%;
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      padding: 10px 12px;
+      border-radius: 11px;
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border-hi);
+      font-size: 0.81rem;
+      color: var(--text-sub);
+      cursor: pointer;
+    }
+    .chk-item input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--emerald); flex-shrink: 0; }
+    .chk-item.done { background: rgba(6, 78, 59, 0.45); border-color: var(--emerald); color: #d1fae5; font-weight: 700; }
+
+    .quiz-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .quiz-card {
+      width: 100%;
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border-hi);
+      border-radius: 14px;
+      padding: 15px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .quiz-card.span-2 { grid-column: span 2; }
+    .quiz-q { font-size: 0.9rem; font-weight: 800; color: #ffffff; line-height: 1.48; }
+    .quiz-opts { display: flex; flex-direction: column; gap: 7px; }
+    .quiz-opt {
+      appearance: none;
+      width: 100%;
+      text-align: left;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1.5px solid #475569;
+      background: #0f172a;
+      color: var(--text-sub);
+      font-family: inherit;
+      font-size: 0.81rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .quiz-opt:hover:not(:disabled) { border-color: var(--cyan); color: #ffffff; background: #172554; }
+    .quiz-opt.correct { background: rgba(6, 78, 59, 0.65);  border-color: var(--emerald); color: #d1fae5; }
+    .quiz-opt.wrong   { background: rgba(136, 19, 55, 0.65); border-color: var(--rose);    color: #ffe4e6; }
+    .quiz-fb { display: none; font-size: 0.79rem; font-weight: 700; padding: 9px 12px; border-radius: 10px; }
+    .quiz-fb.show { display: block; }
+    .quiz-fb.ok { background: rgba(6, 78, 59, 0.55); color: #d1fae5; border: 1.5px solid var(--emerald); }
+    .quiz-fb.no { background: rgba(136, 19, 55, 0.55); color: #ffe4e6; border: 1.5px solid var(--rose); }
+    .quiz-footer {
+      width: 100%;
+      margin-top: 14px;
+      padding: 14px 16px;
+      border-radius: 14px;
+      background: var(--bg-deep);
+      border: 1.5px solid var(--border-hi);
+      color: #fde047;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.92rem;
+      font-weight: 900;
+    }
+
+    /* =====================================================================
+     * 8. 반응형 브레이크포인트 (<= 960px: 1열 균등 정렬)
+     * ===================================================================== */
+    @media (max-width: 960px) {
+      .hero-header { position: relative; top: 0; }
+      .tab-bar,
+      .grid-2,
+      .ctrl-grid-4,
+      .ctrl-grid-3,
+      .ctrl-grid-2,
+      .kpi-6-grid,
+      .drill-4-grid,
+      .safety-3-grid,
+      .chk-grid,
+      .quiz-grid {
+        grid-template-columns: 1fr;
+      }
+      .quiz-card.span-2 { grid-column: span 1; }
+      .hdr-actions { width: 100%; }
+      .hdr-actions .util-btn { flex: 1 1 auto; }
+      .card { padding: 14px; }
+      .canvas-wrap { height: 290px; }
+    }
+    /* 공통 모바일 방어 블록 (2026-12-09 편입 시 추가) */
+    svg, canvas { max-width: 100%; }
+    @media (max-width: 640px) {
+      .container { padding: 12px; }
+      .hero-header { padding: 14px; }
+    }
+    @media (max-width: 480px) {
+      .container { padding: 8px; }
+      .canvas-card, .canvas-wrap { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- ================================================================= -->
+    <!-- 상단 스티키 히어로 헤더 -->
+    <!-- ================================================================= -->
+    <header class="hero-header">
+      <div class="hero-left">
+        <div class="hero-icon" aria-hidden="true">📐</div>
+        <div class="hero-text">
+          <div class="hero-badges">
+            <span class="pill-mod">[2-TR-03]</span>
+            <span id="hdrCountryChip" class="pill-chip cyan mono">🇰🇷 한국 KEPCO · 60Hz</span>
+            <span id="hdrZChip" class="pill-chip violet mono">📐 %Z 9.5% · I_sc 14.2kA</span>
+            <span id="hdrSatChip" class="pill-chip mono">🧪 FAT/SAT: PASS</span>
+            <span id="hdrSafeChip" class="pill-chip amber mono">🛡️ 병행 안전: 정상</span>
+          </div>
+          <h1 class="hero-title">[2-TR-03] 📐 변압기 정격 선정(%Z · 손실평가 TOC) &amp; 공장/현장 시험(FAT/SAT) 체험실</h1>
+          <p class="hero-sub">임피던스(%Z) 단락·전압 트레이드오프 · 20년 TOC(A/B-Factor) 손실평가 · BIL 1.2/50μs · SFRA · TTR/PI/Tan δ/BDV &amp; 병행 안전</p>
+        </div>
+      </div>
+      <div class="hdr-actions">
+        <button id="btnExportCsv" type="button" class="util-btn btn-csv">📥 1ms 감사 로그 CSV</button>
+        <button id="btnResetAll" type="button" class="util-btn">🔄 초기화</button>
+      </div>
+    </header>
+
+    <!-- 인라인 토스트 -->
+    <div id="toastBar" class="toast-bar" role="status" aria-live="polite">
+      <span id="toastMsg">📥 변압기 정격·TOC·FAT/SAT 1ms 감사 로그 CSV 파일(tr_basic_06_impedance_toc_fat_sat_log.csv)을 다운로드했습니다.</span>
+      <button id="btnCloseToast" type="button" class="btn-pill" style="padding:4px 10px; font-size:0.74rem;">닫기</button>
+    </div>
+
+    <!-- 4-Tab 네비게이션 -->
+    <nav class="tab-bar" role="tablist" aria-label="2-TR-03 임피던스·TOC·FAT/SAT 학습 탭">
+      <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="tab1">
+        <span>📐 1. 임피던스(%Z) 최적화 &amp; TOC 손실평가</span>
+        <span class="tab-sub">단락 I_sc · ΔV% · A/B-Factor · 소음</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab2">
+        <span>🧪 2. 공장(FAT) &amp; 현장인수시험(SAT)</span>
+        <span class="tab-sub">BIL 1.2/50μs · SFRA · TTR/PI/Tan δ</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab3">
+        <span>🚨 3. 실전 선정·시험 드릴 · 병행 안전 · 로그</span>
+        <span class="tab-sub">4종 실시간 드릴 · 4-Arc · 1ms CSV</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab4">
+        <span>📚 4. 글로벌 5개국 기준표 · 체크 · 5퀴즈</span>
+        <span class="tab-sub">5개국 표준 · FAT/SAT표 · 5퀴즈</span>
+      </button>
+    </nav>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 1] 📐 임피던스(%Z) 최적화 & 총소유비용(TOC) 손실 평가기 -->
+    <!-- ================================================================= -->
+    <section id="tab1" class="tab-panel active">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">📐 1. 임피던스(%Z) 최적화 &amp; 총소유비용(TOC) 손실 평가기</h2>
+          <span id="t1TopBadge" class="badge badge-ok mono">✅ %Z 최적구간 · 고효율형 20년 순절감 +$148k</span>
+        </div>
+
+        <div id="t1WarnBox" class="warn-alert"></div>
+
+        <!-- Global 5-Country Presets -->
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <span class="ctrl-label">글로벌 5개국 프리셋:</span>
+            <button type="button" class="btn-pill active-blue" data-t1-pre="kr">1) 🇰🇷 한국 (KS C IEC 60076 / KEPCO · 154/22.9kV-Y · 60Hz)</button>
+            <button type="button" class="btn-pill" data-t1-pre="eu">2) 🇪🇺 유럽/영국 (IEC 60076 / EcoDesign Tier 2 · 33kV · 50Hz)</button>
+            <button type="button" class="btn-pill" data-t1-pre="au">3) 🇦🇺 호주 (AS/NZS 60076 / AS 2067 / NEM 33kV · 45°C · 50Hz)</button>
+            <button type="button" class="btn-pill" data-t1-pre="us">4) 🇺🇸 미국 (IEEE C57.12.00 / DOE 2029 · 34.5kV · 60Hz)</button>
+            <button type="button" class="btn-pill" data-t1-pre="jp">5) 🇯🇵 일본 (JEC-2200 / Top Runner · 22kV · 50/60Hz)</button>
+          </div>
+        </div>
+
+        <!-- Controls Row 1: Impedance & Short-Circuit (4 columns) -->
+        <div class="ctrl-grid-4">
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🔋 정격 용량 (2~100 MVA)</span><strong id="t1ValMva" class="mono">60 MVA</strong></div>
+            <input id="t1SlMva" type="range" min="2" max="100" step="2" value="60" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>⚡ 1차 / 2차 전압 (kV)</span><strong id="t1ValVolt" class="mono">154 / 22.9 kV</strong></div>
+            <select id="t1SelVolt">
+              <option value="154_22.9" selected>154 / 22.9 kV (한국 KEPCO)</option>
+              <option value="132_33">132 / 33.0 kV (유럽 / 호주 NEM)</option>
+              <option value="138_34.5">138 / 34.5 kV (미국 유틸리티)</option>
+              <option value="66_22">66 / 22.0 kV (일본 특고압)</option>
+              <option value="33_0.8">33 / 0.8 kV (BESS MV Skid)</option>
+            </select>
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>📐 목표 임피던스 %Z (3.0~14.0%)</span><strong id="t1ValZ" class="mono">9.5 %</strong></div>
+            <input id="t1SlZ" type="range" min="30" max="140" step="1" value="95" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>💥 상위 MVA_sc &amp; 2차 VCB 정격</span><strong id="t1ValSc" class="mono">2500M · 25kA</strong></div>
+            <div style="display:flex; gap:6px; align-items:center;">
+              <input id="t1SlMvasc" type="range" min="200" max="5000" step="100" value="2500" style="flex:2;" />
+              <select id="t1SelVcb" style="width:74px; flex-shrink:0; padding:4px 5px; font-size:0.74rem;">
+                <option value="20">20kA</option>
+                <option value="25" selected>25kA</option>
+                <option value="31.5">31.5kA</option>
+                <option value="40">40kA</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Controls Row 2: TOC & Loss Capitalization (4 columns) -->
+        <div class="ctrl-grid-4">
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>📊 부하율(%) &amp; 역률(PF)</span><strong id="t1ValLd" class="mono">70% · PF 0.95</strong></div>
+            <div style="display:flex; gap:6px;">
+              <input id="t1SlLoad" type="range" min="25" max="100" step="5" value="70" />
+              <input id="t1SlPf" type="range" min="85" max="100" step="1" value="95" />
+            </div>
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>💰 A-Factor (무부하손 $/kW)</span><strong id="t1ValAf" class="mono">$8,500 /kW</strong></div>
+            <input id="t1SlAf" type="range" min="3000" max="15000" step="500" value="8500" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>💰 B-Factor (부하손 $/kW)</span><strong id="t1ValBf" class="mono">$3,200 /kW</strong></div>
+            <input id="t1SlBf" type="range" min="1000" max="8000" step="200" value="3200" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>⏳ 운전수명 &amp; 고효율 프리미엄</span><strong id="t1ValYr" class="mono">20년 · +$110k</strong></div>
+            <div style="display:flex; gap:6px;">
+              <input id="t1SlYr" type="range" min="15" max="30" step="1" value="20" />
+              <input id="t1SlPrem" type="range" min="20" max="300" step="10" value="110" />
+            </div>
+          </div>
+        </div>
+
+        <!-- 4 Design / Climate Toggles -->
+        <div class="ctrl-bar" style="background:var(--bg-deep);">
+          <div class="ctrl-group">
+            <button id="t1BtnLowNoise" type="button" class="btn-pill active-ok">🔇 저자속밀도 저소음 설계 (-6dB): ON</button>
+            <button id="t1BtnWall" type="button" class="btn-pill">🧱 방음벽 / 방진패드 적용 (-8dB): OFF</button>
+            <button id="t1BtnAuHot" type="button" class="btn-pill">☀️ 호주/고온 45°C 손실 보정 (+5%): OFF</button>
+            <button id="t1BtnBess" type="button" class="btn-pill active-ok">🔋 BESS 양방향 충방전 부하 프로파일: ON</button>
+          </div>
+        </div>
+
+        <!-- 6 Real-Time KPI Cards -->
+        <div class="kpi-6-grid mono">
+          <div class="kpi-card">
+            <span class="kpi-lbl">1. 2차측 단락전류 I_sc vs VCB 정격</span>
+            <span id="t1KpiIsc" class="kpi-val" style="color:var(--emerald);">14.2 / 25.0 kA (PASS)</span>
+            <span id="t1KpiIscSub" class="kpi-sub">차단정격 대비 여유 43.2%</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">2. 정격 부하 전압변동률 ΔV (%)</span>
+            <span id="t1KpiDv" class="kpi-val" style="color:var(--cyan);">3.42 % (≤5.0% 적합)</span>
+            <span class="kpi-sub">%Z·PF·부하율 기반 정밀 산출</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">3. 표준형 TOC vs 고효율형 TOC</span>
+            <span id="t1KpiToc" class="kpi-val" style="color:var(--violet);">$1,412k vs $1,264k</span>
+            <span id="t1KpiTocSub" class="kpi-sub">TOC = CAPEX + A·P0 + B·Pk</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">4. 20년 순절감액(NPV) &amp; 투자회수</span>
+            <span id="t1KpiSav" class="kpi-val" style="color:var(--emerald);">+$148k · 6.4 년</span>
+            <span class="kpi-sub">고효율(EcoDesign/비정질) 경제성</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">5. 연간 총손실 &amp; CO₂ 절감량</span>
+            <span id="t1KpiCo2" class="kpi-val" style="color:var(--cyan);">842 MWh/yr · -112 tCO₂</span>
+            <span class="kpi-sub">고효율형 전환 시 연간 탄소 저감</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-lbl">6. 예측 소음 레벨 vs 허용기준</span>
+            <span id="t1KpiNoise" class="kpi-val" style="color:var(--emerald);">66.2 dB(A) (≤72dB)</span>
+            <span class="kpi-sub">IEC 60076-10 / AS/NZS 기준</span>
+          </div>
+        </div>
+
+        <!-- Dual 60fps Canvases -->
+        <div class="grid-2">
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>📐 Canvas 1: %Z 트레이드오프 (단락전류 I_sc vs 전압변동률 ΔV% · Sweet Spot, 60fps)</span>
+              <span id="t1ZTag" class="badge badge-ok mono">%Z 9.5% 최적구간</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="impedanceTradeoffCanvas"></canvas>
+            </div>
+          </div>
+
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>💰 Canvas 2: 0~25년 누적 TOC 비교(표준형 vs 고효율형 · Payback 교차점 &amp; 손실 구성, 60fps)</span>
+              <span id="t1TocTag" class="badge badge-ok mono">Payback 6.4년</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="tocComparisonChartCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 2] 🧪 공장인수시험(FAT) & 현장인수시험(SAT) 시뮬레이터 -->
+    <!-- ================================================================= -->
+    <section id="tab2" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🧪 2. 공장인수시험(FAT) &amp; 현장인수시험(SAT) 시뮬레이터 (BIL · SFRA · TTR/PI/Tan δ)</h2>
+          <span id="t2TopBadge" class="badge badge-ok mono">✅ FAT/SAT 종합 합격 (PASS · 6/6 항목 충족)</span>
+        </div>
+
+        <div id="t2WarnBox" class="warn-alert"></div>
+
+        <!-- 5 Scenario Presets -->
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <span class="ctrl-label">FAT/SAT 프리셋:</span>
+            <button type="button" class="btn-pill active-blue" data-t2-pre="pass">1) ✅ 정상 신품 FAT/SAT 합격 (표준 충족)</button>
+            <button type="button" class="btn-pill" data-t2-pre="au_sat">2) 🇦🇺 호주 33kV NEM SAT (AS/NZS 60076 / AEMO GPS)</button>
+            <button type="button" class="btn-pill" data-t2-pre="ttr_fail">3) ⚠️ 권수비(TTR 0.85%) &amp; 권선저항(3.2%) 불량</button>
+            <button type="button" class="btn-pill" data-t2-pre="moist">4) 💧 운송/보관 수분 침투 (PI 1.35 · Tan δ 1.1% · BDV 42kV)</button>
+            <button type="button" class="btn-pill" data-t2-pre="shock">5) 💥 운송 충격 권선 변형 (SFRA 16% + BIL 절연파괴)</button>
+          </div>
+        </div>
+
+        <!-- 6 Interactive Test Sliders (3 + 3) -->
+        <div class="ctrl-grid-3">
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🔢 권수비 TTR 오차 (0~1.50%, ≤0.50%)</span><strong id="t2ValTtr" class="mono">0.12 %</strong></div>
+            <input id="t2SlTtr" type="range" min="0" max="150" step="2" value="12" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>⚖️ 권선저항 3상 불평형 (0.1~5.0%, ≤2.0%)</span><strong id="t2ValRes" class="mono">0.6 %</strong></div>
+            <input id="t2SlRes" type="range" min="1" max="50" step="1" value="6" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🛡️ 성극비 PI (R10/R1: 1.0~4.0, ≥2.0)</span><strong id="t2ValPi" class="mono">2.85</strong></div>
+            <input id="t2SlPi" type="range" min="100" max="400" step="5" value="285" />
+          </div>
+        </div>
+
+        <div class="ctrl-grid-3">
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>📉 유전정접 Tan δ @20°C (0.1~2.0%, ≤0.5%)</span><strong id="t2ValTan" class="mono">0.24 %</strong></div>
+            <input id="t2SlTan" type="range" min="10" max="200" step="2" value="24" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>⚡ 절연유 BDV (25~85kV, ≥60kV)</span><strong id="t2ValBdv" class="mono">72 kV</strong></div>
+            <input id="t2SlBdv" type="range" min="25" max="85" step="1" value="72" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>〰️ SFRA 권선 변형 지수 (0~25%, ≤5%)</span><strong id="t2ValSfra" class="mono">1.5 %</strong></div>
+            <input id="t2SlSfra" type="range" min="0" max="250" step="5" value="15" />
+          </div>
+        </div>
+
+        <!-- 4 Parallel Safety Interlock Toggles + 3 Action Buttons -->
+        <div class="ctrl-bar" style="background:var(--bg-deep);">
+          <div class="ctrl-group">
+            <button id="t2BtnFence" type="button" class="btn-pill active-ok">🚧 시험 구역 안전펜스·광전 인터록: ON</button>
+            <button id="t2BtnGnd" type="button" class="btn-pill active-ok">⏚ HV/LV 비시험 권선 및 탱크 접지: ON</button>
+            <button id="t2BtnDisch" type="button" class="btn-pill active-ok">⚡ 시험 후 접지봉 잔류전하 완전 방전: ON</button>
+            <button id="t2BtnBilFail" type="button" class="btn-pill">💥 BIL 1.2/50μs 절연파괴 결함 주입: OFF</button>
+          </div>
+          <div class="ctrl-group">
+            <button id="t2ActBil" type="button" class="btn-pill active-amber">⚡ BIL 1.2/50μs 뇌충격 시험 실행</button>
+            <button id="t2ActSfra" type="button" class="btn-pill active-blue">📉 SFRA 주파수 스윕(20Hz~2MHz) 실행</button>
+            <button id="t2ActCert" type="button" class="btn-pill active-ok">📋 FAT/SAT 종합 성적서 판정 실행</button>
+          </div>
+        </div>
+
+        <!-- Dual 60fps Canvases -->
+        <div class="grid-2">
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>⚡ Canvas 1: 상단 BIL 1.2/50μs 뇌충격 파형 + 하단 SFRA 주파수 응답(20Hz~2MHz, 60fps)</span>
+              <span id="t2WaveTag" class="badge badge-ok mono">BIL·SFRA 정상</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="fatSatWaveSfraCanvas"></canvas>
+            </div>
+          </div>
+
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>🕸️ Canvas 2: 6축 FAT/SAT 합부 레이더 &amp; 항목별 기준 대비 판정 스탬프 (60fps)</span>
+              <span id="t2RadTag" class="badge badge-ok mono">PASS (6/6)</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="fatSatPassRadarCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 3] 🚨 실전 선정·시험 드릴 · 병행 안전 원칙 · 1ms 감사 로그 -->
+    <!-- ================================================================= -->
+    <section id="tab3" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🚨 3. 실전 선정·시험 드릴 (4종 · 실시간 자동 판정) · 병행 안전 원칙 &amp; 1ms 감사 로그</h2>
+          <span id="t3StatBadge" class="badge badge-ok mono">실시간 연동 중 · 시나리오 로드 후 탭 1/2 조작 또는 CAPA 적용</span>
+        </div>
+
+        <!-- 4 Drill Selector Tabs -->
+        <div class="drill-4-grid" id="t3DrillTabs"></div>
+
+        <!-- Drill Stage + 60fps 4-Arc Telemetry -->
+        <div class="grid-2">
+          <div class="drill-stage">
+            <div id="t3DrillQuote" class="drill-quote"></div>
+            <div class="drill-actions">
+              <button id="t3BtnLoad" type="button" class="btn-pill active-rose">🚨 시나리오 로드 (결함 투입)</button>
+              <button id="t3BtnCapa" type="button" class="btn-pill active-ok">🛡️ 표준 대응(CAPA) 적용 &amp; 통과</button>
+              <button id="t3BtnRecover" type="button" class="btn-pill active-blue">🔄 정상 상태 복구</button>
+            </div>
+            <div id="t3DrillFb" class="drill-fb"></div>
+          </div>
+
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>📊 Canvas: 60fps 4-Arc 텔레메트리 (%Z 안전여유 · TOC 절감 · FAT/SAT · 병행안전)</span>
+              <span id="t3DashTag" class="badge badge-ok mono">정상 상태 (97%)</span>
+            </div>
+            <div class="canvas-wrap h-290">
+              <canvas id="tr6DrillTelemetryCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Dedicated 3-Card Parallel Safety Principle Section -->
+        <div class="safety-card">
+          <h4>🛡️ 변압기 정격 선정 &amp; FAT/SAT의 절대 원칙: 장비 보호와 사람의 안전을 병행하여 보호</h4>
+          <div class="safety-3-grid">
+            <div class="safety-sub">
+              <strong>⚙️ 1) 장비 보호 (Equipment Protection)</strong>
+              적정 `%Z` 선정으로 단락기계력(Radial/Axial Force) 및 권선 변형을 원천 방지하고, <strong>SFRA · Tan δ · BDV · BIL 시험으로 운송 손상과 절연 열화를 가압 전 차단</strong>합니다.
+            </div>
+            <div class="safety-sub">
+              <strong>🦺 2) 사람의 안전 (Human Safety)</strong>
+              고전압 내전압·BIL 시험 구역의 <strong>물리적 안전펜스·광전 인터록</strong>, 시험 직후 대용량 정전용량 잔류전하 접지봉 완전 방전 및 LOTO 준수로 감전 사고를 원천 예방합니다.
+            </div>
+            <div class="safety-sub">
+              <strong>🔗 3) 병행 안전 통합 (Parallel Safety Integration)</strong>
+              시험 전·중·후 비시험 권선 접지 및 원격 제어반 조작을 통해 <strong>작업자 감전 사고 예방과 변압기 절연 손상 방지를 동시에 달성</strong>합니다.
+            </div>
+          </div>
+        </div>
+
+        <!-- 1ms Precision Audit Log Table -->
+        <div class="soe-card mono">
+          <div class="soe-head">
+            <span>📋 1ms 변압기 정격 · TOC · FAT/SAT 감사 로그 (YYYY-MM-DD HH:MM:SS.mmm)</span>
+            <div class="ctrl-group">
+              <input id="t3LogSearch" type="text" class="search-input" placeholder="🔍 로그 검색 (예: BIL, SFRA, TOC)..." />
+              <select id="t3LogCat" style="background:#0f172a; color:#f8fafc; border:1.5px solid #475569; border-radius:8px; padding:4px 8px; font-size:0.72rem; font-weight:800;">
+                <option value="ALL">전체 카테고리</option>
+                <option value="TOC">TOC (%Z/손실)</option>
+                <option value="FAT_SAT">FAT_SAT (시험)</option>
+                <option value="SAFETY">SAFETY (안전)</option>
+                <option value="DRILL">DRILL (드릴)</option>
+              </select>
+              <button id="t3BtnClearLog" type="button" class="btn-pill" style="padding:4px 10px; font-size:0.72rem;">🗑️ 초기화</button>
+              <button id="t3BtnCsv" type="button" class="btn-pill active-ok" style="padding:4px 10px; font-size:0.72rem;">📥 CSV 다운로드 (UTF-8 BOM)</button>
+            </div>
+          </div>
+          <div class="soe-wrap">
+            <table class="soe-table">
+              <thead>
+                <tr><th>Timestamp (1ms)</th><th>Category</th><th>Severity</th><th>Event Message</th><th>Snapshot</th></tr>
+              </thead>
+              <tbody id="t3LogBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 4] 📚 글로벌 5개국 기준표 · 실무 체크리스트 & 5문제 퀴즈 -->
+    <!-- ================================================================= -->
+    <section id="tab4" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">📚 4. 글로벌 5개국 변압기 효율·임피던스·시험 기준표 &amp; FAT vs SAT 마스터표</h2>
+          <span class="badge">KS C IEC 60076 · EcoDesign Tier 2 · AS/NZS 60076 · IEEE C57.12.90 · JEC-2200</span>
+        </div>
+
+        <!-- Master Table 1: Global 5 Countries -->
+        <div class="table-wrap">
+          <table class="comp-table">
+            <thead>
+              <tr><th>국가 / 시장</th><th>표준 전압 · 주파수</th><th>효율 / 시험 표준</th><th>TOC / 손실 평가 특징</th><th>FAT / SAT 핵심 실무</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>🇰🇷 한국</strong></td><td class="mono">154/22.9kV-Y · 60Hz</td><td>KS C IEC 60076 / KEPCO</td><td>고효율 에너지기자재 · A/B 평가</td><td>공장 BIL/온도상승 · 현장 SFRA/BDV/TTR</td></tr>
+              <tr><td><strong>🇪🇺 유럽/영국</strong></td><td class="mono">132/33kV · 50Hz</td><td>IEC 60076 / EcoDesign Tier 2</td><td>Tier 2 초저손실 법적 의무화</td><td>저소음(-6dB) · SFRA 지문(Fingerprint) 필수</td></tr>
+              <tr><td><strong>🇦🇺 호주 NEM</strong></td><td class="mono" style="color:#6ee7b7;"><strong>132/33kV · 50Hz (45°C)</strong></td><td><strong>AS/NZS 60076 · AS 2067 · AEMO GPS</strong></td><td><strong>MEPS 효율 + 45°C 손실 보정(+5%)</strong></td><td><strong>장거리 운송 후 SFRA 비교 · AEMO GPS 실증</strong></td></tr>
+              <tr><td><strong>🇺🇸 미국</strong></td><td class="mono">138/34.5kV · 60Hz</td><td>IEEE C57.12.00/90 · DOE 2029</td><td>DOE 2029 고효율 · 높은 A/B-Factor</td><td>NETA ATS 현장 시험 · Tan δ/PI/DGA 기준</td></tr>
+              <tr><td><strong>🇯🇵 일본</strong></td><td class="mono">66/22kV · 50/60Hz</td><td>JEC-2200 / Top Runner</td><td>톱러너 초저손실 · 비정질 확대</td><td>내진·저소음 규제 엄격 · 사용전자기확인</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Master Table 2: FAT vs SAT Master Table -->
+        <div class="table-wrap" style="margin-bottom:0;">
+          <table class="comp-table">
+            <thead>
+              <tr><th>시험 항목</th><th>구분 (FAT / SAT)</th><th>국제 합격 기준</th><th>주요 검출 결함 및 의미</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>권수비 (TTR) &amp; Vector</strong></td><td>FAT Routine + SAT</td><td class="mono" style="color:#6ee7b7;"><strong>오차 ≤ ±0.50%</strong></td><td>층간 단락, 탭 절환기 오결선, 위상 불일치</td></tr>
+              <tr><td><strong>권선저항 (DC Res.)</strong></td><td>FAT Routine + SAT</td><td class="mono" style="color:#6ee7b7;"><strong>3상 불평형 ≤ 2.0%</strong></td><td>탭 접점 접촉불량, 부싱 리드선 용접 결함</td></tr>
+              <tr><td><strong>절연저항 / 성극비 (PI)</strong></td><td>FAT Routine + SAT</td><td class="mono" style="color:#6ee7b7;"><strong>PI (R10/R1) ≥ 2.0</strong></td><td>운송/보관 중 절연지 수분 침투·오염</td></tr>
+              <tr><td><strong>유전정접 (Tan δ @20°C)</strong></td><td>FAT Special + SAT</td><td class="mono" style="color:#6ee7b7;"><strong>≤ 0.50% (신품)</strong></td><td>절연물 흡습, 오일 열화, 부싱 절연 손상</td></tr>
+              <tr><td><strong>절연유 내압 (BDV)</strong></td><td>FAT Routine + SAT</td><td class="mono" style="color:#6ee7b7;"><strong>≥ 60 kV (IEC 60156)</strong></td><td>수분·이물질·탄화 입자 혼입 여부 확인</td></tr>
+              <tr><td><strong>SFRA (20Hz~2MHz)</strong></td><td>FAT 지문 ↔ SAT 대조</td><td class="mono" style="color:#6ee7b7;"><strong>변형 지수 ≤ 5%</strong></td><td>운송 충격·단락 전자력에 의한 권선 변형/이탈</td></tr>
+              <tr><td><strong>BIL 1.2/50μs 뇌충격</strong></td><td>FAT Routine(Um &gt; 72.5 kV) · Type(Um ≤ 72.5 kV)</td><td class="mono">전파/재단파 파형 일치</td><td>주절연·층간절연 국부 파괴(Chopped Collapse)</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 8-Item Persistent Practical Checklist -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🛠️ 변압기 정격 선정(%Z/TOC) &amp; FAT/SAT 실무 체크리스트 (8항목 · localStorage 자동 저장)</h2>
+          <div class="ctrl-group">
+            <span id="t4ChkBadge" class="badge badge-ok mono">완료: 0 / 8 (0%)</span>
+            <button id="t4BtnChkReset" type="button" class="btn-pill">🔄 체크 초기화</button>
+          </div>
+        </div>
+        <div class="prog-track"><div id="t4ChkBar" class="prog-fill"></div></div>
+        <div id="t4ChkGrid" class="chk-grid"></div>
+      </div>
+
+      <!-- 5-Question Interactive Quiz -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🎯 [2-TR-03] 변압기 정격 선정(%Z · TOC) &amp; FAT/SAT 5문제 최종 퀴즈</h2>
+          <span class="badge">즉시 채점 · 상세 해설</span>
+        </div>
+        <div id="t4QuizGrid" class="quiz-grid"></div>
+        <div class="quiz-footer">
+          <span id="t4QuizScore">📝 5문제를 모두 풀어 보세요! (0 / 5 완료)</span>
+          <button id="t4BtnQuizReset" type="button" class="btn-pill">🔄 퀴즈 다시 풀기</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- 단일 DOMContentLoaded · ResizeObserver + DPR 반응형 60fps 엔진 -->
+  <!-- =================================================================== -->
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      'use strict';
+
+      function $(id) {
+        return document.getElementById(id);
+      }
+
+      /* ---------------------------------------------------------------
+       * 엄격한 반응형 Canvas 준비 헬퍼 (Zero-Overflow Guarantee)
+       * --------------------------------------------------------------- */
+      function prepareCanvas(canvas, fallbackH) {
+        if (!canvas || !canvas.parentElement) return null;
+        var ctx = canvas.getContext('2d');
+        if (!ctx) return null;
+        var wrap = canvas.parentElement;
+        var w = Math.max(260, Math.floor(wrap.clientWidth || 320));
+        var h = Math.max(200, Math.floor(wrap.clientHeight || fallbackH || 290));
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+          canvas.width = Math.round(w * dpr);
+          canvas.height = Math.round(h * dpr);
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+        return { ctx: ctx, w: w, h: h };
+      }
+
+      /* ---------------------------------------------------------------
+       * 1. 정적 데이터 (4종 실시간 드릴, 8항목 체크리스트, 5문제 퀴즈)
+       * --------------------------------------------------------------- */
+      var DRILLS = [
+        {
+          id: 0, tag: '드릴 1 · 🇦🇺 호주 33kV NEM %Z 최적화',
+          title: '🇦🇺 호주 33kV NEM 단락전류 억제 %Z 최적화 (I_sc ≤ VCB & ΔV ≤ 5%)',
+          quote: '🇦🇺 [호주 NEM 설계]: "호주 132/33kV NEM 80MVA 변압기의 %Z가 4.5%로 너무 낮아 2차 단락전류가 28.5kA로 VCB 정격(25kA)을 초과했습니다! 호주 45°C 보정을 켜고 %Z를 조정해 I_sc ≤ 25kA & ΔV ≤ 5.0%를 달성하세요!"',
+          checkPass: function () {
+            var m1 = calcTab1();
+            return state.auHotCorr && m1.iScKa <= state.vcbBreakKa && m1.dvPct <= 5.0;
+          },
+          applyLoad: function () {
+            state.country = 'au'; state.countryLbl = '🇦🇺 호주 NEM · AS/NZS 60076 (45°C)';
+            state.mva = 80; state.voltKey = '132_33'; state.pctZ = 4.5; state.mvaSc = 3500; state.vcbBreakKa = 25; state.auHotCorr = false;
+          },
+          applyCapa: function () {
+            state.country = 'au'; state.countryLbl = '🇦🇺 호주 NEM · AS/NZS 60076 (45°C)';
+            state.mva = 80; state.voltKey = '132_33'; state.pctZ = 9.5; state.vcbBreakKa = 25; state.auHotCorr = true;
+          }
+        },
+        {
+          id: 1, tag: '드릴 2 · 20년 TOC 경제성 입증 (Payback ≤10년)',
+          title: '20년 총소유비용(TOC) 경제성 입증 (고효율 TOC < 표준 TOC & 회수 ≤10년)',
+          quote: '💰 [입찰 평가]: "초기 구매가 프리미엄(+$280k)이 높아 고효율형 변압기의 투자회수기간이 16년으로 경제성이 부족합니다! 적정 프리미엄·A/B-Factor를 검토해 고효율 TOC 우위 및 Payback ≤ 10년을 입증하세요!"',
+          checkPass: function () {
+            var m1 = calcTab1();
+            return m1.tocEco < m1.tocStd && m1.paybackYr <= 10.0;
+          },
+          applyLoad: function () {
+            state.ecoPremK = 280; state.aFactor = 4000; state.bFactor = 1400; state.lifeYr = 20;
+          },
+          applyCapa: function () {
+            // 2026-12-09 편입 점검: 프리미엄 $110k 는 기본 60 MVA 에서 회수 13.3년(기준 10년 초과) — 적정 프리미엄 $80k 로 9.6년
+            state.ecoPremK = 80; state.aFactor = 8500; state.bFactor = 3200; state.lifeYr = 20;
+          }
+        },
+        {
+          id: 2, tag: '드릴 3 · 수분 침투 절연 불량 복구 (PI/Tan δ/BDV)',
+          title: '운송 중 수분 침투 불량 복구 (PI ≥2.0 · Tan δ ≤0.5% · BDV ≥60kV)',
+          quote: '💧 [SAT 불합격]: "현장 SAT에서 PI=1.35, Tan δ=1.10%, BDV=42kV로 운송 중 수분 침투가 적발되었습니다! 진공 건조·유질 정제를 시뮬레이션해 PI ≥2.0, Tan δ ≤0.5%, BDV ≥60kV로 정상화하세요!"',
+          checkPass: function () {
+            return state.pi >= 2.0 && state.tanDelta <= 0.50 && state.bdv >= 60;
+          },
+          applyLoad: function () {
+            state.pi = 1.35; state.tanDelta = 1.10; state.bdv = 42;
+          },
+          applyCapa: function () {
+            state.pi = 2.85; state.tanDelta = 0.24; state.bdv = 72;
+          }
+        },
+        {
+          id: 3, tag: '드릴 4 · 고전압 FAT/SAT 병행 안전 검증',
+          title: '고전압 FAT/SAT 병행 안전 검증 (펜스+접지+방전 ON · BIL/SFRA 정상)',
+          quote: '🛡️ [고압 시험 위기]: "안전펜스 인터록·비시험권선 접지·잔류전하 방전이 모두 해제된 상태에서 BIL 절연파괴와 SFRA 16% 변형이 발생했습니다! 3대 안전 인터록을 확보하고 BIL/SFRA를 정상화하세요!"',
+          checkPass: function () {
+            return state.fenceOn && state.gndUnTested && state.dischStick && !state.bilFail && state.sfraDef <= 5.0;
+          },
+          applyLoad: function () {
+            state.fenceOn = false; state.gndUnTested = false; state.dischStick = false; state.bilFail = true; state.sfraDef = 16.0; state.bilAnim = 0;
+          },
+          applyCapa: function () {
+            state.fenceOn = true; state.gndUnTested = true; state.dischStick = true; state.bilFail = false; state.sfraDef = 1.5; state.bilAnim = 0;
+          }
+        }
+      ];
+
+      var CHK_STORAGE_KEY = 'tr_basic_06_impedance_toc_fat_sat_checklist_v1';
+
+      var CHK_ITEMS = [
+        '변압기 %Z 선정 시 2차측 단락전류(I_sc ≤ VCB 차단정격)와 정격 부하 전압변동률(ΔV ≤ 5.0%)을 동시 만족했다',
+        '초기 구매가(CAPEX)뿐 아니라 A-Factor(무부하손)와 B-Factor(부하손)를 반영한 20년 TOC 평가를 수행했다',
+        '호주 AS/NZS 60076(45°C 손실 보정) 및 저소음 설계(-6dB)/방음벽 적용으로 환경·소음 규제를 충족했다',
+        '공장(FAT)과 현장(SAT)에서 TTR(≤±0.5%), 권선저항 불평형(≤2.0%), PI(≥2.0), Tan δ(≤0.5%)를 검증했다',
+        '절연유 내압(BDV ≥ 60kV)과 공장 출하 전 SFRA 지문(Fingerprint) 대조(변형 ≤5%)로 운송 건전성을 확인했다',
+        'BIL 1.2/50μs 뇌충격 시험 파형에서 전파/재단파 붕괴(Chopped Collapse) 및 중성점 전류 이상이 없음을 확인했다',
+        '🛡️ [장비 보호] 적정 %Z로 단락기계력을 억제하고 SFRA/Tan δ/BDV 조기 결함 차단으로 가압 사고를 예방한다',
+        '👷 [사람 안전] 고압 시험 구역 안전펜스·비시험권선 접지·시험 후 잔류전하 접지봉 방전(LOTO)으로 병행 안전을 지킨다'
+      ];
+
+      var QUIZ_DATA = [
+        {
+          q: 'Q1. 변압기 임피던스(%Z)를 선정할 때 발생하는 대표적인 트레이드오프(Trade-off) 관계로 가장 옳은 것은?',
+          opts: [
+            '① %Z가 낮으면 2차측 단락전류(I_sc)가 급증해 VCB 차단정격을 초과할 위험이 크고, %Z가 너무 높으면 부하 전압변동률(ΔV%)이 5%를 초과해 전압 품질이 저하된다',
+            '② %Z가 낮을수록 단락전류가 0 kA에 가까워진다',
+            '③ %Z가 높을수록 전압변동률(ΔV%)이 0%로 줄어든다',
+            '④ %Z는 변압기 단락전류나 전압강하와 전혀 무관하다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 단락전류 억제(VCB 정격 이내)와 전압변동률(≤5%)을 동시에 만족하는 최적의 %Z Sweet Spot을 선정해야 합니다.',
+          no: '❌ 오답입니다. 탭 1의 Canvas 1(%Z 트레이드오프 곡선과 녹색 Sweet Spot)을 확인해 보세요!'
+        },
+        {
+          q: 'Q2. 변압기 총소유비용(TOC = CAPEX + A·P₀ + B·Pₖ) 평가에서 "A-Factor"와 "B-Factor"의 역할로 옳은 것은?',
+          opts: [
+            '① A-Factor($/kW)는 24시간 365일 발생하는 무부하손(철손 P₀)의 생애주기 자본화 비용, B-Factor($/kW)는 부하율에 비례하는 부하손(동손 Pₖ)의 자본화 비용이다',
+            '② A-Factor는 초기 구매가(CAPEX)를 의미하고 B-Factor는 운송비이다',
+            '③ 무부하손(P₀)은 운전 중에는 발생하지 않으므로 A-Factor는 항상 $0이다',
+            '④ 초기 구매가가 가장 싼 표준형 변압기가 20년 TOC에서도 항상 최저가이다'
+          ],
+          ans: 0,
+          ok: '✅ 정확합니다! 특히 BESS처럼 24시간 가압 대기 시간이 긴 설비는 A-Factor 비중이 커서 고효율형(EcoDesign/비정질)의 20년 TOC 절감 효과가 매우 큽니다.',
+          no: '❌ 오답입니다. 탭 1의 Canvas 2(0~25년 누적 TOC 비교 및 Payback 교차점)를 확인해 보세요!'
+        },
+        {
+          q: 'Q3. 대형 변압기를 공장에서 현장으로 장거리 운송한 직후, 내부 권선의 축/반경방향 변형이나 이탈 여부를 비파괴로 가장 정밀하게 진단하는 SAT 시험은?',
+          opts: [
+            '① SFRA (주파수 응답 분석 · 20Hz~2MHz) — 공장 출하 시 측정한 기준 지문(Baseline)과 현장 측정 파형의 공진점 이동을 비교해 권선 변형을 검출한다',
+            '② 단순 외관 페인트 두께 측정',
+            '③ 냉각팬 회전 방향 육안 확인',
+            '④ 명판(Nameplate) 바코드 스캔'
+          ],
+          ans: 0,
+          ok: '✅ 완벽합니다! SFRA는 변압기 내부를 열지 않고도 운송 충격이나 단락 전자력에 의한 권선 변형·코어 이동을 정확히 판별합니다.',
+          no: '❌ 오답입니다. 탭 2의 [5) 💥 운송 충격 권선 변형] 프리셋과 Canvas 1 하단 SFRA 보드 선도를 확인해 보세요!'
+        },
+        {
+          q: 'Q4. 현장 인수시험(SAT)에서 운송/보관 중 수분 침투 여부를 판별하는 대표 3대 절연 시험(PI, Tan δ, BDV)의 신품 표준 합격 기준은?',
+          opts: [
+            '① 성극비 PI ≥ 2.0, 유전정접 Tan δ (@20°C) ≤ 0.50%, 절연유 내압 BDV ≥ 60 kV (IEC 60156)',
+            '② PI ≤ 1.0, Tan δ ≥ 2.0%, BDV ≤ 30 kV',
+            '③ 권수비(TTR) 오차 ≤ 5.0%, 권선저항 불평형 ≤ 15%',
+            '④ 수분 침투는 오직 소음 측정(dB)으로만 판별한다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! PI ≥ 2.0, Tan δ ≤ 0.50%, BDV ≥ 60kV는 변압기 가압 전 절연 건조 상태를 보증하는 핵심 기준입니다.',
+          no: '❌ 오답입니다. 탭 2의 [4) 💧 운송/보관 수분 침투] 프리셋과 탭 4의 FAT/SAT 마스터표를 확인해 보세요!'
+        },
+        {
+          q: 'Q5. 호주 AS/NZS 60076 / AS 2067 및 국제 표준 기반 고전압 FAT/SAT 수행 시 "장비 보호와 사람의 안전을 병행하여 보호"하는 필수 인터록은?',
+          opts: [
+            '① 시험 구역 안전펜스·광전 인터록(사람 안전), 비시험 권선 및 탱크 접지(장비·인명 보호), 시험 직후 대용량 정전용량 잔류전하 접지봉 완전 방전 및 LOTO를 모두 준수한다',
+            '② 시험 속도를 높이기 위해 안전펜스 인터록을 우회하고 변압기 바로 옆에서 BIL을 인가한다',
+            '③ 비시험 권선은 접지하지 않고 띄워두어(Floating) 유도 고전압을 방치한다',
+            '④ 내전압 시험 종료 직후 방전봉 없이 맨손으로 부싱 단자를 분리한다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 이로써 변압기(TR) 분야 [변압기 기초 · 종류별 구조 & BESS 연계] 6개 전 과정을 완벽히 마스터하셨습니다. 축하합니다! 🎉',
+          no: '❌ 오답입니다. 탭 3의 [🛡️ 병행 안전 원칙] 3단 카드를 다시 확인해 보세요!'
+        }
+      ];
+
+      function shuffleQuizOptions(items) {
+        // 문항 순서와 보기 순서를 Fisher-Yates 로 섞는다(처음 열 때·다시 풀기마다). 배열을 그 자리에서 바꾸므로 채점(items[i].ans)·해설은 문항을 따라간다.
+        for (var qi = items.length - 1; qi > 0; qi--) {
+          var qj = Math.floor(Math.random() * (qi + 1));
+          var qt = items[qi]; items[qi] = items[qj]; items[qj] = qt;
+        }
+        items.forEach(function (item, pos) {
+          if (typeof item.q === 'string') item.q = item.q.replace(/^Q\d+\.\s*/, function () { return 'Q' + (pos + 1) + '. '; });
+          if (!Array.isArray(item.opts)) return;
+          var order = item.opts.map(function (text, index) {
+            return { text: text.replace(/^[①②③④⑤⑥⑦⑧⑨⑩]\s*/, ''), correct: index === item.ans };
+          });
+          for (var oi = order.length - 1; oi > 0; oi--) {
+            var oj = Math.floor(Math.random() * (oi + 1));
+            var ot = order[oi]; order[oi] = order[oj]; order[oj] = ot;
+          }
+          item.opts = order.map(function (entry, n) { return '①②③④⑤⑥⑦⑧⑨⑩'[n] + ' ' + entry.text; });
+          item.ans = order.findIndex(function (entry) { return entry.correct; });
+        });
+      }
+
+      shuffleQuizOptions(QUIZ_DATA);
+
+      /* ---------------------------------------------------------------
+       * 2. 전역 시뮬레이션 상태
+       * --------------------------------------------------------------- */
+      function loadChecklist() {
+        try {
+          var raw = localStorage.getItem(CHK_STORAGE_KEY);
+          if (raw) {
+            var arr = JSON.parse(raw);
+            if (Array.isArray(arr) && arr.length === 8) return arr;
+          }
+        } catch (e) {}
+        return [false, false, false, false, false, false, false, false];
+      }
+
+      function saveChecklist(arr) {
+        try { localStorage.setItem(CHK_STORAGE_KEY, JSON.stringify(arr)); } catch (e) {}
+      }
+
+      var state = {
+        activeTab: 'tab1',
+        lastTs: 0,
+        simTime: 0,
+
+        // Tab 1: %Z & TOC
+        country: 'kr',
+        countryLbl: '🇰🇷 한국 KEPCO · 60Hz',
+        mva: 60,              // 2..100
+        voltKey: '154_22.9',
+        pctZ: 9.5,            // 3.0..14.0 %
+        mvaSc: 2500,          // 200..5000 MVA
+        vcbBreakKa: 25,       // 20 | 25 | 31.5 | 40
+        loadPct: 70,          // 25..100 %
+        pf: 0.95,             // 0.85..1.00
+        aFactor: 8500,        // $/kW
+        bFactor: 3200,        // $/kW
+        lifeYr: 20,           // 15..30 yr
+        ecoPremK: 110,        // $k premium for High-Efficiency
+        lowNoise: true,
+        soundWall: false,
+        auHotCorr: false,
+        bessProf: true,
+
+        // Tab 2: FAT / SAT
+        ttrErr: 0.12,         // 0..1.50 %
+        resUnbal: 0.6,        // 0.1..5.0 %
+        pi: 2.85,             // 1.0..4.0
+        tanDelta: 0.24,       // 0.1..2.0 %
+        bdv: 72,              // 25..85 kV
+        sfraDef: 1.5,         // 0..25 %
+        fenceOn: true,
+        gndUnTested: true,
+        dischStick: true,
+        bilFail: false,
+        bilAnim: 1.0,
+        sfraSweep: 1.0,
+
+        // Tab 3: Drills & 1ms Audit Log
+        drillIdx: 0,
+        visArcs: { z: 96, toc: 94, sat: 98, sf: 98 },
+        logs: [],
+        logCatFilter: 'ALL',
+        logQuery: '',
+
+        // Tab 4: Checklist & Quiz
+        chk: loadChecklist(),
+        quiz: [null, null, null, null, null]
+      };
+
+      /* ---------------------------------------------------------------
+       * 3. 1ms 정밀 감사 로그 & 실시간 시계
+       * --------------------------------------------------------------- */
+      function formatTs1ms() {
+        var d = new Date();
+        var p2 = function (n) { return String(n).padStart(2, '0'); };
+        var p3 = function (n) { return String(n).padStart(3, '0'); };
+        return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' +
+               p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds()) + '.' + p3(d.getMilliseconds());
+      }
+
+      function renderLogTable() {
+        var tbody = $('t3LogBody');
+        if (!tbody) return;
+        var q = state.logQuery.trim().toLowerCase();
+        var rows = state.logs.filter(function (r) {
+          var catOk = (state.logCatFilter === 'ALL' || r.cat === state.logCatFilter);
+          var qOk = !q || r.msg.toLowerCase().indexOf(q) !== -1 || r.snap.toLowerCase().indexOf(q) !== -1;
+          return catOk && qOk;
+        });
+        tbody.innerHTML = rows.map(function (r) {
+          return '<tr><td>' + r.ts + '</td><td><strong>' + r.cat + '</strong></td><td><span class="sev-pill sev-' + r.sev + '">' + r.sev + '</span></td><td>' + r.msg + '</td><td>' + r.snap + '</td></tr>';
+        }).join('');
+      }
+
+      function pushLog(cat, sev, msg, snap) {
+        state.logs.unshift({ ts: formatTs1ms(), cat: cat, sev: sev, msg: msg, snap: snap });
+        if (state.logs.length > 90) state.logs.pop();
+        renderLogTable();
+      }
+
+      function showToast(msg) {
+        $('toastMsg').textContent = msg;
+        $('toastBar').classList.add('show');
+      }
+
+      /* ---------------------------------------------------------------
+       * 4. TAB 1: 임피던스(%Z) & 20년 TOC 손실 계산 엔진
+       * --------------------------------------------------------------- */
+      function calcIscAndDv(zPct) {
+        var vParts = state.voltKey.split('_');
+        var v2Kv = parseFloat(vParts[1]);
+        var iRatedKa = state.mva / (Math.sqrt(3) * v2Kv);
+        var zSysPu = state.mva / Math.max(100, state.mvaSc);
+        var zTotPu = zSysPu + zPct / 100;
+        var iScKa  = +(iRatedKa / Math.max(0.02, zTotPu)).toFixed(2);
+
+        // Voltage Regulation ΔV% ≈ (Load) * (R*cos + X*sin) + ...
+        var al = state.loadPct / 100;
+        var sinPhi = Math.sqrt(Math.max(0, 1 - state.pf * state.pf));
+        var rPct = zPct * 0.08;
+        var xPct = zPct * 0.996;
+        var dvPct = +(al * (rPct * state.pf + xPct * sinPhi) + (Math.pow(al * (xPct * state.pf - rPct * sinPhi), 2) / 200)).toFixed(2);
+        return { v2Kv: v2Kv, iScKa: iScKa, dvPct: dvPct };
+      }
+
+      function calcTab1() {
+        var cur = calcIscAndDv(state.pctZ);
+        var vcbPass = cur.iScKa <= state.vcbBreakKa;
+        var vcbMarginPct = +(((state.vcbBreakKa - cur.iScKa) / state.vcbBreakKa) * 100).toFixed(1);
+        var dvPass = cur.dvPct <= 5.0;
+
+        // Standard vs High-Efficiency (EcoDesign/Amorphous) Losses & CAPEX ($k)
+        var capexStdK = Math.round(180 + state.mva * 12.5);
+        var capexEcoK = capexStdK + state.ecoPremK;
+
+        var hotMult = state.auHotCorr ? 1.05 : 1.00;
+        var bessMult = state.bessProf ? 0.92 : 1.00;
+        var p0Std = +(1.65 * Math.pow(state.mva, 0.75) * hotMult).toFixed(1);
+        var pkStd = +(8.20 * Math.pow(state.mva, 0.75) * hotMult).toFixed(1);
+        var p0Eco = +(p0Std * 0.62).toFixed(1);
+        var pkEco = +(pkStd * 0.80).toFixed(1);
+
+        var al = state.loadPct / 100;
+        var yrScale = state.lifeYr / 20;
+        var lossStdK = ((state.aFactor * p0Std + state.bFactor * pkStd * al * al * bessMult) * yrScale) / 1000;
+        var lossEcoK = ((state.aFactor * p0Eco + state.bFactor * pkEco * al * al * bessMult) * yrScale) / 1000;
+
+        var tocStd = Math.round(capexStdK + lossStdK);
+        var tocEco = Math.round(capexEcoK + lossEcoK);
+        var npvSavK = tocStd - tocEco;
+        var annSavK = (lossStdK - lossEcoK) / Math.max(1, state.lifeYr);
+        var paybackYr = annSavK > 0.1 ? +(state.ecoPremK / annSavK).toFixed(1) : 99.9;
+
+        // Annual Energy Loss (MWh/yr) & CO2 Savings (tCO2/yr @ 0.45 tCO2/MWh)
+        var annMwhStd = Math.round((p0Std + pkStd * al * al * bessMult) * 8.76);
+        var annMwhEco = Math.round((p0Eco + pkEco * al * al * bessMult) * 8.76);
+        var co2Sav = Math.round((annMwhStd - annMwhEco) * 0.45);
+
+        // Acoustic Noise dB(A)
+        var noiseDb = +(54 + 10 * Math.log10(Math.max(1, state.mva)) - (state.lowNoise ? 6 : 0) - (state.soundWall ? 8 : 0)).toFixed(1);
+        var noisePass = noiseDb <= 72.0;
+
+        return {
+          iScKa: cur.iScKa, dvPct: cur.dvPct, vcbPass: vcbPass, vcbMarginPct: vcbMarginPct, dvPass: dvPass,
+          capexStdK: capexStdK, capexEcoK: capexEcoK, lossStdK: Math.round(lossStdK), lossEcoK: Math.round(lossEcoK),
+          tocStd: tocStd, tocEco: tocEco, npvSavK: npvSavK, paybackYr: paybackYr,
+          annMwhEco: annMwhEco, co2Sav: co2Sav, noiseDb: noiseDb, noisePass: noisePass
+        };
+      }
+
+      /* ---------------------------------------------------------------
+       * 5. TAB 2: FAT / SAT 6항목 합부 판정 엔진
+       * --------------------------------------------------------------- */
+      function calcTab2() {
+        var pTtr  = state.ttrErr <= 0.50;
+        var pRes  = state.resUnbal <= 2.0;
+        var pPi   = state.pi >= 2.0;
+        var pTan  = state.tanDelta <= 0.50;
+        var pBdv  = state.bdv >= 60;
+        var pSfra = state.sfraDef <= 5.0;
+        var pBil  = !state.bilFail;
+        var pSafe = state.fenceOn && state.gndUnTested && state.dischStick;
+
+        var passCnt = [pTtr, pRes, pPi, pTan, pBdv, pSfra].filter(Boolean).length;
+        var fails = [];
+        if (!pTtr)  fails.push('TTR 오차 ' + state.ttrErr.toFixed(2) + '% (>0.5%)');
+        if (!pRes)  fails.push('권선저항 불평형 ' + state.resUnbal.toFixed(1) + '% (>2.0%)');
+        if (!pPi)   fails.push('성극비 PI ' + state.pi.toFixed(2) + ' (<2.0)');
+        if (!pTan)  fails.push('Tan δ ' + state.tanDelta.toFixed(2) + '% (>0.5%)');
+        if (!pBdv)  fails.push('절연유 BDV ' + state.bdv + 'kV (<60kV)');
+        if (!pSfra) fails.push('SFRA 권선변형 ' + state.sfraDef.toFixed(1) + '% (>5%)');
+        if (!pBil)  fails.push('BIL 1.2/50μs 절연파괴!');
+        if (!pSafe) fails.push('고압 시험 안전 인터록 미흡!');
+
+        var verd = (fails.length === 0) ? 'PASS' : ((pBil && pSafe && passCnt >= 5) ? 'CONDITIONAL' : 'FAIL');
+        return { pTtr: pTtr, pRes: pRes, pPi: pPi, pTan: pTan, pBdv: pBdv, pSfra: pSfra, pBil: pBil, pSafe: pSafe, passCnt: passCnt, fails: fails, verd: verd };
+      }
+
+      /* ---------------------------------------------------------------
+       * 6. UI 전체 동기화
+       * --------------------------------------------------------------- */
+      function updateAllUI() {
+        var m1 = calcTab1();
+        var m2 = calcTab2();
+
+        // Tab 1 Readouts
+        $('t1ValMva').textContent  = state.mva + ' MVA';
+        $('t1ValVolt').textContent = state.voltKey.replace('_', ' / ') + ' kV';
+        $('t1ValZ').textContent    = state.pctZ.toFixed(1) + ' %';
+        $('t1ValSc').textContent   = state.mvaSc + 'M · ' + state.vcbBreakKa + 'kA';
+        $('t1ValLd').textContent   = state.loadPct + '% · PF ' + state.pf.toFixed(2);
+        $('t1ValAf').textContent   = '$' + state.aFactor.toLocaleString() + ' /kW';
+        $('t1ValBf').textContent   = '$' + state.bFactor.toLocaleString() + ' /kW';
+        $('t1ValYr').textContent   = state.lifeYr + '년 · +$' + state.ecoPremK + 'k';
+
+        // Tab 1 KPIs
+        $('t1KpiIsc').textContent    = m1.iScKa + ' / ' + state.vcbBreakKa + ' kA (' + (m1.vcbPass ? 'PASS' : '🚨 초과!') + ')';
+        $('t1KpiIsc').style.color    = m1.vcbPass ? 'var(--emerald)' : 'var(--rose)';
+        $('t1KpiIscSub').textContent = m1.vcbPass ? ('차단정격 대비 여유 ' + m1.vcbMarginPct + '%') : '🚨 VCB 차단정격 초과! %Z 상향 필요';
+        $('t1KpiDv').textContent     = m1.dvPct.toFixed(2) + ' % (' + (m1.dvPass ? '≤5.0% 적합' : '⚠️ 초과') + ')';
+        $('t1KpiDv').style.color     = m1.dvPass ? 'var(--cyan)' : 'var(--amber)';
+        $('t1KpiToc').textContent    = '$' + m1.tocStd.toLocaleString() + 'k vs $' + m1.tocEco.toLocaleString() + 'k';
+        $('t1KpiSav').textContent    = (m1.npvSavK >= 0 ? '+$' : '-$') + Math.abs(m1.npvSavK).toLocaleString() + 'k · ' + m1.paybackYr + ' 년';
+        $('t1KpiSav').style.color    = m1.npvSavK > 0 && m1.paybackYr <= 10 ? 'var(--emerald)' : 'var(--amber)';
+        $('t1KpiCo2').textContent    = m1.annMwhEco.toLocaleString() + ' MWh/yr · -' + m1.co2Sav + ' tCO₂';
+        $('t1KpiNoise').textContent  = m1.noiseDb + ' dB(A) (' + (m1.noisePass ? '≤72dB' : '⚠️ 초과') + ')';
+        $('t1KpiNoise').style.color  = m1.noisePass ? 'var(--emerald)' : 'var(--amber)';
+
+        var w1 = $('t1WarnBox');
+        if (!m1.vcbPass || !m1.dvPass) {
+          w1.innerHTML = (!m1.vcbPass ? '🚨 [단락정격 초과] 2차 단락전류(' + m1.iScKa + 'kA) > VCB 정격(' + state.vcbBreakKa + 'kA)! %Z를 상향하세요. ' : '') +
+                         (!m1.dvPass ? '⚠️ [전압변동률 초과] ΔV=' + m1.dvPct + '% (>5.0%) — %Z가 과도하게 높습니다.' : '');
+          w1.className = 'warn-alert show' + (!m1.vcbPass ? ' crit' : '');
+        } else {
+          w1.className = 'warn-alert';
+        }
+
+        var t1Cls = (m1.vcbPass && m1.dvPass) ? 'badge-ok' : (!m1.vcbPass ? 'badge-err' : 'badge-warn');
+        $('t1TopBadge').textContent = (t1Cls === 'badge-ok' ? '✅ %Z 최적구간 · ' : '🚨 %Z 조정필요 · ') + '순절감 ' + (m1.npvSavK >= 0 ? '+$' : '-$') + Math.abs(m1.npvSavK) + 'k';
+        $('t1TopBadge').className   = 'badge mono ' + t1Cls;
+        $('t1ZTag').textContent     = '%Z ' + state.pctZ.toFixed(1) + '% ' + (t1Cls === 'badge-ok' ? '최적' : '조정필요');
+        $('t1ZTag').className       = 'badge mono ' + t1Cls;
+        $('t1TocTag').textContent   = 'Payback ' + m1.paybackYr + '년';
+
+        // Tab 2 Readouts
+        $('t2ValTtr').textContent  = state.ttrErr.toFixed(2) + ' %';
+        $('t2ValRes').textContent  = state.resUnbal.toFixed(1) + ' %';
+        $('t2ValPi').textContent   = state.pi.toFixed(2);
+        $('t2ValTan').textContent  = state.tanDelta.toFixed(2) + ' %';
+        $('t2ValBdv').textContent  = state.bdv + ' kV';
+        $('t2ValSfra').textContent = state.sfraDef.toFixed(1) + ' %';
+
+        var w2 = $('t2WarnBox');
+        if (m2.fails.length > 0) {
+          w2.innerHTML = '🚨 [FAT/SAT 불합격 및 안전 경보] ' + m2.fails.join(' | ');
+          w2.className = 'warn-alert show crit';
+        } else {
+          w2.className = 'warn-alert';
+        }
+
+        var t2Cls = m2.verd === 'PASS' ? 'badge-ok' : (m2.verd === 'CONDITIONAL' ? 'badge-warn' : 'badge-err');
+        $('t2TopBadge').textContent = (m2.verd === 'PASS' ? '✅ FAT/SAT PASS · ' : '🚨 FAT/SAT ' + m2.verd + ' · ') + m2.passCnt + '/6 항목 충족';
+        $('t2TopBadge').className   = 'badge mono ' + t2Cls;
+        $('t2WaveTag').textContent  = state.bilFail ? '🚨 BIL 절연파괴!' : (m2.pSfra ? 'BIL·SFRA 정상' : '🚨 SFRA 변형 감지!');
+        $('t2WaveTag').className    = 'badge mono ' + (state.bilFail || !m2.pSfra ? 'badge-err' : 'badge-ok');
+        $('t2RadTag').textContent   = m2.verd + ' (' + m2.passCnt + '/6)';
+        $('t2RadTag').className     = 'badge mono ' + t2Cls;
+
+        // Global Header Sync
+        $('hdrCountryChip').textContent = state.countryLbl;
+        $('hdrZChip').textContent       = '📐 %Z ' + state.pctZ.toFixed(1) + '% · I_sc ' + m1.iScKa + 'kA';
+        $('hdrZChip').className         = 'pill-chip mono ' + (m1.vcbPass && m1.dvPass ? 'violet' : 'rose');
+        $('hdrSatChip').textContent     = '🧪 FAT/SAT: ' + m2.verd;
+        $('hdrSatChip').className       = 'pill-chip mono ' + (m2.verd === 'PASS' ? '' : 'rose');
+        var allSafe = m1.vcbPass && m2.pSafe && !state.bilFail;
+        $('hdrSafeChip').textContent    = '🛡️ 병행 안전: ' + (allSafe ? '정상' : '🚨 경보!');
+        $('hdrSafeChip').className      = 'pill-chip mono ' + (allSafe ? 'amber' : 'rose');
+      }
+
+      /* ---------------------------------------------------------------
+       * 7. TAB 1 CANVASES (60fps): %Z Trade-off & TOC Comparison
+       * --------------------------------------------------------------- */
+      function renderImpedanceTradeoff() {
+        var m1 = calcTab1();
+        var p = prepareCanvas($('impedanceTradeoffCanvas'), 365);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var pad = { l: 46, r: 44, t: 30, b: 36 };
+        var pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+
+        var xZ = function (z) { return pad.l + ((z - 3) / 11) * pw; };
+        var maxI = Math.max(45, state.vcbBreakKa * 1.45);
+        var yI = function (ka) { return pad.t + (1 - Math.min(maxI, ka) / maxI) * ph; };
+        var yV = function (dv) { return pad.t + (1 - Math.min(10, dv) / 10) * ph; };
+
+        // Find Optimal %Z Sweet Spot (I_sc <= VCB & dV <= 5%)
+        var zMinOpt = 14, zMaxOpt = 3;
+        for (var z = 3; z <= 14; z += 0.2) {
+          var r = calcIscAndDv(z);
+          if (r.iScKa <= state.vcbBreakKa && r.dvPct <= 5.0) {
+            if (z < zMinOpt) zMinOpt = z;
+            if (z > zMaxOpt) zMaxOpt = z;
+          }
+        }
+        if (zMinOpt < zMaxOpt) {
+          ctx.fillStyle = 'rgba(16, 185, 129, 0.14)';
+          ctx.fillRect(xZ(zMinOpt), pad.t, xZ(zMaxOpt) - xZ(zMinOpt), ph);
+          ctx.fillStyle = '#6ee7b7'; ctx.font = '800 7.2px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText('최적 %Z Sweet Spot', (xZ(zMinOpt) + xZ(zMaxOpt)) / 2, pad.t + 12);
+        }
+
+        // VCB Breaking Limit (Rose Dashed) & 5% Voltage Limit (Amber Dashed)
+        var yVcb = yI(state.vcbBreakKa);
+        ctx.save(); ctx.strokeStyle = '#f43f5e'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(pad.l, yVcb); ctx.lineTo(w - pad.r, yVcb); ctx.stroke(); ctx.restore();
+        ctx.fillStyle = '#fda4af'; ctx.font = '800 7px ui-monospace, monospace'; ctx.textAlign = 'left';
+        ctx.fillText('VCB ' + state.vcbBreakKa + 'kA', pad.l + 4, yVcb - 3);
+
+        var yDv5 = yV(5.0);
+        ctx.save(); ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 1.4; ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(pad.l, yDv5); ctx.lineTo(w - pad.r, yDv5); ctx.stroke(); ctx.restore();
+        ctx.fillStyle = '#fcd34d'; ctx.textAlign = 'right';
+        ctx.fillText('ΔV 5.0%', w - pad.r - 4, yDv5 - 3);
+
+        // I_sc Descending Curve (Cyan)
+        ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.6; ctx.beginPath();
+        for (var z1 = 3; z1 <= 14; z1 += 0.25) {
+          var r1 = calcIscAndDv(z1);
+          if (z1 === 3) ctx.moveTo(xZ(z1), yI(r1.iScKa)); else ctx.lineTo(xZ(z1), yI(r1.iScKa));
+        }
+        ctx.stroke();
+
+        // ΔV% Ascending Curve (Amber)
+        ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 2.4; ctx.beginPath();
+        for (var z2 = 3; z2 <= 14; z2 += 0.25) {
+          var r2 = calcIscAndDv(z2);
+          if (z2 === 3) ctx.moveTo(xZ(z2), yV(r2.dvPct)); else ctx.lineTo(xZ(z2), yV(r2.dvPct));
+        }
+        ctx.stroke();
+
+        // Current %Z Vertical Cursor + Pulsing Dots
+        var xCur = xZ(state.pctZ);
+        ctx.save(); ctx.strokeStyle = '#fde047'; ctx.lineWidth = 1.6; ctx.setLineDash([3, 3]);
+        ctx.beginPath(); ctx.moveTo(xCur, pad.t); ctx.lineTo(xCur, h - pad.b); ctx.stroke(); ctx.restore();
+
+        var pulse = 5 + Math.sin(state.simTime * 8) * 1.8;
+        ctx.fillStyle = m1.vcbPass ? '#38bdf8' : '#f43f5e';
+        ctx.beginPath(); ctx.arc(xCur, yI(m1.iScKa), pulse, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#f59e0b';
+        ctx.beginPath(); ctx.arc(xCur, yV(m1.dvPct), 5, 0, Math.PI * 2); ctx.fill();
+
+        [4, 6, 8, 10, 12, 14].forEach(function (zv) {
+          ctx.fillStyle = '#94a3b8'; ctx.font = '800 7.4px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText(zv + '%', xZ(zv), h - 10);
+        });
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.4px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('파랑: 단락전류 I_sc(kA) | 주황: 전압변동률 ΔV(%)', pad.l, 16);
+      }
+
+      function renderTocChart() {
+        var m1 = calcTab1();
+        var p = prepareCanvas($('tocComparisonChartCanvas'), 365);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var midX = w * 0.62;
+
+        ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(midX, 12); ctx.lineTo(midX, h - 12); ctx.stroke();
+
+        // --- LEFT: 0~25yr Cumulative TOC Curves (Std vs EcoDesign) ---
+        var pL = { l: 48, r: 12, t: 30, b: 36 };
+        var lw = midX - pL.l - pL.r, lh = h - pL.t - pL.b;
+        var maxToc = Math.max(m1.tocStd, m1.tocEco) * 1.25;
+        var xY = function (yr) { return pL.l + (yr / 25) * lw; };
+        var yC = function (k)  { return pL.t + (1 - Math.min(maxToc, k) / maxToc) * lh; };
+
+        var annStd = m1.lossStdK / Math.max(1, state.lifeYr);
+        var annEco = m1.lossEcoK / Math.max(1, state.lifeYr);
+
+        // Standard Line (Amber)
+        ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 2.6; ctx.beginPath();
+        ctx.moveTo(xY(0), yC(m1.capexStdK)); ctx.lineTo(xY(25), yC(m1.capexStdK + annStd * 25)); ctx.stroke();
+
+        // High-Efficiency Line (Emerald)
+        ctx.strokeStyle = '#10b981'; ctx.lineWidth = 2.6; ctx.beginPath();
+        ctx.moveTo(xY(0), yC(m1.capexEcoK)); ctx.lineTo(xY(25), yC(m1.capexEcoK + annEco * 25)); ctx.stroke();
+
+        // Payback Crossover Marker
+        if (m1.paybackYr > 0 && m1.paybackYr <= 25) {
+          var xPb = xY(m1.paybackYr), yPb = yC(m1.capexStdK + annStd * m1.paybackYr);
+          ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.arc(xPb, yPb, 5.5, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#fde047'; ctx.font = '800 7.2px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText('회수 ' + m1.paybackYr + '년', xPb, yPb - 9);
+        }
+
+        [0, 5, 10, 15, 20, 25].forEach(function (yr) {
+          ctx.fillStyle = '#94a3b8'; ctx.font = '800 7.2px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText(yr + 'y', xY(yr), h - 10);
+        });
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.4px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('누적 TOC ($k · 주황:표준 | 초록:고효율)', pL.l - 20, 16);
+
+        // --- RIGHT: Stacked Bar Breakdown (CAPEX + Losses) ---
+        var pR = { l: midX + 24, r: 12, t: 30, b: 36 };
+        var rw = w - pR.l - pR.r, rh = h - pR.t - pR.b;
+        var y0 = h - pR.b;
+        var bw = Math.min(38, (rw / 2) * 0.56);
+        var items = [
+          { l: '표준형', cap: m1.capexStdK, loss: m1.lossStdK },
+          { l: '고효율', cap: m1.capexEcoK, loss: m1.lossEcoK }
+        ];
+        items.forEach(function (it, i) {
+          var cx = pR.l + (rw / 2) * (i + 0.5);
+          var hCap  = (it.cap / maxToc) * rh;
+          var hLoss = (it.loss / maxToc) * rh;
+          ctx.fillStyle = '#38bdf8'; ctx.fillRect(cx - bw / 2, y0 - hCap, bw, hCap);
+          ctx.fillStyle = i === 0 ? '#f59e0b' : '#10b981'; ctx.fillRect(cx - bw / 2, y0 - hCap - hLoss, bw, hLoss);
+          ctx.fillStyle = '#ffffff'; ctx.font = '800 7px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText('$' + (it.cap + it.loss) + 'k', cx, y0 - hCap - hLoss - 4);
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '800 7.2px sans-serif';
+          ctx.fillText(it.l, cx, h - 10);
+        });
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.4px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('CAPEX + 손실', pR.l, 16);
+      }
+
+      /* ---------------------------------------------------------------
+       * 8. TAB 2 CANVASES (60fps): BIL 1.2/50μs + SFRA & 6-Axis Radar
+       * --------------------------------------------------------------- */
+      function renderBilSfra(dt) {
+        if (dt > 0) {
+          if (state.bilAnim < 1.0) state.bilAnim = Math.min(1.0, state.bilAnim + dt * 1.4);
+          if (state.sfraSweep < 1.0) state.sfraSweep = Math.min(1.0, state.sfraSweep + dt * 0.8);
+        }
+        var p = prepareCanvas($('fatSatWaveSfraCanvas'), 365);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var midY = h * 0.48;
+
+        ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(12, midY); ctx.lineTo(w - 12, midY); ctx.stroke();
+
+        // --- TOP: BIL 1.2/50μs Lightning Impulse Waveform ---
+        var pT = { l: 42, r: 16, t: 24, b: 18 };
+        var tw = w - pT.l - pT.r, th = midY - pT.t - pT.b;
+        var xU = function (us) { return pT.l + (us / 100) * tw; };
+        var yU = function (pu) { return pT.t + (1 - Math.max(-0.3, Math.min(1.2, pu)) / 1.5) * th; };
+
+        var maxUs = 100 * state.bilAnim;
+        ctx.strokeStyle = state.bilFail ? '#f43f5e' : '#38bdf8'; ctx.lineWidth = 2.4; ctx.beginPath();
+        for (var u = 0; u <= maxUs; u += 1) {
+          var v = 1.037 * (Math.exp(-0.0146 * u) - Math.exp(-2.46 * u));
+          if (state.bilFail && u > 18) {
+            // Chopped collapse + high-frequency ringing on breakdown!
+            v = Math.exp(-(u - 18) / 8) * Math.cos((u - 18) * 1.2) * 0.45;
+          }
+          if (u === 0) ctx.moveTo(xU(u), yU(v)); else ctx.lineTo(xU(u), yU(v));
+        }
+        ctx.stroke();
+
+        ctx.fillStyle = state.bilFail ? '#fda4af' : '#e2e8f0'; ctx.font = '800 7.4px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText(state.bilFail ? '🚨 BIL 1.2/50μs 절연파괴 (Chopped Collapse + 고주파 진동!)' : '✅ BIL 1.2/50μs 표준 뇌충격 파형 (정상)', pT.l, 15);
+
+        // --- BOTTOM: SFRA Frequency Response Bode Plot (20Hz ~ 2MHz) ---
+        var pB = { l: 42, r: 16, t: midY + 24, b: 26 };
+        var bw = w - pB.l - pB.r, bh = h - pB.t - pB.b;
+        var xF = function (norm) { return pB.l + norm * bw; };
+        var yDb = function (db) { return pB.t + (1 - (db + 80) / 80) * bh; };
+
+        // Factory Baseline (Cyan)
+        ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2; ctx.beginPath();
+        for (var i = 0; i <= 100; i++) {
+          var f = i / 100;
+          var db = -20 - 35 * Math.exp(-Math.pow((f - 0.35) / 0.08, 2)) + 15 * Math.sin(f * 18) * Math.exp(-f * 0.8) - f * 22;
+          if (i === 0) ctx.moveTo(xF(f), yDb(db)); else ctx.lineTo(xF(f), yDb(db));
+        }
+        ctx.stroke();
+
+        // Site Measurement (Emerald or Rose if SFRA > 5% shifted!)
+        var shift = (state.sfraDef / 100) * 0.35;
+        ctx.strokeStyle = state.sfraDef > 5 ? '#f43f5e' : '#10b981'; ctx.lineWidth = 2.2; ctx.beginPath();
+        for (var j = 0; j <= Math.floor(100 * state.sfraSweep); j++) {
+          var f2 = j / 100;
+          var fs = Math.max(0, Math.min(1, f2 - shift));
+          var db2 = -20 - 35 * Math.exp(-Math.pow((fs - 0.35) / 0.08, 2)) + 15 * Math.sin(fs * 18) * Math.exp(-fs * 0.8) - f2 * 22;
+          if (j === 0) ctx.moveTo(xF(f2), yDb(db2)); else ctx.lineTo(xF(f2), yDb(db2));
+        }
+        ctx.stroke();
+
+        // Animated Sweep Beam
+        if (state.sfraSweep < 1.0) {
+          var xs = xF(state.sfraSweep);
+          ctx.strokeStyle = '#fde047'; ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.moveTo(xs, pB.t); ctx.lineTo(xs, h - pB.b); ctx.stroke();
+        }
+
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.4px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('SFRA (20Hz~2MHz) — 파랑:공장기준 | 실선:현장 (변형 ' + state.sfraDef.toFixed(1) + '%)', pB.l, midY + 15);
+      }
+
+      function renderFatSatRadar() {
+        var m2 = calcTab2();
+        var p = prepareCanvas($('fatSatPassRadarCanvas'), 365);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var cx = w * 0.50, cy = h * 0.50, R = Math.min(w * 0.31, h * 0.34);
+
+        var axes = [
+          { l: 'TTR',   v: Math.max(15, 100 - state.ttrErr * 65),  ok: m2.pTtr },
+          { l: '권선저항', v: Math.max(15, 100 - state.resUnbal * 20), ok: m2.pRes },
+          { l: 'PI',    v: Math.min(100, state.pi * 35),           ok: m2.pPi },
+          { l: 'Tan δ', v: Math.max(15, 100 - state.tanDelta * 55), ok: m2.pTan },
+          { l: 'BDV',   v: Math.min(100, (state.bdv / 75) * 100),  ok: m2.pBdv },
+          { l: 'SFRA',  v: Math.max(15, 100 - state.sfraDef * 5),  ok: m2.pSfra }
+        ];
+
+        // 4 Rings
+        for (var lv = 1; lv <= 4; lv++) {
+          var r = R * (lv / 4);
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)'; ctx.lineWidth = 1;
+          ctx.beginPath();
+          for (var j = 0; j < 6; j++) {
+            var a = -Math.PI / 2 + (j * Math.PI * 2) / 6;
+            if (j === 0) ctx.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+            else ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+          }
+          ctx.closePath(); ctx.stroke();
+        }
+
+        // Data Polygon
+        ctx.beginPath();
+        axes.forEach(function (ax, i) {
+          var a = -Math.PI / 2 + (i * Math.PI * 2) / 6;
+          var rv = R * (ax.v / 100);
+          if (i === 0) ctx.moveTo(cx + Math.cos(a) * rv, cy + Math.sin(a) * rv);
+          else ctx.lineTo(cx + Math.cos(a) * rv, cy + Math.sin(a) * rv);
+        });
+        ctx.closePath();
+        var polyCol = m2.verd === 'PASS' ? '#10b981' : (m2.verd === 'CONDITIONAL' ? '#f59e0b' : '#f43f5e');
+        ctx.strokeStyle = polyCol; ctx.lineWidth = 2.6; ctx.stroke();
+        ctx.fillStyle = polyCol; ctx.globalAlpha = 0.22; ctx.fill(); ctx.globalAlpha = 1.0;
+
+        // Axis Labels with Pass/Fail Color
+        axes.forEach(function (ax, i) {
+          var a = -Math.PI / 2 + (i * Math.PI * 2) / 6;
+          ctx.fillStyle = ax.ok ? '#6ee7b7' : '#fda4af';
+          ctx.font = '900 8px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(ax.l + (ax.ok ? ' ✓' : ' ✗'), cx + Math.cos(a) * (R + 24), cy + Math.sin(a) * (R + 18) + 3);
+        });
+
+        // Overall PASS / FAIL Stamp at Bottom
+        ctx.fillStyle = m2.verd === 'PASS' ? 'rgba(16, 185, 129, 0.20)' : 'rgba(244, 63, 94, 0.28)';
+        ctx.strokeStyle = polyCol; ctx.lineWidth = 1.8;
+        ctx.fillRect(16, h - 36, w - 32, 24); ctx.strokeRect(16, h - 36, w - 32, 24);
+        ctx.fillStyle = '#ffffff'; ctx.font = '900 8.5px ui-monospace, monospace'; ctx.textAlign = 'center';
+        ctx.fillText('FAT / SAT 종합 판정: ' + m2.verd + ' (' + m2.passCnt + '/6 합격 · 안전인터록 ' + (m2.pSafe ? 'OK' : '미흡!') + ')', w / 2, h - 20);
+      }
+
+      /* ---------------------------------------------------------------
+       * 9. TAB 3: 실전 실시간 드릴 & 60fps 4-Arc 텔레메트리
+       * --------------------------------------------------------------- */
+      function renderDrills() {
+        $('t3DrillTabs').innerHTML = DRILLS.map(function (d, i) {
+          var passed = d.checkPass();
+          var cls = 'drill-tab' + (i === state.drillIdx ? ' active' : '') + (passed ? ' state-capa' : '');
+          return '<button type="button" class="' + cls + '" data-di="' + i + '">' +
+            '<span class="drill-num">' + d.tag + '</span>' +
+            '<span class="drill-name">' + d.title + '</span>' +
+            '<span class="drill-live" style="color:' + (passed ? '#6ee7b7' : '#fcd34d') + ';">' + (passed ? '✅ 실시간 통과 (PASS)' : '⏳ 검증 대기') + '</span>' +
+            '</button>';
+        }).join('');
+
+        $('t3DrillTabs').querySelectorAll('button').forEach(function (b) {
+          b.addEventListener('click', function () { state.drillIdx = Number(b.dataset.di); renderDrills(); });
+        });
+
+        var cur = DRILLS[state.drillIdx];
+        var passed = cur.checkPass();
+        $('t3DrillQuote').textContent = cur.quote;
+        var fb = $('t3DrillFb');
+        if (passed) {
+          fb.textContent = '✅ [실시간 드릴 통과!] 현재 탭 1/2 설정이 "' + cur.title + '" 합격 기준을 완벽히 충족했습니다!';
+          fb.className = 'drill-fb capa';
+        } else {
+          fb.textContent = '💡 [🚨 시나리오 로드] 후 탭 1/2에서 직접 수정하거나, [🛡️ 표준 대응(CAPA) 적용] 버튼으로 통과를 검증해 보세요.';
+          fb.className = 'drill-fb';
+        }
+      }
+
+      function renderTr6DrillArcs(dt) {
+        var m1 = calcTab1();
+        var m2 = calcTab2();
+        var tgtZ   = (m1.vcbPass && m1.dvPass) ? 98 : 38;
+        var tgtToc = (m1.tocEco < m1.tocStd && m1.paybackYr <= 10) ? 96 : 54;
+        var tgtSat = m2.verd === 'PASS' ? 98 : Math.round((m2.passCnt / 6) * 80);
+        var tgtSf  = (m2.pSafe && !state.bilFail && m1.vcbPass) ? 98 : 34;
+
+        if (dt > 0) {
+          var k = Math.min(1, dt * 6);
+          state.visArcs.z   += (tgtZ   - state.visArcs.z)   * k;
+          state.visArcs.toc += (tgtToc - state.visArcs.toc) * k;
+          state.visArcs.sat += (tgtSat - state.visArcs.sat) * k;
+          state.visArcs.sf  += (tgtSf  - state.visArcs.sf)  * k;
+        }
+
+        var p = prepareCanvas($('tr6DrillTelemetryCanvas'), 290);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var gauges = [
+          { lbl: '%Z 안전여유',    v: state.visArcs.z,   col: '#38bdf8', x: w * 0.25, y: h * 0.30 },
+          { lbl: 'TOC 절감효율',   v: state.visArcs.toc, col: '#f59e0b', x: w * 0.75, y: h * 0.30 },
+          { lbl: 'FAT/SAT 건전도', v: state.visArcs.sat, col: '#a78bfa', x: w * 0.25, y: h * 0.76 },
+          { lbl: '병행 안전 준수', v: state.visArcs.sf,  col: '#10b981', x: w * 0.75, y: h * 0.76 }
+        ];
+        var R = Math.min(w * 0.14, h * 0.18);
+
+        gauges.forEach(function (g) {
+          ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 10;
+          ctx.beginPath(); ctx.arc(g.x, g.y, R, Math.PI * 0.75, Math.PI * 2.25); ctx.stroke();
+          ctx.strokeStyle = g.v < 60 ? '#f43f5e' : g.col; ctx.lineWidth = 10;
+          ctx.beginPath(); ctx.arc(g.x, g.y, R, Math.PI * 0.75, Math.PI * 0.75 + (Math.max(2, g.v) / 100) * Math.PI * 1.5); ctx.stroke();
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 13.5px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText(Math.round(g.v) + '%', g.x, g.y + 5);
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '800 8.8px sans-serif';
+          ctx.fillText(g.lbl, g.x, g.y + R + 16);
+        });
+      }
+
+      /* ---------------------------------------------------------------
+       * 10. TAB 4: 체크리스트 & 5문제 퀴즈 + CSV 내보내기
+       * --------------------------------------------------------------- */
+      function renderChecklist() {
+        $('t4ChkGrid').innerHTML = CHK_ITEMS.map(function (t, i) {
+          var on = state.chk[i];
+          return '<label class="chk-item ' + (on ? 'done' : '') + '"><input type="checkbox" data-chk="' + i + '"' + (on ? ' checked' : '') + ' /><span>' + t + '</span></label>';
+        }).join('');
+        $('t4ChkGrid').querySelectorAll('input').forEach(function (cb) {
+          cb.addEventListener('change', function () {
+            state.chk[Number(cb.dataset.chk)] = cb.checked;
+            saveChecklist(state.chk);
+            renderChecklist();
+          });
+        });
+        var done = state.chk.filter(Boolean).length;
+        var pct = Math.round((done / CHK_ITEMS.length) * 100);
+        $('t4ChkBadge').textContent = '완료: ' + done + ' / ' + CHK_ITEMS.length + ' (' + pct + '%)';
+        $('t4ChkBar').style.width = pct + '%';
+      }
+
+      function renderQuiz() {
+        $('t4QuizGrid').innerHTML = QUIZ_DATA.map(function (item, qi) {
+          var picked = state.quiz[qi];
+          var done = picked !== null;
+          var isOk = picked === item.ans;
+          var opts = item.opts.map(function (txt, oi) {
+            var cls = 'quiz-opt';
+            if (done) {
+              if (oi === item.ans) cls += ' correct';
+              else if (oi === picked) cls += ' wrong';
+            }
+            return '<button type="button" class="' + cls + '" data-q="' + qi + '" data-o="' + oi + '"' + (done ? ' disabled' : '') + '>' + txt + '</button>';
+          }).join('');
+          return '<div class="quiz-card ' + (qi === 4 ? 'span-2' : '') + '"><div class="quiz-q">' + item.q + '</div><div class="quiz-opts">' + opts + '</div><div class="quiz-fb ' + (done ? (isOk ? 'show ok' : 'show no') : '') + '">' + (done ? (isOk ? item.ok : item.no) : '') + '</div></div>';
+        }).join('');
+
+        $('t4QuizGrid').querySelectorAll('.quiz-opt').forEach(function (b) {
+          b.addEventListener('click', function () {
+            var qi = Number(b.dataset.q), oi = Number(b.dataset.o);
+            if (state.quiz[qi] !== null) return;
+            state.quiz[qi] = oi;
+            pushLog('DRILL', oi === QUIZ_DATA[qi].ans ? 'PASS' : 'WARN', '퀴즈 Q' + (qi + 1) + ' 응답', oi === QUIZ_DATA[qi].ans ? '정답' : '오답');
+            renderQuiz();
+          });
+        });
+
+        var doneCnt = state.quiz.filter(function (v) { return v !== null; }).length;
+        var score = state.quiz.reduce(function (a, v, i) { return a + (v === QUIZ_DATA[i].ans ? 1 : 0); }, 0);
+        $('t4QuizScore').textContent = doneCnt < 5
+          ? '📝 5문제를 모두 풀어 보세요! (' + doneCnt + ' / 5 완료 · 현재 ' + score + '점)'
+          : (score === 5 ? '🏆 5 / 5점 만점! [S등급] 변압기(TR) 분야 [변압기 기초 · 종류별 구조 & BESS 연계] 6/6 최종 마스터! 🎉' : '🥇 최종 점수: ' + score + ' / 5점! 해설을 보며 복습해 보세요.');
+      }
+
+      function exportCsv() {
+        try {
+          var esc = function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; };
+          var rows = [['Timestamp (1ms)', 'Category', 'Severity', 'Event Message', 'Snapshot']];
+          state.logs.forEach(function (r) { rows.push([r.ts, r.cat, r.sev, r.msg, r.snap]); });
+          var csv = '\uFEFF' + rows.map(function (r) { return r.map(esc).join(','); }).join('\r\n');
+          var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement('a');
+          a.href = url; a.download = 'tr_basic_06_impedance_toc_fat_sat_log.csv';
+          document.body.appendChild(a); a.click(); document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast('📥 변압기 정격·TOC·FAT/SAT 1ms 감사 로그 CSV 파일(tr_basic_06_impedance_toc_fat_sat_log.csv)을 다운로드했습니다.');
+          pushLog('SAFETY', 'PASS', '1ms 감사 로그 CSV 내보내기 완료', 'UTF-8 BOM');
+        } catch (err) {
+          console.error('CSV Export Error:', err);
+        }
+      }
+
+      /* ---------------------------------------------------------------
+       * 11. 입력 동기화, 활성 탭 리드로우, ResizeObserver & 60fps 루프
+       * --------------------------------------------------------------- */
+      function syncInputsFromState() {
+        $('t1SlMva').value = state.mva; $('t1SelVolt').value = state.voltKey;
+        $('t1SlZ').value = Math.round(state.pctZ * 10); $('t1SlMvasc').value = state.mvaSc; $('t1SelVcb').value = String(state.vcbBreakKa);
+        $('t1SlLoad').value = state.loadPct; $('t1SlPf').value = Math.round(state.pf * 100);
+        $('t1SlAf').value = state.aFactor; $('t1SlBf').value = state.bFactor;
+        $('t1SlYr').value = state.lifeYr; $('t1SlPrem').value = state.ecoPremK;
+
+        $('t1BtnLowNoise').textContent = '🔇 저자속밀도 저소음 설계 (-6dB): ' + (state.lowNoise ? 'ON' : 'OFF');
+        $('t1BtnLowNoise').className   = 'btn-pill ' + (state.lowNoise ? 'active-ok' : '');
+        $('t1BtnWall').textContent     = '🧱 방음벽 / 방진패드 적용 (-8dB): ' + (state.soundWall ? 'ON' : 'OFF');
+        $('t1BtnWall').className       = 'btn-pill ' + (state.soundWall ? 'active-ok' : '');
+        $('t1BtnAuHot').textContent    = '☀️ 호주/고온 45°C 손실 보정 (+5%): ' + (state.auHotCorr ? 'ON' : 'OFF');
+        $('t1BtnAuHot').className      = 'btn-pill ' + (state.auHotCorr ? 'active-amber' : '');
+        $('t1BtnBess').textContent     = '🔋 BESS 양방향 충방전 부하 프로파일: ' + (state.bessProf ? 'ON' : 'OFF');
+        $('t1BtnBess').className       = 'btn-pill ' + (state.bessProf ? 'active-ok' : '');
+
+        $('t2SlTtr').value = Math.round(state.ttrErr * 100); $('t2SlRes').value = Math.round(state.resUnbal * 10);
+        $('t2SlPi').value = Math.round(state.pi * 100); $('t2SlTan').value = Math.round(state.tanDelta * 100);
+        $('t2SlBdv').value = state.bdv; $('t2SlSfra').value = Math.round(state.sfraDef * 10);
+
+        $('t2BtnFence').textContent   = '🚧 시험 구역 안전펜스·광전 인터록: ' + (state.fenceOn ? 'ON' : '🚨 OFF');
+        $('t2BtnFence').className     = 'btn-pill ' + (state.fenceOn ? 'active-ok' : 'active-rose');
+        $('t2BtnGnd').textContent     = '⏚ HV/LV 비시험 권선 및 탱크 접지: ' + (state.gndUnTested ? 'ON' : '🚨 OFF');
+        $('t2BtnGnd').className       = 'btn-pill ' + (state.gndUnTested ? 'active-ok' : 'active-rose');
+        $('t2BtnDisch').textContent   = '⚡ 시험 후 접지봉 잔류전하 완전 방전: ' + (state.dischStick ? 'ON' : '🚨 OFF');
+        $('t2BtnDisch').className     = 'btn-pill ' + (state.dischStick ? 'active-ok' : 'active-rose');
+        $('t2BtnBilFail').textContent = '💥 BIL 1.2/50μs 절연파괴 결함 주입: ' + (state.bilFail ? '🚨 ON' : 'OFF');
+        $('t2BtnBilFail').className   = 'btn-pill ' + (state.bilFail ? 'active-rose' : '');
+      }
+
+      function renderActiveTab() {
+        updateAllUI();
+        if (state.activeTab === 'tab1') { renderImpedanceTradeoff(); renderTocChart(); }
+        else if (state.activeTab === 'tab2') { renderBilSfra(0); renderFatSatRadar(); }
+        else if (state.activeTab === 'tab3') { renderDrills(); renderTr6DrillArcs(0); }
+      }
+
+      function mainLoop(ts) {
+        try {
+          if (!state.lastTs) state.lastTs = ts;
+          var dt = Math.min((ts - state.lastTs) / 1000, 0.05);
+          state.lastTs = ts;
+          state.simTime += dt;
+
+          if (state.activeTab === 'tab1') renderImpedanceTradeoff();
+          else if (state.activeTab === 'tab2') renderBilSfra(dt);
+          else if (state.activeTab === 'tab3') renderTr6DrillArcs(dt);
+        } catch (err) {
+          console.error('TR6 Loop Error:', err);
+        }
+        requestAnimationFrame(mainLoop);
+      }
+
+      /* ---------------------------------------------------------------
+       * 12. 이벤트 바인딩
+       * --------------------------------------------------------------- */
+      $('btnExportCsv').addEventListener('click', exportCsv);
+      $('t3BtnCsv').addEventListener('click', exportCsv);
+      $('btnCloseToast').addEventListener('click', function () { $('toastBar').classList.remove('show'); });
+
+      $('btnResetAll').addEventListener('click', function () {
+        state.country = 'kr'; state.countryLbl = '🇰🇷 한국 KEPCO · 60Hz'; state.mva = 60; state.voltKey = '154_22.9';
+        state.pctZ = 9.5; state.mvaSc = 2500; state.vcbBreakKa = 25; state.loadPct = 70; state.pf = 0.95;
+        state.aFactor = 8500; state.bFactor = 3200; state.lifeYr = 20; state.ecoPremK = 110;
+        state.lowNoise = true; state.soundWall = false; state.auHotCorr = false; state.bessProf = true;
+        state.ttrErr = 0.12; state.resUnbal = 0.6; state.pi = 2.85; state.tanDelta = 0.24; state.bdv = 72; state.sfraDef = 1.5;
+        state.fenceOn = true; state.gndUnTested = true; state.dischStick = true; state.bilFail = false;
+        syncInputsFromState();
+        pushLog('TOC', 'INFO', '전 탭 임피던스·TOC·FAT/SAT 파라미터 초기화', 'NORMAL');
+        requestAnimationFrame(function () { renderActiveTab(); });
+      });
+
+      document.querySelectorAll('.tab-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var target = btn.dataset.tab;
+          state.activeTab = target;
+          document.querySelectorAll('.tab-btn').forEach(function (b) {
+            var on = b.dataset.tab === target;
+            b.classList.toggle('active', on);
+            b.setAttribute('aria-selected', String(on));
+          });
+          document.querySelectorAll('.tab-panel').forEach(function (p) {
+            p.classList.toggle('active', p.id === target);
+          });
+          requestAnimationFrame(function () { renderActiveTab(); });
+        });
+      });
+
+      // Tab 1 Presets & Controls
+      document.querySelectorAll('[data-t1-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var p = btn.dataset.t1Pre;
+          state.country = p;
+          document.querySelectorAll('[data-t1-pre]').forEach(function (b) { b.classList.toggle('active-blue', b === btn); });
+          if (p === 'kr') { state.countryLbl = '🇰🇷 한국 KEPCO · 60Hz'; state.mva = 60; state.voltKey = '154_22.9'; state.pctZ = 9.5; state.vcbBreakKa = 25; state.aFactor = 8500; state.bFactor = 3200; state.auHotCorr = false; }
+          else if (p === 'eu') { state.countryLbl = '🇪🇺 유럽 EcoDesign · 50Hz'; state.mva = 80; state.voltKey = '132_33'; state.pctZ = 10.5; state.vcbBreakKa = 25; state.aFactor = 10500; state.bFactor = 4000; state.auHotCorr = false; }
+          else if (p === 'au') { state.countryLbl = '🇦🇺 호주 NEM · AS/NZS 60076 (45°C)'; state.mva = 80; state.voltKey = '132_33'; state.pctZ = 9.5; state.vcbBreakKa = 25; state.aFactor = 9500; state.bFactor = 3600; state.auHotCorr = true; }
+          else if (p === 'us') { state.countryLbl = '🇺🇸 미국 IEEE/DOE · 60Hz'; state.mva = 90; state.voltKey = '138_34.5'; state.pctZ = 10.0; state.vcbBreakKa = 31.5; state.aFactor = 9000; state.bFactor = 3400; state.auHotCorr = false; }
+          else { state.countryLbl = '🇯🇵 일본 JEC/TopRunner · 50Hz'; state.mva = 50; state.voltKey = '66_22'; state.pctZ = 9.0; state.vcbBreakKa = 25; state.aFactor = 11000; state.bFactor = 3800; state.auHotCorr = false; }
+          syncInputsFromState(); renderActiveTab();
+          pushLog('TOC', 'PASS', '국가 프리셋 적용: ' + state.countryLbl, '%Z ' + state.pctZ + '%');
+        });
+      });
+
+      $('t1SlMva').addEventListener('input', function () { state.mva = Number(this.value); renderActiveTab(); });
+      $('t1SelVolt').addEventListener('change', function () { state.voltKey = this.value; renderActiveTab(); });
+      $('t1SlZ').addEventListener('input', function () { state.pctZ = Number(this.value) / 10; renderActiveTab(); });
+      $('t1SlMvasc').addEventListener('input', function () { state.mvaSc = Number(this.value); renderActiveTab(); });
+      $('t1SelVcb').addEventListener('change', function () { state.vcbBreakKa = parseFloat(this.value); renderActiveTab(); });
+      $('t1SlLoad').addEventListener('input', function () { state.loadPct = Number(this.value); renderActiveTab(); });
+      $('t1SlPf').addEventListener('input', function () { state.pf = Number(this.value) / 100; renderActiveTab(); });
+      $('t1SlAf').addEventListener('input', function () { state.aFactor = Number(this.value); renderActiveTab(); });
+      $('t1SlBf').addEventListener('input', function () { state.bFactor = Number(this.value); renderActiveTab(); });
+      $('t1SlYr').addEventListener('input', function () { state.lifeYr = Number(this.value); renderActiveTab(); });
+      $('t1SlPrem').addEventListener('input', function () { state.ecoPremK = Number(this.value); renderActiveTab(); });
+
+      $('t1BtnLowNoise').addEventListener('click', function () { state.lowNoise = !state.lowNoise; syncInputsFromState(); renderActiveTab(); });
+      $('t1BtnWall').addEventListener('click', function () { state.soundWall = !state.soundWall; syncInputsFromState(); renderActiveTab(); });
+      $('t1BtnAuHot').addEventListener('click', function () { state.auHotCorr = !state.auHotCorr; syncInputsFromState(); renderActiveTab(); });
+      $('t1BtnBess').addEventListener('click', function () { state.bessProf = !state.bessProf; syncInputsFromState(); renderActiveTab(); });
+
+      // Tab 2 Presets & Controls
+      document.querySelectorAll('[data-t2-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var p = btn.dataset.t2Pre;
+          document.querySelectorAll('[data-t2-pre]').forEach(function (b) { b.classList.toggle('active-blue', b === btn); });
+          if (p === 'pass') { state.ttrErr = 0.12; state.resUnbal = 0.6; state.pi = 2.85; state.tanDelta = 0.24; state.bdv = 72; state.sfraDef = 1.5; state.bilFail = false; state.fenceOn = true; state.gndUnTested = true; state.dischStick = true; }
+          else if (p === 'au_sat') { state.country = 'au'; state.countryLbl = '🇦🇺 호주 NEM · AS/NZS 60076 (45°C)'; state.ttrErr = 0.15; state.resUnbal = 0.8; state.pi = 2.65; state.tanDelta = 0.28; state.bdv = 68; state.sfraDef = 2.0; state.bilFail = false; state.fenceOn = true; state.gndUnTested = true; state.dischStick = true; }
+          else if (p === 'ttr_fail') { state.ttrErr = 0.85; state.resUnbal = 3.2; state.pi = 2.6; state.tanDelta = 0.25; state.bdv = 70; state.sfraDef = 2.0; state.bilFail = false; }
+          else if (p === 'moist') { state.ttrErr = 0.15; state.resUnbal = 0.7; state.pi = 1.35; state.tanDelta = 1.10; state.bdv = 42; state.sfraDef = 2.0; state.bilFail = false; }
+          else { state.ttrErr = 0.20; state.resUnbal = 1.2; state.pi = 2.4; state.tanDelta = 0.35; state.bdv = 65; state.sfraDef = 16.0; state.bilFail = true; }
+          state.bilAnim = 0; state.sfraSweep = 0;
+          syncInputsFromState(); renderActiveTab();
+          pushLog('FAT_SAT', calcTab2().verd === 'PASS' ? 'PASS' : 'CRIT', 'FAT/SAT 프리셋: ' + btn.textContent.trim(), calcTab2().verd);
+        });
+      });
+
+      $('t2SlTtr').addEventListener('input', function () { state.ttrErr = Number(this.value) / 100; renderActiveTab(); });
+      $('t2SlRes').addEventListener('input', function () { state.resUnbal = Number(this.value) / 10; renderActiveTab(); });
+      $('t2SlPi').addEventListener('input', function () { state.pi = Number(this.value) / 100; renderActiveTab(); });
+      $('t2SlTan').addEventListener('input', function () { state.tanDelta = Number(this.value) / 100; renderActiveTab(); });
+      $('t2SlBdv').addEventListener('input', function () { state.bdv = Number(this.value); renderActiveTab(); });
+      $('t2SlSfra').addEventListener('input', function () { state.sfraDef = Number(this.value) / 10; renderActiveTab(); });
+
+      $('t2BtnFence').addEventListener('click', function () { state.fenceOn = !state.fenceOn; syncInputsFromState(); renderActiveTab(); });
+      $('t2BtnGnd').addEventListener('click', function () { state.gndUnTested = !state.gndUnTested; syncInputsFromState(); renderActiveTab(); });
+      $('t2BtnDisch').addEventListener('click', function () { state.dischStick = !state.dischStick; syncInputsFromState(); renderActiveTab(); });
+      $('t2BtnBilFail').addEventListener('click', function () { state.bilFail = !state.bilFail; state.bilAnim = 0; syncInputsFromState(); renderActiveTab(); });
+
+      $('t2ActBil').addEventListener('click', function () {
+        state.bilAnim = 0;
+        var ok = !state.bilFail && state.fenceOn && state.gndUnTested;
+        pushLog('FAT_SAT', ok ? 'PASS' : 'CRIT', 'BIL 1.2/50μs 뇌충격 시험 실행', ok ? '정상 파형' : '절연파괴/안전미흡!');
+      });
+      $('t2ActSfra').addEventListener('click', function () {
+        state.sfraSweep = 0;
+        pushLog('FAT_SAT', state.sfraDef <= 5 ? 'PASS' : 'CRIT', 'SFRA 주파수 스윕(20Hz~2MHz) 실행', '변형 ' + state.sfraDef.toFixed(1) + '%');
+      });
+      $('t2ActCert').addEventListener('click', function () {
+        var m2 = calcTab2();
+        pushLog('FAT_SAT', m2.verd === 'PASS' ? 'PASS' : 'CRIT', 'FAT/SAT 종합 성적서 판정 실행', m2.verd + ' (' + m2.passCnt + '/6)');
+        showToast('📋 FAT/SAT 종합 성적서 판정 완료: ' + m2.verd + ' (' + m2.passCnt + '/6 합격)');
+      });
+
+      // Tab 3 Drill Actions
+      $('t3BtnLoad').addEventListener('click', function () {
+        var cur = DRILLS[state.drillIdx];
+        cur.applyLoad();
+        syncInputsFromState(); updateAllUI();
+        $('t3DashTag').textContent = '🚨 결함 시나리오 투입됨!';
+        $('t3DashTag').className = 'badge badge-err mono';
+        pushLog('DRILL', 'CRIT', cur.tag + ' 시나리오 로드', 'Tab 1/2 연동');
+        renderDrills();
+      });
+
+      $('t3BtnCapa').addEventListener('click', function () {
+        var cur = DRILLS[state.drillIdx];
+        cur.applyCapa();
+        syncInputsFromState(); updateAllUI();
+        $('t3DashTag').textContent = '✅ 드릴 통과 (PASS)';
+        $('t3DashTag').className = 'badge badge-ok mono';
+        pushLog('DRILL', 'PASS', cur.tag + ' CAPA 통과', 'Verified');
+        renderDrills();
+      });
+
+      $('t3BtnRecover').addEventListener('click', function () {
+        state.pctZ = 9.5; state.vcbBreakKa = 25; state.ecoPremK = 110; state.aFactor = 8500; state.bFactor = 3200;
+        state.ttrErr = 0.12; state.resUnbal = 0.6; state.pi = 2.85; state.tanDelta = 0.24; state.bdv = 72; state.sfraDef = 1.5;
+        state.fenceOn = true; state.gndUnTested = true; state.dischStick = true; state.bilFail = false;
+        syncInputsFromState(); updateAllUI();
+        $('t3DashTag').textContent = '정상 상태 (97%)';
+        $('t3DashTag').className = 'badge badge-ok mono';
+        pushLog('DRILL', 'INFO', '정상 정격·FAT/SAT 상태 복구', 'NORMAL');
+        renderDrills();
+      });
+
+      // Tab 3 Log Search & Filter
+      $('t3LogSearch').addEventListener('input', function () { state.logQuery = this.value; renderLogTable(); });
+      $('t3LogCat').addEventListener('change', function () { state.logCatFilter = this.value; renderLogTable(); });
+      $('t3BtnClearLog').addEventListener('click', function () {
+        state.logs = []; renderLogTable();
+        pushLog('SAFETY', 'INFO', '1ms 감사 로그 초기화 완료', '-');
+      });
+
+      // Tab 4 Reset
+      $('t4BtnChkReset').addEventListener('click', function () {
+        state.chk = [false, false, false, false, false, false, false, false];
+        saveChecklist(state.chk);
+        renderChecklist();
+      });
+      $('t4BtnQuizReset').addEventListener('click', function () {
+        shuffleQuizOptions(QUIZ_DATA);
+        state.quiz = [null, null, null, null, null];
+        renderQuiz();
+      });
+
+      if (typeof ResizeObserver !== 'undefined') {
+        var ro = new ResizeObserver(function () {
+          requestAnimationFrame(function () { renderActiveTab(); });
+        });
+        document.querySelectorAll('.canvas-wrap').forEach(function (w) { ro.observe(w); });
+      }
+      window.addEventListener('resize', function () {
+        requestAnimationFrame(function () { renderActiveTab(); });
+      });
+
+      // 초기 실행
+      pushLog('TOC', 'PASS', '[2-TR-03 FINALE] 변압기 정격 선정(%Z · TOC) & 공장/현장 시험(FAT/SAT) 체험실 가동', 'IEC 60076 / AS/NZS 60076');
+      renderChecklist();
+      renderQuiz();
+      syncInputsFromState();
+      requestAnimationFrame(function () { renderActiveTab(); });
+      requestAnimationFrame(mainLoop);
+    });
+  </script>
+</body>
+</html>
