@@ -2,6 +2,27 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
+<!-- <labs-guide:head> -->
+<style id="labs-guide-style">.lg-bar{display:flex;align-items:center;gap:8px;margin:0;padding:6px 14px;box-sizing:border-box;width:100%;overflow:hidden;white-space:nowrap;font:600 12.5px/1.45 Pretendard,"Malgun Gothic",system-ui,sans-serif;background:#0f172a;color:#cbd5e1;border-bottom:1px solid #1e293b}.lg-bar a{color:#7dd3fc;text-decoration:none;font-weight:800}.lg-bar a:focus-visible,.lg-next a:focus-visible{outline:2px solid #fbbf24;outline-offset:2px}.lg-num{font-family:ui-monospace,Consolas,monospace;color:#e2e8f0;font-weight:800}.lg-dot{color:#475569}.lg-next{margin:24px auto 18px;padding:14px 16px;box-sizing:border-box;max-width:1100px;width:calc(100% - 24px);border-radius:12px;font:500 13.5px/1.6 Pretendard,"Malgun Gothic",system-ui,sans-serif;background:#0f172a;color:#cbd5e1;border:1px solid #334155;text-align:left}.lg-next p{margin:4px 0;padding:0}.lg-next b{color:#e2e8f0}.lg-next a{color:#7dd3fc;text-decoration:none;font-weight:700}.lg-next a:hover{text-decoration:underline}@media (max-width:640px){.lg-bar{position:fixed;left:0;right:0;bottom:0;z-index:2147483000;border-bottom:0;border-top:1px solid #334155;padding:7px 12px calc(7px + env(safe-area-inset-bottom))}.lg-next{margin-bottom:56px}}</style>
+<script id="labs-guide-pause">(function () {
+  var w = window, raf = w.requestAnimationFrame, caf = w.cancelAnimationFrame;
+  if (!raf || raf.labsGuide) return;
+  var held = {}, n = 0;
+  var guarded = function (cb) {
+    if (!document.hidden) return raf.call(w, cb);
+    n += 1; held[-n] = cb; return -n;
+  };
+  guarded.labsGuide = true;
+  w.requestAnimationFrame = guarded;
+  w.cancelAnimationFrame = function (id) { if (id < 0) delete held[id]; else caf.call(w, id); };
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) return;
+    var list = Object.keys(held).map(function (k) { return held[k]; });
+    held = {};
+    list.forEach(function (cb) { raf.call(w, cb); });
+  });
+})();</script>
+<!-- </labs-guide:head> -->
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>📈 [2-고급-06] BESS 일간 충·방전 스케줄링 · 시장 입찰 &amp; 배터리 열화(Aging) 최적화 체험실</title>
   <style>
@@ -479,6 +500,9 @@
   </style>
 </head>
 <body>
+<!-- <labs-guide:top> -->
+<div class="lg-bar" role="navigation" aria-label="체험실 안내"><a href="curriculum-roadmap-hub.html">← 전체 코스 허브</a><span class="lg-dot">·</span><span class="lg-num">2-고급-06</span><span class="lg-dot">·</span><span>예상 20분</span></div>
+<!-- </labs-guide:top> -->
 <!-- 기준일자: 2026-12-01 · 기준 커밋: 0b2ab1e7 -->
 <aside class="education-note">교육용 단순화: 이 화면의 가격·수익·열화 수치는 실제 시장 정산이나 제조사 보증 곡선이 아니라 개념을 보여 주는 실습값입니다. SMP 곡선 4종은 가상 곡선입니다. 한국 육지 SMP 는 음수가 되지 않고, 음(-)의 가격은 호주 NEM(하한 −A$1,000/MWh)이나 재생에너지 음수 입찰을 받는 제주 시범사업 같은 시장에서 나타납니다. 스케줄은 "임계값 이하에서 충전·이상에서 방전"을 먼저 만나는 시간부터 채우는 규칙이고, 자동 최적화 버튼은 임계값과 SOC 밴드 3종을 격자로 훑는 탐색입니다(실제 EMS 는 가격 예측과 LP·MILP 최적화를 씁니다). 충전·방전 효율은 각각 √RTE 로 나눠 적용하고, 보조전력·대기 손실·1시간보다 짧은 정산 구간은 뺐습니다. 일간 순수익은 시작 SOC 와 종료 SOC 가 같아진 정상상태의 하루로 계산합니다. 열화 비용은 탭 1·탭 2 가 같은 식을 씁니다: SOH 1%p 손실 비용 = 교체비(200 MWh × 교체 단가) ÷ 20%p. Cycle 0.85 %/년(1회/일·DOD 80%·0.5C·25°C)·Calendar 0.72 %/년, 지수 1.35·0.45·0.55, 대기 SOC 계수, SOH 가 직선으로 줄어든다는 가정, EOL 80% 는 실습 계수입니다(실제 달력 열화는 시간의 제곱근에 가깝게 느려지고, EOL·보증 조건은 계약마다 다릅니다). 탭 1 의 열화비는 셀 25°C 와 "사이클 깊이 = SOC 밴드 폭"을 가정하고, 그림 속 셀 온도는 연출값입니다. "10°C 오르면 약 2배"는 Arrhenius 식을 상온 부근에서 어림한 경험칙이고 실제 배율은 활성화 에너지(셀 화학)에 따라 다릅니다. 한계 열화 단가에는 운전량에 비례하는 Cycle 열화만 넣습니다. Calendar 열화는 돌리지 않아도 드는 고정비라 일간 순수익에서만 뺍니다. "18시 FFR 긴급 급전" 버튼은 가격 급등 때 남은 에너지를 한 시간에 방전하는 연출입니다. 실제 FFR·FCAS 는 초 단위 주파수 응답이고 에너지 가격이 아니라 가용 용량(MW)으로 정산됩니다. 탭 3 의 연간 수익(차익거래 52억·FFR 62억·용량 36억)과 열화비(16.5억·6.5억·2.0억)는 배분 비율에 곱하는 가정값이고 탭 1 의 일간 결과와 이어지지 않습니다. 같은 MW 를 두 시장에 동시에 팔 수는 없습니다. 드릴의 45°C·50% 감발, SOC 오차 8% 는 예시이고 실제 값은 제조사 BMS 설정을 따릅니다. SOE 시각은 브라우저 시계입니다. 시장 기준표는 요약입니다. 한국 중앙계약시장은 가격 차익이 아니라 장기 계약과 급전지시에 따라 운전하고, 시장 규칙·가격 상한은 해마다 바뀌므로 입찰 전에는 각 시장 운영자의 최신 규칙을 확인해야 합니다.</aside>
   <div class="container">
@@ -2054,5 +2078,8 @@
       requestAnimationFrame(mainLoop);
     });
   </script>
+<!-- <labs-guide:next> -->
+<div class="lg-next" role="navigation" aria-label="다음 학습 안내"><p><b>선수 과목</b> · <a href="bess-cycle-crate-soc-soh-thermal.html">2-중급-03 BESS 사이클</a> · <a href="duck-curve-bess-solution.html">1-초급-18 덕 커브</a></p><p><b>다음 추천</b> · <a href="bess-augmentation-overbuild-dc-ac-ltsa-asset-management.html">4-고급-11 용량 보강·LTSA</a> · <a href="aidc-bess-power-quality-vpp-integrated-control.html">4-고급-13 AIDC·VPP</a></p><p><a href="curriculum-roadmap-hub.html">← 전체 코스 허브에서 내 진도·직무 경로 보기</a></p></div>
+<!-- </labs-guide:next> -->
 </body>
 </html>

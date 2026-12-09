@@ -2,6 +2,27 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
+<!-- <labs-guide:head> -->
+<style id="labs-guide-style">.lg-bar{display:flex;align-items:center;gap:8px;margin:0;padding:6px 14px;box-sizing:border-box;width:100%;overflow:hidden;white-space:nowrap;font:600 12.5px/1.45 Pretendard,"Malgun Gothic",system-ui,sans-serif;background:#0f172a;color:#cbd5e1;border-bottom:1px solid #1e293b}.lg-bar a{color:#7dd3fc;text-decoration:none;font-weight:800}.lg-bar a:focus-visible,.lg-next a:focus-visible{outline:2px solid #fbbf24;outline-offset:2px}.lg-num{font-family:ui-monospace,Consolas,monospace;color:#e2e8f0;font-weight:800}.lg-dot{color:#475569}.lg-next{margin:24px auto 18px;padding:14px 16px;box-sizing:border-box;max-width:1100px;width:calc(100% - 24px);border-radius:12px;font:500 13.5px/1.6 Pretendard,"Malgun Gothic",system-ui,sans-serif;background:#0f172a;color:#cbd5e1;border:1px solid #334155;text-align:left}.lg-next p{margin:4px 0;padding:0}.lg-next b{color:#e2e8f0}.lg-next a{color:#7dd3fc;text-decoration:none;font-weight:700}.lg-next a:hover{text-decoration:underline}@media (max-width:640px){.lg-bar{position:fixed;left:0;right:0;bottom:0;z-index:2147483000;border-bottom:0;border-top:1px solid #334155;padding:7px 12px calc(7px + env(safe-area-inset-bottom))}.lg-next{margin-bottom:56px}}</style>
+<script id="labs-guide-pause">(function () {
+  var w = window, raf = w.requestAnimationFrame, caf = w.cancelAnimationFrame;
+  if (!raf || raf.labsGuide) return;
+  var held = {}, n = 0;
+  var guarded = function (cb) {
+    if (!document.hidden) return raf.call(w, cb);
+    n += 1; held[-n] = cb; return -n;
+  };
+  guarded.labsGuide = true;
+  w.requestAnimationFrame = guarded;
+  w.cancelAnimationFrame = function (id) { if (id < 0) delete held[id]; else caf.call(w, id); };
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) return;
+    var list = Object.keys(held).map(function (k) { return held[k]; });
+    held = {};
+    list.forEach(function (cb) { raf.call(w, cb); });
+  });
+})();</script>
+<!-- </labs-guide:head> -->
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>🔍 [3-EPC-01] 통합관제(ROC) 경보 홍수(Alarm Flood) 대응 &amp; 근본원인분석(RCA) 체험실</title>
   <style>
@@ -482,6 +503,9 @@
   </style>
 </head>
 <body>
+<!-- <labs-guide:top> -->
+<div class="lg-bar" role="navigation" aria-label="체험실 안내"><a href="curriculum-roadmap-hub.html">← 전체 코스 허브</a><span class="lg-dot">·</span><span class="lg-num">3-EPC-01</span><span class="lg-dot">·</span><span>예상 25분</span></div>
+<!-- </labs-guide:top> -->
 <!-- 기준일자: 2026-12-03 · 기준 커밋: 5b8c8f46 -->
 <aside class="education-note">교육용 단순화: 경보 관리 수치는 ANSI/ISA-18.2(국제판 IEC 62682)의 운전원 1명(콘솔 1석) 기준 성능 지표를 따릅니다 — 평균 경보율은 10분당 약 1건이 수용 가능, 약 2건이 최대 관리 가능이고, 10분 동안 10건을 넘으면 경보 홍수가 시작되어 10분당 5건 미만으로 내려오면 끝난 것으로 봅니다. 홍수 시간 비중 1 % 미만, 우선순위 분포 약 5 %·15 %·80 %(표준은 3단계 높음·중간·낮음, 이 화면은 CRIT·HIGH·MED/LOW 로 바꿔 표시), 채터링 0건, 고착 경보 하루 5건 미만도 표준 목표값입니다. 탭 4 표의 "최대 관리 가능"·"위험" 열 가운데 10~20건, 1~5 %, 10 %·20 %·70 %, 20 % 는 이 체험실이 정한 예시 구간입니다. 원본은 평균 경보율 최대 관리 가능 구간을 2~5건으로 적어 표준(약 2건)보다 넓었고, 초록 판정을 "목표 달성(≤1)"으로 적었으나 실제 판정선은 2건이어서 고쳤습니다. 관제사 인지 부하율(%)과 권장 45 % 는 표준 지표가 아니라 경보 수로 만든 학습용 척도입니다. 우선순위 필터링은 화면 표시 도구일 뿐 경보 합리화(불필요한 경보 삭제·우선순위 재설정)를 대신하지 못하고, 표준의 Shelving 은 운전원이 승인 절차를 거쳐 잠시 숨기는 것으로 정비용 서비스 제외(Out-of-Service)와 구분됩니다. NTP ±45 ms 는 설정이 나쁜 경우를 보여 주는 예시이고, 잘 구성한 구내 LAN NTP 는 보통 1 ms 안팎까지 맞습니다 — 다만 1 ms 분해능 SOE 로 수 ms 간격 트립 순서를 가리려면 PTP(IEEE 1588)·IRIG-B 처럼 그보다 정밀한 동기가 필요합니다. 원본의 세 시나리오 사실도 고쳤습니다: 냉각 펌프 정지 뒤 수백 ms 만에 셀 온도가 46 °C·ΔT 6.8 °C 로 오를 수 없어 유량 상실 인터록 동작으로, DC 1500 V 절연저항 42 kΩ 저하의 누설전류(약 36 mA)로는 퓨즈가 끊어지지 않아 IMD 트립 연동 컨택터 개방으로, 저전압(27) 계전기가 전압강하 26 ms 만에 트립하면 LVRT(저전압 유지) 요건 위반이라 픽업 후 시한 대기로 바꿨습니다. 전압강하 시나리오의 "DC 링크 과전압 트립"은 배터리와 인버터 사이에 DC-DC 단이 있는 구성을 가정한 단순화이고, 배터리가 DC 링크에 바로 붙은 PCS 에서는 과전류·위상 추종(PLL) 이탈·보호 설정 부적합이 더 흔한 원인입니다. IMD 50 kΩ 판정선·복구 기준 10 MΩ·셀 46 °C 등 수치와 4대 시나리오의 경보 건수·SOE 시각은 예시입니다. 5 Whys·특성요인도(Fishbone, 4M)·결함수 분석(FTA)·방벽 분석은 공개 RCA 기법의 일반 설명이며, 실제 경보 관리는 표준 원문(ISA-18.2·IEC 62682·EEMUA 191)과 현장 경보 철학(Alarm Philosophy) 문서를 따릅니다. SOE 시각은 브라우저 시계 기준입니다.</aside>
   <div class="container">
@@ -1910,5 +1934,8 @@
       requestAnimationFrame(mainLoop);
     });
   </script>
+<!-- <labs-guide:next> -->
+<div class="lg-next" role="navigation" aria-label="다음 학습 안내"><p><b>선수 과목</b> · <a href="si-bess-equipment-interface-power-control-comm-flow.html">3-SI-01 SI 인터페이스</a></p><p><b>다음 추천</b> · <a href="hv-partial-discharge-prpd-online-diagnosis-cbm.html">3-설비-07 부분방전·CBM</a> · <a href="si-time-sync-gps-ptp-irig-b-holdover-prp-hsr.html">4-SI-01 시각동기·PRP/HSR</a></p><p><a href="curriculum-roadmap-hub.html">← 전체 코스 허브에서 내 진도·직무 경로 보기</a></p></div>
+<!-- </labs-guide:next> -->
 </body>
 </html>
