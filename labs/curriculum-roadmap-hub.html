@@ -3501,8 +3501,9 @@
        *  opts.collapsed  { 트랙키: true } 접힌 트랙 → 대표 노드 하나
        *  opts.hidden     { 트랙키: true } 필터로 뺀 트랙
        *  opts.labels     { 트랙키: 이름 } 가지 단추 글자(폭 계산용)
-       *  opts.view       { w, h } PC 무대 크기 — 접힌 가지를 한 줄에 몇 개 놓을지(cols) 화면 비율에 맞춰 고른다(없으면 1)
-       *  opts.colsOnly   true 면 배치 없이 { cols } 만 돌려준다(창 크기 변화로 다시 배치할지 가늠)
+       *  opts.view       { w, h } PC 무대 크기 — 접힌 가지를 한 줄에 몇 개 놓을지(cols), 펼친 가지 묶음을 어느 폭에서 줄바꿈할지(fit)
+       *                  화면 비율에 맞춰 고른다(없으면 접힌 가지 한 줄 1개 · 펼친 가지 한 줄에 하나 — 예전 배치)
+       *  opts.colsOnly   true 면 배치 없이 { cols, fit } 만 돌려준다(창 크기 변화로 다시 배치할지 가늠)
        * 예전 호출(다섯째 인자가 true/false)도 그대로 받는다.
        */
       function treeLayout(nodes, order, trackOf, stageNames, opts) {
@@ -3514,7 +3515,7 @@
         const abbrs = o.abbrs || {};   // 접힌 가지 단추는 표시 번호의 분야 짧은 표기(예: SI·설비)로 — 격자 칸을 좁힌다
         const view = o.view && o.view.w > 0 && o.view.h > 0 ? o.view : null;
         if (o.colsOnly && vertical) return { cols: 1 };
-        let gridCols = 1;
+        let gridCols = 1, gridFit = '';
         const depth = treeDepths(nodes);
         const R = 22;
         const pos = {}, alias = {}, bands = [], lanes = [], stubs = [], groups = [];
@@ -3597,6 +3598,10 @@
           H = (plans.length ? y - gap : y) + 6;
         } else {
           const pitch = 68, rowH = 76, headH = 44, padX = 12, gap = 16, laneGap = 10, laneHead = 24, maxRows = 7, stubH = 66;
+          // 화면 크기(opts.view)를 알면 펼친 가지도 분야 묶음 단위로 여러 줄에 나눠 담는다(항목 238, 2026-12-09 owner: 2단계 99종이 한 줄로 세로만 길었다).
+          // 묶음 안은 그 가지가 쓰는 깊이만 좁혀 왼쪽→오른쪽(같은 분야 안 선수 순서 그대로), 묶음끼리는 같은 단계 안 선수 흐름 순으로 읽는 순서(왼쪽→오른쪽, 위→아래)에 놓는다.
+          // 화면이 없으면(시험·예전 호출) 예전처럼 펼친 가지 하나가 단계 폭 전체 한 줄.
+          const wrap = !!view;
           plans.forEach(function (p) {
             p.lanes.forEach(function (lane) {
               if (lane.shut) { lane.need = laneHead + stubH; return; }
@@ -3610,6 +3615,11 @@
                 rows = Math.max(rows, Math.ceil(c / sub) + (sub > 1 ? 0.5 : 0));
               });
               lane.need = laneHead + rows * rowH;
+              // 줄바꿈 배치용 — 이 가지가 쓰는 깊이만 차례로(빈 깊이 칸 없이) 놓은 폭
+              lane.own = Object.keys(lane.cols).map(Number).sort(function (a, b) { return a - b; });
+              lane.ownSub = lane.own.map(function (d) { return Math.ceil(lane.cols[d].length / maxRows); });
+              lane.ownCols = lane.ownSub.reduce(function (a, n) { return a + n; }, 0);
+              lane.ownW = Math.max(lane.ownCols * pitch + 16, btnWidth(lane.trk, lane.ids.length, false) + 16);
             });
             // 한 깊이에 노드가 많으면(7개 초과) 옆 칸으로 나눠 세로로 끝없이 길어지지 않게 한다
             p.sub = p.depths.map(function (d) {
@@ -3619,53 +3629,164 @@
             });
             p.cols = Math.max(1, p.sub.reduce(function (a, n) { return a + n; }, 0));
             const btnMax = p.lanes.reduce(function (a, lane) { return Math.max(a, btnWidth(lane.trk, lane.ids.length, lane.shut)); }, 0);
-            p.baseW = Math.max(padX * 2 + p.cols * pitch, btnMax + 24, 132);
+            p.baseW = wrap ? Math.max(padX * 2 + pitch, btnMax + 24, 132) : Math.max(padX * 2 + p.cols * pitch, btnMax + 24, 132);
             // 접힌 가지 한 칸 폭: 그 단계 접힌 가지 단추 중 가장 긴 것 + 여백
             p.cellW = p.lanes.reduce(function (a, lane) { return lane.shut ? Math.max(a, btnWidth(lane.trk, lane.ids.length, true) + 12) : a; }, 76);
+            if (!wrap) return;
+            // 이어진 펼친 가지 묶음(접힌 가지 사이)마다 같은 단계 안 선수 흐름 순으로 늘어놓는다 — 선이 오른쪽·아래로 흐르게.
+            // 선수 쪽 가지가 먼저, 순환·무관이면 원래(표시) 순서. 줄바꿈 폭 후보는 펼친 가지 폭 합까지 칸 하나(68)씩.
+            const index = {};
+            p.lanes.forEach(function (lane, i) { index[lane.trk] = i; });
+            const runs = [];
+            let run = [];
+            p.lanes.forEach(function (lane) { if (lane.shut) { if (run.length) runs.push(run); run = []; } else run.push(lane); });
+            if (run.length) runs.push(run);
+            p.runs = runs.map(function (list) {
+              const mine = {};
+              list.forEach(function (lane) { mine[lane.trk] = true; });
+              const into = {};
+              list.forEach(function (lane) {
+                const from = {};
+                lane.ids.forEach(function (id) {
+                  treePrereqs(nodes, id).forEach(function (q) {
+                    const t = trackOf[q];
+                    if (nodes[q] && nodes[q].st === p.s && t !== lane.trk && mine[t] && !hidden[t]) from[t] = true;
+                  });
+                });
+                into[lane.trk] = from;
+              });
+              const left = list.slice();
+              const out = [];
+              while (left.length) {
+                let pick = 0, bestN = Infinity;
+                left.forEach(function (lane, i) {
+                  const n = Object.keys(into[lane.trk]).filter(function (t) { return left.some(function (l) { return l.trk === t; }); }).length;
+                  if (n < bestN || (n === bestN && index[lane.trk] < index[left[pick].trk])) { bestN = n; pick = i; }
+                });
+                out.push(left.splice(pick, 1)[0]);
+              }
+              return out;
+            });
+            const widest = p.runs.reduce(function (a, list) { return list.reduce(function (b, lane) { return Math.max(b, lane.ownW); }, a); }, 0);
+            const total = p.runs.reduce(function (a, list) { return Math.max(a, list.reduce(function (b, lane) { return b + lane.ownW + laneGap; }, -laneGap)); }, 0);
+            p.limits = [];
+            for (let w = widest; w < total; w += pitch) p.limits.push(w);
+            p.limits.push(Math.max(widest, total));
           });
-          // 접힌 가지를 한 줄에 c 개까지 나란히 놓은 모양(2026-12-09 owner: 모두 접은 첫 화면이 위아래로만 길고 좌우가 비었다).
-          // 이어진 접힌 가지끼리만 묶어 줄을 만들고, 펼친 가지는 늘 단계 폭 전체 한 줄 — 펼치면 그 자리에서 늘어나고 접으면 원래 격자로 돌아온다.
-          const shape = function (c) {
+          // 펼친 가지 묶음을 폭 limit 안에서 읽는 순서로 줄마다 채운다(넘치면 다음 줄)
+          const shelve = function (list, limit) {
+            const shelves = [];
+            let cur = null;
+            list.forEach(function (lane) {
+              if (!cur || cur.w + laneGap + lane.ownW > limit + 0.5) { cur = { lanes: [], w: -laneGap, h: 0 }; shelves.push(cur); }
+              cur.lanes.push(lane);
+              cur.w += laneGap + lane.ownW;
+              cur.h = Math.max(cur.h, lane.need);
+            });
+            return shelves;
+          };
+          // 한 단계 모양: 접힌 가지는 한 줄 c 개 격자, 펼친 가지는 (wrap) 폭 limit 줄바꿈 · (예전) 한 줄에 하나
+          const stageShape = function (p, c, limit) {
+            const rows = [];
+            let shut = [], ri = 0;
+            const flush = function () { for (let i = 0; i < shut.length; i += c) rows.push({ shut: shut.slice(i, i + c) }); shut = []; };
+            let k = 0;
+            while (k < p.lanes.length) {
+              const lane = p.lanes[k];
+              if (lane.shut) { shut.push(lane); k += 1; continue; }
+              flush();
+              if (!wrap) { rows.push({ open: lane }); k += 1; continue; }
+              const list = p.runs[ri++];
+              shelve(list, limit).forEach(function (s) { rows.push({ shelf: s }); });
+              k += list.length;
+            }
+            flush();
+            const used = rows.reduce(function (a, r) { return r.shut ? Math.max(a, r.shut.length) : a; }, 1);
+            const shelfW = rows.reduce(function (a, r) { return r.shelf ? Math.max(a, r.shelf.w) : a; }, 0);
+            const w = Math.max(p.baseW, padX * 2 + used * p.cellW, shelfW + 8);
+            const height = rows.reduce(function (a, r) { return a + (r.shut ? laneHead + stubH : r.shelf ? r.shelf.h : r.open.need); }, 0) + (rows.length - 1) * laneGap;
+            return { rows: rows, used: used, w: w, height: height };
+          };
+          // 전체 모양: c = 접힌 가지 한 줄 개수, cap = (wrap) 단계 높이 목표 — 단계마다 그 높이 안에 드는 가장 좁은 줄바꿈 폭을 고른다
+          const shape = function (c, cap) {
             let w = 0, bodyH = 0;
             plans.forEach(function (p) {
-              const rows = [];
-              let run = [];
-              const flush = function () { for (let i = 0; i < run.length; i += c) rows.push({ shut: run.slice(i, i + c) }); run = []; };
-              p.lanes.forEach(function (lane) { if (lane.shut) run.push(lane); else { flush(); rows.push({ open: lane }); } });
-              flush();
-              p.used = rows.reduce(function (a, r) { return r.shut ? Math.max(a, r.shut.length) : a; }, 1);
-              p.rows = rows;
-              p.w = Math.max(p.baseW, padX * 2 + p.used * p.cellW);
-              p.height = rows.reduce(function (a, r) { return a + (r.shut ? laneHead + stubH : r.open.need); }, 0) + (rows.length - 1) * laneGap;
+              let pick = null;
+              (wrap && p.limits ? p.limits : [0]).forEach(function (limit) {
+                const s = stageShape(p, c, limit);
+                if (!pick || (pick.height > cap && s.height < pick.height)) { pick = s; pick.limit = limit; }
+              });
+              p.rows = pick.rows;
+              p.used = pick.used;
+              p.w = pick.w;
+              p.height = pick.height;
+              p.limit = pick.limit;
               w += p.w + gap;
               bodyH = Math.max(bodyH, p.height);
             });
             return { w: (plans.length ? w - gap : w) + 12, h: 4 + headH + 10 + bodyH + 6 + 4, bodyH: bodyH };
           };
-          // 한 줄 개수 c: 화면(opts.view) 이 있으면 '전체 보기' 배율이 가장 커지는 값을 고른다. 배율이 상한(view.kMax)에 닿아 같으면
+          // 높이 목표 후보: 펼친 가지가 있으면 가장 낮게 만들 수 있는 높이부터 쌓은 높이까지 고르게(28개), 없으면 하나
+          const caps = function (c) {
+            if (!wrap || !plans.some(function (p) { return p.runs && p.runs.length; })) return [Infinity];
+            let lo = 0, hi = 0;
+            plans.forEach(function (p) {
+              lo = Math.max(lo, stageShape(p, c, p.limits ? p.limits[p.limits.length - 1] : 0).height);
+              hi = Math.max(hi, stageShape(p, c, p.limits ? p.limits[0] : 0).height);
+            });
+            const list = [];
+            for (let i = 0; i <= 28; i++) list.push(lo + (hi - lo) * i / 28);
+            return list;
+          };
+          // 한 줄 개수 c·높이 목표: 화면(opts.view) 이 있으면 '전체 보기' 배율이 가장 커지는 값을 고른다. 배율이 상한(view.kMax)에 닿아 같으면
           // 무대 가로를 가장 많이 채우는 값(무대 높이는 그림에 맞춰 줄어드므로 세로 여백은 늘 작다), 그래도 같으면 적은 쪽. 화면이 없으면 1(예전 배치).
           const anyShut = plans.some(function (p) { return p.lanes.some(function (l) { return l.shut; }); });
-          let cols = 1;
-          if (view && anyShut) {
+          let cols = 1, cap = Infinity;
+          if (view) {
             let best = null;
-            for (let c = 1; c <= 8; c++) {
-              const s = shape(c);
-              const k = Math.round(Math.min(view.kMax || 1.15, (view.w - 12) / s.w, (view.h - 12) / s.h) * 100) / 100;
-              const fill = Math.min(1, (s.w * k) / (view.w - 12));
-              if (!best || k > best.k || (k === best.k && fill > best.fill + 1e-6)) { best = { k: k, fill: fill }; cols = c; }
+            for (let c = 1; c <= (anyShut ? 8 : 1); c++) {
+              caps(c).forEach(function (h) {
+                const s = shape(c, h);
+                const k = Math.round(Math.min(view.kMax || 1.15, (view.w - 12) / s.w, (view.h - 12) / s.h) * 100) / 100;
+                const fill = Math.min(1, (s.w * k) / (view.w - 12));
+                if (!best || k > best.k || (k === best.k && fill > best.fill + 1e-6)) { best = { k: k, fill: fill }; cols = c; cap = h; }
+              });
             }
           }
-          if (o.colsOnly) return { cols: cols };
-          const sized = shape(cols);
+          const sized = shape(cols, cap);
+          const fitKey = cols + ':' + plans.map(function (p) { return p.limit || 0; }).join(',');
+          if (o.colsOnly) return { cols: cols, fit: fitKey };
           const bodyH = sized.bodyH;
           let x = 6;
           plans.forEach(function (p) {
-            const flex = p.lanes.filter(function (l) { return !l.shut; });
-            const extra = flex.length ? (bodyH - p.height) / flex.length : 0;   // 남는 높이는 펼친 가지마다 고르게
+            const flexN = p.rows.filter(function (r) { return !r.shut; }).length;
+            const extra = flexN ? (bodyH - p.height) / flexN : 0;   // 남는 높이는 펼친 가지마다 고르게(예전 배치)
+            // 줄바꿈 배치는 남는 높이를 줄 높이에 비례해 나눈다 — 노드 1개짜리 줄이 큰 줄만큼 늘어나 빈 상자가 되지 않게
+            const shelfSum = p.rows.reduce(function (a, r) { return r.shelf ? a + r.shelf.h : a; }, 0);
             const colW = (p.w - padX * 2) / p.cols;
             const off = [];
             p.sub.reduce(function (a, n, i) { off[i] = a; return a + n; }, 0);
             const cell = (p.w - 8) / p.used;   // 접힌 가지 칸 폭(줄마다 같은 격자, 개수가 적은 줄은 가운데)
+            // 한 가지의 깊이 칸들에 노드 자리를 낸다. cx(di, sc, sub) = 그 칸 가운데 x
+            const place = function (lane, top, laneH, depthList, cx) {
+              depthList.forEach(function (d, di) {
+                const col = lane.cols[d] || [];
+                if (!col.length) return;
+                const sub = Math.ceil(col.length / maxRows);
+                const per = Math.ceil(col.length / sub);
+                const room = laneH - laneHead - (sub > 1 ? rowH / 2 : 0);
+                const slots = [];
+                for (let i = 0; i < col.length; i++) {
+                  const sc = Math.floor(i / per), row = i % per;
+                  const inCol = Math.min(per, col.length - sc * per);
+                  // 자리가 남으면 줄 간격을 넓혀 가지가 퍼져 보이게 한다(최대 2.4배). 나눈 칸은 반 줄씩 어긋나게 둔다.
+                  const step = Math.min(room / inCol, rowH * 2.4);
+                  const y0 = top + laneHead + (room - inCol * step) / 2 + (step - rowH) / 2 + R + 6 + (sc % 2 ? rowH / 2 : 0);
+                  slots.push({ x: cx(di, sc, sub), y: y0 + row * step });
+                }
+                groups.push({ ids: col, slots: slots });
+              });
+            };
             let top = headH + 10;
             p.rows.forEach(function (r) {
               if (r.shut) {
@@ -3684,6 +3805,28 @@
                 top += laneHead + stubH + laneGap;
                 return;
               }
+              if (r.shelf) {
+                // 펼친 가지 묶음 한 줄: 묶음 상자를 왼쪽→오른쪽으로, 줄 전체는 띠 가운데
+                const shelfH = r.shelf.h + (bodyH - p.height) * r.shelf.h / shelfSum;
+                let bx = x + 4 + (p.w - 8 - r.shelf.w) / 2;
+                r.shelf.lanes.forEach(function (lane) {
+                  const shown = lane.ids.length;
+                  const lw = lane.ownW;
+                  lanes.push({
+                    trk: lane.trk, stage: p.s, count: shown, collapsed: false,
+                    box: { x: bx, y: top, w: lw, h: shelfH },
+                    btn: { x: bx + 4, y: top + 3, w: btnWidth(lane.trk, shown, false), h: 18 },
+                    text: btnText(lane.trk, shown, false)
+                  });
+                  const ownOff = [];
+                  lane.ownSub.reduce(function (a, n, i) { ownOff[i] = a; return a + n; }, 0);
+                  const left = bx + (lw - lane.ownCols * pitch) / 2;
+                  place(lane, top, shelfH, lane.own, function (di, sc) { return left + (ownOff[di] + sc + 0.5) * pitch; });
+                  bx += lw + laneGap;
+                });
+                top += shelfH + laneGap;
+                return;
+              }
               const lane = r.open;
               const laneH = lane.need + extra;
               const shown = lane.ids.length;
@@ -3693,23 +3836,7 @@
                 btn: { x: x + 8, y: top + 3, w: btnWidth(lane.trk, shown, false), h: 18 },
                 text: btnText(lane.trk, shown, false)
               });
-              p.depths.forEach(function (d, di) {
-                const col = lane.cols[d] || [];
-                if (!col.length) return;
-                const sub = Math.ceil(col.length / maxRows);
-                const per = Math.ceil(col.length / sub);
-                const room = laneH - laneHead - (sub > 1 ? rowH / 2 : 0);
-                const slots = [];
-                for (let i = 0; i < col.length; i++) {
-                  const sc = Math.floor(i / per), row = i % per;
-                  const inCol = Math.min(per, col.length - sc * per);
-                  // 자리가 남으면 줄 간격을 넓혀 가지가 퍼져 보이게 한다(최대 2.4배). 나눈 칸은 반 줄씩 어긋나게 둔다.
-                  const step = Math.min(room / inCol, rowH * 2.4);
-                  const y0 = top + laneHead + (room - inCol * step) / 2 + (step - rowH) / 2 + R + 6 + (sc % 2 ? rowH / 2 : 0);
-                  slots.push({ x: x + padX + (off[di] + sc + (p.sub[di] - sub) / 2 + 0.5) * colW, y: y0 + row * step });
-                }
-                groups.push({ ids: col, slots: slots });
-              });
+              place(lane, top, laneH, p.depths, function (di, sc, sub) { return x + padX + (off[di] + sc + (p.sub[di] - sub) / 2 + 0.5) * colW; });
               top += laneH + laneGap;
             });
             bands.push({ name: p.name, index: p.s, x: x, y: 4, w: p.w, h: headH + 10 + bodyH + 6, count: p.count });
@@ -3718,6 +3845,7 @@
           W = (plans.length ? x - gap : x) + 6;
           H = 4 + headH + 10 + bodyH + 6 + 4;
           gridCols = cols;
+          gridFit = fitKey;
         }
 
         // 같은 칸(같은 가지·같은 깊이) 안의 순서만 바꿔 선이 덜 엇갈리게 한다 — 이웃 노드의 평균 위치 순.
@@ -3799,7 +3927,7 @@
           });
         }
 
-        return { w: W, h: H, r: R, pos: pos, alias: alias, bands: bands, lanes: lanes, stubs: stubs, edges: edges, crossings: bestN, vertical: vertical, cols: gridCols };
+        return { w: W, h: H, r: R, pos: pos, alias: alias, bands: bands, lanes: lanes, stubs: stubs, edges: edges, crossings: bestN, vertical: vertical, cols: gridCols, fit: gridFit };
       }
 
       // ── 확대·이동(보기 상태 { k: 배율, x·y: 그림 원점이 놓이는 화면 좌표 }) ──
@@ -4153,9 +4281,11 @@
         const view = vertical ? null : treeStageView();
         if (view && view.w) {
           opts.view = view;
-          opts.cols = treeLayout(TREE_NODES, TREE_ORDER, TREE_TRACK_OF, TREE_STAGES, Object.assign({ colsOnly: true }, opts)).cols;
+          const fit = treeLayout(TREE_NODES, TREE_ORDER, TREE_TRACK_OF, TREE_STAGES, Object.assign({ colsOnly: true }, opts));
+          opts.cols = fit.cols;
+          opts.fit = fit.fit || '';
         }
-        const key = [vertical, Object.keys(treeUi.collapsed).sort().join(','), Object.keys(treeUi.hidden).filter(function (k) { return treeUi.hidden[k]; }).sort().join(','), opts.cols || 1].join('|');
+        const key = [vertical, Object.keys(treeUi.collapsed).sort().join(','), Object.keys(treeUi.hidden).filter(function (k) { return treeUi.hidden[k]; }).sort().join(','), opts.cols || 1, opts.fit || ''].join('|');
         return { key: key, opts: opts, vertical: vertical };
       }
 
