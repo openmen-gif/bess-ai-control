@@ -1146,6 +1146,14 @@
     .st-stage.dragging { cursor: grabbing; }
     .st-stage.st-active { border-color: #3b82f6; }
     .st-stage svg { display: block; width: 100%; height: 100%; max-width: none; }
+    /* 펼친 상태 스크롤 보기(2026-12-09 owner): 가로는 무대 폭에 맞추고 배율 100 % 안팎을 지킨 채 트리 영역 안 세로 스크롤.
+       휠은 스크롤, 확대·축소는 단추·Ctrl+휠(누르면 자유 이동 보기로 바뀌고 '전체 보기'로 돌아온다) */
+    .st-stage.st-scroll { overflow-x: hidden; overflow-y: auto; scrollbar-gutter: stable; cursor: default; touch-action: pan-y; overscroll-behavior: contain; }
+    .st-jump { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 8px; }
+    .st-jump[hidden] { display: none; }
+    .st-jump-lbl { font-size: 0.78rem; font-weight: 800; color: var(--text-muted, #94a3b8); }
+    .st-jump-btn { min-height: 34px; padding: 0 10px; border: 1.5px solid var(--border); border-radius: 999px; background: transparent; color: inherit; font-weight: 800; font-size: 0.8rem; cursor: pointer; }
+    .st-jump-btn[aria-current="true"] { border-color: #3b82f6; background: color-mix(in srgb, #3b82f6 16%, transparent); }
 
     .st-toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
     .st-tool {
@@ -1403,13 +1411,14 @@
           <button type="button" id="stExpandAll" class="st-tool">▾ 모두 펼치기</button>
           <button type="button" id="stCollapseAll" class="st-tool">▸ 모두 접기</button>
         </div>
+        <div id="stJump" class="st-jump" role="toolbar" aria-label="단계 바로가기(펼친 상태 스크롤 보기)" hidden></div>
         <div id="stFilter" class="st-filter" role="group" aria-label="트랙 필터"></div>
 
         <div id="stStage" class="st-stage">
           <svg id="stSvg" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="체험실 스킬 트리. Tab 으로 들어와 방향키로 노드를 옮기고 Enter 로 열어요."></svg>
           <div id="stTip" class="st-tip" role="tooltip" hidden></div>
         </div>
-        <p class="st-hint">끌어서 이동 · 핀치 또는 트리를 한 번 누른 뒤 휠로 확대·축소 · 키보드: Tab 으로 들어가 방향키로 노드 이동, Enter 로 열기, + − 0(전체 보기) · 가지 이름표를 누르면 접혀요.</p>
+        <p class="st-hint">접힌 첫 화면: 끌어서 이동 · 핀치 또는 트리를 한 번 누른 뒤 휠로 확대·축소 · 가지를 펼치면(PC) 단계가 위→아래로 쌓이고 휠·끌기로 세로 스크롤, 확대·축소는 ＋ − 단추·Ctrl+휠(⤢ 전체 보기로 돌아와요), 위 '단계 바로가기'로 이동 · 키보드: Tab 으로 들어가 방향키로 노드 이동, Enter 로 열기, + − 0(전체 보기) · 가지 이름표를 누르면 접혀요.</p>
 
         <div id="stDetail" class="st-detail" aria-live="polite"></div>
       </div>
@@ -3664,6 +3673,8 @@
         const labels = o.labels || {};
         const abbrs = o.abbrs || {};   // 접힌 가지 단추는 표시 번호의 분야 짧은 표기(예: SI·설비)로 — 격자 칸을 좁힌다
         const view = o.view && o.view.w > 0 && o.view.h > 0 ? o.view : null;
+        // 펼친 상태 스크롤 보기(PC, 2026-12-09 owner): 단계 띠를 왼쪽→오른쪽이 아니라 위→아래로 쌓는다(무대 폭 = 띠 폭, 세로는 스크롤)
+        const stack = !o.vertical && !!o.stack && !!view;
         if (o.colsOnly && vertical) return { cols: 1 };
         let gridCols = 1, gridFit = '';
         const depth = treeDepths(nodes);
@@ -3892,7 +3903,29 @@
           // 무대 가로를 가장 많이 채우는 값(무대 높이는 그림에 맞춰 줄어드므로 세로 여백은 늘 작다), 그래도 같으면 적은 쪽. 화면이 없으면 1(예전 배치).
           const anyShut = plans.some(function (p) { return p.lanes.some(function (l) { return l.shut; }); });
           let cols = 1, cap = Infinity;
-          if (view) {
+          // stack: 띠마다 무대 폭 안에 드는 모양 가운데 가장 낮은 것(접힌 가지 한 줄 개수 c · 줄바꿈 폭)을 고르고 띠 폭은 무대 폭으로 맞춘다
+          const stackShape = function () {
+            const room = Math.max(320, view.w - 24);
+            let tallest = 0;
+            plans.forEach(function (p) {
+              let pick = null;
+              for (let c = 8; c >= 1; c--) {
+                (wrap && p.limits ? p.limits : [0]).forEach(function (limit) {
+                  const s = stageShape(p, c, limit);
+                  const fits = s.w <= room;
+                  if (!pick || (fits && (!pick.fits || s.height < pick.height)) || (!fits && !pick.fits && s.w < pick.w)) { pick = s; pick.fits = fits; pick.limit = limit; }
+                });
+              }
+              p.rows = pick.rows;
+              p.used = pick.used;
+              p.w = Math.max(pick.w, room);
+              p.height = pick.height;
+              p.limit = pick.limit;
+              tallest = Math.max(tallest, p.height);
+            });
+            return { bodyH: tallest };
+          };
+          if (view && !stack) {
             let best = null;
             for (let c = 1; c <= (anyShut ? 8 : 1); c++) {
               caps(c).forEach(function (h) {
@@ -3903,14 +3936,15 @@
               });
             }
           }
-          const sized = shape(cols, cap);
-          const fitKey = cols + ':' + plans.map(function (p) { return p.limit || 0; }).join(',');
+          const sized = stack ? stackShape() : shape(cols, cap);
+          const fitKey = stack ? 'stack:' + plans.map(function (p) { return (p.limit || 0) + '/' + p.used; }).join(',') : cols + ':' + plans.map(function (p) { return p.limit || 0; }).join(',');
           if (o.colsOnly) return { cols: cols, fit: fitKey };
           const bodyH = sized.bodyH;
-          let x = 6;
+          let x = 6, oy = 0;
           plans.forEach(function (p) {
             const flexN = p.rows.filter(function (r) { return !r.shut; }).length;
-            const extra = flexN ? (bodyH - p.height) / flexN : 0;   // 남는 높이는 펼친 가지마다 고르게(예전 배치)
+            const bandH = stack ? p.height : bodyH;   // 쌓기: 띠마다 제 높이 · 예전: 모든 띠가 가장 긴 띠 높이
+            const extra = flexN ? (bandH - p.height) / flexN : 0;   // 남는 높이는 펼친 가지마다 고르게(예전 배치)
             // 줄바꿈 배치는 남는 높이를 줄 높이에 비례해 나눈다 — 노드 1개짜리 줄이 큰 줄만큼 늘어나 빈 상자가 되지 않게
             const shelfSum = p.rows.reduce(function (a, r) { return r.shelf ? a + r.shelf.h : a; }, 0);
             const colW = (p.w - padX * 2) / p.cols;
@@ -3937,7 +3971,7 @@
                 groups.push({ ids: col, slots: slots });
               });
             };
-            let top = headH + 10;
+            let top = oy + headH + 10;
             p.rows.forEach(function (r) {
               if (r.shut) {
                 const x0 = x + 4 + (p.w - 8 - r.shut.length * cell) / 2;
@@ -3957,7 +3991,7 @@
               }
               if (r.shelf) {
                 // 펼친 가지 묶음 한 줄: 묶음 상자를 왼쪽→오른쪽으로, 줄 전체는 띠 가운데
-                const shelfH = r.shelf.h + (bodyH - p.height) * r.shelf.h / shelfSum;
+                const shelfH = r.shelf.h + (bandH - p.height) * r.shelf.h / shelfSum;
                 let bx = x + 4 + (p.w - 8 - r.shelf.w) / 2;
                 r.shelf.lanes.forEach(function (lane) {
                   const shown = lane.ids.length;
@@ -3989,11 +4023,11 @@
               place(lane, top, laneH, p.depths, function (di, sc, sub) { return x + padX + (off[di] + sc + (p.sub[di] - sub) / 2 + 0.5) * colW; });
               top += laneH + laneGap;
             });
-            bands.push({ name: p.name, index: p.s, x: x, y: 4, w: p.w, h: headH + 10 + bodyH + 6, count: p.count });
-            x += p.w + gap;
+            bands.push({ name: p.name, index: p.s, x: x, y: oy + 4, w: p.w, h: headH + 10 + bandH + 6, count: p.count });
+            if (stack) oy += headH + 10 + bandH + 6 + gap; else x += p.w + gap;
           });
-          W = (plans.length ? x - gap : x) + 6;
-          H = 4 + headH + 10 + bodyH + 6 + 4;
+          W = stack ? x + plans.reduce(function (a, p) { return Math.max(a, p.w); }, 0) + 6 : (plans.length ? x - gap : x) + 6;
+          H = stack ? (plans.length ? oy - gap : oy) + 8 : 4 + headH + 10 + bodyH + 6 + 4;
           gridCols = cols;
           gridFit = fitKey;
         }
@@ -4077,7 +4111,7 @@
           });
         }
 
-        return { w: W, h: H, r: R, pos: pos, alias: alias, bands: bands, lanes: lanes, stubs: stubs, edges: edges, crossings: bestN, vertical: vertical, cols: gridCols, fit: gridFit };
+        return { w: W, h: H, r: R, pos: pos, alias: alias, bands: bands, lanes: lanes, stubs: stubs, edges: edges, crossings: bestN, vertical: vertical, stack: stack, cols: gridCols, fit: gridFit };
       }
 
       // ── 확대·이동(보기 상태 { k: 배율, x·y: 그림 원점이 놓이는 화면 좌표 }) ──
@@ -4312,7 +4346,7 @@
         let top = nb.bottom - box.top + 8;
         if (top + th > stage.clientHeight - 4) top = nb.top - box.top - th - 8;
         tip.style.left = left + 'px';
-        tip.style.top = Math.max(4, top) + 'px';
+        tip.style.top = (Math.max(4, top) + stage.scrollTop) + 'px';   // 스크롤 보기에서는 내용 좌표
       }
 
       function treeNodeEl(id) {
@@ -4332,6 +4366,67 @@
         $('stTip').hidden = true;
       }
 
+      // 펼친 상태 스크롤 보기 켜기/끄기 — 켜면 그림 높이만큼 svg 를 늘려 무대 안 세로 스크롤, 끄면 예전(무대 크기 svg · 변환 이동)
+      function treeScrollMode(on, svgH) {
+        const stage = $('stStage');
+        treeUi.scroll = !!on;
+        stage.classList.toggle('st-scroll', !!on);
+        $('stSvg').style.height = on ? svgH + 'px' : '';
+        if (!on) stage.scrollTop = 0;
+        treeRenderJump();
+      }
+
+      // 단계 바로가기: 스크롤 보기에서 단계 띠 머리로 옮기고, 스크롤할 때 지금 보이는 단계를 표시한다(aria-current)
+      function treeRenderJump() {
+        const bar = $('stJump');
+        const lay = treeUi.lay;
+        if (!treeUi.scroll || !lay || !lay.stack) { bar.hidden = true; bar.innerHTML = ''; return; }
+        bar.hidden = false;
+        bar.innerHTML = '<span class="st-jump-lbl">단계 바로가기</span>' + lay.bands.map(function (b) {
+          return '<button type="button" class="st-jump-btn" data-band="' + b.index + '">' + (b.index + 1) + '단계 · ' + esc(b.name) + ' ' + b.count + '</button>';
+        }).join('');
+        bar.querySelectorAll('.st-jump-btn').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            const b = lay.bands.find(function (x) { return String(x.index) === btn.dataset.band; });
+            if (b) $('stStage').scrollTo({ top: Math.max(0, treeUi.view.y + b.y * treeUi.view.k - 4), behavior: 'smooth' });
+          });
+        });
+        treeMarkJump();
+      }
+
+      function treeMarkJump() {
+        const lay = treeUi.lay;
+        if (!treeUi.scroll || !lay || !lay.stack) return;
+        const stage = $('stStage');
+        const mid = (stage.scrollTop + stage.clientHeight / 3 - treeUi.view.y) / treeUi.view.k;
+        let cur = lay.bands[0];
+        lay.bands.forEach(function (b) { if (b.y <= mid) cur = b; });
+        $('stJump').querySelectorAll('.st-jump-btn').forEach(function (btn) {
+          btn.setAttribute('aria-current', String(cur && btn.dataset.band === String(cur.index)));
+        });
+      }
+
+      // 스크롤 보기 → 자유 이동 보기(확대·끌기): 지금 보이는 자리를 그대로 두고 무대를 고정 높이로 바꾼다
+      function treeLeaveScroll() {
+        if (!treeUi.scroll) return;
+        const stage = $('stStage');
+        const top = stage.scrollTop;
+        treeScrollMode(false);
+        treeUi.view = { k: treeUi.view.k, x: treeUi.view.x, y: treeUi.view.y - top };
+      }
+
+      // 노드가 스크롤 보기 무대 안에 보이게 세로로만 옮긴다(center: 가운데로)
+      function treeScrollToNode(id, center) {
+        const stage = $('stStage');
+        const p = treeUi.lay.pos[id];
+        if (!p) return;
+        const y = treeUi.view.y + p.y * treeUi.view.k;
+        const pad = (treeUi.lay.r + 24) * treeUi.view.k;
+        if (center || y - pad < stage.scrollTop || y + pad > stage.scrollTop + stage.clientHeight) {
+          stage.scrollTop = Math.max(0, y - stage.clientHeight / 2);
+        }
+      }
+
       function treeSetView(view) {
         const stage = $('stStage');
         const lay = treeUi.lay;
@@ -4348,6 +4443,23 @@
           treeUi.view = { k: 1, x: 0, y: 0 };
           treeUi.atFit = true;
           treeApplyView();
+          return;
+        }
+        if (!lay.stack && treeUi.scroll) treeScrollMode(false);
+        if (lay.stack) {
+          // 펼친 상태 스크롤 보기: 가로는 무대 폭에 맞춘 배율(최대 100 %), 무대 높이는 창 높이, 세로는 무대 안 스크롤
+          const top = treeUi.scroll ? stage.scrollTop : 0;
+          treeScrollMode(true, 10);
+          const sw = stage.clientWidth;
+          const k = Math.max(TREE_ZOOM.min, Math.min(1, (sw - 12) / lay.w));
+          const svgH = Math.ceil(lay.h * k + 12);
+          stage.style.height = Math.round(Math.max(360, Math.min(window.innerHeight - 24, svgH))) + 'px';
+          treeScrollMode(true, svgH);
+          treeUi.view = { k: k, x: Math.max(6, (sw - lay.w * k) / 2), y: 6 };
+          treeUi.atFit = true;
+          treeApplyView();
+          stage.scrollTop = top;
+          treeMarkJump();
           return;
         }
         const vw = stage.clientWidth;
@@ -4369,6 +4481,7 @@
       function treeZoomBy(factor, cx, cy) {
         const stage = $('stStage');
         if (cx == null) { cx = stage.clientWidth / 2; cy = stage.clientHeight / 2; }
+        treeLeaveScroll();
         treeUi.atFit = false;
         treeSetView(treeViewZoom(treeUi.view, factor, cx, cy, TREE_ZOOM.min, TREE_ZOOM.max));
       }
@@ -4378,6 +4491,11 @@
         if (!el) return;
         const stage = $('stStage');
         const lay = treeUi.lay;
+        if (treeUi.scroll) {
+          treeScrollToNode(id, center);
+          el.focus({ preventScroll: true });
+          return;
+        }
         if (center) {
           treeUi.atFit = false;
           treeSetView(treeViewCenter(lay.pos[id], Math.max(treeUi.view.k, 1), stage.clientWidth, stage.clientHeight));
@@ -4405,7 +4523,7 @@
           renderSkillTree();
         }
         // 폰은 전체 보기 그대로 두고 페이지를 그 노드로 옮긴다. 글자가 읽히는 배율이면 PC 도 옮기지 않는다.
-        const readable = treeUi.atFit && treeUi.view.k >= 0.75;
+        const readable = treeUi.atFit && treeUi.view.k >= 0.75 && !treeUi.scroll;
         treeFocusNode(id, !readable);
         if (readable) treeNodeEl(id).scrollIntoView({ block: 'center', inline: 'nearest' });
         showToast('📍 지금 할 차례: ' + TREE_NODES[id].num + ' ' + TREE_NODES[id].short);
@@ -4428,7 +4546,14 @@
       function treeLayoutPlan() {
         const vertical = !!treeNarrow.matches;
         const opts = { vertical: vertical, collapsed: treeUi.collapsed, hidden: treeUi.hidden, labels: TREE_TRACK_LABEL, abbrs: TREE_TRACK_ABBR };
-        const view = vertical ? null : treeStageView();
+        // 펼친 상태 스크롤 보기(PC, 2026-12-09 owner): 가지가 하나라도 펼쳐져 있으면 단계 띠를 위→아래로 쌓고 무대 폭에 배율 100 % 로 맞춘다.
+        // 폭은 스크롤바 유무와 무관한 무대 바깥 폭 − 테두리 3 − 스크롤바 자리 18(모드가 바뀌어도 같은 배치 열쇠)
+        const anyOpen = TREE_TRACK_KEYS.some(function (k) { return !treeUi.collapsed[k] && !treeUi.hidden[k]; });
+        let view = vertical ? null : treeStageView();
+        if (view && view.w && anyOpen) {
+          view = { w: Math.max(360, Math.floor($('stStage').offsetWidth) - 21), h: 100000, kMax: 1 };
+          opts.stack = true;
+        }
         if (view && view.w) {
           opts.view = view;
           const fit = treeLayout(TREE_NODES, TREE_ORDER, TREE_TRACK_OF, TREE_STAGES, Object.assign({ colsOnly: true }, opts));
@@ -4490,7 +4615,8 @@
         });
         lay.edges.forEach(function (e) {
           const a = lay.pos[e.from], b = lay.pos[e.to];
-          const d = e.kind === 'rel' ? 'M' + a.x + ' ' + a.y + ' L' + b.x + ' ' + b.y : treeEdgePath(a, b, lay.r, vertical);
+          const down = lay.stack && b.y - a.y > Math.abs(b.x - a.x);   // 쌓기: 다음 단계 띠(아래)로 가는 선은 세로 곡선
+          const d = e.kind === 'rel' ? 'M' + a.x + ' ' + a.y + ' L' + b.x + ' ' + b.y : treeEdgePath(a, b, lay.r, vertical || down);
           const on = e.kind !== 'rel' && e.src && state.doneMap[e.src];
           html += '<path class="st-edge ' + e.kind + (e.basic ? '' : ' extra') + (on ? ' on' : '') + '" data-from="' + e.from + '" data-to="' + e.to + '" d="' + d + '"></path>';
         });
@@ -4555,8 +4681,8 @@
             if (prev) prev.setAttribute('tabindex', '-1');
             el.setAttribute('tabindex', '0');
             treeUi.cursor = id;
-            const next = treeViewReveal(treeUi.view, lay.pos[id], lay.r, stage.clientWidth, stage.clientHeight, 10);
-            if (next.x !== treeUi.view.x || next.y !== treeUi.view.y) { treeUi.atFit = false; treeSetView(next); }
+            if (treeUi.scroll) treeScrollToNode(id, false);
+            else { const next = treeViewReveal(treeUi.view, lay.pos[id], lay.r, stage.clientWidth, stage.clientHeight, 10); if (next.x !== treeUi.view.x || next.y !== treeUi.view.y) { treeUi.atFit = false; treeSetView(next); } }
             enter();
           });
           el.addEventListener('mouseleave', leave);
@@ -4717,6 +4843,12 @@
         if (!el || !stage.clientWidth) return;
         if (lay.vertical) {
           if (opts.scroll) el.scrollIntoView({ block: 'center', inline: 'nearest' });
+        } else if (treeUi.scroll) {
+          treeScrollToNode(id, true);
+          if (opts.scroll) {
+            const box = stage.getBoundingClientRect();
+            if (box.top < 0 || box.bottom > window.innerHeight) stage.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+          }
         } else {
           treeUi.atFit = false;
           treeSetView(treeViewCenter(lay.pos[id], Math.max(treeUi.view.k, 1), stage.clientWidth, stage.clientHeight));
@@ -4769,7 +4901,7 @@
           treePtr.count = Object.keys(treePtr.pts).length;
           treePtr.dragged = false;
           if (treePtr.count === 1) {
-            treePtr.start = { p: treePtr.pts[e.pointerId], view: treeUi.view, type: e.pointerType };
+            treePtr.start = { p: treePtr.pts[e.pointerId], view: treeUi.view, type: e.pointerType, top: stage.scrollTop };
             treePtr.drag = false;
           } else if (treePtr.count === 2) {
             treePtr.pinch = { at: pinchState(), view: treeUi.view };
@@ -4782,6 +4914,7 @@
           const p = local(e);
           treePtr.pts[e.pointerId] = p;
           if (treePtr.count >= 2 && treePtr.pinch) {
+            treeLeaveScroll();
             const now = pinchState();
             const from = treePtr.pinch;
             const k = Math.max(TREE_ZOOM.min, Math.min(TREE_ZOOM.max, from.view.k * now.d / from.at.d));
@@ -4794,6 +4927,14 @@
           const dx = p.x - treePtr.start.p.x, dy = p.y - treePtr.start.p.y;
           // 전체 보기 상태의 한 손가락 끌기는 페이지 스크롤에 양보한다(확대한 뒤에는 그림을 옮긴다)
           if (treePtr.start.type !== 'mouse' && treeUi.atFit) return;
+          if (treeUi.scroll) {
+            // 스크롤 보기: 마우스 끌기 = 세로 스크롤
+            if (!treePtr.drag && Math.hypot(dx, dy) < 5) return;
+            treePtr.drag = true;
+            treePtr.dragged = true;
+            stage.scrollTop = (treePtr.start.top || 0) - dy;
+            return;
+          }
           if (!treePtr.drag) {
             if (Math.hypot(dx, dy) < 5) return;
             treePtr.drag = true;
@@ -4841,6 +4982,7 @@
 
         // 휠: 트리를 한 번 누른 뒤(또는 Ctrl 을 누른 채)에만 확대한다 — 페이지를 내리다 트리에 갇히지 않게
         stage.addEventListener('wheel', function (e) {
+          if (treeUi.scroll && !e.ctrlKey) return;   // 펼친 상태 스크롤 보기: 휠 = 세로 스크롤, Ctrl+휠 = 확대·축소
           if (!treeUi.active && !e.ctrlKey) return;
           e.preventDefault();
           const p = local(e);
@@ -4880,6 +5022,7 @@
         $('stZoomIn').addEventListener('click', function () { treeZoomBy(TREE_ZOOM.step); });
         $('stZoomOut').addEventListener('click', function () { treeZoomBy(1 / TREE_ZOOM.step); });
         $('stFit').addEventListener('click', treeFitView);
+        stage.addEventListener('scroll', treeMarkJump, { passive: true });
         $('stGoProgress').addEventListener('click', treeGoProgress);
         $('stExpandAll').addEventListener('click', function () { treeUi.collapsed = {}; renderSkillTree(); });
         $('stCollapseAll').addEventListener('click', function () {
