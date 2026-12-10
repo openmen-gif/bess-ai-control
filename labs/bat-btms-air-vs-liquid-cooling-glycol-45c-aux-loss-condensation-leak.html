@@ -1,0 +1,2306 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+<!-- <labs-guide:head> -->
+<style id="labs-guide-style">.lg-bar{display:flex;align-items:center;gap:8px;margin:0;padding:6px 14px;box-sizing:border-box;width:100%;overflow:hidden;white-space:nowrap;font:600 12.5px/1.45 Pretendard,"Malgun Gothic",system-ui,sans-serif;background:#0f172a;color:#cbd5e1;border-bottom:1px solid #1e293b}.lg-bar a{color:#7dd3fc;text-decoration:none;font-weight:800}.lg-bar a:focus-visible,.lg-next a:focus-visible{outline:2px solid #fbbf24;outline-offset:2px}.lg-num{font-family:ui-monospace,Consolas,monospace;color:#e2e8f0;font-weight:800}.lg-dot{color:#475569}.lg-next{margin:24px auto 18px;padding:14px 16px;box-sizing:border-box;max-width:1100px;width:calc(100% - 24px);border-radius:12px;font:500 13.5px/1.6 Pretendard,"Malgun Gothic",system-ui,sans-serif;background:#0f172a;color:#cbd5e1;border:1px solid #334155;text-align:left}.lg-next p{margin:4px 0;padding:0}.lg-next b{color:#e2e8f0}.lg-next a{color:#7dd3fc;text-decoration:none;font-weight:700}.lg-next a:hover{text-decoration:underline}@media (max-width:640px){.lg-bar{position:fixed;left:0;right:0;bottom:0;z-index:2147483000;border-bottom:0;border-top:1px solid #334155;padding:7px 12px calc(7px + env(safe-area-inset-bottom))}.lg-next{margin-bottom:56px}}</style>
+<script id="labs-guide-pause">(function () {
+  var w = window, raf = w.requestAnimationFrame, caf = w.cancelAnimationFrame;
+  if (!raf || raf.labsGuide) return;
+  var held = {}, n = 0;
+  var guarded = function (cb) {
+    if (!document.hidden) return raf.call(w, cb);
+    n += 1; held[-n] = cb; return -n;
+  };
+  guarded.labsGuide = true;
+  w.requestAnimationFrame = guarded;
+  w.cancelAnimationFrame = function (id) { if (id < 0) delete held[id]; else caf.call(w, id); };
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) return;
+    var list = Object.keys(held).map(function (k) { return held[k]; });
+    held = {};
+    list.forEach(function (cb) { raf.call(w, cb); });
+  });
+})();</script>
+<!-- </labs-guide:head> -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>[2-BAT-02] ❄️ BTMS(배터리 열관리) — 공랭 vs 수냉 · 50:50 글리콜 유동 · 호주 45°C 혹서기 Aux 기생손실 &amp; 결로/누수 방호 체험실</title>
+  <style>
+    /* =====================================================================
+     * 1. 다크 인더스트리얼 BTMS/열유체 HUD 디자인 토큰 & 제로-오버플로우 리셋
+     * ===================================================================== */
+    :root {
+      --bg-page: #0b1120;
+      --bg-card: #111827;
+      --bg-panel: #162032;
+      --bg-deep: #060a14;
+
+      --cyan: #22d3ee;
+      --blue: #3b82f6;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --violet: #a78bfa;
+
+      --border: #1e293b;
+      --border-hi: #334155;
+      --text-main: #f8fafc;
+      --text-sub: #cbd5e1;
+      --text-muted: #94a3b8;
+
+      --radius-lg: 16px;
+      --radius-md: 12px;
+      --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.38);
+      --shadow-md: 0 12px 30px rgba(0, 0, 0, 0.58);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      max-width: 100%;
+      overflow-x: hidden;
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      font-family: 'Pretendard', 'Noto Sans KR', 'Inter', 'Malgun Gothic', system-ui, -apple-system, sans-serif;
+      line-height: 1.56;
+      min-height: 100vh;
+    }
+
+    .mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .container {
+      max-width: 1360px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 16px;
+      overflow-x: hidden;
+    }
+
+    .container > *,
+    .hero-header > *,
+    .kpi-5-strip > *,
+    .tab-bar > *,
+    .card > *,
+    .grid-2 > *,
+    .ctrl-grid-4 > *,
+    .ctrl-grid-3 > *,
+    .ctrl-grid-2 > *,
+    .drill-4-grid > *,
+    .safety-3-grid > *,
+    .chk-grid > *,
+    .quiz-grid > * {
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    /* =====================================================================
+     * 2. 상단 스티키 히어로 헤더 & 토스트 바
+     * ===================================================================== */
+    .hero-header {
+      position: sticky;
+      top: 8px;
+      z-index: 40;
+      width: 100%;
+      background: linear-gradient(135deg, rgba(11, 17, 32, 0.97) 0%, rgba(14, 42, 66, 0.96) 52%, rgba(12, 54, 58, 0.96) 100%);
+      backdrop-filter: blur(8px);
+      border: 1.5px solid rgba(34, 211, 238, 0.5);
+      color: #ffffff;
+      border-radius: var(--radius-lg);
+      padding: 14px 18px;
+      box-shadow: var(--shadow-md);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .hero-left {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      flex: 1 1 320px;
+      min-width: 0;
+    }
+
+    .hero-icon {
+      width: 46px;
+      height: 46px;
+      border-radius: 13px;
+      background: linear-gradient(135deg, #06b6d4, #10b981);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+      flex-shrink: 0;
+    }
+
+    .hero-text { min-width: 0; flex: 1; }
+
+    .hero-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 5px;
+    }
+
+    .pill-mod {
+      display: inline-flex;
+      align-items: center;
+      font-size: 0.72rem;
+      font-weight: 800;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(34, 211, 238, 0.22);
+      border: 1px solid rgba(103, 232, 249, 0.72);
+      color: #cffafe;
+    }
+
+    .pill-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 0.71rem;
+      font-weight: 800;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.22);
+      border: 1px solid rgba(52, 211, 153, 0.6);
+      color: #d1fae5;
+    }
+    .pill-chip.amber { background: rgba(245, 158, 11, 0.22); border-color: #fcd34d; color: #fef3c7; }
+    .pill-chip.cyan  { background: rgba(34, 211, 238, 0.22); border-color: #67e8f9; color: #cffafe; }
+    .pill-chip.rose  { background: rgba(239, 68, 68, 0.26);  border-color: #fca5a5; color: #fee2e2; }
+
+    .hero-title {
+      font-size: clamp(0.94rem, 1.8vw, 1.22rem);
+      font-weight: 900;
+      letter-spacing: -0.02em;
+      line-height: 1.3;
+      word-break: keep-all;
+    }
+
+    .hero-sub {
+      font-size: 0.77rem;
+      color: #cbd5e1;
+      margin-top: 2px;
+      word-break: keep-all;
+    }
+
+    .hdr-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .util-btn {
+      appearance: none;
+      border: 1.5px solid rgba(255, 255, 255, 0.32);
+      background: rgba(255, 255, 255, 0.10);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 800;
+      padding: 8px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+    }
+    .util-btn:hover { background: rgba(255, 255, 255, 0.22); border-color: #ffffff; }
+    .util-btn.btn-csv {
+      background: rgba(16, 185, 129, 0.26);
+      border-color: rgba(52, 211, 153, 0.72);
+    }
+
+    .toast-bar {
+      display: none;
+      width: 100%;
+      margin-bottom: 12px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: rgba(6, 78, 59, 0.92);
+      color: #d1fae5;
+      border: 1.5px solid var(--emerald);
+      font-size: 0.81rem;
+      font-weight: 800;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .toast-bar.show { display: flex; }
+
+    /* =====================================================================
+     * 3. 상단 실시간 5-KPI 텔레메트리 스트립 & 4-Tab 네비게이션
+     * ===================================================================== */
+    .kpi-5-strip {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .kpi-card {
+      width: 100%;
+      background: var(--bg-card);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 11px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      box-shadow: var(--shadow-sm);
+    }
+    .kpi-lbl { font-size: 0.69rem; font-weight: 800; color: var(--text-muted); }
+    .kpi-val { font-size: 0.93rem; font-weight: 900; color: #ffffff; }
+    .kpi-sub { font-size: 0.68rem; font-weight: 700; color: var(--text-sub); line-height: 1.36; }
+
+    .tab-bar {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .tab-btn {
+      appearance: none;
+      width: 100%;
+      background: var(--bg-card);
+      border: 1.8px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 10px;
+      font-family: inherit;
+      font-size: 0.82rem;
+      font-weight: 800;
+      color: var(--text-sub);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      text-align: center;
+      box-shadow: var(--shadow-sm);
+      transition: all 0.15s ease;
+    }
+    .tab-btn:hover { border-color: var(--cyan); color: #ffffff; transform: translateY(-1px); }
+    .tab-btn .tab-sub { font-size: 0.69rem; font-weight: 700; color: var(--text-muted); }
+    .tab-btn.active {
+      background: linear-gradient(135deg, #0e7490, #0284c7);
+      border-color: var(--cyan);
+      color: #ffffff;
+    }
+    .tab-btn.active .tab-sub { color: #cffafe; }
+
+    .tab-panel { display: none; width: 100%; }
+    .tab-panel.active { display: block; }
+
+    /* =====================================================================
+     * 4. 공통 카드, 경고 배너, 컨트롤, 버튼, 배지, 셀렉트 & 슬라이더
+     * ===================================================================== */
+    .card {
+      width: 100%;
+      background: var(--bg-card);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 16px;
+    }
+
+    .card-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .card-title {
+      font-size: 1.02rem;
+      font-weight: 900;
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      word-break: keep-all;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.74rem;
+      font-weight: 800;
+      padding: 4px 11px;
+      border-radius: 999px;
+      background: rgba(34, 211, 238, 0.16);
+      color: #67e8f9;
+      border: 1.5px solid rgba(34, 211, 238, 0.55);
+      max-width: 100%;
+    }
+    .badge-ok   { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border-color: rgba(52, 211, 153, 0.6); }
+    .badge-warn { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border-color: rgba(251, 191, 36, 0.6); }
+    .badge-err  { background: rgba(239, 68, 68, 0.20);  color: #fca5a5; border-color: rgba(248, 113, 113, 0.65); }
+
+    .warn-alert {
+      display: none;
+      width: 100%;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: rgba(245, 158, 11, 0.16);
+      border: 1.5px solid var(--amber);
+      color: #fde68a;
+      font-size: 0.79rem;
+      font-weight: 800;
+      margin-bottom: 12px;
+      line-height: 1.5;
+    }
+    .warn-alert.show { display: block; }
+    .warn-alert.crit {
+      background: rgba(239, 68, 68, 0.18);
+      border-color: var(--red);
+      color: #fee2e2;
+    }
+
+    .ctrl-bar {
+      width: 100%;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 13px;
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-md);
+      margin-bottom: 12px;
+    }
+
+    .ctrl-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .ctrl-label {
+      font-size: 0.76rem;
+      font-weight: 900;
+      color: var(--text-muted);
+      margin-right: 2px;
+    }
+
+    .btn-pill {
+      appearance: none;
+      border: 1.5px solid #475569;
+      background: #0b1120;
+      color: var(--text-sub);
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 800;
+      padding: 7px 11px;
+      border-radius: 10px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      transition: all 0.14s ease;
+    }
+    .btn-pill:hover { border-color: var(--cyan); color: #ffffff; }
+    .btn-pill.active-blue  { background: var(--blue); border-color: #60a5fa;      color: #ffffff; }
+    .btn-pill.active-ok    { background: #059669;     border-color: #34d399;      color: #ffffff; }
+    .btn-pill.active-amber { background: #b45309;     border-color: var(--amber); color: #ffffff; }
+    .btn-pill.active-rose  { background: #dc2626;     border-color: var(--red);   color: #ffffff; }
+
+    .ctrl-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .ctrl-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .ctrl-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .grid-2      { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+
+    .ctrl-box {
+      width: 100%;
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .ctrl-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.72rem;
+      font-weight: 800;
+      color: var(--text-sub);
+      gap: 6px;
+    }
+    .ctrl-head strong { color: var(--cyan); font-size: 0.81rem; white-space: nowrap; }
+    .ctrl-box input[type="range"] { width: 100%; height: 7px; cursor: pointer; accent-color: var(--cyan); }
+    .ctrl-box select {
+      width: 100%;
+      background: #0b1120;
+      color: #f8fafc;
+      border: 1.5px solid #475569;
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-family: inherit;
+      font-size: 0.79rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .ctrl-box select:focus { outline: none; border-color: var(--cyan); }
+
+    .search-input {
+      background: #0b1120;
+      color: #f8fafc;
+      border: 1.5px solid #475569;
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-family: inherit;
+      font-size: 0.74rem;
+      width: 165px;
+    }
+    .search-input:focus { outline: none; border-color: var(--cyan); }
+
+    /* =====================================================================
+     * 5. 캔버스
+     * ===================================================================== */
+    .canvas-card {
+      width: 100%;
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .canvas-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.83rem;
+      font-weight: 900;
+      color: #f8fafc;
+    }
+    .canvas-wrap {
+      width: 100%;
+      max-width: 100%;
+      height: 390px;
+      background: var(--bg-deep);
+      border-radius: 11px;
+      overflow: hidden;
+      border: 1.5px solid var(--border);
+      position: relative;
+    }
+    .canvas-wrap.h-290 { height: 290px; }
+    .canvas-wrap canvas {
+      width: 100% !important;
+      max-width: 100% !important;
+      height: 100% !important;
+      display: block;
+    }
+
+    /* =====================================================================
+     * 6. TAB 3: 실전 드릴, 3-Card 병행 안전 섹션 & 1ms 감사 로그
+     * ===================================================================== */
+    .drill-4-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 9px;
+      margin-bottom: 12px;
+    }
+    .drill-tab {
+      appearance: none;
+      width: 100%;
+      text-align: left;
+      cursor: pointer;
+      background: var(--bg-panel);
+      border: 1.8px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-family: inherit;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transition: all 0.14s ease;
+    }
+    .drill-tab:hover { border-color: var(--cyan); }
+    .drill-tab.active     { background: rgba(59, 130, 246, 0.25); border-color: var(--cyan); }
+    .drill-tab.state-capa { border-color: var(--emerald); }
+    .drill-num  { font-size: 0.69rem; font-weight: 900; color: #fcd34d; }
+    .drill-name { font-size: 0.79rem; font-weight: 900; color: #ffffff; line-height: 1.35; }
+    .drill-live { font-size: 0.68rem; font-weight: 800; color: var(--text-muted); }
+
+    .drill-stage {
+      width: 100%;
+      background: var(--bg-deep);
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      padding: 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .drill-quote {
+      font-size: 0.85rem;
+      font-weight: 800;
+      color: #f8fafc;
+      background: rgba(22, 32, 50, 0.94);
+      border-left: 4px solid var(--red);
+      padding: 10px 13px;
+      border-radius: 8px;
+    }
+    .drill-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .drill-fb {
+      padding: 11px 13px;
+      border-radius: 10px;
+      font-size: 0.80rem;
+      line-height: 1.6;
+      background: rgba(22, 32, 50, 0.75);
+      border: 1.5px solid var(--border);
+      color: var(--text-sub);
+    }
+    .drill-fb.capa { background: rgba(6, 78, 59, 0.50); border-color: var(--emerald); color: #d1fae5; }
+
+    .safety-card {
+      width: 100%;
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(34, 211, 238, 0.14));
+      border: 1.8px solid rgba(52, 211, 153, 0.65);
+      border-radius: 14px;
+      padding: 15px 16px;
+      margin-top: 14px;
+    }
+    .safety-card h4 { font-size: 0.94rem; font-weight: 900; color: #6ee7b7; margin-bottom: 10px; }
+    .safety-3-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; font-size: 0.79rem; color: var(--text-sub); }
+    .safety-sub { background: rgba(6, 10, 20, 0.88); border: 1px solid var(--border); border-radius: 10px; padding: 11px 13px; }
+    .safety-sub strong { color: #ffffff; display: block; margin-bottom: 4px; }
+
+    .soe-card {
+      width: 100%;
+      background: var(--bg-deep);
+      color: #e2e8f0;
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      margin-top: 14px;
+    }
+    .soe-head {
+      padding: 10px 14px;
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border);
+      font-size: 0.82rem;
+      font-weight: 900;
+      color: var(--cyan);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      border-radius: var(--radius-md);
+      border: 1.5px solid var(--border);
+      margin-bottom: 14px;
+    }
+    .soe-wrap {
+      width: 100%;
+      max-height: 230px;
+      overflow: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    .soe-table { width: 100%; border-collapse: collapse; min-width: 760px; font-size: 0.74rem; }
+    .soe-table th, .soe-table td { padding: 7px 11px; border-bottom: 1px solid rgba(51, 65, 85, 0.75); text-align: left; }
+    .soe-table th { background: #0f172a; color: #94a3b8; position: sticky; top: 0; font-weight: 800; }
+    .sev-pill { display: inline-block; padding: 2px 7px; border-radius: 6px; font-weight: 900; font-size: 0.67rem; color: #fff; }
+    .sev-INFO { background: #0284c7; }
+    .sev-WARN { background: #d97706; }
+    .sev-CRITICAL { background: #dc2626; }
+
+    /* =====================================================================
+     * 7. TAB 4: 마스터 표, 체크리스트 & 5문항 퀴즈
+     * ===================================================================== */
+    .comp-table { width: 100%; border-collapse: collapse; min-width: 820px; font-size: 0.80rem; }
+    .comp-table th, .comp-table td { padding: 9px 11px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; color: var(--text-sub); }
+    .comp-table th { background: var(--bg-panel); color: #f8fafc; font-weight: 900; }
+    .comp-table tr:nth-child(even) td { background: rgba(22, 32, 50, 0.45); }
+    .comp-table td strong { color: #ffffff; }
+    .comp-table tr:last-child td { border-bottom: none; }
+
+    .prog-track { width: 100%; height: 13px; border-radius: 999px; background: var(--bg-panel); overflow: hidden; margin-bottom: 12px; }
+    .prog-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #22d3ee, #10b981); transition: width 0.25s ease; }
+
+    .chk-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+    .chk-item {
+      width: 100%;
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      padding: 10px 12px;
+      border-radius: 11px;
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border);
+      font-size: 0.81rem;
+      color: var(--text-sub);
+      cursor: pointer;
+    }
+    .chk-item input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--emerald); flex-shrink: 0; }
+    .chk-item.done { background: rgba(6, 78, 59, 0.45); border-color: var(--emerald); color: #d1fae5; font-weight: 700; }
+
+    .quiz-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .quiz-card {
+      width: 100%;
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      padding: 15px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .quiz-card.span-2 { grid-column: span 2; }
+    .quiz-q { font-size: 0.9rem; font-weight: 800; color: #ffffff; line-height: 1.48; }
+    .quiz-opts { display: flex; flex-direction: column; gap: 7px; }
+    .quiz-opt {
+      appearance: none;
+      width: 100%;
+      text-align: left;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1.5px solid #475569;
+      background: #0b1120;
+      color: var(--text-sub);
+      font-family: inherit;
+      font-size: 0.81rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .quiz-opt:hover:not(:disabled) { border-color: var(--cyan); color: #ffffff; background: #172554; }
+    .quiz-opt.correct { background: rgba(6, 78, 59, 0.65);  border-color: var(--emerald); color: #d1fae5; }
+    .quiz-opt.wrong   { background: rgba(153, 27, 27, 0.65); border-color: var(--red);     color: #fee2e2; }
+    .quiz-fb { display: none; font-size: 0.79rem; font-weight: 700; padding: 9px 12px; border-radius: 10px; }
+    .quiz-fb.show { display: block; }
+    .quiz-fb.ok { background: rgba(6, 78, 59, 0.55); color: #d1fae5; border: 1.5px solid var(--emerald); }
+    .quiz-fb.no { background: rgba(153, 27, 27, 0.55); color: #fee2e2; border: 1.5px solid var(--red); }
+    .quiz-footer {
+      width: 100%;
+      margin-top: 14px;
+      padding: 14px 16px;
+      border-radius: 14px;
+      background: var(--bg-deep);
+      border: 1.5px solid var(--border);
+      color: #fde047;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.92rem;
+      font-weight: 900;
+    }
+
+    /* =====================================================================
+     * 8. 반응형 브레이크포인트 (<= 960px: 1열 균등 정렬)
+     * ===================================================================== */
+    @media (max-width: 960px) {
+      .hero-header { position: relative; top: 0; }
+      .kpi-5-strip,
+      .tab-bar,
+      .grid-2,
+      .ctrl-grid-4,
+      .ctrl-grid-3,
+      .ctrl-grid-2,
+      .drill-4-grid,
+      .safety-3-grid,
+      .chk-grid,
+      .quiz-grid {
+        grid-template-columns: 1fr;
+      }
+      .quiz-card.span-2 { grid-column: span 1; }
+      .hdr-actions { width: 100%; }
+      .hdr-actions .util-btn { flex: 1 1 auto; }
+      .card { padding: 14px; }
+      .canvas-wrap { height: 295px; }
+    }
+      /* 공통 모바일 방어 블록 (2026-12-10 편입 시 추가) */
+    svg, canvas { max-width: 100%; }
+    @media (max-width: 640px) {
+      .container { padding: 12px; }
+      .hero-header { padding: 14px; }
+    }
+    @media (max-width: 480px) {
+      .container { padding: 8px; }
+      .canvas-card, .canvas-wrap { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+<!-- <labs-guide:top> -->
+<div class="lg-bar" role="navigation" aria-label="체험실 안내"><a href="curriculum-roadmap-hub.html">← 전체 코스 허브</a><span class="lg-dot">·</span><span class="lg-num">2-BAT-02</span><span class="lg-dot">·</span><span>예상 20분</span></div>
+<!-- </labs-guide:top> -->
+  <div class="container">
+    <!-- ================================================================= -->
+    <!-- 상단 스티키 히어로 헤더 -->
+    <!-- ================================================================= -->
+    <header class="hero-header">
+      <div class="hero-left">
+        <div class="hero-icon" aria-hidden="true">❄️</div>
+        <div class="hero-text">
+          <div class="hero-badges">
+            <span class="pill-mod">[2-BAT-02] BTMS 배터리 열관리 · 글리콜 · 결로/누수</span>
+            <span id="hdrCountryChip" class="pill-chip cyan mono">🇦🇺 호주 NEM 33kV · AS/NZS 5139 · 45~48°C</span>
+            <span id="hdrSafeChip" class="pill-chip amber mono">🛡️ 병행 안전: SAFE</span>
+          </div>
+          <h1 class="hero-title">[2-BAT-02] ❄️ BTMS(배터리 열관리) — 공랭 vs 수냉 · 50:50 글리콜 유동 · 호주 45°C 혹서기 Aux 기생손실 &amp; 결로/누수 방호 체험실</h1>
+          <p class="hero-sub">수냉 Cold Plate vs 공랭 vs 액침 · 50:50 에틸렌글리콜 동결·점도 · 호주 45~48°C Chiller COP &amp; Aux 손실 · 이슬점 결로 &amp; IMD 누수 격리</p>
+        </div>
+      </div>
+      <div class="hdr-actions">
+        <button id="btnExportCsv" type="button" class="util-btn btn-csv">📥 1ms 감사 로그 CSV</button>
+        <button id="btnResetAll" type="button" class="util-btn">🔄 초기화</button>
+      </div>
+    </header>
+
+    <!-- 글로벌 5개국 표준 프리셋 바 (호주 NEM 기본 활성) -->
+    <div class="ctrl-bar" style="margin-bottom:12px;">
+      <div class="ctrl-group">
+        <span class="ctrl-label">글로벌 5개국 BTMS 프리셋:</span>
+        <button type="button" class="btn-pill" data-g-pre="kr">1) 🇰🇷 한국 (KEC · KS C IEC 62933-5-2 · -20~40°C · 4계절 결로/동파)</button>
+        <button type="button" class="btn-pill" data-g-pre="eu">2) 🇪🇺 유럽/영국 (IEC 62933-5-2 · F-Gas R290/R1234yf · -25~40°C)</button>
+        <button type="button" class="btn-pill active-blue" data-g-pre="au">3) 🇦🇺 호주 NEM (33kV NEM · AS/NZS 5139 · AS 2067 · AEMO GPS · 45~48°C 혹서기 디레이팅 · 고일사/먼지)</button>
+        <button type="button" class="btn-pill" data-g-pre="us">4) 🇺🇸 미국 (NFPA 855 · UL 9540 · ASHRAE · 45°C 사막/혹한)</button>
+        <button type="button" class="btn-pill" data-g-pre="jp">5) 🇯🇵 일본 (JIS C 8715-2 · 고온다습 결로 · 염해 코팅)</button>
+      </div>
+    </div>
+
+    <!-- 인라인 토스트 -->
+    <div id="toastBar" class="toast-bar" role="status" aria-live="polite">
+      <span id="toastMsg">📥 BTMS 열유동·글리콜·결로/누수 1ms 감사 로그 CSV 파일(bess_bat_02_btms_air_liquid_cooling_45c_aux_log.csv)을 다운로드했습니다.</span>
+      <button id="btnCloseToast" type="button" class="btn-pill" style="padding:4px 10px; font-size:0.74rem;">닫기</button>
+    </div>
+
+    <!-- 상단 실시간 5-KPI 텔레메트리 스트립 -->
+    <div class="kpi-5-strip mono">
+      <div class="kpi-card">
+        <span class="kpi-lbl">1. 셀 최고온도 / 셀간 ΔT</span>
+        <span id="kpiTmax" class="kpi-val" style="color:var(--emerald);">34.6 °C / ΔT 2.4 °C</span>
+        <span id="kpiTmaxSub" class="kpi-sub">목표 T_max ≤ 38°C · ΔT ≤ 3.0°C</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">2. BTMS Aux 소비전력 / RTE 손실</span>
+        <span id="kpiAux" class="kpi-val" style="color:var(--cyan);">28.4 kW / 2.27 %</span>
+        <span id="kpiAuxSub" class="kpi-sub">5MWh 0.5C 기준 (목표 ≤ 3.5%)</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">3. 냉각수 입출구 / 이슬점 마진</span>
+        <span id="kpiDew" class="kpi-val" style="color:var(--emerald);">24.0→28.6°C · +9.8°C</span>
+        <span id="kpiDewSub" class="kpi-sub">이슬점 14.2°C (마진 ≥ 3.0°C)</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">4. 칠러 COP / 열제거 여유율</span>
+        <span id="kpiCop" class="kpi-val" style="color:var(--cyan);">COP 2.65 · +28 %</span>
+        <span id="kpiCopSub" class="kpi-sub">Ta 45°C · 일사 950 W/m²</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">5. 누수·IMD &amp; 동파/결로 판정</span>
+        <span id="kpiStat" class="kpi-val" style="color:var(--emerald);">✅ SAFE</span>
+        <span id="kpiStatSub" class="kpi-sub">IMD 800kΩ · 동결 -37°C</span>
+      </div>
+    </div>
+
+    <!-- 4-Tab 네비게이션 -->
+    <nav class="tab-bar" role="tablist" aria-label="2-BAT-02 BTMS 열관리 학습 탭">
+      <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="tab1">
+        <span>❄️ 1. 공랭 vs 수냉 BTMS 열유동 &amp; 45°C 혹서기 Aux 손실</span>
+        <span class="tab-sub">12랙 20ft 단면 · COP/Aux 곡선 · RTE 워터폴</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab2">
+        <span>💧 2. 50:50 글리콜 유동 · 결로(Dew Point) &amp; 누수/IMD 방호</span>
+        <span class="tab-sub">퀵커플러 단면 · 동결/점도 곡선 · 이슬점 마진</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab3">
+        <span>🎯 3. 실전 드릴 · 3단 병행안전 원칙 &amp; 1ms 감사 로그</span>
+        <span class="tab-sub">4종 실시간 드릴 · 4-Arc · 1ms CSV</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab4">
+        <span>📚 4. 글로벌 5개국 기준표 · 설계 체크리스트 &amp; 5문항 퀴즈</span>
+        <span class="tab-sub">5개국 표준 · 공랭/수냉/액침 표 · 5퀴즈</span>
+      </button>
+    </nav>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 1] ❄️ 공랭 vs 수냉 BTMS 열유동 & 45°C 혹서기 Aux 손실 -->
+    <!-- ================================================================= -->
+    <section id="tab1" class="tab-panel active">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">❄️ 1. 공랭 vs 수냉 BTMS 열유동 &amp; 45°C 혹서기 Aux 기생손실 시뮬레이터</h2>
+          <span id="t1TopBadge" class="badge badge-ok mono">✅ 수냉 Cold Plate · T_max 34.6°C · ΔT 2.4°C</span>
+        </div>
+
+        <div id="t1WarnBox" class="warn-alert"></div>
+
+        <!-- Controls Row 1: Cooling Type, C-rate, Ambient Temp, Coolant Flow -->
+        <div class="ctrl-grid-4">
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>❄️ 냉각 방식 (Cooling Type)</span><strong id="t1ValType" class="mono">수냉 Cold Plate</strong></div>
+            <select id="t1SelType">
+              <option value="liquid" selected>수냉 Cold Plate (50:50 글리콜 · 표준)</option>
+              <option value="air">공랭 Air Duct (HVAC 강제공랭 · ΔT 큼)</option>
+              <option value="immersion">액침 Immersion (절연유 직접냉각 · ΔT 최소)</option>
+              <option value="hybrid">하이브리드 Free-Cooling (외기+칠러)</option>
+            </select>
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>⚡ 운전 C-rate (0.25~1.00 C)</span><strong id="t1ValCr" class="mono">0.50 C (2.5MW)</strong></div>
+            <input id="t1SlCr" type="range" min="25" max="100" step="5" value="50" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🌡️ 외기 온도 Ta (-20~50°C · AU 45°C)</span><strong id="t1ValAmb" class="mono">45 °C (🇦🇺 폭염)</strong></div>
+            <input id="t1SlAmb" type="range" min="-20" max="50" step="1" value="45" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>💧 냉각수 유량 Flow (20~240 L/min)</span><strong id="t1ValFlow" class="mono">140 L/min</strong></div>
+            <input id="t1SlFlow" type="range" min="20" max="240" step="10" value="140" />
+          </div>
+        </div>
+
+        <!-- Controls Row 2: Chiller Setpoint, Solar Irradiance -->
+        <div class="ctrl-grid-2">
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🎯 칠러 공급온도 설정 Setpoint (15~32°C)</span><strong id="t1ValSet" class="mono">24 °C</strong></div>
+            <input id="t1SlSet" type="range" min="15" max="32" step="1" value="24" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>☀️ 일사량 Solar Irradiance (0~1100 W/m²)</span><strong id="t1ValSol" class="mono">950 W/m²</strong></div>
+            <input id="t1SlSol" type="range" min="0" max="1100" step="50" value="950" />
+          </div>
+        </div>
+
+        <!-- 5 Toggles + Quick Fault / Reset -->
+        <div class="ctrl-bar" style="background:var(--bg-deep);">
+          <div class="ctrl-group">
+            <button id="t1TogAu45" type="button" class="btn-pill active-amber">🇦🇺 호주 45°C 혹서기+고일사: ON</button>
+            <button id="t1TogVfd" type="button" class="btn-pill active-ok">⚡ 인버터 VFD 가변 펌프/팬: ON</button>
+            <button id="t1TogFoul" type="button" class="btn-pill">🌫️ 콘덴서 먼지 파울링(+30%): OFF</button>
+            <button id="t1TogMal" type="button" class="btn-pill">🔀 매니폴드 유량 편류: OFF</button>
+            <button id="t1TogN1" type="button" class="btn-pill active-ok">🛡️ N+1 이중화 펌프 절체: ON</button>
+          </div>
+          <div class="ctrl-group">
+            <button id="t1BtnPumpFlt" type="button" class="btn-pill active-rose">⚠️ 펌프 1대 고장 주입</button>
+            <button id="t1BtnRst" type="button" class="btn-pill active-blue">🔄 정상 복구</button>
+          </div>
+        </div>
+
+        <!-- Dual 60fps Canvases -->
+        <div class="grid-2">
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>❄️ Canvas 1: 2D BESS 20ft 컨테이너 열유동 단면 (12개 랙 열구배 · 콜드플레이트 · 칠러 루프, 60fps)</span>
+              <span id="t1FlowTag" class="badge badge-ok mono">ΔT 2.4°C 균일</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="bat2BtmsFlowCrossCanvas"></canvas>
+            </div>
+          </div>
+
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>📊 Canvas 2: 좌측 외기온도별 COP &amp; Aux 전력(🇦🇺 45~48°C 강조) + 우측 RTE 손실 워터폴</span>
+              <span id="t1AuxTag" class="badge badge-ok mono">Aux 2.27%</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="bat2TempAuxCurveCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 2] 💧 50:50 글리콜 유동 · 결로(Dew Point) & 누수/절연(IMD) 방호 -->
+    <!-- ================================================================= -->
+    <section id="tab2" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">💧 2. 50:50 글리콜 유동 · 결로(Dew Point) &amp; 누수/절연(IMD) 방호 시뮬레이터</h2>
+          <span id="t2TopBadge" class="badge badge-ok mono">✅ 이슬점 마진 +9.8°C · 동결 -37°C · 누수 없음</span>
+        </div>
+
+        <div id="t2WarnBox" class="warn-alert"></div>
+
+        <!-- 5 One-Click Practical Scenarios -->
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <span class="ctrl-label">실전 시나리오 프리셋:</span>
+            <button type="button" class="btn-pill active-blue" data-t2-pre="au_opt">1) 🇦🇺 호주 45°C 사막 최적 수냉 (50% 글리콜 · VFD)</button>
+            <button type="button" class="btn-pill" data-t2-pre="dew_risk">2) 💧 고온다습(35°C/85%RH) 저온칠러(16°C) 결로 위험</button>
+            <button type="button" class="btn-pill" data-t2-pre="leak_imd">3) 🚨 퀵커플러 미세누수(25mL/min) + IMD 절연저하(25kΩ)</button>
+            <button type="button" class="btn-pill" data-t2-pre="freeze">4) ❄️ 혹한(-20°C) 글리콜 20% 동파 위기</button>
+            <button type="button" class="btn-pill" data-t2-pre="foul_48">5) 🔥 48°C 콘덴서 파울링 + 열디레이팅</button>
+          </div>
+        </div>
+
+        <!-- Controls Row 1: RH, Supply Temp, Glycol % -->
+        <div class="ctrl-grid-3">
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>💦 상대습도 RH (10~95%)</span><strong id="t2ValRh" class="mono">35 % RH</strong></div>
+            <input id="t2SlRh" type="range" min="10" max="95" step="1" value="35" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🌡️ 냉각수 공급온도 T_in (10~32°C)</span><strong id="t2ValTin" class="mono">24.0 °C</strong></div>
+            <input id="t2SlTin" type="range" min="10" max="32" step="1" value="24" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🧪 에틸렌글리콜 비율 (0~60%, 표준 50%)</span><strong id="t2ValGly" class="mono">50 % (-37°C)</strong></div>
+            <input id="t2SlGly" type="range" min="0" max="60" step="2" value="50" />
+          </div>
+        </div>
+
+        <!-- Controls Row 2: Leak Rate, IMD Resistance -->
+        <div class="ctrl-grid-2">
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>💧 냉각수 누수율 Leak Rate (0~50 mL/min)</span><strong id="t2ValLeak" class="mono">0 mL/min (건전)</strong></div>
+            <input id="t2SlLeak" type="range" min="0" max="50" step="1" value="0" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🧲 IMD 절연저항 R_iso (10~1000 kΩ)</span><strong id="t2ValImd" class="mono">800 kΩ (정상)</strong></div>
+            <input id="t2SlImd" type="range" min="10" max="1000" step="10" value="800" />
+          </div>
+        </div>
+
+        <!-- 4 Safety Toggles -->
+        <div class="ctrl-bar" style="background:var(--bg-deep);">
+          <div class="ctrl-group">
+            <button id="t2TogDewCtrl" type="button" class="btn-pill active-ok">🌡️ 이슬점 추종 자동 승온 제어: ON</button>
+            <button id="t2TogNegP" type="button" class="btn-pill active-ok">🌀 부압(Negative Pressure) 누수억제: ON</button>
+            <button id="t2TogValve" type="button" class="btn-pill active-ok">🛡️ 드립팬 누수센서 + 자동 차단밸브: ON</button>
+            <button id="t2TogPtc" type="button" class="btn-pill active-ok">🔥 혹한기 PTC 히터 예열: ON</button>
+          </div>
+        </div>
+
+        <!-- Dual 60fps Canvases -->
+        <div class="grid-2">
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>💧 Canvas 1: 콜드플레이트 퀵커플러 &amp; 모듈 단면 (결로 물방울 · 드립팬 수위 · IMD · 차단밸브, 60fps)</span>
+              <span id="t2SecTag" class="badge badge-ok mono">결로·누수 안전</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="bat2DewLeakSectionCanvas"></canvas>
+            </div>
+          </div>
+
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>📈 Canvas 2: 좌측 글리콜 % vs 동결점·압력손실 곡선 + 우측 이슬점 안전 마진 게이지</span>
+              <span id="t2GlyTag" class="badge badge-ok mono">동결 -37°C · 마진 +9.8°C</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="bat2GlycolPsychroChartCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 3] 🎯 실전 드릴 · 3단 병행안전 원칙 & 1ms 감사 로그 -->
+    <!-- ================================================================= -->
+    <section id="tab3" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🎯 3. 실시간 자동 판정 드릴 (4종) · 3단 병행안전 원칙 &amp; 1ms 감사 로그</h2>
+          <div class="ctrl-group">
+            <span id="t3StatBadge" class="badge badge-ok mono">실시간 연동 중 · 탭 1/2 실제 상태 자동 판정</span>
+            <button id="t3BtnReeval" type="button" class="btn-pill active-blue">🔄 현재 상태 재평가</button>
+          </div>
+        </div>
+
+        <!-- 4 Drill Selector Tabs -->
+        <div class="drill-4-grid" id="t3DrillTabs"></div>
+
+        <!-- Drill Stage + 60fps 4-Arc Telemetry -->
+        <div class="grid-2">
+          <div class="drill-stage">
+            <div id="t3DrillQuote" class="drill-quote"></div>
+            <div class="drill-actions">
+              <button id="t3BtnApply" type="button" class="btn-pill active-rose">🚨 시나리오 적용 (결함 투입)</button>
+              <button id="t3BtnCapa" type="button" class="btn-pill active-ok">🛡️ 표준 대응(CAPA) 적용 &amp; 통과</button>
+              <button id="t3BtnRecover" type="button" class="btn-pill active-blue">🔄 정상 상태 복구</button>
+            </div>
+            <div id="t3DrillFb" class="drill-fb"></div>
+          </div>
+
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>📊 Canvas: 60fps 4-Arc 텔레메트리 (드릴통과 · 열균일도 · 결로/동파안전 · 누수/IMD안전)</span>
+              <span id="t3DashTag" class="badge badge-ok mono">정상 상태 (97%)</span>
+            </div>
+            <div class="canvas-wrap h-290">
+              <canvas id="bat2DrillTelemetryCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Dedicated 3-Card Parallel Safety Principle Section -->
+        <div class="safety-card">
+          <h4>🛡️ BTMS(배터리 열관리) 설계·운영의 절대 원칙: 장비 보호와 사람의 안전을 병행하여 보호</h4>
+          <div class="safety-3-grid">
+            <div class="safety-sub">
+              <strong>🛡️ 1) 장비 보호 (Equipment Protection)</strong>
+              <strong>셀간 온도편차 ΔT ≤ 3°C 유지</strong>로 수명·열화 편차를 최소화하고, 50:50 글리콜 동파 방지·이슬점 추종 결로 차단 및 N+1 펌프 이중화로 칠러·셀 손상을 예방합니다.
+            </div>
+            <div class="safety-sub">
+              <strong>🦺 2) 사람의 안전 (Human Safety)</strong>
+              <strong>1500V DC 냉각수 누수 감전 차단</strong>, 에틸렌글리콜 독성·고온 냉각수 화상 방호 및 R290/R1234yf 가연성 냉매 누출 환기·감지로 작업자를 보호합니다.
+            </div>
+            <div class="safety-sub">
+              <strong>⚖️ 3) 병행 인터록 (Parallel Interlock)</strong>
+              <strong>드립팬 누수센서·IMD 절연저하 → DC 컨택터 즉시 트립 + 자동 차단밸브 격리 + 작업자 경보/LOTO</strong>를 동시 수행해 장비 보호와 사람의 안전을 병행하여 보호합니다.
+            </div>
+          </div>
+        </div>
+
+        <!-- 1ms Precision Audit Log Table -->
+        <div class="soe-card mono">
+          <div class="soe-head">
+            <span>📋 1ms BTMS 열유동 · 글리콜 · 결로/누수 감사 로그 (YYYY-MM-DD HH:mm:ss.SSS)</span>
+            <div class="ctrl-group">
+              <input id="t3LogSearch" type="text" class="search-input" placeholder="🔍 로그 검색 (예: 결로, IMD, 동파)..." />
+              <select id="t3LogSev" style="background:#0b1120; color:#f8fafc; border:1.5px solid #475569; border-radius:8px; padding:4px 8px; font-size:0.72rem; font-weight:800;">
+                <option value="ALL">전체 등급 (ALL)</option>
+                <option value="INFO">INFO</option>
+                <option value="WARN">WARN</option>
+                <option value="CRITICAL">CRITICAL</option>
+              </select>
+              <button id="t3BtnClearLog" type="button" class="btn-pill" style="padding:4px 10px; font-size:0.72rem;">🗑️ 초기화</button>
+              <button id="t3BtnCsv" type="button" class="btn-pill active-ok" style="padding:4px 10px; font-size:0.72rem;">📥 CSV 다운로드 (UTF-8 BOM)</button>
+            </div>
+          </div>
+          <div class="soe-wrap">
+            <table class="soe-table">
+              <thead>
+                <tr><th>Timestamp (1ms)</th><th>Severity</th><th>Category</th><th>Event Message</th><th>Snapshot</th></tr>
+              </thead>
+              <tbody id="t3LogBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 4] 📚 글로벌 5개국 기준표 · 설계 체크리스트 & 5문항 퀴즈 -->
+    <!-- ================================================================= -->
+    <section id="tab4" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">📚 4. 글로벌 5개국 BTMS 환경 기준표 &amp; 공랭 vs 수냉 vs 액침 엔지니어링 비교표</h2>
+          <span class="badge">KEC · IEC 62933-5-2 · AS/NZS 5139 · AS 2067 · NFPA 855 · ASHRAE · JIS C 8715-2</span>
+        </div>
+
+        <div class="src-note" style="padding:10px 13px;border-radius:10px;background:rgba(6,182,212,0.12);border:1px solid rgba(6,182,212,0.45);color:#cffafe;font-size:0.78rem;line-height:1.6;margin:0 0 14px;">
+          📌 <strong>출처 확인(2026-12-10):</strong> IEC 62933-5-2 는 전기화학 저장장치 BESS 안전 요구사항이고, 50:50 에틸렌글리콜 동결점 약 −37°C 는 일반 물성값과 같아요. 셀간 ΔT·Aux 비율(1.8~6.5%)·COP 곡선은 교육용 모델값이에요. 외함 내부 이슬점은 밀폐·제습 여부에 따라 외기와 달라서, 드릴 1 표준 대응에 외함 밀폐·제습(내부 RH 20%)을 넣었어요 — 외기 35% RH 그대로면 이슬점 추종 제어가 공급온도를 29.4°C 로 올려 T_max 38°C 를 넘을 수 없었어요.
+        </div>
+
+        <!-- Master Table 1: Global 5 Countries -->
+        <div class="table-wrap">
+          <table class="comp-table">
+            <thead>
+              <tr><th>국가 / 시장</th><th>적용 규격</th><th>설계 외기온도</th><th>핵심 BTMS 환경 리스크</th><th>필수 설계 대책</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>🇰🇷 한국</strong></td><td>KEC · KS C IEC 62933-5-2</td><td class="mono">-20 ~ 40°C</td><td>여름 장마철 결로 · 겨울 한파 동파</td><td>50:50 글리콜 + 이슬점 추종 + PTC 예열</td></tr>
+              <tr><td><strong>🇪🇺 유럽/영국</strong></td><td>IEC 62933-5-2 · F-Gas</td><td class="mono">-25 ~ 40°C</td><td>F-Gas 규제 (Low-GWP 냉매 의무)</td><td>R290/R1234yf 냉매 + 가연성 냉매 감지기</td></tr>
+              <tr><td><strong>🇦🇺 호주 NEM</strong></td><td style="color:#6ee7b7;"><strong>AS/NZS 5139 · AS 2067 · AEMO</strong></td><td class="mono" style="color:#6ee7b7;"><strong>45 ~ 48°C 혹서기</strong></td><td><strong>고일사(1000W/m²) · 사막 먼지 파울링 · Aux 급증</strong></td><td><strong>VFD 수냉 + 콘덴서 필터/세척 + N+1 펌프</strong></td></tr>
+              <tr><td><strong>🇺🇸 미국</strong></td><td>NFPA 855 · UL 9540 · ASHRAE</td><td class="mono">-25 ~ 45°C</td><td>사막 폭염(애리조나) ~ 혹한(북부)</td><td>광역 온도 칠러 + UL 9540A 열전이 연동</td></tr>
+              <tr><td><strong>🇯🇵 일본</strong></td><td>JIS C 8715-2 · 소방법</td><td class="mono">-10 ~ 40°C</td><td>고온다습 결로 · 해안 염해 부식</td><td>콘덴서 친수/염해 코팅 + 제습/이슬점 제어</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Master Table 2: Air vs Liquid vs Immersion -->
+        <div class="table-wrap" style="margin-bottom:0;">
+          <table class="comp-table">
+            <thead>
+              <tr><th>냉각 방식</th><th>셀간 ΔT (균일도)</th><th>45°C Aux 기생손실</th><th>누수/결로 리스크</th><th>초기비용 / 유지보수</th><th>BESS 적용 추세</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>공랭 (Air Duct)</strong></td><td style="color:#fca5a5;">5 ~ 8°C (편차 큼)</td><td style="color:#fca5a5;">높음 (4.5~6.5%)</td><td>누수 없음 · 결로 주의</td><td>낮음 · 먼지 필터 교체</td><td>구형/소형 · 0.25C 이하</td></tr>
+              <tr><td><strong>수냉 (Cold Plate)</strong></td><td style="color:#6ee7b7;"><strong>2 ~ 3°C (우수)</strong></td><td style="color:#6ee7b7;"><strong>낮음 (1.8~3.2%)</strong></td><td><strong>퀵커플러 누수·결로 관리</strong></td><td>중간 · 글리콜/실링 점검</td><td style="color:#6ee7b7;"><strong>글로벌 5MWh+ 유틸리티 표준</strong></td></tr>
+              <tr><td><strong>액침 (Immersion)</strong></td><td style="color:#6ee7b7;"><strong>&lt; 1.5°C (최상)</strong></td><td>낮음 (1.5~2.5%)</td><td>절연유(비전도성) · 누유 관리</td><td>높음 · 유량/씰링 정밀</td><td>초고출력 1C+ · 차세대 방화</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 8-Item Persistent Design Checklist -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🛠️ BTMS(배터리 열관리) 설계 &amp; 시운전 체크리스트 (8항목 · localStorage 자동 저장)</h2>
+          <div class="ctrl-group">
+            <span id="t4ChkBadge" class="badge badge-ok mono">완료: 0 / 8 (0%)</span>
+            <button id="t4BtnChkReset" type="button" class="btn-pill">🔄 체크 초기화</button>
+          </div>
+        </div>
+        <div class="prog-track"><div id="t4ChkBar" class="prog-fill"></div></div>
+        <div id="t4ChkGrid" class="chk-grid"></div>
+      </div>
+
+      <!-- 5-Question Interactive Engineering Quiz -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🎯 [2-BAT-02] BTMS 공랭 vs 수냉 · 50:50 글리콜 · 결로/누수 방호 5문항 퀴즈</h2>
+          <span class="badge">즉시 채점 · 상세 해설</span>
+        </div>
+        <div id="t4QuizGrid" class="quiz-grid"></div>
+        <div class="quiz-footer">
+          <span id="t4QuizScore">📝 5문제를 모두 풀어 보세요! (0 / 5 완료)</span>
+          <button id="t4BtnQuizReset" type="button" class="btn-pill">🔄 퀴즈 다시 풀기</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- 단일 DOMContentLoaded · ResizeObserver + DPR 반응형 60fps 엔진 -->
+  <!-- =================================================================== -->
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      'use strict';
+
+      function $(id) {
+        return document.getElementById(id);
+      }
+
+      /* ---------------------------------------------------------------
+       * 엄격한 반응형 Canvas 준비 헬퍼 (Zero-Overflow Guarantee)
+       * --------------------------------------------------------------- */
+      function prepareCanvas(canvas, fallbackH) {
+        if (!canvas || !canvas.parentElement) return null;
+        var ctx = canvas.getContext('2d');
+        if (!ctx) return null;
+        var wrap = canvas.parentElement;
+        var w = Math.max(260, Math.floor(wrap.clientWidth || 320));
+        var h = Math.max(200, Math.floor(wrap.clientHeight || fallbackH || 290));
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+          canvas.width = Math.round(w * dpr);
+          canvas.height = Math.round(h * dpr);
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+        return { ctx: ctx, w: w, h: h };
+      }
+
+      /* ---------------------------------------------------------------
+       * 1. 정적 데이터 (4종 실시간 드릴, 8항목 체크리스트, 5문항 퀴즈)
+       * --------------------------------------------------------------- */
+      var DRILLS = [
+        {
+          id: 0, tag: '드릴 1 · 🇦🇺 호주 45°C 혹서기 수냉 최적화',
+          title: '호주 45°C 혹서기 수냉 최적화 (T_max ≤ 38°C, ΔT ≤ 3.0°C, Aux ≤ 3.5%)',
+          quote: '🇦🇺 [호주 45°C 혹서기]: "호주 33kV NEM(45°C, 고일사) 현장에서 공랭 방식과 콘덴서 먼지 파울링(+30%)이 겹쳐 셀 최고온도가 46.8°C, ΔT=6.4°C, Aux 손실이 5.2%로 초과했습니다! 수냉+VFD 최적화와 외함 밀폐·제습(내부 RH 20%)으로 T_max≤38°C, ΔT≤3.0°C, Aux≤3.5%를 달성하세요!"',
+          checkPass: function () {
+            var m1 = calcTab1();
+            return state.country === 'au' && state.ambTemp >= 45 && m1.tMax <= 38.0 && m1.dT <= 3.0 && m1.auxRtePct <= 3.5;
+          },
+          applyLoad: function () {
+            state.country = 'au'; state.countryLbl = '🇦🇺 호주 NEM 33kV · AS/NZS 5139 · 45~48°C';
+            state.coolType = 'air'; state.ambTemp = 45; state.solarW = 1000; state.vfdOn = false; state.foulingOn = true; state.maldistOn = true;
+          },
+          applyCapa: function () {
+            state.country = 'au'; state.countryLbl = '🇦🇺 호주 NEM 33kV · AS/NZS 5139 · 45~48°C';
+            state.coolType = 'liquid'; state.ambTemp = 45; state.solarW = 950; state.flowLpm = 160; state.setpointC = 24; state.vfdOn = true; state.foulingOn = false; state.maldistOn = false; state.rhPct = 20; // 외함 밀폐·제습(내부 RH 20%): 이슬점 추종이 공급온도를 끌어올리지 않게
+          }
+        },
+        {
+          id: 1, tag: '드릴 2 · 고온다습 환경 결로 방호 (이슬점 마진 ≥ 3.0°C)',
+          title: '고온다습 환경(RH ≥ 80%)에서 이슬점 추종 제어로 이슬점 마진 ≥ 3.0°C 확보',
+          quote: '💧 [결로 단락 위험]: "장마철 고온다습(35°C / 85% RH) 환경에서 칠러 공급온도가 16°C로 낮고 이슬점 추종 제어가 꺼져 있어 콜드플레이트 표면에 결로(마진 -16°C)가 발생했습니다! 이슬점 마진 ≥ 3.0°C를 확보하세요!"',
+          checkPass: function () {
+            var m2 = calcTab2();
+            return state.rhPct >= 80 && m2.dewMargin >= 3.0;
+          },
+          applyLoad: function () {
+            state.ambTemp = 35; state.rhPct = 85; state.supplyC = 16; state.dewCtrlOn = false;
+          },
+          applyCapa: function () {
+            state.ambTemp = 35; state.rhPct = 85; state.supplyC = 32; state.dewCtrlOn = true;
+          }
+        },
+        {
+          id: 2, tag: '드릴 3 · 냉각수 누수·IMD 저하 병행 격리',
+          title: '냉각수 누수(≥10mL/min) · IMD 절연저하 시 드립팬 누수센서 + 자동 차단밸브 + 부압 억제 활성',
+          quote: '🚨 [누수·1500V DC 감전]: "퀵커플러 미세누수(25 mL/min)로 IMD 절연저항이 25 kΩ까지 급락했으나 드립팬 차단밸브와 부압 억제가 꺼져 있습니다! 누수센서·자동 차단밸브 및 부압 억제를 활성화해 병행 격리를 달성하세요!"',
+          checkPass: function () {
+            return state.leakMlMin >= 10 && state.valveAutoOn && state.negPressOn;
+          },
+          applyLoad: function () {
+            state.leakMlMin = 25; state.imdKohm = 25; state.valveAutoOn = false; state.negPressOn = false;
+          },
+          applyCapa: function () {
+            state.leakMlMin = 25; state.imdKohm = 25; state.valveAutoOn = true; state.negPressOn = true;
+          }
+        },
+        {
+          id: 3, tag: '드릴 4 · 영하 20°C 혹한기 동파 방지 (동결마진 ≥ 10°C)',
+          title: '영하 20°C 혹한기에서 글리콜 ≥ 50% + PTC 예열로 동결마진 ≥ 10°C 확보',
+          quote: '❄️ [혹한기 동파 위기]: "영하 -20°C 혹한기에 에틸렌글리콜 비율이 20%(동결점 -8°C)에 불과하고 PTC 예열 히터가 꺼져 있어 배관 동파 위험이 발생했습니다! 글리콜 ≥ 50% 및 PTC 예열로 동결마진 ≥ 10°C를 확보하세요!"',
+          checkPass: function () {
+            var m2 = calcTab2();
+            return state.ambTemp <= -20 && state.glycolPct >= 50 && state.ptcOn && m2.freezeMargin >= 10.0;
+          },
+          applyLoad: function () {
+            state.ambTemp = -20; state.glycolPct = 20; state.ptcOn = false;
+          },
+          applyCapa: function () {
+            state.ambTemp = -20; state.glycolPct = 50; state.ptcOn = true;
+          }
+        }
+      ];
+
+      var CHK_STORAGE_KEY = 'bess_bat_02_btms_cooling_checklist_v1';
+
+      var CHK_ITEMS = [
+        '5MWh+ 유틸리티 BESS의 셀간 온도편차(ΔT ≤ 3.0°C) 달성을 위해 수냉 Cold Plate 또는 액침 BTMS를 선정했다',
+        '호주 45~48°C 혹서기 및 1,000 W/m² 일사량 조건에서 칠러 COP 저하와 BTMS Aux 기생손실(≤3.5%)을 산정했다',
+        'VFD 가변 펌프/팬, N+1 이중화 펌프 절체 및 콘덴서 먼지 파울링 정기 세척 주기를 설계에 반영했다',
+        '50:50 에틸렌글리콜 냉각수의 동결점(-37°C)과 저온 점도·압력손실 증가 트레이드오프를 검증했다',
+        '고온다습 환경에서 이슬점(T_dew) 추종 자동 승온 제어로 냉각수 공급온도 마진(≥3.0°C)을 확보했다',
+        '혹한기(-20°C) 셀 저온 충전 리튬석출 및 배관 동파 방지를 위해 PTC 히터 예열 인터록을 구성했다',
+        '🛡️ [장비 보호] 셀 ΔT≤3°C 균일화, 매니폴드 유량 균등화 및 동파·결로 차단으로 배터리 수명과 칠러를 보호한다',
+        '🦺 [사람 안전] 드립팬 누수센서·IMD 1500V DC 격리·자동 차단밸브 및 글리콜/냉매 안전수칙으로 병행 안전을 지킨다'
+      ];
+
+      var QUIZ_DATA = [
+        {
+          q: 'Q1. 5MWh급 유틸리티 BESS에서 기존 공랭(Air Duct) 대신 "수냉(Cold Plate)" BTMS가 글로벌 표준으로 자리 잡은 가장 핵심적인 열유체적 이유는?',
+          opts: [
+            '① 물/글리콜 혼합액의 비열과 열전달계수가 공기보다 훨씬 높아 셀간 온도편차(ΔT)를 2~3°C 이내로 균일하게 유지하고, 45°C 혹서기 Aux 기생손실과 컨테이너 설치 면적을 대폭 줄일 수 있기 때문',
+            '② 공랭 덕트도 팬 풍량을 2배로 늘리고 Hot/Cold Aisle만 나누면 셀간 ΔT를 수냉과 같은 2~3°C로 맞출 수 있지만, 수냉은 냉각수가 전기를 전혀 통하지 않아 1500V DC 절연 설계와 누수 인터록을 생략할 수 있어 원가가 낮기 때문',
+            '③ 수냉 콜드플레이트는 칠러 없이 외기와 직접 열교환하므로 45°C 혹서기에도 압축기 전력이 0 kW가 되어 Aux 기생손실이 사라지고, 셀간 ΔT 대신 랙 평균온도만 관리하면 되기 때문',
+            '④ 공기의 비열(약 1.0 kJ/kg·K)이 물/글리콜(약 3.5 kJ/kg·K)보다 커서 같은 유량이면 공랭이 열을 더 옮기지만, 수냉은 소음이 작아 인허가가 쉬워서 표준이 되었기 때문'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 수냉 Cold Plate는 우수한 열전달 성능으로 셀간 ΔT≤3°C를 유지해 배터리 팩 수명 편차를 줄이고 Aux 소비전력을 절감합니다.',
+          no: '❌ 오답입니다. 탭 1에서 냉각 방식을 공랭 vs 수냉으로 전환하며 Canvas 1(12랙 열구배)과 1~2번 KPI를 비교해 보세요!'
+        },
+        {
+          q: 'Q2. 수냉 BTMS 냉각수로 "50:50 에틸렌글리콜 수용액"을 표준 적용할 때의 공학적 트레이드오프(Trade-off)로 옳은 것은?',
+          opts: [
+            '① 순수 물 대비 동결점을 약 -37°C까지 낮추고 부식을 방지하지만, 점도가 높아져 펌프 압력손실(ΔP)이 증가하고 비열이 약간 낮아지므로 50% 내외의 최적 비율을 유지한다',
+            '② 글리콜 비율을 70~80%까지 높일수록 동결점이 계속 낮아지고 비열도 함께 커지므로, 혹한 지역은 순수 글리콜에 가깝게 채우는 것이 펌프 동력·열전달·부식 방지 모두에 유리하다',
+            '③ 에틸렌글리콜을 섞으면 점도가 낮아져 펌프 압력손실(ΔP)이 줄고 열전달계수가 순수 물보다 20% 이상 높아지므로, 동결 방지와 냉각 성능이 함께 좋아지는 순수한 이득이다',
+            '④ 50:50 글리콜은 동결점을 약 -10°C까지만 낮추고 부식 억제 효과는 없어서, 혹한 지역에서는 글리콜 대신 순수 물에 PTC 예열만 적용하는 것이 국제 표준 설계이다'
+          ],
+          ans: 0,
+          ok: '✅ 정확합니다! 50:50 글리콜은 혹한기 동파 방지(-37°C)와 펌프 압력손실·열전달 효율 사이의 최적 균형점입니다.',
+          no: '❌ 오답입니다. 탭 2의 Canvas 2 좌측(글리콜 % vs 동결점·압력손실 곡선)을 확인해 보세요!'
+        },
+        {
+          q: 'Q3. 여름철 고온다습(35°C, 85% RH) 환경에서 수냉 칠러의 공급온도(T_in)를 무리하게 16°C로 낮출 때 발생하는 위험과 올바른 제어 대책은?',
+          opts: [
+            '① 공급온도가 공기 이슬점(T_dew ≈ 32°C) 이하로 내려가 콜드플레이트와 버스바에 결로(Condensation)가 맺혀 1500V DC 절연파괴·단락을 유발하므로, 이슬점 추종 자동 승온 제어(마진 ≥ 3°C)를 적용해야 한다',
+            '② 공급온도를 낮출수록 셀 온도가 내려가 열화가 줄어들 뿐이고 결로는 상대습도가 95%를 넘을 때만 생기므로, 장마철 85% RH에서는 16°C 공급을 그대로 유지하고 칠러 용량과 드립팬 배수 용량만 늘려 두면 1500V DC 절연에도 문제가 없다',
+            '③ 결로는 냉각수 배관 외부에만 맺혀 버스바·셀 절연과는 무관하므로, 드립팬 배수만 확보하면 공급온도를 16°C로 계속 낮춰 운전해도 1500V DC 절연저항에는 영향이 없다',
+            '④ 35°C·85% RH 공기의 이슬점은 약 12°C로 낮아 16°C 공급은 안전하며, 오히려 공급온도를 32°C로 올리면 셀 ΔT가 커지므로 이슬점 추종 자동 승온 제어는 꺼 두는 것이 맞다'
+          ],
+          ans: 0,
+          ok: '✅ 완벽합니다! T_in > T_dew + 3.0°C를 유지하는 이슬점 추종 제어는 고온다습 지역(한국 장마철·일본·동남아) BESS의 필수 기능입니다.',
+          no: '❌ 오답입니다. 탭 2의 [2) 💧 고온다습(35°C/85%RH) 저온칠러 결로 위험] 프리셋과 Canvas 1의 결로 물방울을 확인해 보세요!'
+        },
+        {
+          q: 'Q4. 호주 33kV NEM(45~48°C 혹서기 · 고일사 1,000 W/m² · 먼지) 환경에서 BTMS Aux 기생손실이 급증하는 원인과 대응책은?',
+          opts: [
+            '① 외기온도 상승과 콘덴서 먼지 파울링으로 칠러 응축압력이 높아져 COP가 급락하고 소비전력이 급증하므로, VFD 가변 펌프/팬, 콘덴서 정기 세척 및 N+1 펌프 이중화를 적용해야 한다',
+            '② 외기온도가 올라도 칠러 COP는 그대로지만 셀 발열이 2배로 늘어 Aux가 커지는 것이므로, 대책은 콘덴서 세척·VFD·N+1 펌프 이중화보다 낮 시간 PCS 출력을 상시 50%로 제한하는 것이다',
+            '③ 고일사·먼지 환경에서는 응축기 열방출이 오히려 좋아져 COP가 5.0 이상으로 오르지만 펌프 고장 위험 때문에 Aux가 늘어나므로, 정속(On/Off) 펌프로 바꾸는 것이 대책이다',
+            '④ Aux 급증의 주원인은 PTC 예열 히터가 한낮에도 켜져 있기 때문이므로 히터 회로만 차단하면 되고, 콘덴서 파울링 관리와 VFD 제어는 45°C 조건에서 효과가 거의 없다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 호주 45~48°C 혹서기에는 칠러 COP 저하로 Aux 손실이 RTE를 크게 깎아먹으므로 VFD 제어와 콘덴서 파울링 관리가 핵심입니다.',
+          no: '❌ 오답입니다. 탭 1의 Canvas 2(외기온도별 COP/Aux 곡선 및 RTE 손실 워터폴)를 확인해 보세요!'
+        },
+        {
+          q: 'Q5. 1500V DC 수냉 BESS에서 퀵커플러 냉각수 누수가 발생했을 때 "장비 보호와 사람의 안전을 병행하여 보호"하는 가장 올바른 인터록 동작은?',
+          opts: [
+            '① 드립팬 누수센서 및 IMD 절연저하 감지 즉시 BMS가 DC 메인 컨택터를 트립(감전·단락 차단)하고, 부압 유지·자동 차단밸브로 누수 확산을 막으며 작업자 경보 및 LOTO 절차를 발동한다',
+            '② 누수센서가 동작하면 먼저 펌프 유량을 최대로 올려 누수 지점의 냉각수를 빨리 순환시키고, IMD 경보는 절연저항이 0 kΩ이 될 때까지 기다렸다가 다음 달 정기점검 때 O&M 작업자가 육안으로 확인한다',
+            '③ 누수 경보 시 DC 컨택터는 계통 출력 유지를 위해 닫아 두고 냉각 루프 차단밸브만 잠근 뒤, 작업자가 1500V 활선 상태에서 흡수포로 글리콜을 닦아내면 장비와 인명이 모두 지켜진다',
+            '④ IMD 절연저하는 대부분 누수와 무관한 센서 오류이므로 경보를 일시 해제하고, 누수센서 신호만으로 칠러를 정지한 뒤 다음 날 LOTO 없이 컨테이너에 들어가 육안 점검을 진행한다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 이로써 [2-BAT-02] BTMS 공랭 vs 수냉 · 50:50 글리콜 · 결로/누수 방호 과정을 완벽히 마스터하셨습니다! 🎉',
+          no: '❌ 오답입니다. 탭 3의 [🛡️ 병행 안전 원칙] 3단 카드를 다시 확인해 보세요!'
+        }
+      ];
+
+      function shuffleQuizOptions(items) {
+        // 문항 순서와 보기 순서를 Fisher-Yates 로 섞는다(처음 열 때·다시 풀기마다). 배열을 그 자리에서 바꾸므로 채점(items[i].ans)·해설은 문항을 따라간다.
+        for (var qi = items.length - 1; qi > 0; qi--) {
+          var qj = Math.floor(Math.random() * (qi + 1));
+          var qt = items[qi]; items[qi] = items[qj]; items[qj] = qt;
+        }
+        items.forEach(function (item, pos) {
+          if (typeof item.q === 'string') item.q = item.q.replace(/^Q\d+\.\s*/, function () { return 'Q' + (pos + 1) + '. '; });
+          if (!Array.isArray(item.opts)) return;
+          var order = item.opts.map(function (text, index) {
+            return { text: text.replace(/^[①②③④⑤⑥⑦⑧⑨⑩]\s*/, ''), correct: index === item.ans };
+          });
+          for (var oi = order.length - 1; oi > 0; oi--) {
+            var oj = Math.floor(Math.random() * (oi + 1));
+            var ot = order[oi]; order[oi] = order[oj]; order[oj] = ot;
+          }
+          item.opts = order.map(function (entry, n) { return '①②③④⑤⑥⑦⑧⑨⑩'[n] + ' ' + entry.text; });
+          item.ans = order.findIndex(function (entry) { return entry.correct; });
+        });
+      }
+
+      shuffleQuizOptions(QUIZ_DATA);
+
+      /* ---------------------------------------------------------------
+       * 2. 전역 시뮬레이션 상태 (호주 33kV NEM 45°C 기본 활성)
+       * --------------------------------------------------------------- */
+      function loadChecklist() {
+        try {
+          var raw = localStorage.getItem(CHK_STORAGE_KEY);
+          if (raw) {
+            var arr = JSON.parse(raw);
+            if (Array.isArray(arr) && arr.length === 8) return arr;
+          }
+        } catch (e) {}
+        return [false, false, false, false, false, false, false, false];
+      }
+
+      function saveChecklist(arr) {
+        try { localStorage.setItem(CHK_STORAGE_KEY, JSON.stringify(arr)); } catch (e) {}
+      }
+
+      var state = {
+        activeTab: 'tab1',
+        lastTs: 0,
+        simTime: 0,
+
+        // Global Country Preset (AU NEM 45~48°C default active)
+        country: 'au',
+        countryLbl: '🇦🇺 호주 NEM 33kV · AS/NZS 5139 · 45~48°C',
+
+        // Tab 1: BTMS Thermal-Fluid & 45°C Aux Loss
+        coolType: 'liquid',   // liquid | air | immersion | hybrid
+        cRate: 0.50,          // 0.25..1.00 C
+        ambTemp: 45,          // -20..50 C
+        flowLpm: 140,         // 20..240 L/min
+        setpointC: 24,        // 15..32 C
+        solarW: 950,          // 0..1100 W/m2
+        au45On: true,
+        vfdOn: true,
+        foulingOn: false,
+        maldistOn: false,
+        n1PumpOn: true,
+        pumpFault: false,
+
+        // Tab 2: 50:50 Glycol, Dew Point & Leak/IMD
+        rhPct: 35,            // 10..95 %
+        supplyC: 24,          // 10..32 C
+        glycolPct: 50,        // 0..60 %
+        leakMlMin: 0,         // 0..50 mL/min
+        imdKohm: 800,         // 10..1000 kOhm
+        dewCtrlOn: true,
+        negPressOn: true,
+        valveAutoOn: true,
+        ptcOn: true,
+
+        // Tab 3: Drills & 1ms Audit Log
+        drillIdx: 0,
+        visArcs: { dr: 25, th: 96, dew: 98, leak: 98 },
+        logs: [],
+        logSevFilter: 'ALL',
+        logQuery: '',
+
+        // Tab 4: Checklist & Quiz
+        chk: loadChecklist(),
+        quiz: [null, null, null, null, null]
+      };
+
+      /* ---------------------------------------------------------------
+       * 3. 1ms 정밀 감사 로그 & 실시간 시계 (YYYY-MM-DD HH:mm:ss.SSS)
+       * --------------------------------------------------------------- */
+      function formatTs1ms() {
+        var d = new Date();
+        var p2 = function (n) { return String(n).padStart(2, '0'); };
+        var p3 = function (n) { return String(n).padStart(3, '0'); };
+        return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' +
+               p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds()) + '.' + p3(d.getMilliseconds());
+      }
+
+      function renderLogTable() {
+        var tbody = $('t3LogBody');
+        if (!tbody) return;
+        var q = state.logQuery.trim().toLowerCase();
+        var rows = state.logs.filter(function (r) {
+          var sevOk = (state.logSevFilter === 'ALL' || r.sev === state.logSevFilter);
+          var qOk = !q || r.msg.toLowerCase().indexOf(q) !== -1 || r.snap.toLowerCase().indexOf(q) !== -1;
+          return sevOk && qOk;
+        });
+        tbody.innerHTML = rows.map(function (r) {
+          return '<tr><td>' + r.ts + '</td><td><span class="sev-pill sev-' + r.sev + '">' + r.sev + '</span></td><td><strong>' + r.cat + '</strong></td><td>' + r.msg + '</td><td>' + r.snap + '</td></tr>';
+        }).join('');
+      }
+
+      function pushLog(sev, cat, msg, snap) {
+        state.logs.unshift({ ts: formatTs1ms(), sev: sev, cat: cat, msg: msg, snap: snap });
+        if (state.logs.length > 90) state.logs.pop();
+        renderLogTable();
+      }
+
+      function showToast(msg) {
+        $('toastMsg').textContent = msg;
+        $('toastBar').classList.add('show');
+      }
+
+      /* ---------------------------------------------------------------
+       * 4. TAB 1: BTMS 열유체 · Chiller COP · Aux 기생손실 물리 계산 엔진
+       * --------------------------------------------------------------- */
+      function calcCopAtTemp(ambC) {
+        var baseCop = state.coolType === 'air' ? 2.6 : (state.coolType === 'immersion' ? 3.5 : (state.coolType === 'hybrid' && ambC < 18 ? 6.5 : 3.2));
+        var tDrop = Math.max(0, ambC - 25) * 0.036;
+        var foulPen = state.foulingOn ? 0.72 : 1.00;
+        return +Math.max(1.25, (baseCop - tDrop) * foulPen).toFixed(2);
+      }
+
+      function calcTab1() {
+        // 5 MWh 20ft container: Battery power = 5000 * cRate (kW)
+        var pBattKw = 5000 * state.cRate;
+        // Battery ohmic heat (~2.2% at 0.5C, scales with C-rate^2) + Solar heat gain + Ambient conduction
+        var qBattKw = 5000 * Math.pow(state.cRate, 2) * 0.044;
+        var qSolarKw = (state.solarW / 1000) * 14.5;
+        var qAmbKw = Math.max(0, (state.ambTemp - 28) * 0.45);
+        var qTotKw = +(qBattKw + qSolarKw + qAmbKw).toFixed(1);
+
+        // Effective flow (reduced if pump fault without N+1)
+        var effFlow = (state.pumpFault && !state.n1PumpOn) ? state.flowLpm * 0.35 : state.flowLpm;
+
+        // Chiller COP & Electrical Aux Power (Compressor + Pump/Fan + PTC Heater in cold)
+        var cop = calcCopAtTemp(state.ambTemp);
+        var pCompKw = state.ambTemp > 5 ? (qTotKw / cop) : 2.0;
+        var pumpBase = state.coolType === 'air' ? 14.0 : (state.coolType === 'immersion' ? 6.5 : 8.5);
+        var vfdFac = state.vfdOn ? Math.pow(effFlow / 180, 1.6) * 0.75 + 0.25 : 1.15;
+        var pPumpKw = pumpBase * vfdFac * (1 + (state.glycolPct / 100) * 0.25);
+        var pPtcKw = (state.ambTemp < 0 && state.ptcOn) ? Math.min(28, Math.abs(state.ambTemp) * 1.1) : 0;
+        var pAuxKw = +(pCompKw + pPumpKw + pPtcKw).toFixed(1);
+
+        // RTE Parasitic Loss (%) = P_aux / (P_batt * 0.5)
+        var auxRtePct = +((pAuxKw / Math.max(500, pBattKw)) * 100 * 2.0).toFixed(2);
+
+        // Cell T_max & Cell-to-Cell ΔT
+        var typeDt = { liquid: 2.1, air: 5.8, immersion: 1.1, hybrid: 2.3 }[state.coolType];
+        var flowFac = 140 / Math.max(30, effFlow);
+        var malFac = state.maldistOn ? 1.55 : 1.00;
+        var dT = +(typeDt * flowFac * malFac * (0.7 + state.cRate * 0.6)).toFixed(1);
+
+        var tInEff = state.dewCtrlOn ? Math.max(state.setpointC, calcTab2Raw().tDew + 3.5) : state.setpointC;
+        var tOut = +(tInEff + (qTotKw / Math.max(15, effFlow * 0.062))).toFixed(1);
+        var tMax = +(tOut + (state.coolType === 'air' ? 9.5 : (state.coolType === 'immersion' ? 2.5 : 4.2)) * (0.7 + state.cRate * 0.6) + (state.foulingOn ? 4.2 : 0)).toFixed(1);
+        if (state.ambTemp < 0 && !state.ptcOn) tMax = +(Math.max(state.ambTemp + 4, tMax - 18)).toFixed(1);
+
+        // Chiller Capacity Margin (%)
+        var qCapKw = (state.coolType === 'air' ? 65 : 95) * (state.foulingOn ? 0.72 : 1.0) * (state.ambTemp > 40 ? (1 - (state.ambTemp - 40) * 0.025) : 1.0);
+        var capMarginPct = Math.round(((qCapKw - qTotKw) / Math.max(1, qTotKw)) * 100);
+
+        return {
+          qTotKw: qTotKw, cop: cop, pAuxKw: pAuxKw, auxRtePct: auxRtePct,
+          dT: dT, tInEff: +tInEff.toFixed(1), tOut: tOut, tMax: tMax, capMarginPct: capMarginPct
+        };
+      }
+
+      /* ---------------------------------------------------------------
+       * 5. TAB 2: 50:50 글리콜 동결점/점도 · 이슬점(Magnus) · 누수/IMD 엔진
+       * --------------------------------------------------------------- */
+      function calcGlycolFreeze(pct) {
+        // Ethylene glycol freezing point curve (0% -> 0°C, 50% -> -37°C, 60% -> -48°C)
+        if (pct <= 0) return 0;
+        if (pct <= 50) return +( -0.011 * pct * pct - 0.19 * pct ).toFixed(1);
+        return +(-37.0 - (pct - 50) * 1.1).toFixed(1);
+      }
+
+      function calcTab2Raw() {
+        // Magnus-Tetens Dew Point formula (°C)
+        var T = Math.max(-15, state.ambTemp);
+        var RH = Math.max(5, Math.min(100, state.rhPct));
+        var a = 17.27, b = 237.7;
+        var alpha = (a * T) / (b + T) + Math.log(RH / 100);
+        var tDew = +((b * alpha) / (a - alpha)).toFixed(1);
+        return { tDew: tDew };
+      }
+
+      function calcTab2() {
+        var raw = calcTab2Raw();
+        var effSupply = state.dewCtrlOn ? Math.max(state.supplyC, raw.tDew + 3.5) : state.supplyC;
+        var dewMargin = +(effSupply - raw.tDew).toFixed(1);
+        var condRisk = dewMargin <= 0.5;
+        var dewWarn  = dewMargin < 3.0;
+
+        var tFreeze = calcGlycolFreeze(state.glycolPct);
+        var freezeMargin = +(state.ambTemp - tFreeze + (state.ptcOn && state.ambTemp < 0 ? 12 : 0)).toFixed(1);
+        var freezeRisk = freezeMargin < 5.0;
+
+        // Pressure drop multiplier from glycol viscosity
+        var dpMult = +(1.0 + (state.glycolPct / 50) * 0.48 + (state.ambTemp < 0 ? Math.abs(state.ambTemp) * 0.03 : 0)).toFixed(2);
+
+        // Effective leak rate reduced by Negative Pressure system
+        var effLeak = state.negPressOn ? +(state.leakMlMin * 0.28).toFixed(1) : state.leakMlMin;
+        var imdCrit = state.imdKohm < 50 || (effLeak >= 15 && !state.valveAutoOn);
+        var leakIsolated = (state.leakMlMin >= 5 && state.valveAutoOn);
+
+        return {
+          tDew: raw.tDew, effSupply: +effSupply.toFixed(1), dewMargin: dewMargin, condRisk: condRisk, dewWarn: dewWarn,
+          tFreeze: tFreeze, freezeMargin: freezeMargin, freezeRisk: freezeRisk, dpMult: dpMult,
+          effLeak: effLeak, imdCrit: imdCrit, leakIsolated: leakIsolated
+        };
+      }
+
+      /* ---------------------------------------------------------------
+       * 6. UI 전체 동기화
+       * --------------------------------------------------------------- */
+      function updateAllUI() {
+        var m1 = calcTab1();
+        var m2 = calcTab2();
+
+        // Top 5-KPI Strip
+        $('kpiTmax').textContent    = m1.tMax.toFixed(1) + ' °C / ΔT ' + m1.dT.toFixed(1) + ' °C';
+        $('kpiTmax').style.color    = (m1.tMax <= 38 && m1.dT <= 3.0) ? 'var(--emerald)' : (m1.tMax <= 43 ? 'var(--amber)' : 'var(--red)');
+
+        $('kpiAux').textContent     = m1.pAuxKw.toFixed(1) + ' kW / ' + m1.auxRtePct.toFixed(2) + ' %';
+        $('kpiAux').style.color     = m1.auxRtePct <= 3.5 ? 'var(--cyan)' : 'var(--amber)';
+
+        $('kpiDew').textContent     = m2.effSupply.toFixed(1) + '→' + m1.tOut.toFixed(1) + '°C · ' + (m2.dewMargin >= 0 ? '+' : '') + m2.dewMargin.toFixed(1) + '°C';
+        $('kpiDew').style.color     = m2.dewMargin >= 3.0 ? 'var(--emerald)' : (m2.dewMargin > 0 ? 'var(--amber)' : 'var(--red)');
+        $('kpiDewSub').textContent  = '이슬점 ' + m2.tDew.toFixed(1) + '°C (마진 ≥ 3.0°C)';
+
+        $('kpiCop').textContent     = 'COP ' + m1.cop.toFixed(2) + ' · ' + (m1.capMarginPct >= 0 ? '+' : '') + m1.capMarginPct + '%';
+        $('kpiCop').style.color     = m1.capMarginPct >= 10 ? 'var(--cyan)' : 'var(--red)';
+        $('kpiCopSub').textContent  = 'Ta ' + state.ambTemp + '°C · 일사 ' + state.solarW + ' W/m²';
+
+        var trip = m2.condRisk || m2.freezeRisk || m2.imdCrit || m1.tMax > 45;
+        var warn = !trip && (m2.dewWarn || m1.tMax > 38 || m1.dT > 3.0 || state.leakMlMin > 0);
+        var stTxt = trip ? '🚨 TRIP' : (warn ? '⚠️ WARN' : '✅ SAFE');
+        $('kpiStat').textContent    = stTxt;
+        $('kpiStat').style.color    = trip ? 'var(--red)' : (warn ? 'var(--amber)' : 'var(--emerald)');
+        $('kpiStatSub').textContent = 'IMD ' + state.imdKohm + 'kΩ · 동결 ' + m2.tFreeze + '°C';
+
+        // Tab 1 Readouts & Alerts
+        var cNames = { liquid: '수냉 Cold Plate', air: '공랭 Air Duct', immersion: '액침 Immersion', hybrid: '하이브리드 Free-Cool' };
+        $('t1ValType').textContent = cNames[state.coolType];
+        $('t1ValCr').textContent   = state.cRate.toFixed(2) + ' C (' + (5 * state.cRate).toFixed(2) + 'MW)';
+        $('t1ValAmb').textContent  = state.ambTemp + ' °C' + (state.ambTemp >= 45 ? ' (🇦🇺 폭염)' : (state.ambTemp < 0 ? ' (❄️ 혹한)' : ''));
+        $('t1ValFlow').textContent = state.flowLpm + ' L/min';
+        $('t1ValSet').textContent  = state.setpointC + ' °C';
+        $('t1ValSol').textContent  = state.solarW + ' W/m²';
+
+        var w1 = $('t1WarnBox');
+        var w1Arr = [];
+        if (m1.tMax > 38 || m1.dT > 3.0) w1Arr.push('🔥 [셀 과열/편차 경보!] T_max=' + m1.tMax + '°C / ΔT=' + m1.dT + '°C! 수냉 유량 증대, 콘덴서 세척 또는 VFD 최적화가 필요합니다.');
+        if (m1.auxRtePct > 3.5) w1Arr.push('⚡ [BTMS Aux 기생손실 초과] RTE 손실 ' + m1.auxRtePct + '% (>3.5%) — VFD 가변 펌프/팬을 활성화하세요.');
+        if (state.pumpFault && !state.n1PumpOn) w1Arr.push('🚨 [펌프 고장 — N+1 미적용!] 유량이 35%로 급락하여 급격한 셀 과열이 진행 중입니다.');
+        if (w1Arr.length > 0) { w1.innerHTML = w1Arr.join('<br/>'); w1.className = 'warn-alert show' + (m1.tMax > 43 ? ' crit' : ''); }
+        else { w1.className = 'warn-alert'; }
+
+        var t1Cls = (m1.tMax <= 38 && m1.dT <= 3.0 && m1.auxRtePct <= 3.5) ? 'badge-ok' : 'badge-err';
+        $('t1TopBadge').textContent = (t1Cls === 'badge-ok' ? '✅ ' : '🚨 ') + cNames[state.coolType] + ' · T_max ' + m1.tMax + '°C · ΔT ' + m1.dT + '°C';
+        $('t1TopBadge').className   = 'badge mono ' + t1Cls;
+        $('t1FlowTag').textContent  = m1.dT <= 3.0 ? ('ΔT ' + m1.dT + '°C 균일') : ('🚨 ΔT ' + m1.dT + '°C 편차!');
+        $('t1FlowTag').className    = 'badge mono ' + (m1.dT <= 3.0 ? 'badge-ok' : 'badge-err');
+        $('t1AuxTag').textContent   = 'Aux ' + m1.auxRtePct + '%';
+
+        // Tab 2 Readouts & Alerts
+        $('t2ValRh').textContent   = state.rhPct + ' % RH';
+        $('t2ValTin').textContent  = m2.effSupply.toFixed(1) + ' °C' + (state.dewCtrlOn && m2.effSupply > state.supplyC ? ' (자동승온)' : '');
+        $('t2ValGly').textContent  = state.glycolPct + ' % (동결 ' + m2.tFreeze + '°C)';
+        $('t2ValLeak').textContent = state.leakMlMin + ' mL/min (' + (state.leakMlMin > 0 ? (m2.leakIsolated ? '격리됨' : '🚨 누수!') : '건전') + ')';
+        $('t2ValImd').textContent  = state.imdKohm + ' kΩ (' + (state.imdKohm < 50 ? '🚨 위험!' : '정상') + ')';
+
+        var w2 = $('t2WarnBox');
+        var w2Arr = [];
+        if (m2.condRisk) w2Arr.push('💧 [결로(Condensation) 단락 경보!] 공급온도(' + m2.effSupply + '°C) ≤ 이슬점(' + m2.tDew + '°C)! 이슬점 추종 자동 승온 제어를 활성화하세요.');
+        if (m2.freezeRisk) w2Arr.push('❄️ [배관 동파(Freeze) 위기!] 외기 ' + state.ambTemp + '°C / 동결점 ' + m2.tFreeze + '°C (마진 ' + m2.freezeMargin + '°C)! 글리콜 ≥50% 및 PTC 예열이 필요합니다.');
+        if (m2.imdCrit) w2Arr.push('🚨 [누수·IMD 1500V DC 감전/단락 경보!] R_iso=' + state.imdKohm + 'kΩ — 자동 차단밸브 및 DC 메인 컨택터 격리가 필수입니다!');
+        if (w2Arr.length > 0) { w2.innerHTML = w2Arr.join('<br/>'); w2.className = 'warn-alert show crit'; }
+        else { w2.className = 'warn-alert'; }
+
+        var t2Cls = (!m2.condRisk && !m2.freezeRisk && !m2.imdCrit) ? 'badge-ok' : 'badge-err';
+        $('t2TopBadge').textContent = (t2Cls === 'badge-ok' ? '✅ ' : '🚨 ') + '이슬점 마진 ' + (m2.dewMargin >= 0 ? '+' : '') + m2.dewMargin + '°C · 동결 ' + m2.tFreeze + '°C';
+        $('t2TopBadge').className   = 'badge mono ' + t2Cls;
+        $('t2SecTag').textContent   = m2.condRisk ? '💧 결로 발생!' : (m2.imdCrit ? '🚨 누수·IMD 경보!' : (m2.leakIsolated ? '🛡️ 누수 격리 OK' : '결로·누수 안전'));
+        $('t2SecTag').className     = 'badge mono ' + t2Cls;
+        $('t2GlyTag').textContent   = '동결 ' + m2.tFreeze + '°C · 마진 ' + m2.dewMargin + '°C';
+
+        // Header Sync
+        $('hdrCountryChip').textContent = state.countryLbl;
+        $('hdrSafeChip').textContent    = '🛡️ 병행 안전: ' + (trip ? 'TRIP' : (warn ? 'WARN' : 'SAFE'));
+        $('hdrSafeChip').className      = 'pill-chip mono ' + (trip ? 'rose' : 'amber');
+      }
+
+      /* ---------------------------------------------------------------
+       * 7. TAB 1 CANVASES (60fps): 20ft Container Cutaway & COP/RTE
+       * --------------------------------------------------------------- */
+      function renderBtmsFlowCross() {
+        var m1 = calcTab1();
+        var p = prepareCanvas($('bat2BtmsFlowCrossCanvas'), 390);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var padX = 18, cy = 44, ch = h - 100, cw = w - padX * 2;
+        var chW = Math.min(110, cw * 0.22); // Left Chiller Unit
+        var rkX = padX + chW + 12, rkW = cw - chW - 12;
+
+        // 20ft Container Outer Frame
+        ctx.fillStyle = '#060a14'; ctx.strokeStyle = '#334155'; ctx.lineWidth = 2.2;
+        ctx.fillRect(padX, cy, cw, ch); ctx.strokeRect(padX, cy, cw, ch);
+
+        // Left: Chiller Unit (Condenser + Evaporator + N+1 Pump)
+        ctx.fillStyle = '#0f172a'; ctx.strokeStyle = state.foulingOn ? '#f59e0b' : '#22d3ee'; ctx.lineWidth = 2;
+        ctx.fillRect(padX + 6, cy + 12, chW - 8, ch - 24); ctx.strokeRect(padX + 6, cy + 12, chW - 8, ch - 24);
+        ctx.fillStyle = '#ffffff'; ctx.font = '900 7.4px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('Chiller / HVAC', padX + chW / 2 + 2, cy + 32);
+        ctx.fillStyle = '#67e8f9'; ctx.font = '800 7px monospace';
+        ctx.fillText('COP ' + m1.cop.toFixed(2), padX + chW / 2 + 2, cy + 52);
+        ctx.fillText(m1.pAuxKw + ' kW', padX + chW / 2 + 2, cy + 68);
+        if (state.foulingOn) {
+          ctx.fillStyle = '#fcd34d'; ctx.fillText('🌫️ 먼지 파울링!', padX + chW / 2 + 2, cy + 92);
+        }
+
+        // Right: 12 Battery Racks (6 top, 6 bottom) with Real-Time Thermal Color Gradient
+        var cols = 6, rows = 2;
+        var cellW = (rkW - 28) / cols, cellH = (ch - 76) / rows;
+        for (var r = 0; r < rows; r++) {
+          for (var c = 0; c < cols; c++) {
+            var rx = rkX + 8 + c * cellW;
+            var ry = cy + 18 + r * (cellH + 34);
+            // Temperature increases slightly along manifold (amplified by maldistribution)
+            var tRack = m1.tMax - (1 - (c / 5)) * m1.dT - (r === 0 ? 0.4 : 0);
+            var hot = tRack > 38;
+            ctx.fillStyle = hot ? 'rgba(239, 68, 68, 0.45)' : (tRack > 34 ? 'rgba(245, 158, 11, 0.35)' : 'rgba(16, 185, 129, 0.28)');
+            ctx.strokeStyle = hot ? '#ef4444' : '#334155'; ctx.lineWidth = 1.6;
+            ctx.fillRect(rx + 2, ry, cellW - 4, cellH); ctx.strokeRect(rx + 2, ry, cellW - 4, cellH);
+            ctx.fillStyle = '#ffffff'; ctx.font = '800 6.8px monospace'; ctx.textAlign = 'center';
+            ctx.fillText('R' + (r * 6 + c + 1), rx + cellW / 2, ry + 16);
+            ctx.fillStyle = hot ? '#fde047' : '#cbd5e1';
+            ctx.fillText(tRack.toFixed(1) + '°', rx + cellW / 2, ry + cellH / 2 + 6);
+          }
+        }
+
+        // Central Cold Plate Supply/Return Manifold + Animated Coolant/Air Flow Particles
+        var yMan = cy + 18 + cellH + 17;
+        ctx.strokeStyle = '#22d3ee'; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(padX + chW, yMan - 5); ctx.lineTo(rkX + rkW - 14, yMan - 5); ctx.stroke();
+        ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(rkX + rkW - 14, yMan + 5); ctx.lineTo(padX + chW, yMan + 5); ctx.stroke();
+
+        var spd = (state.flowLpm / 140) * 0.9;
+        for (var k = 0; k < 5; k++) {
+          var u = (state.simTime * spd + k * 0.2) % 1;
+          ctx.fillStyle = '#67e8f9';
+          ctx.beginPath(); ctx.arc(padX + chW + u * (rkW - 14), yMan - 5, 3.2, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#fcd34d';
+          ctx.beginPath(); ctx.arc(rkX + rkW - 14 - u * (rkW - 14), yMan + 5, 3.2, 0, Math.PI * 2); ctx.fill();
+        }
+
+        ctx.fillStyle = '#cbd5e1'; ctx.font = '800 7.4px ui-monospace, monospace'; ctx.textAlign = 'center';
+        ctx.fillText('유량 ' + state.flowLpm + ' L/min | 발열 ' + m1.qTotKw + ' kW | T_in ' + m1.tInEff + '°C → T_out ' + m1.tOut + '°C', w / 2, h - 16);
+      }
+
+      function renderTempAuxCurve() {
+        var m1 = calcTab1();
+        var p = prepareCanvas($('bat2TempAuxCurveCanvas'), 390);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var midX = w * 0.54;
+
+        ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(midX, 12); ctx.lineTo(midX, h - 12); ctx.stroke();
+
+        // --- LEFT: Ambient Temp (-20..50°C) vs Chiller COP & Aux Power (AU 45~48°C Band) ---
+        var pL = { l: 38, r: 10, t: 30, b: 34 };
+        var lw = midX - pL.l - pL.r, lh = h - pL.t - pL.b;
+        var xT = function (t) { return pL.l + ((t + 20) / 70) * lw; };
+        var yC = function (c) { return pL.t + (1 - Math.min(5.0, c) / 5.0) * lh; };
+
+        ctx.fillStyle = 'rgba(245, 158, 11, 0.22)';
+        ctx.fillRect(xT(45), pL.t, xT(48) - xT(45), lh);
+        ctx.fillStyle = '#fcd34d'; ctx.font = '800 6.6px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('🇦🇺 45~48°C', xT(46.5), pL.t + 12);
+
+        ctx.strokeStyle = '#22d3ee'; ctx.lineWidth = 2.5; ctx.beginPath();
+        for (var t = -20; t <= 50; t += 2) {
+          var cp = calcCopAtTemp(t);
+          if (t === -20) ctx.moveTo(xT(t), yC(cp)); else ctx.lineTo(xT(t), yC(cp));
+        }
+        ctx.stroke();
+
+        ctx.fillStyle = '#10b981';
+        ctx.beginPath(); ctx.arc(xT(state.ambTemp), yC(m1.cop), 6, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.6; ctx.stroke();
+
+        [-20, 0, 25, 45].forEach(function (tv) {
+          ctx.fillStyle = '#94a3b8'; ctx.font = '800 7px monospace'; ctx.textAlign = 'center';
+          ctx.fillText(tv + '°C', xT(tv), h - 10);
+        });
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.4px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('외기온도별 칠러 COP 곡선', pL.l - 16, 16);
+
+        // --- RIGHT: RTE Loss Waterfall (Battery DCIR, PCS, TR, BTMS Aux) ---
+        var pR = { l: midX + 22, r: 12, t: 30, b: 34 };
+        var rw = w - pR.l - pR.r, rh = h - pR.t - pR.b;
+        var y0 = h - pR.b;
+        var bars = [
+          { l: 'DCIR', v: +(3.2 * state.cRate * 2).toFixed(1), c: '#f59e0b' },
+          { l: 'PCS',  v: 2.8,                                 c: '#3b82f6' },
+          { l: 'TR',   v: 1.4,                                 c: '#a78bfa' },
+          { l: 'BTMS', v: m1.auxRtePct,                        c: m1.auxRtePct <= 3.5 ? '#10b981' : '#ef4444' }
+        ];
+        var bw = Math.min(34, (rw / 4) * 0.62);
+        bars.forEach(function (b, i) {
+          var cx = pR.l + (rw / 4) * (i + 0.5);
+          var bh = (Math.min(7.5, b.v) / 7.5) * rh;
+          ctx.fillStyle = b.c; ctx.fillRect(cx - bw / 2, y0 - bh, bw, bh);
+          ctx.fillStyle = '#ffffff'; ctx.font = '800 6.8px monospace'; ctx.textAlign = 'center';
+          ctx.fillText(b.v + '%', cx, y0 - bh - 4);
+          ctx.fillStyle = '#cbd5e1'; ctx.fillText(b.l, cx, h - 10);
+        });
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.4px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('RTE 손실 분해 (%)', pR.l - 6, 16);
+      }
+
+      /* ---------------------------------------------------------------
+       * 8. TAB 2 CANVASES (60fps): Dew/Leak Cutaway & Glycol/Psychro
+       * --------------------------------------------------------------- */
+      function renderDewLeakSection() {
+        var m2 = calcTab2();
+        var p = prepareCanvas($('bat2DewLeakSectionCanvas'), 390);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var cx = w * 0.50, yMod = 74, yCp = 178, yPan = 280;
+        var pulse = 0.55 + 0.45 * Math.sin(state.simTime * 14);
+
+        // Battery Module sitting on Cold Plate
+        ctx.fillStyle = '#1e293b'; ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2;
+        ctx.fillRect(cx - 115, yMod, 230, 96); ctx.strokeRect(cx - 115, yMod, 230, 96);
+        ctx.fillStyle = '#ffffff'; ctx.font = '900 8px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('1500V DC 배터리 모듈 (LFP)', cx, yMod + 42);
+        ctx.fillStyle = m2.imdCrit ? '#fca5a5' : '#6ee7b7'; ctx.font = '800 7.4px monospace';
+        ctx.fillText('IMD 절연저항: ' + state.imdKohm + ' kΩ', cx, yMod + 64);
+
+        // Cold Plate + Quick-Coupler Joint on Left
+        ctx.fillStyle = '#0e7490'; ctx.strokeStyle = '#22d3ee'; ctx.lineWidth = 2;
+        ctx.fillRect(cx - 125, yCp, 250, 26); ctx.strokeRect(cx - 125, yCp, 250, 26);
+        ctx.fillStyle = '#ffffff'; ctx.font = '800 7px monospace';
+        ctx.fillText('Cold Plate (50:50 글리콜 · T_in ' + m2.effSupply + '°C)', cx, yCp + 16);
+
+        // Auto Isolation Valve on Left Pipe
+        var vx = cx - 154, vy = yCp + 13;
+        ctx.fillStyle = m2.leakIsolated ? '#059669' : (state.valveAutoOn ? '#0284c7' : '#dc2626');
+        ctx.beginPath(); ctx.arc(vx, vy, 13, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ffffff'; ctx.font = '800 6.5px monospace';
+        ctx.fillText(m2.leakIsolated ? '격리' : 'VALVE', vx, vy + 3);
+
+        // Condensation Droplets when T_in <= T_dew
+        if (m2.condRisk) {
+          for (var d = 0; d < 8; d++) {
+            var dx = cx - 105 + d * 30;
+            var dy = yCp + 26 + ((state.simTime * 35 + d * 11) % 34);
+            ctx.fillStyle = '#67e8f9';
+            ctx.beginPath(); ctx.arc(dx, dy, 3.2, 0, Math.PI * 2); ctx.fill();
+          }
+          ctx.fillStyle = 'rgba(239, 68, 68, ' + pulse.toFixed(2) + ')';
+          ctx.fillRect(16, 12, w - 32, 24);
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 8px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText('💧 결로(Condensation) 발생! T_in(' + m2.effSupply + '°C) ≤ T_dew(' + m2.tDew + '°C)', w / 2, 28);
+        }
+
+        // Leak Drip-Pan at Bottom
+        ctx.fillStyle = '#0b1120'; ctx.strokeStyle = state.leakMlMin > 0 ? '#ef4444' : '#475569'; ctx.lineWidth = 2;
+        ctx.fillRect(cx - 140, yPan, 280, 56); ctx.strokeRect(cx - 140, yPan, 280, 56);
+        if (state.leakMlMin > 0) {
+          var lvl = Math.min(1, m2.effLeak / 35);
+          ctx.fillStyle = 'rgba(34, 211, 238, 0.45)';
+          ctx.fillRect(cx - 138, yPan + 54 - lvl * 48, 276, lvl * 48);
+          // Falling leak drops from quick-coupler
+          var ly = yCp + 26 + ((state.simTime * 90) % (yPan - yCp - 26));
+          ctx.fillStyle = '#22d3ee';
+          ctx.beginPath(); ctx.arc(cx - 118, ly, 4, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = '#ffffff'; ctx.font = '800 7.4px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('드립팬 누수센서: ' + (state.leakMlMin > 0 ? (m2.effLeak + ' mL/min ' + (m2.leakIsolated ? '(차단밸브 작동)' : '🚨 미격리!')) : '정상 (0 mL/min)'), cx, yPan + 34);
+      }
+
+      function renderGlycolPsychro() {
+        var m2 = calcTab2();
+        var p = prepareCanvas($('bat2GlycolPsychroChartCanvas'), 390);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var midX = w * 0.56;
+
+        ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(midX, 12); ctx.lineTo(midX, h - 12); ctx.stroke();
+
+        // --- LEFT: Glycol % (0~60%) vs Freezing Point (°C) ---
+        var pL = { l: 42, r: 10, t: 30, b: 34 };
+        var lw = midX - pL.l - pL.r, lh = h - pL.t - pL.b;
+        var xG = function (g) { return pL.l + (g / 60) * lw; };
+        var yF = function (c) { return pL.t + (1 - (c + 55) / 60) * lh; };
+
+        ctx.strokeStyle = '#22d3ee'; ctx.lineWidth = 2.6; ctx.beginPath();
+        for (var g = 0; g <= 60; g += 2) {
+          var tf = calcGlycolFreeze(g);
+          if (g === 0) ctx.moveTo(xG(g), yF(tf)); else ctx.lineTo(xG(g), yF(tf));
+        }
+        ctx.stroke();
+
+        // Operating Glycol Point
+        ctx.fillStyle = m2.freezeRisk ? '#ef4444' : '#10b981';
+        ctx.beginPath(); ctx.arc(xG(state.glycolPct), yF(m2.tFreeze), 6, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.6; ctx.stroke();
+
+        [0, 20, 40, 50, 60].forEach(function (gv) {
+          ctx.fillStyle = '#94a3b8'; ctx.font = '800 7px monospace'; ctx.textAlign = 'center';
+          ctx.fillText(gv + '%', xG(gv), h - 10);
+        });
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.4px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('글리콜 % vs 동결점 (' + m2.tFreeze + '°C · ΔP ×' + m2.dpMult + ')', pL.l - 18, 16);
+
+        // --- RIGHT: Dew-Point Safety Margin & Freeze Margin Bar Gauges ---
+        var rx = midX + 20, rw = w - rx - 14;
+        var bars = [
+          { l: '이슬점 마진 (≥3°C)', v: m2.dewMargin,    max: 20, ok: m2.dewMargin >= 3.0 },
+          { l: '동결 마진 (≥10°C)',  v: m2.freezeMargin, max: 60, ok: m2.freezeMargin >= 10.0 }
+        ];
+        bars.forEach(function (b, i) {
+          var by = 88 + i * 110;
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '800 7.4px sans-serif'; ctx.textAlign = 'left';
+          ctx.fillText(b.l, rx, by - 8);
+          ctx.fillStyle = '#0b1120'; ctx.fillRect(rx, by, rw, 22);
+          ctx.fillStyle = b.ok ? '#10b981' : '#ef4444';
+          ctx.fillRect(rx, by, Math.max(0.06, Math.min(1, Math.max(0, b.v) / b.max)) * rw, 22);
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 8px monospace';
+          ctx.fillText((b.v >= 0 ? '+' : '') + b.v.toFixed(1) + ' °C', rx + 6, by + 15);
+        });
+      }
+
+      /* ---------------------------------------------------------------
+       * 9. TAB 3: 실전 실시간 드릴 & 60fps 4-Arc 텔레메트리
+       * --------------------------------------------------------------- */
+      function renderDrills() {
+        $('t3DrillTabs').innerHTML = DRILLS.map(function (d, i) {
+          var passed = d.checkPass();
+          var cls = 'drill-tab' + (i === state.drillIdx ? ' active' : '') + (passed ? ' state-capa' : '');
+          return '<button type="button" class="' + cls + '" data-di="' + i + '">' +
+            '<span class="drill-num">' + d.tag + '</span>' +
+            '<span class="drill-name">' + d.title + '</span>' +
+            '<span class="drill-live" style="color:' + (passed ? '#6ee7b7' : '#fcd34d') + ';">' + (passed ? '✅ PASS' : '⏳ IN-PROGRESS') + '</span>' +
+            '</button>';
+        }).join('');
+
+        $('t3DrillTabs').querySelectorAll('button').forEach(function (b) {
+          b.addEventListener('click', function () { state.drillIdx = Number(b.dataset.di); renderDrills(); });
+        });
+
+        var cur = DRILLS[state.drillIdx];
+        var passed = cur.checkPass();
+        $('t3DrillQuote').textContent = cur.quote;
+        var fb = $('t3DrillFb');
+        if (passed) {
+          fb.textContent = '✅ [실시간 드릴 통과 PASS!] 현재 탭 1/2 설정이 "' + cur.title + '" 합격 기준을 완벽히 충족했습니다!';
+          fb.className = 'drill-fb capa';
+        } else {
+          fb.textContent = '💡 [🚨 시나리오 적용] 후 탭 1/2에서 직접 수정하거나, [🛡️ 표준 대응(CAPA) 적용] 버튼으로 통과를 검증해 보세요.';
+          fb.className = 'drill-fb';
+        }
+      }
+
+      function renderBat2DrillArcs(dt) {
+        var m1 = calcTab1();
+        var m2 = calcTab2();
+        var passCnt = DRILLS.filter(function (d) { return d.checkPass(); }).length;
+
+        var tgtDr   = Math.round((passCnt / 4) * 100);
+        var tgtTh   = (m1.tMax <= 38 && m1.dT <= 3.0) ? 98 : 34;
+        var tgtDew  = (!m2.condRisk && !m2.freezeRisk) ? 98 : 28;
+        var tgtLeak = (!m2.imdCrit && state.valveAutoOn) ? 98 : 32;
+
+        if (dt > 0) {
+          var k = Math.min(1, dt * 6);
+          state.visArcs.dr   += (tgtDr   - state.visArcs.dr)   * k;
+          state.visArcs.th   += (tgtTh   - state.visArcs.th)   * k;
+          state.visArcs.dew  += (tgtDew  - state.visArcs.dew)  * k;
+          state.visArcs.leak += (tgtLeak - state.visArcs.leak) * k;
+        }
+
+        var p = prepareCanvas($('bat2DrillTelemetryCanvas'), 290);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var gauges = [
+          { lbl: '드릴 통과율',   v: state.visArcs.dr,   col: '#a78bfa', x: w * 0.25, y: h * 0.30 },
+          { lbl: '열균일도(ΔT)',  v: state.visArcs.th,   col: '#22d3ee', x: w * 0.75, y: h * 0.30 },
+          { lbl: '결로·동파안전', v: state.visArcs.dew,  col: '#f59e0b', x: w * 0.25, y: h * 0.76 },
+          { lbl: '누수·IMD안전',  v: state.visArcs.leak, col: '#10b981', x: w * 0.75, y: h * 0.76 }
+        ];
+        var R = Math.min(w * 0.14, h * 0.18);
+
+        gauges.forEach(function (g) {
+          ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 10;
+          ctx.beginPath(); ctx.arc(g.x, g.y, R, Math.PI * 0.75, Math.PI * 2.25); ctx.stroke();
+          ctx.strokeStyle = g.v < 60 ? '#ef4444' : g.col; ctx.lineWidth = 10;
+          ctx.beginPath(); ctx.arc(g.x, g.y, R, Math.PI * 0.75, Math.PI * 0.75 + (Math.max(2, g.v) / 100) * Math.PI * 1.5); ctx.stroke();
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 13.5px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText(Math.round(g.v) + '%', g.x, g.y + 5);
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '800 8.8px sans-serif';
+          ctx.fillText(g.lbl, g.x, g.y + R + 16);
+        });
+      }
+
+      /* ---------------------------------------------------------------
+       * 10. TAB 4: 체크리스트 & 5문항 퀴즈 + CSV 내보내기
+       * --------------------------------------------------------------- */
+      function renderChecklist() {
+        $('t4ChkGrid').innerHTML = CHK_ITEMS.map(function (t, i) {
+          var on = state.chk[i];
+          return '<label class="chk-item ' + (on ? 'done' : '') + '"><input type="checkbox" data-chk="' + i + '"' + (on ? ' checked' : '') + ' /><span>' + t + '</span></label>';
+        }).join('');
+        $('t4ChkGrid').querySelectorAll('input').forEach(function (cb) {
+          cb.addEventListener('change', function () {
+            state.chk[Number(cb.dataset.chk)] = cb.checked;
+            saveChecklist(state.chk);
+            renderChecklist();
+          });
+        });
+        var done = state.chk.filter(Boolean).length;
+        var pct = Math.round((done / CHK_ITEMS.length) * 100);
+        $('t4ChkBadge').textContent = '완료: ' + done + ' / ' + CHK_ITEMS.length + ' (' + pct + '%)';
+        $('t4ChkBar').style.width = pct + '%';
+      }
+
+      function renderQuiz() {
+        $('t4QuizGrid').innerHTML = QUIZ_DATA.map(function (item, qi) {
+          var picked = state.quiz[qi];
+          var done = picked !== null;
+          var isOk = picked === item.ans;
+          var opts = item.opts.map(function (txt, oi) {
+            var cls = 'quiz-opt';
+            if (done) {
+              if (oi === item.ans) cls += ' correct';
+              else if (oi === picked) cls += ' wrong';
+            }
+            return '<button type="button" class="' + cls + '" data-q="' + qi + '" data-o="' + oi + '"' + (done ? ' disabled' : '') + '>' + txt + '</button>';
+          }).join('');
+          return '<div class="quiz-card ' + (qi === 4 ? 'span-2' : '') + '"><div class="quiz-q">' + item.q + '</div><div class="quiz-opts">' + opts + '</div><div class="quiz-fb ' + (done ? (isOk ? 'show ok' : 'show no') : '') + '">' + (done ? (isOk ? item.ok : item.no) : '') + '</div></div>';
+        }).join('');
+
+        $('t4QuizGrid').querySelectorAll('.quiz-opt').forEach(function (b) {
+          b.addEventListener('click', function () {
+            var qi = Number(b.dataset.q), oi = Number(b.dataset.o);
+            if (state.quiz[qi] !== null) return;
+            state.quiz[qi] = oi;
+            pushLog(oi === QUIZ_DATA[qi].ans ? 'INFO' : 'WARN', 'QUIZ', '퀴즈 Q' + (qi + 1) + ' 응답', oi === QUIZ_DATA[qi].ans ? '정답' : '오답');
+            renderQuiz();
+          });
+        });
+
+        var doneCnt = state.quiz.filter(function (v) { return v !== null; }).length;
+        var score = state.quiz.reduce(function (a, v, i) { return a + (v === QUIZ_DATA[i].ans ? 1 : 0); }, 0);
+        $('t4QuizScore').textContent = doneCnt < 5
+          ? '📝 5문제를 모두 풀어 보세요! (' + doneCnt + ' / 5 완료 · 현재 ' + score + '점)'
+          : (score === 5 ? '🏆 5 / 5점 만점! [S등급] BTMS 공랭 vs 수냉 · 글리콜 · 결로/누수 방호 마스터! 🎉' : '🥇 최종 점수: ' + score + ' / 5점! 해설을 보며 복습해 보세요.');
+      }
+
+      function exportCsv() {
+        try {
+          var esc = function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; };
+          var rows = [['Timestamp (1ms)', 'Severity', 'Category', 'Event Message', 'Snapshot']];
+          state.logs.forEach(function (r) { rows.push([r.ts, r.sev, r.cat, r.msg, r.snap]); });
+          var csv = '\uFEFF' + rows.map(function (r) { return r.map(esc).join(','); }).join('\r\n');
+          var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement('a');
+          a.href = url; a.download = 'bess_bat_02_btms_air_liquid_cooling_45c_aux_log.csv';
+          document.body.appendChild(a); a.click(); document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast('📥 BTMS 열유동·글리콜·결로/누수 1ms 감사 로그 CSV 파일(bess_bat_02_btms_air_liquid_cooling_45c_aux_log.csv)을 다운로드했습니다.');
+          pushLog('INFO', 'CSV', '1ms 감사 로그 CSV 내보내기 완료', 'UTF-8 BOM');
+        } catch (err) {
+          console.error('CSV Export Error:', err);
+        }
+      }
+
+      /* ---------------------------------------------------------------
+       * 11. 입력 동기화, 활성 탭 리드로우, ResizeObserver & 60fps 루프
+       * --------------------------------------------------------------- */
+      function syncInputsFromState() {
+        $('t1SelType').value = state.coolType; $('t1SlCr').value = Math.round(state.cRate * 100);
+        $('t1SlAmb').value = state.ambTemp; $('t1SlFlow').value = state.flowLpm;
+        $('t1SlSet').value = state.setpointC; $('t1SlSol').value = state.solarW;
+
+        $('t1TogAu45').textContent = '🇦🇺 호주 45°C 혹서기+고일사: ' + (state.au45On ? 'ON' : 'OFF');
+        $('t1TogAu45').className   = 'btn-pill ' + (state.au45On ? 'active-amber' : '');
+        $('t1TogVfd').textContent  = '⚡ 인버터 VFD 가변 펌프/팬: ' + (state.vfdOn ? 'ON' : 'OFF');
+        $('t1TogVfd').className    = 'btn-pill ' + (state.vfdOn ? 'active-ok' : '');
+        $('t1TogFoul').textContent = '🌫️ 콘덴서 먼지 파울링(+30%): ' + (state.foulingOn ? '⚠️ ON' : 'OFF');
+        $('t1TogFoul').className   = 'btn-pill ' + (state.foulingOn ? 'active-rose' : '');
+        $('t1TogMal').textContent  = '🔀 매니폴드 유량 편류: ' + (state.maldistOn ? '⚠️ ON' : 'OFF');
+        $('t1TogMal').className    = 'btn-pill ' + (state.maldistOn ? 'active-amber' : '');
+        $('t1TogN1').textContent   = '🛡️ N+1 이중화 펌프 절체: ' + (state.n1PumpOn ? 'ON' : 'OFF');
+        $('t1TogN1').className     = 'btn-pill ' + (state.n1PumpOn ? 'active-ok' : '');
+
+        $('t2SlRh').value = state.rhPct; $('t2SlTin').value = state.supplyC;
+        $('t2SlGly').value = state.glycolPct; $('t2SlLeak').value = state.leakMlMin; $('t2SlImd').value = state.imdKohm;
+
+        $('t2TogDewCtrl').textContent = '🌡️ 이슬점 추종 자동 승온 제어: ' + (state.dewCtrlOn ? 'ON' : '🚨 OFF');
+        $('t2TogDewCtrl').className   = 'btn-pill ' + (state.dewCtrlOn ? 'active-ok' : 'active-rose');
+        $('t2TogNegP').textContent    = '🌀 부압(Negative Pressure) 누수억제: ' + (state.negPressOn ? 'ON' : 'OFF');
+        $('t2TogNegP').className      = 'btn-pill ' + (state.negPressOn ? 'active-ok' : '');
+        $('t2TogValve').textContent   = '🛡️ 드립팬 누수센서 + 자동 차단밸브: ' + (state.valveAutoOn ? 'ON' : '🚨 OFF');
+        $('t2TogValve').className     = 'btn-pill ' + (state.valveAutoOn ? 'active-ok' : 'active-rose');
+        $('t2TogPtc').textContent     = '🔥 혹한기 PTC 히터 예열: ' + (state.ptcOn ? 'ON' : 'OFF');
+        $('t2TogPtc').className       = 'btn-pill ' + (state.ptcOn ? 'active-ok' : '');
+      }
+
+      function renderActiveTab() {
+        updateAllUI();
+        if (state.activeTab === 'tab1') { renderBtmsFlowCross(); renderTempAuxCurve(); }
+        else if (state.activeTab === 'tab2') { renderDewLeakSection(); renderGlycolPsychro(); }
+        else if (state.activeTab === 'tab3') { renderDrills(); renderBat2DrillArcs(0); }
+      }
+
+      function mainLoop(ts) {
+        try {
+          if (!state.lastTs) state.lastTs = ts;
+          var dt = Math.min((ts - state.lastTs) / 1000, 0.05);
+          state.lastTs = ts;
+          state.simTime += dt;
+
+          if (state.activeTab === 'tab1') renderBtmsFlowCross();
+          else if (state.activeTab === 'tab2') renderDewLeakSection();
+          else if (state.activeTab === 'tab3') renderBat2DrillArcs(dt);
+        } catch (err) {
+          console.error('BAT2 Loop Error:', err);
+        }
+        requestAnimationFrame(mainLoop);
+      }
+
+      /* ---------------------------------------------------------------
+       * 12. 이벤트 바인딩
+       * --------------------------------------------------------------- */
+      $('btnExportCsv').addEventListener('click', exportCsv);
+      $('t3BtnCsv').addEventListener('click', exportCsv);
+      $('btnCloseToast').addEventListener('click', function () { $('toastBar').classList.remove('show'); });
+
+      $('btnResetAll').addEventListener('click', function () {
+        state.country = 'au'; state.countryLbl = '🇦🇺 호주 NEM 33kV · AS/NZS 5139 · 45~48°C';
+        state.coolType = 'liquid'; state.cRate = 0.50; state.ambTemp = 45; state.flowLpm = 140; state.setpointC = 24; state.solarW = 950;
+        state.au45On = true; state.vfdOn = true; state.foulingOn = false; state.maldistOn = false; state.n1PumpOn = true; state.pumpFault = false;
+        state.rhPct = 35; state.supplyC = 24; state.glycolPct = 50; state.leakMlMin = 0; state.imdKohm = 800;
+        state.dewCtrlOn = true; state.negPressOn = true; state.valveAutoOn = true; state.ptcOn = true;
+        syncInputsFromState();
+        pushLog('INFO', 'SYSTEM', '전 탭 BTMS 열유동·글리콜·결로/누수 파라미터 초기화', 'NORMAL');
+        requestAnimationFrame(function () { renderActiveTab(); });
+      });
+
+      // Global 5-Country Presets
+      document.querySelectorAll('[data-g-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var p = btn.dataset.gPre;
+          state.country = p; state.foulingOn = false;
+          document.querySelectorAll('[data-g-pre]').forEach(function (b) { b.classList.toggle('active-blue', b === btn); });
+          if (p === 'kr') { state.countryLbl = '🇰🇷 한국 KEC · 4계절 결로/동파'; state.ambTemp = 35; state.rhPct = 78; state.solarW = 700; state.glycolPct = 50; }
+          else if (p === 'eu') { state.countryLbl = '🇪🇺 유럽 IEC 62933 · F-Gas R290'; state.ambTemp = 28; state.rhPct = 65; state.solarW = 600; state.glycolPct = 50; }
+          else if (p === 'au') { state.countryLbl = '🇦🇺 호주 NEM 33kV · AS/NZS 5139 · 45~48°C'; state.ambTemp = 45; state.rhPct = 30; state.solarW = 950; state.au45On = true; }
+          else if (p === 'us') { state.countryLbl = '🇺🇸 미국 NFPA 855 · ASHRAE 45°C'; state.ambTemp = 42; state.rhPct = 25; state.solarW = 900; }
+          else { state.countryLbl = '🇯🇵 일본 JIS C 8715-2 · 고온다습/염해'; state.ambTemp = 35; state.rhPct = 82; state.solarW = 750; }
+          syncInputsFromState(); renderActiveTab();
+          pushLog('INFO', 'PRESET', '글로벌 BTMS 프리셋 적용: ' + state.countryLbl, 'Ta ' + state.ambTemp + '°C · RH ' + state.rhPct + '%');
+        });
+      });
+
+      document.querySelectorAll('.tab-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var target = btn.dataset.tab;
+          state.activeTab = target;
+          document.querySelectorAll('.tab-btn').forEach(function (b) {
+            var on = b.dataset.tab === target;
+            b.classList.toggle('active', on);
+            b.setAttribute('aria-selected', String(on));
+          });
+          document.querySelectorAll('.tab-panel').forEach(function (p) {
+            p.classList.toggle('active', p.id === target);
+          });
+          requestAnimationFrame(function () { renderActiveTab(); });
+        });
+      });
+
+      // Tab 1 Controls
+      $('t1SelType').addEventListener('change', function () { state.coolType = this.value; renderActiveTab(); });
+      $('t1SlCr').addEventListener('input', function () { state.cRate = Number(this.value) / 100; renderActiveTab(); });
+      $('t1SlAmb').addEventListener('input', function () { state.ambTemp = Number(this.value); renderActiveTab(); });
+      $('t1SlFlow').addEventListener('input', function () { state.flowLpm = Number(this.value); renderActiveTab(); });
+      $('t1SlSet').addEventListener('input', function () { state.setpointC = Number(this.value); state.supplyC = state.setpointC; $('t2SlTin').value = state.supplyC; renderActiveTab(); });
+      $('t1SlSol').addEventListener('input', function () { state.solarW = Number(this.value); renderActiveTab(); });
+
+      $('t1TogAu45').addEventListener('click', function () {
+        state.au45On = !state.au45On;
+        if (state.au45On) { state.ambTemp = 45; state.solarW = 950; }
+        syncInputsFromState(); renderActiveTab();
+      });
+      $('t1TogVfd').addEventListener('click', function () { state.vfdOn = !state.vfdOn; syncInputsFromState(); renderActiveTab(); });
+      $('t1TogFoul').addEventListener('click', function () { state.foulingOn = !state.foulingOn; syncInputsFromState(); renderActiveTab(); });
+      $('t1TogMal').addEventListener('click', function () { state.maldistOn = !state.maldistOn; syncInputsFromState(); renderActiveTab(); });
+      $('t1TogN1').addEventListener('click', function () { state.n1PumpOn = !state.n1PumpOn; syncInputsFromState(); renderActiveTab(); });
+
+      $('t1BtnPumpFlt').addEventListener('click', function () {
+        state.pumpFault = true;
+        renderActiveTab();
+        pushLog(state.n1PumpOn ? 'WARN' : 'CRITICAL', 'PUMP', '펌프 1대 고장 주입', state.n1PumpOn ? 'N+1 예비펌프 자동 절체 OK' : '유량 급락 과열 경보!');
+      });
+      $('t1BtnRst').addEventListener('click', function () {
+        state.pumpFault = false; state.foulingOn = false; state.maldistOn = false;
+        syncInputsFromState(); renderActiveTab();
+        pushLog('INFO', 'SYSTEM', 'BTMS 펌프·콘덴서 정상 복구', 'NORMAL');
+      });
+
+      // Tab 2 Scenarios & Controls
+      document.querySelectorAll('[data-t2-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var p = btn.dataset.t2Pre;
+          document.querySelectorAll('[data-t2-pre]').forEach(function (b) { b.classList.toggle('active-blue', b === btn); });
+          if (p === 'au_opt') { state.country = 'au'; state.countryLbl = '🇦🇺 호주 NEM 33kV · AS/NZS 5139 · 45~48°C'; state.coolType = 'liquid'; state.ambTemp = 45; state.rhPct = 30; state.supplyC = 24; state.glycolPct = 50; state.leakMlMin = 0; state.imdKohm = 800; state.dewCtrlOn = true; state.foulingOn = false; }
+          else if (p === 'dew_risk') { state.ambTemp = 35; state.rhPct = 85; state.supplyC = 16; state.dewCtrlOn = false; }
+          else if (p === 'leak_imd') { state.leakMlMin = 25; state.imdKohm = 25; state.valveAutoOn = false; state.negPressOn = false; }
+          else if (p === 'freeze') { state.ambTemp = -20; state.glycolPct = 20; state.ptcOn = false; }
+          else { state.ambTemp = 48; state.foulingOn = true; state.vfdOn = false; }
+          syncInputsFromState(); renderActiveTab();
+          pushLog('INFO', 'SCENARIO', 'BTMS 시나리오: ' + btn.textContent.trim(), 'Ta ' + state.ambTemp + '°C');
+        });
+      });
+
+      $('t2SlRh').addEventListener('input', function () { state.rhPct = Number(this.value); renderActiveTab(); });
+      $('t2SlTin').addEventListener('input', function () { state.supplyC = Number(this.value); state.setpointC = state.supplyC; $('t1SlSet').value = state.setpointC; renderActiveTab(); });
+      $('t2SlGly').addEventListener('input', function () { state.glycolPct = Number(this.value); renderActiveTab(); });
+      $('t2SlLeak').addEventListener('input', function () { state.leakMlMin = Number(this.value); renderActiveTab(); });
+      $('t2SlImd').addEventListener('input', function () { state.imdKohm = Number(this.value); renderActiveTab(); });
+
+      $('t2TogDewCtrl').addEventListener('click', function () { state.dewCtrlOn = !state.dewCtrlOn; syncInputsFromState(); renderActiveTab(); });
+      $('t2TogNegP').addEventListener('click', function () { state.negPressOn = !state.negPressOn; syncInputsFromState(); renderActiveTab(); });
+      $('t2TogValve').addEventListener('click', function () { state.valveAutoOn = !state.valveAutoOn; syncInputsFromState(); renderActiveTab(); });
+      $('t2TogPtc').addEventListener('click', function () { state.ptcOn = !state.ptcOn; syncInputsFromState(); renderActiveTab(); });
+
+      // Tab 3 Drill Actions
+      $('t3BtnReeval').addEventListener('click', function () {
+        renderDrills();
+        showToast('🔄 현재 탭 1/2 실제 파라미터 기준으로 4종 드릴 합격 여부를 재평가했습니다.');
+      });
+
+      $('t3BtnApply').addEventListener('click', function () {
+        var cur = DRILLS[state.drillIdx];
+        cur.applyLoad();
+        syncInputsFromState(); updateAllUI();
+        $('t3DashTag').textContent = '🚨 결함 시나리오 투입됨!';
+        $('t3DashTag').className = 'badge badge-err mono';
+        pushLog('CRITICAL', 'DRILL', cur.tag + ' 시나리오 적용', 'Tab 1/2 연동');
+        renderDrills();
+      });
+
+      $('t3BtnCapa').addEventListener('click', function () {
+        var cur = DRILLS[state.drillIdx];
+        cur.applyCapa();
+        syncInputsFromState(); updateAllUI();
+        $('t3DashTag').textContent = '✅ 드릴 통과 (PASS)';
+        $('t3DashTag').className = 'badge badge-ok mono';
+        pushLog('INFO', 'DRILL', cur.tag + ' CAPA 통과', 'Verified');
+        renderDrills();
+      });
+
+      $('t3BtnRecover').addEventListener('click', function () {
+        state.coolType = 'liquid'; state.ambTemp = 45; state.flowLpm = 140; state.vfdOn = true; state.foulingOn = false; state.maldistOn = false;
+        state.rhPct = 35; state.supplyC = 24; state.glycolPct = 50; state.leakMlMin = 0; state.imdKohm = 800; state.dewCtrlOn = true; state.valveAutoOn = true; state.negPressOn = true; state.ptcOn = true;
+        syncInputsFromState(); updateAllUI();
+        $('t3DashTag').textContent = '정상 상태 (97%)';
+        $('t3DashTag').className = 'badge badge-ok mono';
+        pushLog('INFO', 'DRILL', '정상 BTMS 열유동·결로/누수 상태 복구', 'NORMAL');
+        renderDrills();
+      });
+
+      // Tab 3 Log Search & Filter
+      $('t3LogSearch').addEventListener('input', function () { state.logQuery = this.value; renderLogTable(); });
+      $('t3LogSev').addEventListener('change', function () { state.logSevFilter = this.value; renderLogTable(); });
+      $('t3BtnClearLog').addEventListener('click', function () {
+        state.logs = []; renderLogTable();
+        pushLog('INFO', 'SYSTEM', '1ms 감사 로그 초기화 완료', '-');
+      });
+
+      // Tab 4 Reset
+      $('t4BtnChkReset').addEventListener('click', function () {
+        state.chk = [false, false, false, false, false, false, false, false];
+        saveChecklist(state.chk);
+        renderChecklist();
+      });
+      $('t4BtnQuizReset').addEventListener('click', function () {
+        shuffleQuizOptions(QUIZ_DATA);
+        state.quiz = [null, null, null, null, null];
+        renderQuiz();
+      });
+
+      if (typeof ResizeObserver !== 'undefined') {
+        var ro = new ResizeObserver(function () {
+          requestAnimationFrame(function () { renderActiveTab(); });
+        });
+        document.querySelectorAll('.canvas-wrap').forEach(function (w) { ro.observe(w); });
+      }
+      window.addEventListener('resize', function () {
+        requestAnimationFrame(function () { renderActiveTab(); });
+      });
+
+      // 초기 실행
+      pushLog('INFO', 'INIT', '[2-BAT-02] BTMS 공랭 vs 수냉 · 50:50 글리콜 · 45°C Aux & 결로/누수 체험실 가동', 'AU 33kV NEM 45°C');
+      renderChecklist();
+      renderQuiz();
+      syncInputsFromState();
+      requestAnimationFrame(function () { renderActiveTab(); });
+      requestAnimationFrame(mainLoop);
+    });
+  </script>
+<!-- <labs-guide:next> -->
+<div class="lg-next" role="navigation" aria-label="다음 학습 안내"><p><b>선수 과목</b> · <a href="bat-cell-chemistry-lfp-nmc-naion-ocv-soc-dcir-crate-heat-selection.html">2-BAT-01 배터리 셀 화학</a></p><p><b>다음 추천</b> · <a href="bess-cycle-crate-soc-soh-thermal.html">2-중급-03 BESS 사이클</a> · <a href="liquid-cooling-bess-thermal-fluid-dew-point-chiller-control.html">2-고급-08 액체냉각·결로</a></p><p><a href="curriculum-roadmap-hub.html">← 전체 코스 허브에서 내 진도·직무 경로 보기</a></p></div>
+<!-- </labs-guide:next> -->
+</body>
+</html>

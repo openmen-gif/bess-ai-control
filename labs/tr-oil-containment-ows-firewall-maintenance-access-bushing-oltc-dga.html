@@ -1,0 +1,2327 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+<!-- <labs-guide:head> -->
+<style id="labs-guide-style">.lg-bar{display:flex;align-items:center;gap:8px;margin:0;padding:6px 14px;box-sizing:border-box;width:100%;overflow:hidden;white-space:nowrap;font:600 12.5px/1.45 Pretendard,"Malgun Gothic",system-ui,sans-serif;background:#0f172a;color:#cbd5e1;border-bottom:1px solid #1e293b}.lg-bar a{color:#7dd3fc;text-decoration:none;font-weight:800}.lg-bar a:focus-visible,.lg-next a:focus-visible{outline:2px solid #fbbf24;outline-offset:2px}.lg-num{font-family:ui-monospace,Consolas,monospace;color:#e2e8f0;font-weight:800}.lg-dot{color:#475569}.lg-next{margin:24px auto 18px;padding:14px 16px;box-sizing:border-box;max-width:1100px;width:calc(100% - 24px);border-radius:12px;font:500 13.5px/1.6 Pretendard,"Malgun Gothic",system-ui,sans-serif;background:#0f172a;color:#cbd5e1;border:1px solid #334155;text-align:left}.lg-next p{margin:4px 0;padding:0}.lg-next b{color:#e2e8f0}.lg-next a{color:#7dd3fc;text-decoration:none;font-weight:700}.lg-next a:hover{text-decoration:underline}@media (max-width:640px){.lg-bar{position:fixed;left:0;right:0;bottom:0;z-index:2147483000;border-bottom:0;border-top:1px solid #334155;padding:7px 12px calc(7px + env(safe-area-inset-bottom))}.lg-next{margin-bottom:56px}}</style>
+<script id="labs-guide-pause">(function () {
+  var w = window, raf = w.requestAnimationFrame, caf = w.cancelAnimationFrame;
+  if (!raf || raf.labsGuide) return;
+  var held = {}, n = 0;
+  var guarded = function (cb) {
+    if (!document.hidden) return raf.call(w, cb);
+    n += 1; held[-n] = cb; return -n;
+  };
+  guarded.labsGuide = true;
+  w.requestAnimationFrame = guarded;
+  w.cancelAnimationFrame = function (id) { if (id < 0) delete held[id]; else caf.call(w, id); };
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) return;
+    var list = Object.keys(held).map(function (k) { return held[k]; });
+    held = {};
+    list.forEach(function (cb) { raf.call(w, cb); });
+  });
+})();</script>
+<!-- </labs-guide:head> -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>[3-TR-03] 🛡️ 변압기 유수분리조(Oil Containment · OWS) · 방화격벽(Firewall) · 보수점검 동선 · 33kV 부싱·탭체인저(OLTC/NLTC) &amp; DGA 예방진단 체험실</title>
+  <style>
+    /* =====================================================================
+     * 1. 다크 인더스트리얼 변압기·OWS·DGA 디자인 토큰 & 제로-오버플로우 리셋
+     * ===================================================================== */
+    :root {
+      --bg-page: #070b12;
+      --bg-card: #0d1422;
+      --bg-panel: #111b2e;
+      --bg-deep: #04070d;
+
+      --cyan: #38bdf8;
+      --blue: #3b82f6;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --gold: #fbbf24;
+      --rose: #f43f5e;
+      --violet: #a78bfa;
+
+      --border: #1e293b;
+      --border-hi: #334155;
+      --text-main: #f8fafc;
+      --text-sub: #cbd5e1;
+      --text-muted: #94a3b8;
+
+      --radius-lg: 16px;
+      --radius-md: 12px;
+      --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.44);
+      --shadow-md: 0 12px 30px rgba(0, 0, 0, 0.64);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      max-width: 100%;
+      overflow-x: hidden;
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      font-family: 'Pretendard', 'Noto Sans KR', 'Inter', 'Malgun Gothic', system-ui, -apple-system, sans-serif;
+      line-height: 1.56;
+      min-height: 100vh;
+    }
+
+    .mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .container {
+      max-width: 1360px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 16px;
+      overflow-x: hidden;
+    }
+
+    .container > *,
+    .hero-header > *,
+    .kpi-5-strip > *,
+    .tab-bar > *,
+    .card > *,
+    .grid-2 > *,
+    .ctrl-grid-5 > *,
+    .ctrl-grid-4 > *,
+    .ctrl-grid-3 > *,
+    .ctrl-grid-2 > *,
+    .drill-4-grid > *,
+    .safety-3-grid > *,
+    .chk-grid > *,
+    .quiz-grid > * {
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    /* =====================================================================
+     * 2. 상단 스티키 히어로 헤더 & 토스트 바
+     * ===================================================================== */
+    .hero-header {
+      position: sticky;
+      top: 8px;
+      z-index: 40;
+      width: 100%;
+      background: linear-gradient(135deg, rgba(7, 11, 18, 0.97) 0%, rgba(17, 27, 46, 0.96) 52%, rgba(48, 30, 12, 0.95) 100%);
+      backdrop-filter: blur(8px);
+      border: 1.5px solid rgba(245, 158, 11, 0.58);
+      color: #ffffff;
+      border-radius: var(--radius-lg);
+      padding: 14px 18px;
+      box-shadow: var(--shadow-md);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .hero-left {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      flex: 1 1 320px;
+      min-width: 0;
+    }
+
+    .hero-icon {
+      width: 46px;
+      height: 46px;
+      border-radius: 13px;
+      background: linear-gradient(135deg, #f59e0b, #38bdf8);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+      flex-shrink: 0;
+    }
+
+    .hero-text { min-width: 0; flex: 1; }
+
+    .hero-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 5px;
+    }
+
+    .pill-mod {
+      display: inline-flex;
+      align-items: center;
+      font-size: 0.72rem;
+      font-weight: 800;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.22);
+      border: 1px solid rgba(125, 211, 252, 0.72);
+      color: #e0f2fe;
+    }
+
+    .pill-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 0.71rem;
+      font-weight: 800;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.22);
+      border: 1px solid rgba(52, 211, 153, 0.6);
+      color: #d1fae5;
+    }
+    .pill-chip.gold { background: rgba(245, 158, 11, 0.25); border-color: var(--gold); color: #fef3c7; }
+    .pill-chip.cyan { background: rgba(56, 189, 248, 0.22); border-color: #7dd3fc; color: #e0f2fe; }
+    .pill-chip.rose { background: rgba(244, 63, 94, 0.26);  border-color: #fda4af; color: #ffe4e6; }
+
+    .hero-title {
+      font-size: clamp(0.93rem, 1.75vw, 1.18rem);
+      font-weight: 900;
+      letter-spacing: -0.02em;
+      line-height: 1.3;
+      word-break: keep-all;
+    }
+
+    .hero-sub {
+      font-size: 0.77rem;
+      color: #cbd5e1;
+      margin-top: 2px;
+      word-break: keep-all;
+    }
+
+    .hdr-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .util-btn {
+      appearance: none;
+      border: 1.5px solid rgba(255, 255, 255, 0.32);
+      background: rgba(255, 255, 255, 0.10);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 800;
+      padding: 8px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+    }
+    .util-btn:hover { background: rgba(255, 255, 255, 0.22); border-color: #ffffff; }
+    .util-btn.btn-csv {
+      background: rgba(16, 185, 129, 0.26);
+      border-color: rgba(52, 211, 153, 0.72);
+    }
+
+    .toast-bar {
+      display: none;
+      width: 100%;
+      margin-bottom: 12px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: rgba(6, 78, 59, 0.92);
+      color: #d1fae5;
+      border: 1.5px solid var(--emerald);
+      font-size: 0.81rem;
+      font-weight: 800;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .toast-bar.show { display: flex; }
+
+    /* =====================================================================
+     * 3. 상단 실시간 5-KPI 텔레메트리 스트립 & 4-Tab 네비게이션
+     * ===================================================================== */
+    .kpi-5-strip {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .kpi-card {
+      width: 100%;
+      background: var(--bg-card);
+      border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-md);
+      padding: 11px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      box-shadow: var(--shadow-sm);
+    }
+    .kpi-lbl { font-size: 0.69rem; font-weight: 800; color: var(--text-muted); }
+    .kpi-val { font-size: 0.92rem; font-weight: 900; color: #ffffff; }
+    .kpi-sub { font-size: 0.68rem; font-weight: 700; color: var(--text-sub); line-height: 1.36; }
+
+    .tab-bar {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .tab-btn {
+      appearance: none;
+      width: 100%;
+      background: var(--bg-card);
+      border: 1.8px solid var(--border-hi);
+      border-radius: 14px;
+      padding: 12px 10px;
+      font-family: inherit;
+      font-size: 0.82rem;
+      font-weight: 800;
+      color: var(--text-sub);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      text-align: center;
+      box-shadow: var(--shadow-sm);
+      transition: all 0.15s ease;
+    }
+    .tab-btn:hover { border-color: var(--cyan); color: #ffffff; transform: translateY(-1px); }
+    .tab-btn .tab-sub { font-size: 0.69rem; font-weight: 700; color: var(--text-muted); }
+    .tab-btn.active {
+      background: linear-gradient(135deg, #172554, #0284c7);
+      border-color: var(--cyan);
+      color: #ffffff;
+    }
+    .tab-btn.active .tab-sub { color: #bae6fd; }
+
+    .tab-panel { display: none; width: 100%; }
+    .tab-panel.active { display: block; }
+
+    /* =====================================================================
+     * 4. 공통 카드, 경고 배너, 컨트롤, 버튼, 배지, 셀렉트 & 슬라이더
+     * ===================================================================== */
+    .card {
+      width: 100%;
+      background: var(--bg-card);
+      border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 16px;
+    }
+
+    .card-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .card-title {
+      font-size: 1.02rem;
+      font-weight: 900;
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      word-break: keep-all;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.74rem;
+      font-weight: 800;
+      padding: 4px 11px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.16);
+      color: #7dd3fc;
+      border: 1.5px solid rgba(56, 189, 248, 0.55);
+      max-width: 100%;
+    }
+    .badge-ok   { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border-color: rgba(52, 211, 153, 0.6); }
+    .badge-warn { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border-color: rgba(251, 191, 36, 0.6); }
+    .badge-err  { background: rgba(244, 63, 94, 0.20);  color: #fda4af; border-color: rgba(251, 113, 133, 0.65); }
+
+    .warn-alert {
+      display: none;
+      width: 100%;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: rgba(245, 158, 11, 0.16);
+      border: 1.5px solid var(--amber);
+      color: #fde68a;
+      font-size: 0.79rem;
+      font-weight: 800;
+      margin-bottom: 12px;
+      line-height: 1.5;
+    }
+    .warn-alert.show { display: block; }
+    .warn-alert.crit {
+      background: rgba(244, 63, 94, 0.18);
+      border-color: var(--rose);
+      color: #ffe4e6;
+    }
+
+    .ctrl-bar {
+      width: 100%;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 13px;
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-md);
+      margin-bottom: 12px;
+    }
+
+    .ctrl-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .ctrl-label {
+      font-size: 0.76rem;
+      font-weight: 900;
+      color: var(--text-muted);
+      margin-right: 2px;
+    }
+
+    .btn-pill {
+      appearance: none;
+      border: 1.5px solid #475569;
+      background: #070b12;
+      color: var(--text-sub);
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 800;
+      padding: 7px 11px;
+      border-radius: 10px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      transition: all 0.14s ease;
+    }
+    .btn-pill:hover { border-color: var(--cyan); color: #ffffff; }
+    .btn-pill.active-blue  { background: var(--blue); border-color: #60a5fa;      color: #ffffff; }
+    .btn-pill.active-ok    { background: #059669;     border-color: #34d399;      color: #ffffff; }
+    .btn-pill.active-gold  { background: linear-gradient(135deg, #b45309, #d97706); border-color: var(--gold); color: #ffffff; box-shadow: 0 0 14px rgba(251, 191, 36, 0.42); }
+    .btn-pill.active-amber { background: #b45309;     border-color: var(--amber); color: #ffffff; }
+    .btn-pill.active-rose  { background: #e11d48;     border-color: var(--rose);  color: #ffffff; }
+
+    .ctrl-grid-5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .ctrl-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .ctrl-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .ctrl-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .grid-2      { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+
+    .ctrl-box {
+      width: 100%;
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-md);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .ctrl-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.72rem;
+      font-weight: 800;
+      color: var(--text-sub);
+      gap: 6px;
+    }
+    .ctrl-head strong { color: var(--cyan); font-size: 0.81rem; white-space: nowrap; }
+    .ctrl-box input[type="range"] { width: 100%; height: 7px; cursor: pointer; accent-color: var(--cyan); }
+    .ctrl-box select {
+      width: 100%;
+      background: #070b12;
+      color: #f8fafc;
+      border: 1.5px solid #475569;
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-family: inherit;
+      font-size: 0.79rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .ctrl-box select:focus { outline: none; border-color: var(--cyan); }
+
+    .search-input {
+      background: #070b12;
+      color: #f8fafc;
+      border: 1.5px solid #475569;
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-family: inherit;
+      font-size: 0.74rem;
+      width: 165px;
+    }
+    .search-input:focus { outline: none; border-color: var(--cyan); }
+
+    /* =====================================================================
+     * 5. 캔버스
+     * ===================================================================== */
+    .canvas-card {
+      width: 100%;
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border-hi);
+      border-radius: 14px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .canvas-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.83rem;
+      font-weight: 900;
+      color: #f8fafc;
+    }
+    .canvas-wrap {
+      width: 100%;
+      max-width: 100%;
+      height: 390px;
+      background: var(--bg-deep);
+      border-radius: 11px;
+      overflow: hidden;
+      border: 1.5px solid var(--border-hi);
+      position: relative;
+    }
+    .canvas-wrap.h-290 { height: 290px; }
+    .canvas-wrap canvas {
+      width: 100% !important;
+      max-width: 100% !important;
+      height: 100% !important;
+      display: block;
+    }
+
+    /* =====================================================================
+     * 6. TAB 3: 실전 드릴, 3-Card 병행 안전 섹션 & 1ms 감사 로그
+     * ===================================================================== */
+    .drill-4-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 9px;
+      margin-bottom: 12px;
+    }
+    .drill-tab {
+      appearance: none;
+      width: 100%;
+      text-align: left;
+      cursor: pointer;
+      background: var(--bg-panel);
+      border: 1.8px solid var(--border-hi);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-family: inherit;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transition: all 0.14s ease;
+    }
+    .drill-tab:hover { border-color: var(--cyan); }
+    .drill-tab.active     { background: rgba(59, 130, 246, 0.25); border-color: var(--cyan); }
+    .drill-tab.state-capa { border-color: var(--emerald); }
+    .drill-num  { font-size: 0.69rem; font-weight: 900; color: #fcd34d; }
+    .drill-name { font-size: 0.79rem; font-weight: 900; color: #ffffff; line-height: 1.35; }
+    .drill-live { font-size: 0.68rem; font-weight: 800; color: var(--text-muted); }
+
+    .drill-stage {
+      width: 100%;
+      background: var(--bg-deep);
+      border: 1.5px solid var(--border-hi);
+      border-radius: 14px;
+      padding: 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .drill-quote {
+      font-size: 0.85rem;
+      font-weight: 800;
+      color: #f8fafc;
+      background: rgba(17, 27, 46, 0.94);
+      border-left: 4px solid var(--rose);
+      padding: 10px 13px;
+      border-radius: 8px;
+    }
+    .drill-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .drill-fb {
+      padding: 11px 13px;
+      border-radius: 10px;
+      font-size: 0.80rem;
+      line-height: 1.6;
+      background: rgba(17, 27, 46, 0.75);
+      border: 1.5px solid var(--border-hi);
+      color: var(--text-sub);
+    }
+    .drill-fb.capa { background: rgba(6, 78, 59, 0.50); border-color: var(--emerald); color: #d1fae5; }
+
+    .safety-card {
+      width: 100%;
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(56, 189, 248, 0.14));
+      border: 1.8px solid rgba(52, 211, 153, 0.65);
+      border-radius: 14px;
+      padding: 15px 16px;
+      margin-top: 14px;
+    }
+    .safety-card h4 { font-size: 0.94rem; font-weight: 900; color: #6ee7b7; margin-bottom: 10px; }
+    .safety-3-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; font-size: 0.79rem; color: var(--text-sub); }
+    .safety-sub { background: rgba(4, 7, 13, 0.88); border: 1px solid var(--border-hi); border-radius: 10px; padding: 11px 13px; }
+    .safety-sub strong { color: #ffffff; display: block; margin-bottom: 4px; }
+
+    .soe-card {
+      width: 100%;
+      background: var(--bg-deep);
+      color: #e2e8f0;
+      border: 1.5px solid var(--border-hi);
+      border-radius: 14px;
+      overflow: hidden;
+      margin-top: 14px;
+    }
+    .soe-head {
+      padding: 10px 14px;
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border-hi);
+      font-size: 0.82rem;
+      font-weight: 900;
+      color: var(--cyan);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      border-radius: var(--radius-md);
+      border: 1.5px solid var(--border-hi);
+      margin-bottom: 14px;
+    }
+    .soe-wrap {
+      width: 100%;
+      max-height: 230px;
+      overflow: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    .soe-table { width: 100%; border-collapse: collapse; min-width: 760px; font-size: 0.74rem; }
+    .soe-table th, .soe-table td { padding: 7px 11px; border-bottom: 1px solid rgba(51, 65, 85, 0.75); text-align: left; }
+    .soe-table th { background: #0f172a; color: #94a3b8; position: sticky; top: 0; font-weight: 800; }
+    .sev-pill { display: inline-block; padding: 2px 7px; border-radius: 6px; font-weight: 900; font-size: 0.67rem; color: #fff; }
+    .sev-INFO { background: #0284c7; }
+    .sev-WARN { background: #d97706; }
+    .sev-CRIT { background: #e11d48; }
+
+    /* =====================================================================
+     * 7. TAB 4: 마스터 표, 체크리스트 & 5문항 퀴즈
+     * ===================================================================== */
+    .comp-table { width: 100%; border-collapse: collapse; min-width: 820px; font-size: 0.80rem; }
+    .comp-table th, .comp-table td { padding: 9px 11px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; color: var(--text-sub); }
+    .comp-table th { background: var(--bg-panel); color: #f8fafc; font-weight: 900; }
+    .comp-table tr:nth-child(even) td { background: rgba(17, 27, 46, 0.45); }
+    .comp-table td strong { color: #ffffff; }
+    .comp-table tr:last-child td { border-bottom: none; }
+
+    .prog-track { width: 100%; height: 13px; border-radius: 999px; background: var(--bg-panel); overflow: hidden; margin-bottom: 12px; }
+    .prog-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #38bdf8, #10b981); transition: width 0.25s ease; }
+
+    .chk-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+    .chk-item {
+      width: 100%;
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      padding: 10px 12px;
+      border-radius: 11px;
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border-hi);
+      font-size: 0.81rem;
+      color: var(--text-sub);
+      cursor: pointer;
+    }
+    .chk-item input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--emerald); flex-shrink: 0; }
+    .chk-item.done { background: rgba(6, 78, 59, 0.45); border-color: var(--emerald); color: #d1fae5; font-weight: 700; }
+
+    .quiz-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .quiz-card {
+      width: 100%;
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border-hi);
+      border-radius: 14px;
+      padding: 15px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .quiz-card.span-2 { grid-column: span 2; }
+    .quiz-q { font-size: 0.9rem; font-weight: 800; color: #ffffff; line-height: 1.48; }
+    .quiz-opts { display: flex; flex-direction: column; gap: 7px; }
+    .quiz-opt {
+      appearance: none;
+      width: 100%;
+      text-align: left;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1.5px solid #475569;
+      background: #070b12;
+      color: var(--text-sub);
+      font-family: inherit;
+      font-size: 0.81rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .quiz-opt:hover:not(:disabled) { border-color: var(--cyan); color: #ffffff; background: #172554; }
+    .quiz-opt.correct { background: rgba(6, 78, 59, 0.65);  border-color: var(--emerald); color: #d1fae5; }
+    .quiz-opt.wrong   { background: rgba(153, 27, 27, 0.65); border-color: var(--rose);    color: #ffe4e6; }
+    .quiz-fb { display: none; font-size: 0.79rem; font-weight: 700; padding: 9px 12px; border-radius: 10px; }
+    .quiz-fb.show { display: block; }
+    .quiz-fb.ok { background: rgba(6, 78, 59, 0.55); color: #d1fae5; border: 1.5px solid var(--emerald); }
+    .quiz-fb.no { background: rgba(153, 27, 27, 0.55); color: #ffe4e6; border: 1.5px solid var(--rose); }
+    .quiz-footer {
+      width: 100%;
+      margin-top: 14px;
+      padding: 14px 16px;
+      border-radius: 14px;
+      background: var(--bg-deep);
+      border: 1.5px solid var(--border-hi);
+      color: #fde047;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.92rem;
+      font-weight: 900;
+    }
+
+    /* =====================================================================
+     * 8. 반응형 브레이크포인트 (<= 960px: 1열 균등 정렬)
+     * ===================================================================== */
+    @media (max-width: 960px) {
+      .hero-header { position: relative; top: 0; }
+      .kpi-5-strip,
+      .tab-bar,
+      .grid-2,
+      .ctrl-grid-5,
+      .ctrl-grid-4,
+      .ctrl-grid-3,
+      .ctrl-grid-2,
+      .drill-4-grid,
+      .safety-3-grid,
+      .chk-grid,
+      .quiz-grid {
+        grid-template-columns: 1fr;
+      }
+      .quiz-card.span-2 { grid-column: span 1; }
+      .hdr-actions { width: 100%; }
+      .hdr-actions .util-btn { flex: 1 1 auto; }
+      .card { padding: 14px; }
+      .canvas-wrap { height: 295px; }
+    }
+      /* 공통 모바일 방어 블록 (2026-12-10 편입 시 추가) */
+    svg, canvas { max-width: 100%; }
+    @media (max-width: 640px) {
+      .container { padding: 12px; }
+      .hero-header { padding: 14px; }
+    }
+    @media (max-width: 480px) {
+      .container { padding: 8px; }
+      .canvas-card, .canvas-wrap { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+<!-- <labs-guide:top> -->
+<div class="lg-bar" role="navigation" aria-label="체험실 안내"><a href="curriculum-roadmap-hub.html">← 전체 코스 허브</a><span class="lg-dot">·</span><span class="lg-num">3-TR-03</span><span class="lg-dot">·</span><span>예상 25분</span></div>
+<!-- </labs-guide:top> -->
+  <div class="container">
+    <!-- ================================================================= -->
+    <!-- 상단 스티키 히어로 헤더 -->
+    <!-- ================================================================= -->
+    <header class="hero-header">
+      <div class="hero-left">
+        <div class="hero-icon" aria-hidden="true">🛡️</div>
+        <div class="hero-text">
+          <div class="hero-badges">
+            <span class="pill-mod">[3-TR-03] 유수분리조(OWS) · 방화격벽 · 보수동선 · 33kV 부싱/OLTC &amp; DGA</span>
+            <span id="hdrCountryChip" class="pill-chip gold mono">🇦🇺 호주 NEM · 33kV · AS 2067 · AS 1940/OWS · IEC 60076/60599 · 45~48°C</span>
+            <span id="hdrSafeChip" class="pill-chip cyan mono">🛡️ 3단 병행안전: PASS</span>
+          </div>
+          <h1 class="hero-title">[3-TR-03] 🛡️ 변압기 유수분리조(Oil Containment · OWS) · 방화격벽(Firewall) · 보수점검 동선 · 33kV 부싱·탭체인저(OLTC/NLTC) &amp; DGA 예방진단 체험실</h1>
+          <p class="hero-sub">110% 절연유 체류 &amp; OWS 방류유질(≤5mg/L) · 내화격벽(≥2h) &amp; 45°C 오일 열성능 · 33kV 부싱/OLTC &amp; DGA · 보수동선 &amp; 3단 병행안전</p>
+        </div>
+      </div>
+      <div class="hdr-actions">
+        <button id="btnExportCsv" type="button" class="util-btn btn-csv">📥 1ms 감사 로그 CSV</button>
+        <button id="btnResetAll" type="button" class="util-btn">🔄 초기화</button>
+      </div>
+    </header>
+
+    <!-- 글로벌 5개국 표준 프리셋 바 (호주 NEM 기본 활성 · 골드 강조) -->
+    <div class="ctrl-bar" style="margin-bottom:12px;">
+      <div class="ctrl-group">
+        <span class="ctrl-label">글로벌 5개국 변압기·환경·DGA 표준 프리셋:</span>
+        <button type="button" class="btn-pill active-gold" data-g-pre="au">🇦🇺 호주 NEM (33kV NEM · AS 2067 · AS 1940/EPA OWS · IEC 60076-1/60599 · 45~48°C 디레이팅)</button>
+        <button type="button" class="btn-pill" data-g-pre="kr">🇰🇷 한국 (KEC · KEPCO · 물환경보전법 유수분리 · KS C IEC 60599)</button>
+        <button type="button" class="btn-pill" data-g-pre="eu">🇪🇺 유럽/영국 (IEC 60076 · EN 1991-1-2 · ISO 14001 · CIGRE TB)</button>
+        <button type="button" class="btn-pill" data-g-pre="us">🇺🇸 미국 (IEEE C57.12.00 · IEEE C57.104 DGA · EPA SPCC 40 CFR 112)</button>
+        <button type="button" class="btn-pill" data-g-pre="jp">🇯🇵 일본 (JEC-2200 · 소방청/수질오탁방지법 · JEC-2220 탭체인저)</button>
+      </div>
+    </div>
+
+    <!-- 인라인 토스트 -->
+    <div id="toastBar" class="toast-bar" role="status" aria-live="polite">
+      <span id="toastMsg">📥 변압기 유수분리조·방화격벽·DGA 1ms 감사 로그 CSV 파일(bess_tr_08_oil_containment_ows_firewall_dga_log.csv)을 다운로드했습니다.</span>
+      <button id="btnCloseToast" type="button" class="btn-pill" style="padding:4px 10px; font-size:0.74rem;">닫기</button>
+    </div>
+
+    <!-- 상단 실시간 5-KPI 텔레메트리 스트립 -->
+    <div class="kpi-5-strip mono">
+      <div class="kpi-card">
+        <span class="kpi-lbl">1. 방류유질(OWS) &amp; 체류여유</span>
+        <span id="kpiOws" class="kpi-val" style="color:var(--emerald);">2.4 mg/L · +38 %</span>
+        <span id="kpiOwsSub" class="kpi-sub">방류기준 ≤5mg/L · 110% 오일조</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">2. 탑오일온도 &amp; 열디레이팅</span>
+        <span id="kpiOilT" class="kpi-val" style="color:var(--emerald);">78.4 °C · 94.0 %</span>
+        <span id="kpiOilTSub" class="kpi-sub">Ta 45°C · 한계 95°C (경보 85°C)</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">3. DGA 진단 상태 &amp; Duval</span>
+        <span id="kpiDga" class="kpi-val" style="color:var(--emerald);">정상 (Normal) · T1</span>
+        <span id="kpiDgaSub" class="kpi-sub">IEC 60599 / IEEE C57.104</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">4. 부싱(33kV) &amp; OLTC 건전도</span>
+        <span id="kpiBush" class="kpi-val" style="color:var(--emerald);">tanδ 0.32% · OLTC 96%</span>
+        <span id="kpiBushSub" class="kpi-sub">절연저항 12.5 GΩ · 접점 양호</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">5. 보수동선 &amp; 3단 병행안전</span>
+        <span id="kpiSafe" class="kpi-val" style="color:var(--emerald);">1.45 m · ✅ PASS</span>
+        <span id="kpiSafeSub" class="kpi-sub">인명·장비·계통 3단 병행 보호</span>
+      </div>
+    </div>
+
+    <!-- 4-Tab 네비게이션 -->
+    <nav class="tab-bar" role="tablist" aria-label="3-TR-03 유수분리조·방화격벽·DGA 학습 탭">
+      <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="tab1">
+        <span>🛡️ 1. 변압기 유수분리조(OWS) · 방화격벽 &amp; 45°C 오일 열성능</span>
+        <span class="tab-sub">오일조/OWS 단면 · 온도/방류유질 곡선</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab2">
+        <span>🔍 2. 33kV 부싱·OLTC/NLTC · DGA 예방진단 &amp; 보수점검 동선</span>
+        <span class="tab-sub">DGA/부싱/OLTC 진단 · 보수동선/트렌드</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab3">
+        <span>🎯 3. 실시간 현장/진단 드릴 &amp; 3단 병행안전 원칙</span>
+        <span class="tab-sub">4종 실시간 드릴 · 4-Arc · 3단 병행안전</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab4">
+        <span>📜 4. 1ms 감사 로그(CSV) · 5개국 기준표 · 체크리스트 &amp; 5퀴즈</span>
+        <span class="tab-sub">1ms CSV · 5개국 표 · 체크리스트 · 5퀴즈</span>
+      </button>
+    </nav>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 1] 🛡️ 변압기 유수분리조(OWS) · 방화격벽(Firewall) & 45°C 오일 열성능 -->
+    <!-- ================================================================= -->
+    <section id="tab1" class="tab-panel active">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🛡️ 1. 변압기 유수분리조(OWS) · 방화격벽(Firewall) &amp; 45°C 오일 열성능 시뮬레이터</h2>
+          <span id="t1TopBadge" class="badge badge-ok mono">✅ 33kV/132kV Power TR · OWS 2.4 mg/L · Top Oil 78.4°C</span>
+        </div>
+
+        <div id="t1WarnBox" class="warn-alert"></div>
+
+        <!-- Transformer / Containment Preset & Mode -->
+        <div class="ctrl-grid-2">
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>⚡ 변압기 &amp; 유수분리조 프리셋</span><strong id="t1ValPreset" class="mono">33kV/132kV Power TR</strong></div>
+            <select id="t1SelPreset">
+              <option value="ptr_33_132" selected>33kV/132kV Power TR (절연유 32,000L · 110% Bund + OWS)</option>
+              <option value="aux_33_400">33kV/400V Auxiliary TR (절연유 4,500L · 옥외 패드)</option>
+              <option value="step_pad">33kV Step-Up Pad TR (BESS 1500V/33kV · 12,000L)</option>
+              <option value="dual_bund">Dual-TR Shared Bund (2대 공용 유조 + 중앙 방화격벽)</option>
+            </select>
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>❄️ 냉각/방호 운전 모드</span><strong id="t1ValMode" class="mono">ONAF + OWS 자동</strong></div>
+            <select id="t1SelMode">
+              <option value="onaf_ows" selected>ONAF + OWS 자동 (팬 냉각 + 유수분리 자동운전)</option>
+              <option value="onan_pass">ONAN + 수동 격리밸브 (자연냉각 · 우수격리)</option>
+              <option value="oaf_boost">OFAF/ODAF 강제냉각 (45~48°C 폭염 대응)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- 5 Sliders -->
+        <div class="ctrl-grid-5">
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🛢️ 절연유량 (5,000~50,000 L)</span><strong id="t1ValOil" class="mono">32,000 L</strong></div>
+            <input id="t1SlOil" type="range" min="5000" max="50000" step="1000" value="32000" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🌧️ 강우강도 (0~120 mm/h)</span><strong id="t1ValRain" class="mono">15 mm/h</strong></div>
+            <input id="t1SlRain" type="range" min="0" max="120" step="5" value="15" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🧱 방화격벽 높이 (1.5~6.0 m)</span><strong id="t1ValWall" class="mono">3.6 m</strong></div>
+            <input id="t1SlWall" type="range" min="15" max="60" step="2" value="36" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🌡️ 외기온도 (20~50 °C)</span><strong id="t1ValAmb" class="mono">45 °C (🇦🇺)</strong></div>
+            <input id="t1SlAmb" type="range" min="20" max="50" step="1" value="45" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>⚡ 변압기 부하율 (20~120 %)</span><strong id="t1ValLoad" class="mono">85 %</strong></div>
+            <input id="t1SlLoad" type="range" min="20" max="120" step="5" value="85" />
+          </div>
+        </div>
+
+        <!-- 5 Toggles + 3 Fault/Event Buttons -->
+        <div class="ctrl-bar" style="background:var(--bg-deep);">
+          <div class="ctrl-group">
+            <button id="t1TogSol" type="button" class="btn-pill active-gold">🇦🇺 1) 호주 45°C 태양복사(+4°C): ON</button>
+            <button id="t1TogSkim" type="button" class="btn-pill active-ok">🛢️ 2) OWS 오일스키머/Coalescer: ON</button>
+            <button id="t1TogSeal" type="button" class="btn-pill active-ok">🧱 3) 격벽 관통부 내화실링(≥2h): ON</button>
+            <button id="t1TogGrav" type="button" class="btn-pill active-ok">🪨 4) 자갈층/소화배수 인터록: ON</button>
+            <button id="t1TogLoto" type="button" class="btn-pill active-ok">🔒 5) 33kV LOTO &amp; 접지: ON</button>
+          </div>
+          <div class="ctrl-group">
+            <button id="t1BtnLeak" type="button" class="btn-pill active-amber">🛢️ 오일 누유(250L/h) 주입</button>
+            <button id="t1BtnStorm" type="button" class="btn-pill active-blue">🌧️ 집중호우(85mm/h) 주입</button>
+            <button id="t1BtnRec1" type="button" class="btn-pill active-ok">🔄 정상 복구</button>
+          </div>
+        </div>
+
+        <!-- Dual 60fps Canvases -->
+        <div class="grid-2">
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>🛡️ Canvas 1: 변압기 유조·방화격벽(2h)·자갈층 &amp; OWS 유수분리 단면 (60fps)</span>
+              <span id="t1CrossTag" class="badge badge-ok mono">OWS 2.4 mg/L</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="tr8OilContainmentCrossCanvas"></canvas>
+            </div>
+          </div>
+
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>🌡️ Canvas 2: 탑오일/저부온도 &amp; 열디레이팅 + OWS 방류유질(mg/L)·체류여유 (60fps)</span>
+              <span id="t1ChartTag" class="badge badge-ok mono">Top Oil 78.4°C</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="tr8OilThermalOwsChartCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 2] 🔍 33kV 부싱·OLTC/NLTC 탭체인저 · DGA 용존가스 예방진단 & 보수점검 동선 -->
+    <!-- ================================================================= -->
+    <section id="tab2" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🔍 2. 33kV 부싱·OLTC/NLTC 탭체인저 · DGA 용존가스 예방진단 &amp; 보수점검 동선</h2>
+          <span id="t2TopBadge" class="badge badge-ok mono">✅ DGA Normal · tanδ 0.32% · 보수동선 1.45m 안전</span>
+        </div>
+
+        <div id="t2WarnBox" class="warn-alert"></div>
+
+        <!-- 5 Real-World Scenarios -->
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <span class="ctrl-label">실전 진단·보수 시나리오:</span>
+            <button type="button" class="btn-pill active-blue" data-t2-pre="norm_ok">1) 정상 33kV 변압기 · DGA 안정 &amp; 동선 확보</button>
+            <button type="button" class="btn-pill" data-t2-pre="arc_c2h2">2) ⚡ 아크 방전(C₂H₂ 급증) — 부싱/권선 절연 열화</button>
+            <button type="button" class="btn-pill" data-t2-pre="th_c2h4">3) 🔥 고온 열결함(C₂H₄/CH₄ 상승 &gt;700°C)</button>
+            <button type="button" class="btn-pill" data-t2-pre="oltc_wear">4) ⚙️ OLTC 접점 마모·아크유 오염 &amp; 동선 협소</button>
+            <button type="button" class="btn-pill" data-t2-pre="moist_td">5) 💧 절연유 수분 증가 &amp; 33kV 부싱 tanδ 악화</button>
+          </div>
+        </div>
+
+        <!-- OLTC/NLTC & Bushing State + 5 Sliders -->
+        <div class="ctrl-grid-2">
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>⚙️ 탭체인저 방식 (Tap Changer)</span><strong id="t2ValTap" class="mono">OLTC (부하시 탭전환)</strong></div>
+            <select id="t2SelTap">
+              <option value="oltc" selected>OLTC (부하시 탭전환기 · 아크유 격실 분리)</option>
+              <option value="nltc">NLTC (무전압 탭전환기 · 정전 후 조작 필수)</option>
+            </select>
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🔌 33kV 부싱 절연 상태</span><strong id="t2ValBush" class="mono">건전 (Oil/RIP 양호)</strong></div>
+            <select id="t2SelBush">
+              <option value="good" selected>건전 (Oil/RIP 양호 · tanδ ≤ 0.5%)</option>
+              <option value="warn">주의 (수분/부분방전 징후 · tanδ 0.8%)</option>
+              <option value="crit">위험 (절연열화 가속 · tanδ &gt; 1.2%)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="ctrl-grid-5">
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>💧 H₂ (0~500 ppm)</span><strong id="t2ValH2" class="mono">35 ppm</strong></div>
+            <input id="t2SlH2" type="range" min="0" max="500" step="5" value="35" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🔥 CH₄ (0~300 ppm)</span><strong id="t2ValCh4" class="mono">22 ppm</strong></div>
+            <input id="t2SlCh4" type="range" min="0" max="300" step="5" value="22" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🌡️ C₂H₄ (0~250 ppm)</span><strong id="t2ValC2h4" class="mono">18 ppm</strong></div>
+            <input id="t2SlC2h4" type="range" min="0" max="250" step="5" value="18" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>⚡ C₂H₂ (0~100 ppm)</span><strong id="t2ValC2h2" class="mono">1 ppm</strong></div>
+            <input id="t2SlC2h2" type="range" min="0" max="100" step="1" value="1" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🚶 보수동선 폭 (0.5~2.5 m)</span><strong id="t2ValAisle" class="mono">1.45 m</strong></div>
+            <input id="t2SlAisle" type="range" min="50" max="250" step="5" value="145" />
+          </div>
+        </div>
+
+        <!-- 4 Toggles + 3 Diagnostic/Fault Buttons -->
+        <div class="ctrl-bar" style="background:var(--bg-deep);">
+          <div class="ctrl-group">
+            <button id="t2TogDegas" type="button" class="btn-pill active-ok">💧 1) 절연유 탈기/수분관리(&lt;15ppm): ON</button>
+            <button id="t2TogMonB" type="button" class="btn-pill active-ok">🔌 2) 부싱 tanδ/절연감시: ON</button>
+            <button id="t2TogPath" type="button" class="btn-pill active-ok">🚶 3) 보수동선 장애물 제거(≥1.0m): ON</button>
+            <button id="t2TogPar3" type="button" class="btn-pill active-ok">🛡️ 4) 3단 병행안전 인터록: ON</button>
+          </div>
+          <div class="ctrl-group">
+            <button id="t2BtnArcG" type="button" class="btn-pill active-rose">⚡ C₂H₂ 아크가스 주입</button>
+            <button id="t2BtnThG" type="button" class="btn-pill active-amber">🔥 C₂H₄ 열가스 주입</button>
+            <button id="t2BtnRec2" type="button" class="btn-pill active-ok">🔄 진단 리셋</button>
+          </div>
+        </div>
+
+        <!-- Dual 60fps Canvases -->
+        <div class="grid-2">
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>🔍 Canvas 3: Duval Triangle/해스 비율 진단 &amp; 33kV 부싱/OLTC 건전도 뷰 (60fps)</span>
+              <span id="t2DgaTag" class="badge badge-ok mono">DGA Normal</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="tr8DgaBushingDiagnosticCanvas"></canvas>
+            </div>
+          </div>
+
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>🚶 Canvas 4: 변압기 보수점검 동선/이격 평면도 &amp; DGA 가스 추세/임계치 (60fps)</span>
+              <span id="t2PathTag" class="badge badge-ok mono">동선 1.45m 확보</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="tr8MaintenanceDgaTrendCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 3] 🎯 실시간 현장/진단 드릴 & 3단 병행안전 원칙 -->
+    <!-- ================================================================= -->
+    <section id="tab3" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🎯 3. 실시간 현장/진단 드릴 (4종) &amp; 3단 병행안전 원칙</h2>
+          <div class="ctrl-group">
+            <span id="t3StatBadge" class="badge badge-ok mono">실시간 연동 중 · 탭 1/2 실제 상태 자동 판정</span>
+            <button id="t3BtnReeval" type="button" class="btn-pill active-blue">🔄 현재 상태 재평가</button>
+          </div>
+        </div>
+
+        <!-- 4 Drill Selector Tabs -->
+        <div class="drill-4-grid" id="t3DrillTabs"></div>
+
+        <!-- Drill Stage + 60fps 4-Arc Telemetry -->
+        <div class="grid-2">
+          <div class="drill-stage">
+            <div id="t3DrillQuote" class="drill-quote"></div>
+            <div class="drill-actions">
+              <button id="t3BtnApply" type="button" class="btn-pill active-rose">🚨 시나리오 적용 (결함 투입)</button>
+              <button id="t3BtnCapa" type="button" class="btn-pill active-ok">🛡️ 표준 대응(CAPA) 적용 &amp; 통과</button>
+              <button id="t3BtnRecover" type="button" class="btn-pill active-blue">🔄 정상 상태 복구</button>
+            </div>
+            <div id="t3DrillFb" class="drill-fb"></div>
+          </div>
+
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>📊 Canvas: 60fps 4-Arc 텔레메트리 (드릴통과 · OWS/유출방지 · DGA/부싱건전 · 3단병행안전)</span>
+              <span id="t3DashTag" class="badge badge-ok mono">정상 상태 (97%)</span>
+            </div>
+            <div class="canvas-wrap h-290">
+              <canvas id="tr8DrillTelemetryCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Explicit 3-Tier Parallel Safety Principle ("장비 보호와 사람의 안전을 병행하여 보호") -->
+        <div class="safety-card">
+          <h4>🛡️ 변압기 유수분리·방화격벽·DGA 예방진단의 절대 원칙: 장비 보호와 사람의 안전을 병행하여 보호</h4>
+          <div class="safety-3-grid">
+            <div class="safety-sub">
+              <strong>🦺 1단 [인명 안전 · 절연/내화/동선 확보] (Human Safety)</strong>
+              <strong>2시간 이상 내화격벽(Firewall), 최소 1.0m 이상 보수점검 동선·비상대피로, 33kV LOTO/접지 및 아크·화상 방호</strong>로 현장 작업자와 소방대원의 생명을 최우선 보호합니다.
+            </div>
+            <div class="safety-sub">
+              <strong>🛡️ 2단 [장비 보호 · 유수분리/DGA/OLTC/디레이팅] (Equipment Protection)</strong>
+              <strong>110% 절연유 체류조·OWS 방류유질(≤5mg/L) 관리, DGA 용존가스(C₂H₂/C₂H₄/H₂) 조기진단, OLTC/부싱 점검 및 45~48°C 열디레이팅</strong>으로 변압기 내부 절연파괴와 환경오염을 예방합니다.
+            </div>
+            <div class="safety-sub">
+              <strong>⚡ 3단 [계통 안정성 · 33kV NEM/AEMO GPS 연계 연속성] (Grid Stability)</strong>
+              <strong>예측진단 기반 계획정비·이중화 냉각 및 보호협조</strong>로 33kV NEM 계통 및 AEMO GPS 연계 연속성과 전력품질 신뢰도를 안정적으로 유지합니다.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 4] 📜 1ms 감사 로그(CSV) · 5개국 기준표 · 체크리스트 & 5퀴즈 -->
+    <!-- ================================================================= -->
+    <section id="tab4" class="tab-panel">
+      <!-- 1ms Precision Audit Log Table -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">📜 4. 1ms 감사 로그(CSV) · 글로벌 5개국 기준표 · 체크리스트 &amp; 5문항 퀴즈</h2>
+          <span class="badge mono">bess_tr_08_oil_containment_ows_firewall_dga_log.csv</span>
+        </div>
+
+        <div class="src-note" style="padding:10px 13px;border-radius:10px;background:rgba(6,182,212,0.12);border:1px solid rgba(6,182,212,0.45);color:#cffafe;font-size:0.78rem;line-height:1.6;margin:0 0 14px;">
+          📌 <strong>출처 확인(2026-12-10):</strong> OWS 방류유질 5 mg/L·110% 체류 용량은 각국 환경 규정·미국 EPA SPCC 실무의 대표값이에요(지역 규정이 먼저). DGA 판정은 IEC 60599·IEEE C57.104 해석을 단순화했어요.
+        </div>
+
+        <div class="soe-card mono" style="margin-top:0; margin-bottom:16px;">
+          <div class="soe-head">
+            <span>📋 1ms 변압기 OWS · 방화격벽 · 보수동선 · 부싱/OLTC &amp; DGA 감사 로그 (HH:MM:SS.mmm)</span>
+            <div class="ctrl-group">
+              <input id="t4LogSearch" type="text" class="search-input" placeholder="🔍 로그 검색 (예: OWS, DGA, OLTC)..." />
+              <select id="t4LogSev" style="background:#070b12; color:#f8fafc; border:1.5px solid #475569; border-radius:8px; padding:4px 8px; font-size:0.72rem; font-weight:800;">
+                <option value="ALL">전체 등급 (ALL)</option>
+                <option value="INFO">INFO</option>
+                <option value="WARN">WARN</option>
+                <option value="CRIT">CRIT</option>
+              </select>
+              <button id="t4BtnClearLog" type="button" class="btn-pill" style="padding:4px 10px; font-size:0.72rem;">🗑️ 초기화</button>
+              <button id="t4BtnCsv" type="button" class="btn-pill active-ok" style="padding:4px 10px; font-size:0.72rem;">📥 CSV 다운로드 (UTF-8 BOM)</button>
+            </div>
+          </div>
+          <div class="soe-wrap">
+            <table class="soe-table">
+              <thead>
+                <tr><th>Timestamp (1ms)</th><th>Severity</th><th>Category</th><th>Event Message</th><th>Snapshot</th></tr>
+              </thead>
+              <tbody id="t4LogBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Master Table: Global 5 Countries -->
+        <div class="table-wrap" style="margin-bottom:0;">
+          <table class="comp-table">
+            <thead>
+              <tr><th>국가 / 시장</th><th>변압기 · 절연유/OWS 규격</th><th>방화격벽 · 보수동선</th><th>DGA · 부싱/OLTC 진단</th><th>45~48°C 고온 특이사항</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>🇦🇺 호주 NEM</strong></td><td style="color:#fbbf24;"><strong>AS 2067 · AS 1940/EPA OWS · IEC 60076-1</strong></td><td style="color:#6ee7b7;"><strong>≥2h 내화벽 · 110% 체류 · ≥1.0m 동선</strong></td><td style="color:#6ee7b7;"><strong>IEC 60599 · 부싱 tanδ · OLTC</strong></td><td><strong>33kV NEM · 45~48°C 탑오일/디레이팅</strong></td></tr>
+              <tr><td><strong>🇰🇷 한국</strong></td><td>KEC · KEPCO · 물환경보전법 유수분리</td><td>소방·건축 내화구획 · 점검통로 확보</td><td>KS C IEC 60599 · DGA 가스분석</td><td>여름철 피크부하 오일온도 관리</td></tr>
+              <tr><td><strong>🇪🇺 유럽/영국</strong></td><td>IEC 60076 · ISO 14001 · OWS 방류기준</td><td>EN 1991-1-2 내화 · 유출차단조</td><td>IEC 60599 · CIGRE TB 온라인 DGA</td><td>환경경영(ISO 14001) 유분 배출 통제</td></tr>
+              <tr><td><strong>🇺🇸 미국</strong></td><td>IEEE C57.12.00 · EPA SPCC 40 CFR 112</td><td>NFPA 850 · 방화벽 &amp; 110% Containment</td><td>IEEE C57.104 DGA · IEEE C57.19.01 부싱</td><td>SPCC 유출방지계획(110%+강우) 필수</td></tr>
+              <tr><td><strong>🇯🇵 일본</strong></td><td>JEC-2200 · 수질오탁방지법</td><td>소방법 방화벽 · 유수분리조</td><td>JEC-2220 탭체인저 · 유중가스 진단</td><td>내진 구조 및 점검통로 안전 확보</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 8-Item Persistent Engineering Checklist -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🛠️ 변압기 OWS · 방화격벽 · 보수동선 &amp; DGA 점검 체크리스트 (8항목 · localStorage 자동 저장)</h2>
+          <div class="ctrl-group">
+            <span id="t4ChkBadge" class="badge badge-ok mono">완료: 0 / 8 (0%)</span>
+            <button id="t4BtnChkReset" type="button" class="btn-pill">🔄 체크 초기화</button>
+          </div>
+        </div>
+        <div class="prog-track"><div id="t4ChkBar" class="prog-fill"></div></div>
+        <div id="t4ChkGrid" class="chk-grid"></div>
+      </div>
+
+      <!-- 5-Question Interactive Engineering Quiz -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🎯 [3-TR-03] 유수분리조(OWS) · 방화격벽 · 33kV 부싱/OLTC &amp; DGA 5문항 퀴즈</h2>
+          <span class="badge">즉시 채점 · 상세 해설</span>
+        </div>
+        <div id="t4QuizGrid" class="quiz-grid"></div>
+        <div class="quiz-footer">
+          <span id="t4QuizScore">📝 5문제를 모두 풀어 보세요! (0 / 5 완료)</span>
+          <button id="t4BtnQuizReset" type="button" class="btn-pill">🔄 퀴즈 다시 풀기</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- 단일 DOMContentLoaded · ResizeObserver + DPR 반응형 60fps 엔진 -->
+  <!-- =================================================================== -->
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      'use strict';
+
+      function $(id) {
+        return document.getElementById(id);
+      }
+
+      /* ---------------------------------------------------------------
+       * 엄격한 반응형 Canvas 준비 헬퍼 (Zero-Overflow Guarantee)
+       * --------------------------------------------------------------- */
+      function prepareCanvas(canvas, fallbackH) {
+        if (!canvas || !canvas.parentElement) return null;
+        var ctx = canvas.getContext('2d');
+        if (!ctx) return null;
+        var wrap = canvas.parentElement;
+        var w = Math.max(260, Math.floor(wrap.clientWidth || 320));
+        var h = Math.max(200, Math.floor(wrap.clientHeight || fallbackH || 290));
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+          canvas.width = Math.round(w * dpr);
+          canvas.height = Math.round(h * dpr);
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+        return { ctx: ctx, w: w, h: h };
+      }
+
+      /* ---------------------------------------------------------------
+       * 1. 정적 데이터 (변압기 프리셋, 4종 드릴, 8항목 체크리스트, 5문항 퀴즈)
+       * --------------------------------------------------------------- */
+      var TR_PRESETS = {
+        ptr_33_132: { name: '33kV/132kV Power TR', oilL: 32000, bundL: 42000, baseTopC: 54 },
+        aux_33_400: { name: '33kV/400V Auxiliary TR', oilL: 4500,  bundL: 6500,  baseTopC: 48 },
+        step_pad:   { name: '33kV Step-Up Pad TR', oilL: 12000, bundL: 16000, baseTopC: 51 },
+        dual_bund:  { name: 'Dual-TR Shared Bund', oilL: 38000, bundL: 52000, baseTopC: 56 }
+      };
+
+      var DRILLS = [
+        {
+          id: 0, tag: '드릴 1 · 절연유 누유 + 폭우 시 OWS 방류유질(≤5mg/L) 확보',
+          title: '오일 누유/폭우 조건에서 OWS 오일스키머·배수 인터록 활성 → 방류유질 ≤ 5.0 mg/L 달성',
+          quote: '🛢️ [OWS 방류유질 초과]: "변압기 누유(250 L/h)와 집중호우(85 mm/h)가 겹친 상태에서 OWS 오일스키머/배수 인터록이 꺼져 있어 방류유질이 28.5 mg/L(>5 mg/L)로 수질 오염 위험이 발생했습니다! OWS 스키머 및 배수 인터록을 활성화해 ≤5 mg/L을 달성하세요!"',
+          checkPass: function () {
+            var m1 = calcTab1();
+            return state.skimOn && state.drainIntOn && m1.owsOilMgL <= 5.0;
+          },
+          applyLoad: function () {
+            state.oilLeakLph = 250; state.rainMmH = 85; state.skimOn = false; state.drainIntOn = false;
+          },
+          applyCapa: function () {
+            state.skimOn = true; state.drainIntOn = true; state.oilLeakLph = 40; state.rainMmH = 20;
+          }
+        },
+        {
+          id: 1, tag: '드릴 2 · DGA C₂H₂/C₂H₄ 급증 시 방전·열결함 격리 & 부싱 점검',
+          title: 'DGA 가스(C₂H₂ ≤ 5ppm, C₂H₄ ≤ 60ppm) 안정화 및 부싱 tanδ/절연감시 ON 확보',
+          quote: '⚡ [DGA 아크/열결함 경보]: "33kV 변압기 절연유 DGA 분석에서 C₂H₂(24 ppm)와 C₂H₄(135 ppm)가 급증해 아크/고온 열결함(T3/D2)이 의심됩니다! 진단 리셋·탈기 관리 및 부싱 감시로 C₂H₂ ≤ 5ppm, C₂H₄ ≤ 60ppm을 확보하세요!"',
+          checkPass: function () {
+            return state.c2h2 <= 5 && state.c2h4 <= 60 && state.bushMonOn && state.degasOn;
+          },
+          applyLoad: function () {
+            state.c2h2 = 24; state.c2h4 = 135; state.ch4 = 140; state.bushState = 'crit'; state.bushMonOn = false;
+          },
+          applyCapa: function () {
+            state.c2h2 = 1; state.c2h4 = 18; state.ch4 = 22; state.h2 = 35; state.bushState = 'good'; state.bushMonOn = true; state.degasOn = true;
+          }
+        },
+        {
+          id: 2, tag: '드릴 3 · 🇦🇺 호주 48°C 폭염 탑오일 온도 & 3단 병행안전 확보',
+          title: '호주 48°C 환경에서 OFAF/디레이팅 + 태양복사·3단 병행안전 ON → 탑오일 ≤ 92°C & PASS',
+          quote: '🇦🇺 [호주 48°C 탑오일 과열]: "호주 48°C 폭염에서 변압기 부하 110%와 격벽 내화실링 미비로 탑오일이 98.5°C(>95°C)로 과열되고 있습니다! OFAF 냉각/디레이팅과 태양복사·내화실링·3단 병행안전으로 탑오일 ≤ 92°C를 달성하세요!"',
+          checkPass: function () {
+            var m1 = calcTab1();
+            return state.country === 'au' && state.ambTemp >= 45 && m1.topOilC <= 92.0 && state.solDerOn && state.fireSealOn && state.par3On;
+          },
+          applyLoad: function () {
+            state.country = 'au'; state.countryLbl = '🇦🇺 호주 NEM · 33kV · AS 2067 · AS 1940/OWS · 48°C';
+            state.ambTemp = 48; state.loadPct = 110; state.coolMode = 'onan_pass'; state.solDerOn = false; state.fireSealOn = false; state.par3On = false;
+          },
+          applyCapa: function () {
+            state.country = 'au'; state.countryLbl = '🇦🇺 호주 NEM · 33kV · AS 2067 · AS 1940/OWS · 48°C';
+            state.ambTemp = 48; state.loadPct = 85; state.coolMode = 'oaf_boost'; state.solDerOn = true; state.fireSealOn = true; state.par3On = true;
+          }
+        },
+        {
+          id: 3, tag: '드릴 4 · 보수점검 동선(≥1.0m) 확보 & OLTC/NLTC 안전',
+          title: '보수점검 동선폭 ≥ 1.0m 및 동선 장애물 제거·3단 병행안전 ON 확보',
+          quote: '🚶 [보수점검 동선 협소]: "변압기 및 OLTC 점검 통로 폭이 0.55m(<1.0m)로 협소하고 자재가 적치되어 비상대피 및 점검 작업 안전이 위협받고 있습니다! 동선폭 ≥ 1.0m와 장애물 제거로 안전을 확보하세요!"',
+          checkPass: function () {
+            return state.aisleM >= 1.0 && state.pathClearOn && state.par3On;
+          },
+          applyLoad: function () {
+            state.aisleM = 0.55; state.pathClearOn = false; state.par3On = false;
+          },
+          applyCapa: function () {
+            state.aisleM = 1.50; state.pathClearOn = true; state.par3On = true;
+          }
+        }
+      ];
+
+      var CHK_STORAGE_KEY = 'bess_tr_08_oil_containment_dga_checklist_v1';
+
+      var CHK_ITEMS = [
+        '변압기 절연유량(110% 기준)과 우수 유입을 고려한 유수분리조(OWS) 체류용량 및 방류유질(≤5mg/L)을 검증했다',
+        '인접 변압기/설비 간 ≥2시간 내화격벽(Firewall) 및 격벽 관통부 내화실링(Fire Stop) 시공을 확인했다',
+        '호주 45~48°C 혹서기 탑오일 온도(≤95°C) 및 OFAF/디레이팅 운전 한계를 반영했다',
+        '33kV 부싱 tanδ·절연저항 및 OLTC/NLTC 탭체인저 점검·절연유 상태를 정기 확인한다',
+        'DGA 용존가스(H₂, CH₄, C₂H₄, C₂H₂) 추세 분석으로 열·방전 결함을 조기 진단한다',
+        '변압기 주위 보수점검 동선(폭 ≥1.0m)과 비상대피로를 확보하고 장애물을 제거했다',
+        '🦺 [1단 인명 안전] 내화격벽·보수동선·33kV LOTO/접지로 작업자와 소방대원의 생명을 보호한다',
+        '🛡️ [2·3단 장비/계통 보호] OWS·DGA·OLTC·디레이팅 및 33kV NEM/AEMO GPS 연계 연속성을 병행 유지한다'
+      ];
+
+      var QUIZ_DATA = [
+        {
+          q: 'Q1. 변압기 유조 주변에 절연유 체류조(Oil Containment Bund)와 유수분리조(OWS)를 설치하고 방류유질을 ≤ 5 mg/L 이하로 관리해야 하는 이유는?',
+          opts: [
+            '① 절연유 누출 또는 변압기 파손 시 토양·하천·지하수 환경오염과 화재 확산을 차단하고, 우수 혼합액에서 유분을 분리해 법적 방류수질 기준을 준수하기 위해',
+            '② 절연유를 빗물과 섞어 하천에 바로 방류하면 기름이 희석되어 환경 기준을 맞출 수 있으므로, 체류조와 유수분리조는 냉각 효율을 높이는 용도로만 쓰는 설비이기 때문',
+            '③ 유수분리조는 빗물만 모아 저장하고 기름은 분리하지 않는 저류 장치이며, 방류유질 5 mg/L 기준은 변압기 냉각수 온도 관리를 위한 수치이기 때문',
+            '④ 호주 45°C 환경에서는 절연유가 증발해 누출이 생기지 않으므로 체류조는 필요 없고, 유수분리조는 화재 시 소화수를 빨리 버리기 위한 배수 설비이기 때문'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 유수분리조(OWS)와 방화격벽은 환경오염 방지와 화재 확산 차단의 핵심 설비입니다.',
+          no: '❌ 오답입니다. 탭 1의 [🛢️ 2) OWS 오일스키머/Coalescer] 토글과 1번 KPI를 확인해 보세요!'
+        },
+        {
+          q: 'Q2. DGA(용존가스분석 · IEC 60599 / IEEE C57.104)에서 "아세틸렌(C₂H₂)" 가스가 뚜렷하게 검출될 때 의심해야 하는 주요 결함 유형은?',
+          opts: [
+            '① 고에너지 아크 방전(Arcing · 700°C 이상 국부 아크) 또는 OLTC 접점 이상 아크·절연파괴 징후이므로 정밀 점검 및 긴급 조치가 필요하다',
+            '② 아세틸렌은 변압기가 정지해 절연유 온도가 20°C 이하로 내려갈 때 생기는 정상 가스이므로, 검출되면 부하를 다시 올려 유온을 높이면 저절로 사라지는 가스다',
+            '③ 아세틸렌은 절연유 속 수분(H₂O)이 증발할 때만 생기는 가스이므로, 탈수 필터만 교체하면 되고 내부 아크나 OLTC 결함 점검은 필요 없다',
+            '④ 아세틸렌 농도가 높을수록 절연유 내전압이 좋아진다는 신호이므로, C₂H₂ 증가는 절연 상태가 개선되고 있다는 의미로 해석한다'
+          ],
+          ans: 0,
+          ok: '✅ 정확합니다! C₂H₂는 고온 아크 방전의 대표적 지표 가스이므로 조기 경보 시 신속한 진단이 필수입니다.',
+          no: '❌ 오답입니다. 탭 2의 [2) ⚡ 아크 방전(C₂H₂ 급증)] 프리셋과 Canvas 3 진단을 확인해 보세요!'
+        },
+        {
+          q: 'Q3. 변압기 유지보수 및 비상대피 시 "보수점검 동선(최소 1.0m 이상)" 확보가 중요한 이유는?',
+          opts: [
+            '① 33kV 부싱·OLTC·계기 육안점검과 열화상 진단, 그리고 비상 시 작업자·구조대원의 신속한 대피 및 장비 접근성을 확보하기 위해',
+            '② 동선 폭을 0.4m로 좁힐수록 방화격벽을 변압기에 더 가깝게 세울 수 있어 내화시간이 늘어나므로, 점검 동선은 최소화하는 것이 안전에 유리하기 때문',
+            '③ 점검 동선은 시공 중 자재 운반을 위한 임시 통로이므로 시운전이 끝나면 완전히 폐쇄하고, 이후 점검은 원격 감시로만 수행하면 되기 때문',
+            '④ 변압기 주변 계기는 모두 원격 전송되어 현장 육안 점검이 필요 없으므로, 동선은 소방차 진입로만 확보하면 되고 1.0m 기준은 사무동에만 적용되기 때문'
+          ],
+          ans: 0,
+          ok: '✅ 완벽합니다! 안전한 점검 동선 확보와 방화격벽 관통부 내화실링은 현장 안전의 기본입니다.',
+          no: '❌ 오답입니다. 탭 2의 [🚶 보수동선 폭] 슬라이더와 Canvas 4 평면도를 확인해 보세요!'
+        },
+        {
+          q: 'Q4. OLTC(부하시 탭체인저)와 NLTC(무전압 탭체인저)의 가장 핵심적인 운용 차이점은?',
+          opts: [
+            '① OLTC는 계통 가압·부하 운전 중에도 탭 전환이 가능하도록 아크 소호/격실 구조가 설계되어 있고, NLTC는 반드시 무전압(정전) 상태에서 탭을 전환해야 한다',
+            '② OLTC는 구조상 정전 후에만 조작할 수 있고, NLTC는 무전압이라는 이름과 달리 부하 운전 중 매초 자동으로 탭을 바꾸는 부하시 전압조정 장치로 쓰인다',
+            '③ OLTC와 NLTC는 구조와 조작 절차가 같고 가격만 다르며, 둘 다 가압 상태에서 탭을 바꿀 수 있어 LOTO 절차도 똑같이 적용한다',
+            '④ NLTC는 부하 중에도 조작할 수 있지만 아크 소호 격실이 없어 1년에 한 번만 조작하도록 제한하며, OLTC는 무전압 조작만 허용된다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! NLTC를 가압 상태에서 조작하면 대형 아크·설비 파손·감전 사고가 발생할 수 있습니다.',
+          no: '❌ 오답입니다. 탭 2의 [⚙️ 탭체인저 방식] 선택기와 설명을 확인해 보세요!'
+        },
+        {
+          q: 'Q5. 변압기 설비 운영에서 "장비 보호와 사람의 안전을 병행하여 보호"하는 3단 병행안전 원칙의 구성으로 옳은 것은?',
+          opts: [
+            '① 1단 인명 안전(내화격벽·보수동선·33kV LOTO/접지), 2단 장비 보호(OWS·DGA·OLTC·45~48°C 디레이팅), 3단 계통 안정성(33kV NEM/AEMO GPS 연계 연속성)을 병행 유지한다',
+            '② 33kV 계통 연계 연속성을 최우선으로 두면 작업자 LOTO와 2시간 내화격벽은 생략할 수 있으며, 계통이 안정되면 그 자체로 현장 인명 안전과 OWS 환경 보호까지 함께 보장되므로 계통 연속성 하나만 관리하면 된다',
+            '③ OWS 방류유질 기준을 넘더라도 45°C 폭염에는 감시 장비 과열을 막기 위해 감시를 끄고, DGA 경보는 120% 과부하 운전이 끝난 뒤에 확인한다',
+            '④ 1단 장비 보호(OWS·DGA), 2단 계통 안정성, 3단 인명 안전 순으로 우선순위를 두고, 인명 안전 조치는 앞의 두 단계가 정상일 때만 적용한다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 이로써 [3-TR-03] 변압기 유수분리조 · 방화격벽 · 보수동선 · 33kV 부싱/OLTC & DGA 예방진단 과정을 완벽히 마스터하셨습니다! 🎉',
+          no: '❌ 오답입니다. 탭 3의 [🛡️ 3단 병행안전 원칙] 카드를 다시 확인해 보세요!'
+        }
+      ];
+
+      function shuffleQuizOptions(items) {
+        // 문항 순서와 보기 순서를 Fisher-Yates 로 섞는다(처음 열 때·다시 풀기마다). 배열을 그 자리에서 바꾸므로 채점(items[i].ans)·해설은 문항을 따라간다.
+        for (var qi = items.length - 1; qi > 0; qi--) {
+          var qj = Math.floor(Math.random() * (qi + 1));
+          var qt = items[qi]; items[qi] = items[qj]; items[qj] = qt;
+        }
+        items.forEach(function (item, pos) {
+          if (typeof item.q === 'string') item.q = item.q.replace(/^Q\d+\.\s*/, function () { return 'Q' + (pos + 1) + '. '; });
+          if (!Array.isArray(item.opts)) return;
+          var order = item.opts.map(function (text, index) {
+            return { text: text.replace(/^[①②③④⑤⑥⑦⑧⑨⑩]\s*/, ''), correct: index === item.ans };
+          });
+          for (var oi = order.length - 1; oi > 0; oi--) {
+            var oj = Math.floor(Math.random() * (oi + 1));
+            var ot = order[oi]; order[oi] = order[oj]; order[oj] = ot;
+          }
+          item.opts = order.map(function (entry, n) { return '①②③④⑤⑥⑦⑧⑨⑩'[n] + ' ' + entry.text; });
+          item.ans = order.findIndex(function (entry) { return entry.correct; });
+        });
+      }
+
+      shuffleQuizOptions(QUIZ_DATA);
+
+      /* ---------------------------------------------------------------
+       * 2. 전역 시뮬레이션 상태 (호주 NEM 33kV 45°C 기본 활성)
+       * --------------------------------------------------------------- */
+      function loadChecklist() {
+        try {
+          var raw = localStorage.getItem(CHK_STORAGE_KEY);
+          if (raw) {
+            var arr = JSON.parse(raw);
+            if (Array.isArray(arr) && arr.length === 8) return arr;
+          }
+        } catch (e) {}
+        return [false, false, false, false, false, false, false, false];
+      }
+
+      function saveChecklist(arr) {
+        try { localStorage.setItem(CHK_STORAGE_KEY, JSON.stringify(arr)); } catch (e) {}
+      }
+
+      var state = {
+        activeTab: 'tab1',
+        lastTs: 0,
+        simTime: 0,
+
+        // Global Country Preset (AU NEM active by default)
+        country: 'au',
+        countryLbl: '🇦🇺 호주 NEM · 33kV · AS 2067 · AS 1940/OWS · IEC 60076/60599 · 45~48°C',
+        owsLimMgL: 5.0,
+
+        // Tab 1: Oil Containment, OWS, Firewall & 45°C Thermal
+        presetKey: 'ptr_33_132', // ptr_33_132 | aux_33_400 | step_pad | dual_bund
+        coolMode: 'onaf_ows',    // onaf_ows | onan_pass | oaf_boost
+        oilL: 32000,             // 5000..50000 L
+        rainMmH: 15,             // 0..120 mm/h
+        wallH: 3.6,              // 1.5..6.0 m
+        ambTemp: 45,             // 20..50 C
+        loadPct: 85,             // 20..120 %
+        solDerOn: true,
+        skimOn: true,
+        fireSealOn: true,
+        drainIntOn: true,
+        lotoGndOn: true,
+        oilLeakLph: 0,           // 0 or 250 L/h
+
+        // Tab 2: 33kV Bushing, OLTC/NLTC, DGA & Maintenance Aisle
+        tapType: 'oltc',         // oltc | nltc
+        bushState: 'good',       // good | warn | crit
+        h2: 35,                  // 0..500 ppm
+        ch4: 22,                 // 0..300 ppm
+        c2h4: 18,                // 0..250 ppm
+        c2h2: 1,                 // 0..100 ppm
+        aisleM: 1.45,            // 0.50..2.50 m
+        degasOn: true,
+        bushMonOn: true,
+        pathClearOn: true,
+        par3On: true,
+        histC2h4: [], histC2h2: [],
+
+        // Tab 3: Drills & 1ms Audit Log
+        drillIdx: 0,
+        visArcs: { dr: 25, ows: 96, dga: 97, safe: 98 },
+        logs: [],
+        logSevFilter: 'ALL',
+        logQuery: '',
+
+        // Tab 4: Checklist & Quiz
+        chk: loadChecklist(),
+        quiz: [null, null, null, null, null]
+      };
+
+      for (var iH = 0; iH < 60; iH++) {
+        state.histC2h4.push(18);
+        state.histC2h2.push(1);
+      }
+
+      /* ---------------------------------------------------------------
+       * 3. 1ms 정밀 감사 로그 & 실시간 시계 (HH:MM:SS.mmm)
+       * --------------------------------------------------------------- */
+      function formatTs1ms() {
+        var d = new Date();
+        var p2 = function (n) { return String(n).padStart(2, '0'); };
+        var p3 = function (n) { return String(n).padStart(3, '0'); };
+        return p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds()) + '.' + p3(d.getMilliseconds());
+      }
+
+      function renderLogTable() {
+        var tbody = $('t4LogBody');
+        if (!tbody) return;
+        var q = state.logQuery.trim().toLowerCase();
+        var rows = state.logs.filter(function (r) {
+          var sevOk = (state.logSevFilter === 'ALL' || r.sev === state.logSevFilter);
+          var qOk = !q || r.msg.toLowerCase().indexOf(q) !== -1 || r.snap.toLowerCase().indexOf(q) !== -1;
+          return sevOk && qOk;
+        });
+        tbody.innerHTML = rows.map(function (r) {
+          return '<tr><td>' + r.ts + '</td><td><span class="sev-pill sev-' + r.sev + '">' + r.sev + '</span></td><td><strong>' + r.cat + '</strong></td><td>' + r.msg + '</td><td>' + r.snap + '</td></tr>';
+        }).join('');
+      }
+
+      function pushLog(sev, cat, msg, snap) {
+        state.logs.unshift({ ts: formatTs1ms(), sev: sev, cat: cat, msg: msg, snap: snap });
+        if (state.logs.length > 90) state.logs.pop();
+        renderLogTable();
+      }
+
+      function showToast(msg) {
+        $('toastMsg').textContent = msg;
+        $('toastBar').classList.add('show');
+      }
+
+      /* ---------------------------------------------------------------
+       * 4. TAB 1: 오일 체류 · OWS 방류유질 · 방화격벽 & 탑오일 온도 계산
+       * --------------------------------------------------------------- */
+      function calcTab1() {
+        var pr = TR_PRESETS[state.presetKey];
+        // Retention margin (%) against 110% oil volume requirement + rain factor
+        var rainLoadL = state.rainMmH * 36; // Storm inflow buffer impact
+        var availCapL = pr.bundL + (state.drainIntOn ? 8000 : -4000) - rainLoadL;
+        var retMarginPct = +(((availCapL - state.oilL * 1.1) / Math.max(1000, state.oilL)) * 100).toFixed(0);
+
+        // OWS Effluent Oil Concentration (mg/L)
+        var rawOil = 1.2 + (state.oilLeakLph * 0.09) + (state.rainMmH * 0.04);
+        if (state.skimOn) rawOil *= 0.16;
+        if (!state.drainIntOn && state.rainMmH > 50) rawOil += 14.0;
+        var owsOilMgL = +Math.min(65.0, Math.max(0.5, rawOil)).toFixed(1);
+        var owsSafe = owsOilMgL <= state.owsLimMgL;
+
+        // Top Oil Temperature (°C) & Thermal Derating (%)
+        var u = state.loadPct / 100;
+        var coolFac = state.coolMode === 'oaf_boost' ? 0.78 : (state.coolMode === 'onan_pass' ? 1.18 : 1.00);
+        var solAdd = state.ambTemp >= 45 ? (state.solDerOn ? 2.5 : 6.0) : 0.0;
+        var sealPen = state.fireSealOn ? 0.0 : 2.2;
+        var topOilC = +(state.ambTemp * 0.58 + (pr.baseTopC - 25) + 28 * u * u * coolFac + solAdd + sealPen).toFixed(1);
+
+        var deratePct = topOilC > 85 ? +Math.max(72.0, 100.0 - (topOilC - 85) * 2.1).toFixed(1) : (state.ambTemp >= 45 ? 94.0 : 100.0);
+
+        return {
+          pr: pr, retMarginPct: retMarginPct, owsOilMgL: owsOilMgL, owsSafe: owsSafe,
+          topOilC: topOilC, deratePct: deratePct
+        };
+      }
+
+      /* ---------------------------------------------------------------
+       * 5. TAB 2: DGA Duval/IEC 60599 진단 · 부싱/OLTC & 보수동선 계산
+       * --------------------------------------------------------------- */
+      function calcTab2() {
+        var totComb = state.h2 + state.ch4 + state.c2h4 + state.c2h2;
+        var c2h2Ratio = state.c2h2 / Math.max(1, c2h2SafeDenom());
+        function c2h2SafeDenom() { return Math.max(1, state.c2h4 + state.ch4); }
+
+        var code = 'Normal (정상)';
+        var duvalZone = 'T1 / N';
+        var severity = 'ok';
+
+        if (state.c2h2 >= 15 || c2h2Ratio > 0.25) {
+          code = 'D2 (고에너지 방전/아크)';
+          duvalZone = 'D2 (Arc)';
+          severity = 'err';
+        } else if (state.c2h2 >= 5 || (state.h2 >= 150 && state.c2h2 >= 3)) {
+          code = 'D1 (부분방전/저에너지 방전)';
+          duvalZone = 'PD / D1';
+          severity = 'err';
+        } else if (state.c2h4 >= 80 || state.ch4 >= 120) {
+          code = 'T3 (고온 열결함 >700°C)';
+          duvalZone = 'T3 (Thermal)';
+          severity = 'err';
+        } else if (state.c2h4 >= 45 || state.h2 >= 100 || totComb >= 180) {
+          code = 'T1/T2 (저·중온 열과열)';
+          duvalZone = 'T1/T2';
+          severity = 'warn';
+        }
+
+        var tandPct = state.bushState === 'good' ? 0.32 : (state.bushState === 'warn' ? 0.85 : 1.48);
+        var oltcHealth = Math.max(35, Math.min(99, Math.round(100 - (state.c2h2 * 1.4) - (state.c2h4 * 0.22) - (state.tapType === 'nltc' ? 4 : 0))));
+        var aisleSafe = state.aisleM >= 1.0 && state.pathClearOn;
+
+        return {
+          totComb: totComb, code: code, duvalZone: duvalZone, severity: severity,
+          tandPct: tandPct, oltcHealth: oltcHealth, aisleSafe: aisleSafe
+        };
+      }
+
+      /* ---------------------------------------------------------------
+       * 6. UI 전체 동기화
+       * --------------------------------------------------------------- */
+      function updateAllUI() {
+        var m1 = calcTab1();
+        var m2 = calcTab2();
+
+        // Top 5-KPI Strip
+        $('kpiOws').textContent     = m1.owsOilMgL.toFixed(1) + ' mg/L · ' + (m1.retMarginPct >= 0 ? '+' : '') + m1.retMarginPct + '%';
+        $('kpiOws').style.color     = m1.owsSafe ? 'var(--emerald)' : 'var(--rose)';
+        $('kpiOwsSub').textContent  = '방류기준 ≤' + state.owsLimMgL + 'mg/L · ' + (m1.owsSafe ? '양호' : '🚨 초과!');
+
+        $('kpiOilT').textContent    = m1.topOilC.toFixed(1) + ' °C · ' + m1.deratePct.toFixed(1) + '%';
+        $('kpiOilT').style.color    = m1.topOilC <= 85 ? 'var(--emerald)' : (m1.topOilC <= 95 ? 'var(--amber)' : 'var(--rose)');
+        $('kpiOilTSub').textContent = 'Ta ' + state.ambTemp + '°C · 한계 95°C';
+
+        $('kpiDga').textContent     = m2.code.split(' ')[0] + ' · ' + m2.duvalZone;
+        $('kpiDga').style.color     = m2.severity === 'ok' ? 'var(--emerald)' : (m2.severity === 'warn' ? 'var(--amber)' : 'var(--rose)');
+        $('kpiDgaSub').textContent  = '총가연성 ' + m2.totComb + ' ppm';
+
+        $('kpiBush').textContent    = 'tanδ ' + m2.tandPct.toFixed(2) + '% · OLTC ' + m2.oltcHealth + '%';
+        $('kpiBush').style.color    = (m2.tandPct <= 0.5 && m2.oltcHealth >= 80) ? 'var(--emerald)' : 'var(--amber)';
+
+        var pass3 = m1.owsSafe && m1.topOilC <= 95 && m2.severity !== 'err' && m2.aisleSafe && state.lotoGndOn && state.par3On;
+        $('kpiSafe').textContent    = state.aisleM.toFixed(2) + ' m · ' + (pass3 ? '✅ PASS' : '🚨 CHECK');
+        $('kpiSafe').style.color    = pass3 ? 'var(--emerald)' : 'var(--rose)';
+
+        // Tab 1 Readouts & Alerts
+        $('t1ValPreset').textContent = m1.pr.name;
+        var cmMap = { onaf_ows: 'ONAF + OWS 자동', onan_pass: 'ONAN + 수동 격리', oaf_boost: 'OFAF 강제냉각' };
+        $('t1ValMode').textContent   = cmMap[state.coolMode];
+        $('t1ValOil').textContent    = state.oilL.toLocaleString() + ' L';
+        $('t1ValRain').textContent   = state.rainMmH + ' mm/h';
+        $('t1ValWall').textContent   = state.wallH.toFixed(1) + ' m';
+        $('t1ValAmb').textContent    = state.ambTemp + ' °C' + (state.ambTemp >= 45 ? ' (🇦🇺)' : '');
+        $('t1ValLoad').textContent   = state.loadPct + ' %';
+
+        var w1 = $('t1WarnBox');
+        var w1Arr = [];
+        if (!m1.owsSafe) w1Arr.push('🚨 [OWS 방류유질 기준 초과!] ' + m1.owsOilMgL + ' mg/L (> ' + state.owsLimMgL + ' mg/L) — 오일스키머 및 배수 인터록을 활성화하세요.');
+        if (m1.topOilC > 95) w1Arr.push('🔥 [탑오일 온도 한계 초과!] ' + m1.topOilC + '°C (>95°C) — OFAF 강제냉각 및 부하 조정이 필요합니다.');
+        if (!state.fireSealOn) w1Arr.push('🧱 [방화격벽 관통부 내화실링 미확보] 화재 확산 위험 — 내화실링(≥2h)을 활성화하세요.');
+        if (w1Arr.length > 0) { w1.innerHTML = w1Arr.join('<br/>'); w1.className = 'warn-alert show crit'; }
+        else { w1.className = 'warn-alert'; }
+
+        var t1Cls = (m1.owsSafe && m1.topOilC <= 95 && state.fireSealOn) ? 'badge-ok' : 'badge-err';
+        $('t1TopBadge').textContent = (t1Cls === 'badge-ok' ? '✅ ' : '🚨 ') + m1.pr.name + ' · OWS ' + m1.owsOilMgL + ' mg/L · Top Oil ' + m1.topOilC + '°C';
+        $('t1TopBadge').className   = 'badge mono ' + t1Cls;
+        $('t1CrossTag').textContent = 'OWS ' + m1.owsOilMgL + ' mg/L';
+        $('t1CrossTag').className   = 'badge mono ' + (m1.owsSafe ? 'badge-ok' : 'badge-err');
+        $('t1ChartTag').textContent = 'Top Oil ' + m1.topOilC + '°C';
+
+        // Tab 2 Readouts & Alerts
+        $('t2ValTap').textContent   = state.tapType === 'oltc' ? 'OLTC (부하시)' : 'NLTC (무전압)';
+        $('t2ValBush').textContent  = state.bushState === 'good' ? '건전 (양호)' : (state.bushState === 'warn' ? '주의' : '🚨 위험');
+        $('t2ValH2').textContent    = state.h2 + ' ppm';
+        $('t2ValCh4').textContent   = state.ch4 + ' ppm';
+        $('t2ValC2h4').textContent  = state.c2h4 + ' ppm';
+        $('t2ValC2h2').textContent  = state.c2h2 + ' ppm';
+        $('t2ValAisle').textContent = state.aisleM.toFixed(2) + ' m';
+
+        var w2 = $('t2WarnBox');
+        var w2Arr = [];
+        if (m2.severity === 'err') w2Arr.push('🚨 [DGA 중대 결함 경보!] ' + m2.code + ' (' + m2.duvalZone + ') — 33kV 부싱·권선·OLTC 정밀 진단이 필요합니다.');
+        if (!m2.aisleSafe) w2Arr.push('🚶 [보수점검 동선 미확보!] 통로폭 ' + state.aisleM.toFixed(2) + 'm (<1.0m) 또는 장애물 적치 — 안전동선을 확보하세요.');
+        if (w2Arr.length > 0) { w2.innerHTML = w2Arr.join('<br/>'); w2.className = 'warn-alert show crit'; }
+        else { w2.className = 'warn-alert'; }
+
+        var t2Cls = (m2.severity !== 'err' && m2.aisleSafe) ? 'badge-ok' : 'badge-err';
+        $('t2TopBadge').textContent = (t2Cls === 'badge-ok' ? '✅ ' : '🚨 ') + m2.code + ' · tanδ ' + m2.tandPct + '% · 동선 ' + state.aisleM.toFixed(2) + 'm';
+        $('t2TopBadge').className   = 'badge mono ' + t2Cls;
+        $('t2DgaTag').textContent   = m2.code.split(' ')[0] + ' (' + m2.duvalZone + ')';
+        $('t2DgaTag').className     = 'badge mono ' + (m2.severity === 'ok' ? 'badge-ok' : (m2.severity === 'warn' ? 'badge-warn' : 'badge-err'));
+        $('t2PathTag').textContent  = '동선 ' + state.aisleM.toFixed(2) + 'm ' + (m2.aisleSafe ? '확보' : '🚨 협소');
+        $('t2PathTag').className    = 'badge mono ' + (m2.aisleSafe ? 'badge-ok' : 'badge-err');
+
+        // Header Sync
+        $('hdrCountryChip').textContent = state.countryLbl;
+        $('hdrSafeChip').textContent    = '🛡️ 3단 병행안전: ' + (pass3 ? 'PASS' : '🚨 CHECK');
+        $('hdrSafeChip').className      = 'pill-chip mono ' + (pass3 ? 'cyan' : 'rose');
+      }
+
+      /* ---------------------------------------------------------------
+       * 7. TAB 1 CANVASES (60fps): Containment/OWS Cross & Thermal/OWS
+       * --------------------------------------------------------------- */
+      function renderOilContainmentCross() {
+        var m1 = calcTab1();
+        var p = prepareCanvas($('tr8OilContainmentCrossCanvas'), 390);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var midX = w * 0.56, yGnd = h - 54;
+        var pulse = 0.55 + 0.45 * Math.sin(state.simTime * 12);
+
+        ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(midX, 12); ctx.lineTo(midX, h - 12); ctx.stroke();
+
+        // --- LEFT: Transformer Pit, Oil Containment Bund & 2h Firewall ---
+        ctx.fillStyle = '#1e293b'; ctx.fillRect(14, yGnd, midX - 28, 40);
+        var pitL = 34, pitR = midX - 34, pitTop = yGnd - 62;
+        ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 2.4;
+        ctx.strokeRect(pitL, pitTop, pitR - pitL, 62);
+
+        // Transformer Body + 33kV Bushings on Top
+        var tx = (pitL + pitR) / 2;
+        ctx.fillStyle = '#0f172a'; ctx.strokeStyle = m1.topOilC > 95 ? '#f43f5e' : '#38bdf8'; ctx.lineWidth = 2.2;
+        ctx.fillRect(tx - 38, pitTop - 54, 76, 54); ctx.strokeRect(tx - 38, pitTop - 54, 76, 54);
+        [-22, 0, 22].forEach(function (dx) {
+          ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.moveTo(tx + dx, pitTop - 54); ctx.lineTo(tx + dx, pitTop - 74); ctx.stroke();
+        });
+
+        // Oil & Rain Pool inside Pit
+        var fillFrac = Math.min(0.95, 0.25 + (state.oilLeakLph / 250) * 0.35 + (state.rainMmH / 120) * 0.30);
+        ctx.fillStyle = 'rgba(245, 158, 11, 0.38)';
+        ctx.fillRect(pitL + 2, yGnd - fillFrac * 56, pitR - pitL - 4, fillFrac * 56);
+
+        // Firewall Wall (Height H_b) on Right of Pit
+        var wh = Math.min(120, state.wallH * 22);
+        ctx.fillStyle = state.fireSealOn ? '#475569' : 'rgba(244, 63, 94, 0.55)';
+        ctx.fillRect(pitR - 8, yGnd - wh, 8, wh);
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 6.8px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('방화벽 ' + state.wallH.toFixed(1) + 'm (' + (state.fireSealOn ? '2h 내화' : '🚨 미실링') + ')', 14, 16);
+
+        // --- RIGHT: OWS Oil-Water Separator Chamber ---
+        var ox = midX + 20, ow = w - ox - 16, oy = 56, oh = yGnd - oy;
+        ctx.fillStyle = '#04070d'; ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2;
+        ctx.fillRect(ox, oy, ow, oh); ctx.strokeRect(ox, oy, ow, oh);
+
+        // Top Oil Layer (Amber) + Bottom Water Layer (Cyan)
+        ctx.fillStyle = 'rgba(245, 158, 11, 0.42)';
+        ctx.fillRect(ox + 2, oy + 2, ow - 4, oh * 0.32);
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.24)';
+        ctx.fillRect(ox + 2, oy + oh * 0.34, ow - 4, oh * 0.64);
+
+        // Animated Oil Droplets rising to Skimmer
+        if (state.skimOn) {
+          for (var i = 0; i < 4; i++) {
+            var u = (state.simTime * 0.7 + i * 0.25) % 1;
+            ctx.fillStyle = '#fbbf24';
+            ctx.beginPath(); ctx.arc(ox + 24 + i * ((ow - 48) / 3), oy + oh * 0.85 - u * (oh * 0.52), 3.4, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+        ctx.fillStyle = '#ffffff'; ctx.font = '800 7px monospace'; ctx.textAlign = 'center';
+        ctx.fillText('OWS 방류 ' + m1.owsOilMgL + 'mg/L', ox + ow / 2, oy + oh - 12);
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.2px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('OWS 유수분리조', ox, 16);
+
+        if (!m1.owsSafe) {
+          ctx.fillStyle = 'rgba(244, 63, 94, ' + pulse.toFixed(2) + ')';
+          ctx.fillRect(ox + 6, oy + 8, ow - 12, 20);
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 7px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText('🚨 방류유질 초과!', ox + ow / 2, oy + 21);
+        }
+      }
+
+      function renderOilThermalOwsChart() {
+        var m1 = calcTab1();
+        var p = prepareCanvas($('tr8OilThermalOwsChartCanvas'), 390);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var midX = w * 0.54;
+
+        ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(midX, 12); ctx.lineTo(midX, h - 12); ctx.stroke();
+
+        // --- LEFT: Top Oil Temp vs Load % (20..120%) ---
+        var pL = { l: 38, r: 10, t: 30, b: 34 };
+        var lw = midX - pL.l - pL.r, lh = h - pL.t - pL.b;
+        var xL = function (lp) { return pL.l + ((lp - 20) / 100) * lw; };
+        var yT = function (tc) { return pL.t + (1 - Math.max(0, Math.min(85, tc - 25)) / 85) * lh; };
+
+        var y95 = yT(95);
+        ctx.save(); ctx.strokeStyle = '#f43f5e'; ctx.lineWidth = 1.4; ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(pL.l, y95); ctx.lineTo(midX - pL.r, y95); ctx.stroke(); ctx.restore();
+
+        ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 2.5; ctx.beginPath();
+        for (var lp = 20; lp <= 120; lp += 5) {
+          var u = lp / 100;
+          var cf = state.coolMode === 'oaf_boost' ? 0.78 : (state.coolMode === 'onan_pass' ? 1.18 : 1.00);
+          var tc = state.ambTemp * 0.58 + (m1.pr.baseTopC - 25) + 28 * u * u * cf;
+          if (lp === 20) ctx.moveTo(xL(lp), yT(tc)); else ctx.lineTo(xL(lp), yT(tc));
+        }
+        ctx.stroke();
+
+        ctx.fillStyle = m1.topOilC <= 95 ? '#10b981' : '#f43f5e';
+        ctx.beginPath(); ctx.arc(xL(state.loadPct), yT(m1.topOilC), 6, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.2px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('탑오일 온도(°C) · 한계 95°C', 10, 16);
+
+        // --- RIGHT: OWS Oil Concentration (mg/L) vs Limit (5 mg/L) ---
+        var pR = { l: midX + 24, r: 12, t: 30, b: 34 };
+        var rw = w - pR.l - pR.r, rh = h - pR.t - pR.b;
+        var y0 = h - pR.b;
+        var maxMg = Math.max(20, m1.owsOilMgL * 1.2);
+        var bw = Math.min(42, (rw / 2) * 0.56);
+
+        [{ l: '방류유질', v: m1.owsOilMgL,     c: m1.owsSafe ? '#10b981' : '#f43f5e' },
+         { l: '기준한계', v: state.owsLimMgL, c: '#38bdf8' }].forEach(function (b, i) {
+          var cx = pR.l + (rw / 2) * (i + 0.5);
+          var bh = (Math.min(maxMg, b.v) / maxMg) * rh;
+          ctx.fillStyle = b.c; ctx.fillRect(cx - bw / 2, y0 - bh, bw, bh);
+          ctx.fillStyle = '#ffffff'; ctx.font = '800 7px monospace'; ctx.textAlign = 'center';
+          ctx.fillText(b.v.toFixed(1), cx, y0 - bh - 4);
+          ctx.fillStyle = '#cbd5e1'; ctx.fillText(b.l, cx, h - 10);
+        });
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.2px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('OWS 유분 (mg/L)', pR.l - 6, 16);
+      }
+
+      /* ---------------------------------------------------------------
+       * 8. TAB 2 CANVASES (60fps): DGA/Bushing View & Aisle/DGA Trend
+       * --------------------------------------------------------------- */
+      function renderDgaBushingDiagnostic() {
+        var m2 = calcTab2();
+        var p = prepareCanvas($('tr8DgaBushingDiagnosticCanvas'), 390);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var midX = w * 0.50;
+
+        ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(midX, 12); ctx.lineTo(midX, h - 12); ctx.stroke();
+
+        // --- LEFT: Duval Triangle Diagnostic Marker ---
+        var cx = midX * 0.50, yTop = 52, yBot = h - 42, triH = yBot - yTop, triW = Math.min(midX * 0.76, 175);
+        ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(cx, yTop); ctx.lineTo(cx - triW / 2, yBot); ctx.lineTo(cx + triW / 2, yBot); ctx.closePath();
+        ctx.stroke();
+
+        // Plot DGA fault point inside triangle
+        var tFrac = Math.min(1, state.c2h4 / 150);
+        var aFrac = Math.min(1, state.c2h2 / 25);
+        var px = cx + (aFrac - 0.3) * triW * 0.45;
+        var py = yBot - Math.max(0.15, (tFrac + aFrac * 0.5)) * triH * 0.78;
+        ctx.fillStyle = m2.severity === 'ok' ? '#10b981' : '#f43f5e';
+        ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.6; ctx.stroke();
+
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.2px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('DGA 진단: ' + m2.duvalZone, 12, 16);
+        ctx.fillStyle = '#cbd5e1'; ctx.font = '700 6.8px monospace'; ctx.textAlign = 'center';
+        ctx.fillText('H₂/CH₄/C₂H₄/C₂H₂', cx, h - 14);
+
+        // --- RIGHT: 33kV Bushing & OLTC Health Gauge ---
+        var rx = midX + 20, rw = w - rx - 16;
+        ctx.fillStyle = '#04070d'; ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.8;
+        ctx.fillRect(rx, 54, rw, 230); ctx.strokeRect(rx, 54, rw, 230);
+
+        ctx.fillStyle = '#7dd3fc'; ctx.font = '900 7.6px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('33kV 부싱 & 탭체인저 상태', rx + 12, 82);
+        ctx.fillStyle = '#ffffff'; ctx.font = '800 7.2px monospace';
+        ctx.fillText('부싱 tanδ: ' + m2.tandPct.toFixed(2) + '%', rx + 12, 116);
+        ctx.fillText('탭체인저: ' + (state.tapType === 'oltc' ? 'OLTC' : 'NLTC'), rx + 12, 146);
+        ctx.fillStyle = m2.oltcHealth >= 80 ? '#6ee7b7' : '#fca5a5';
+        ctx.fillText('건전도  : ' + m2.oltcHealth + ' %', rx + 12, 176);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillText('부싱감시: ' + (state.bushMonOn ? 'ON' : 'OFF'), rx + 12, 206);
+      }
+
+      function renderMaintenanceDgaTrend(dt) {
+        var m2 = calcTab2();
+        if (dt > 0) {
+          state.histC2h4.push(state.c2h4);
+          state.histC2h2.push(state.c2h2);
+          if (state.histC2h4.length > 60) { state.histC2h4.shift(); state.histC2h2.shift(); }
+        }
+
+        var p = prepareCanvas($('tr8MaintenanceDgaTrendCanvas'), 390);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var midX = w * 0.48;
+
+        ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(midX, 12); ctx.lineTo(midX, h - 12); ctx.stroke();
+
+        // --- LEFT: Maintenance Access Aisle Plan View (≥1.0m Safety Threshold) ---
+        var trX = 24, trY = 64, trW = 74, trH = 190;
+        ctx.fillStyle = '#1e293b'; ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2;
+        ctx.fillRect(trX, trY, trW, trH); ctx.strokeRect(trX, trY, trW, trH);
+        ctx.fillStyle = '#ffffff'; ctx.font = '900 7px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('변압기', trX + trW / 2, trY + trH / 2);
+
+        var aislePx = Math.min(midX - trX - trW - 14, Math.max(12, state.aisleM * 42));
+        ctx.fillStyle = m2.aisleSafe ? 'rgba(16, 185, 129, 0.22)' : 'rgba(244, 63, 94, 0.28)';
+        ctx.fillRect(trX + trW, trY, aislePx, trH);
+        ctx.strokeStyle = m2.aisleSafe ? '#10b981' : '#f43f5e'; ctx.lineWidth = 1.6;
+        ctx.strokeRect(trX + trW, trY, aislePx, trH);
+
+        ctx.fillStyle = m2.aisleSafe ? '#6ee7b7' : '#fda4af'; ctx.font = '800 7px monospace';
+        ctx.fillText('동선 ' + state.aisleM.toFixed(2) + 'm', trX + trW + aislePx / 2, trY + trH + 16);
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.2px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('보수점검 동선 (기준 ≥1.0m)', 12, 16);
+
+        // --- RIGHT: DGA C2H4 & C2H2 Trend ---
+        var pR = { l: midX + 34, r: 12, t: 30, b: 34 };
+        var rw = w - pR.l - pR.r, rh = h - pR.t - pR.b;
+        var yG = function (v, maxV) { return pR.t + (1 - Math.min(maxV, v) / maxV) * rh; };
+
+        ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 2.2; ctx.beginPath();
+        state.histC2h4.forEach(function (val, i) {
+          var x = pR.l + (i / (state.histC2h4.length - 1)) * rw;
+          if (i === 0) ctx.moveTo(x, yG(val, 250)); else ctx.lineTo(x, yG(val, 250));
+        });
+        ctx.stroke();
+
+        ctx.strokeStyle = '#f43f5e'; ctx.lineWidth = 2.2; ctx.beginPath();
+        state.histC2h2.forEach(function (val, i) {
+          var x = pR.l + (i / (state.histC2h2.length - 1)) * rw;
+          if (i === 0) ctx.moveTo(x, yG(val, 100)); else ctx.lineTo(x, yG(val, 100));
+        });
+        ctx.stroke();
+
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.2px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('주황: C₂H₄(' + state.c2h4 + ') | 빨강: C₂H₂(' + state.c2h2 + ')', pR.l - 10, 16);
+      }
+
+      /* ---------------------------------------------------------------
+       * 9. TAB 3: 실전 실시간 드릴 & 60fps 4-Arc 텔레메트리
+       * --------------------------------------------------------------- */
+      function renderDrills() {
+        $('t3DrillTabs').innerHTML = DRILLS.map(function (d, i) {
+          var passed = d.checkPass();
+          var cls = 'drill-tab' + (i === state.drillIdx ? ' active' : '') + (passed ? ' state-capa' : '');
+          return '<button type="button" class="' + cls + '" data-di="' + i + '">' +
+            '<span class="drill-num">' + d.tag + '</span>' +
+            '<span class="drill-name">' + d.title + '</span>' +
+            '<span class="drill-live" style="color:' + (passed ? '#6ee7b7' : '#fcd34d') + ';">' + (passed ? '✅ PASS' : '⏳ IN-PROGRESS') + '</span>' +
+            '</button>';
+        }).join('');
+
+        $('t3DrillTabs').querySelectorAll('button').forEach(function (b) {
+          b.addEventListener('click', function () { state.drillIdx = Number(b.dataset.di); renderDrills(); });
+        });
+
+        var cur = DRILLS[state.drillIdx];
+        var passed = cur.checkPass();
+        $('t3DrillQuote').textContent = cur.quote;
+        var fb = $('t3DrillFb');
+        if (passed) {
+          fb.textContent = '✅ [실시간 드릴 통과 PASS!] 현재 탭 1/2 설정이 "' + cur.title + '" 합격 기준을 완벽히 충족했습니다!';
+          fb.className = 'drill-fb capa';
+        } else {
+          fb.textContent = '💡 [🚨 시나리오 적용] 후 탭 1/2에서 직접 수정하거나, [🛡️ 표준 대응(CAPA) 적용] 버튼으로 통과를 검증해 보세요.';
+          fb.className = 'drill-fb';
+        }
+      }
+
+      function renderTr8DrillArcs(dt) {
+        var m1 = calcTab1();
+        var m2 = calcTab2();
+        var passCnt = DRILLS.filter(function (d) { return d.checkPass(); }).length;
+
+        var tgtDr   = Math.round((passCnt / 4) * 100);
+        var tgtOws  = m1.owsSafe ? 98 : 30;
+        var tgtDga  = m2.severity === 'ok' ? 98 : (m2.severity === 'warn' ? 68 : 28);
+        var tgtSafe = (m2.aisleSafe && state.par3On && m1.topOilC <= 95) ? 98 : 32;
+
+        if (dt > 0) {
+          var k = Math.min(1, dt * 6);
+          state.visArcs.dr   += (tgtDr   - state.visArcs.dr)   * k;
+          state.visArcs.ows  += (tgtOws  - state.visArcs.ows)  * k;
+          state.visArcs.dga  += (tgtDga  - state.visArcs.dga)  * k;
+          state.visArcs.safe += (tgtSafe - state.visArcs.safe) * k;
+        }
+
+        var p = prepareCanvas($('tr8DrillTelemetryCanvas'), 290);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var gauges = [
+          { lbl: '드릴 통과율',   v: state.visArcs.dr,   col: '#a78bfa', x: w * 0.25, y: h * 0.30 },
+          { lbl: 'OWS 유출방지',  v: state.visArcs.ows,  col: '#38bdf8', x: w * 0.75, y: h * 0.30 },
+          { lbl: 'DGA·부싱건전',  v: state.visArcs.dga,  col: '#f59e0b', x: w * 0.25, y: h * 0.76 },
+          { lbl: '3단 병행안전',  v: state.visArcs.safe, col: '#10b981', x: w * 0.75, y: h * 0.76 }
+        ];
+        var R = Math.min(w * 0.14, h * 0.18);
+
+        gauges.forEach(function (g) {
+          ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 10;
+          ctx.beginPath(); ctx.arc(g.x, g.y, R, Math.PI * 0.75, Math.PI * 2.25); ctx.stroke();
+          ctx.strokeStyle = g.v < 60 ? '#f43f5e' : g.col; ctx.lineWidth = 10;
+          ctx.beginPath(); ctx.arc(g.x, g.y, R, Math.PI * 0.75, Math.PI * 0.75 + (Math.max(2, g.v) / 100) * Math.PI * 1.5); ctx.stroke();
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 13.5px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText(Math.round(g.v) + '%', g.x, g.y + 5);
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '800 8.8px sans-serif';
+          ctx.fillText(g.lbl, g.x, g.y + R + 16);
+        });
+      }
+
+      /* ---------------------------------------------------------------
+       * 10. TAB 4: 체크리스트 & 5문항 퀴즈 + CSV 내보내기
+       * --------------------------------------------------------------- */
+      function renderChecklist() {
+        $('t4ChkGrid').innerHTML = CHK_ITEMS.map(function (t, i) {
+          var on = state.chk[i];
+          return '<label class="chk-item ' + (on ? 'done' : '') + '"><input type="checkbox" data-chk="' + i + '"' + (on ? ' checked' : '') + ' /><span>' + t + '</span></label>';
+        }).join('');
+        $('t4ChkGrid').querySelectorAll('input').forEach(function (cb) {
+          cb.addEventListener('change', function () {
+            state.chk[Number(cb.dataset.chk)] = cb.checked;
+            saveChecklist(state.chk);
+            renderChecklist();
+          });
+        });
+        var done = state.chk.filter(Boolean).length;
+        var pct = Math.round((done / CHK_ITEMS.length) * 100);
+        $('t4ChkBadge').textContent = '완료: ' + done + ' / ' + CHK_ITEMS.length + ' (' + pct + '%)';
+        $('t4ChkBar').style.width = pct + '%';
+      }
+
+      function renderQuiz() {
+        $('t4QuizGrid').innerHTML = QUIZ_DATA.map(function (item, qi) {
+          var picked = state.quiz[qi];
+          var done = picked !== null;
+          var isOk = picked === item.ans;
+          var opts = item.opts.map(function (txt, oi) {
+            var cls = 'quiz-opt';
+            if (done) {
+              if (oi === item.ans) cls += ' correct';
+              else if (oi === picked) cls += ' wrong';
+            }
+            return '<button type="button" class="' + cls + '" data-q="' + qi + '" data-o="' + oi + '"' + (done ? ' disabled' : '') + '>' + txt + '</button>';
+          }).join('');
+          return '<div class="quiz-card ' + (qi === 4 ? 'span-2' : '') + '"><div class="quiz-q">' + item.q + '</div><div class="quiz-opts">' + opts + '</div><div class="quiz-fb ' + (done ? (isOk ? 'show ok' : 'show no') : '') + '">' + (done ? (isOk ? item.ok : item.no) : '') + '</div></div>';
+        }).join('');
+
+        $('t4QuizGrid').querySelectorAll('.quiz-opt').forEach(function (b) {
+          b.addEventListener('click', function () {
+            var qi = Number(b.dataset.q), oi = Number(b.dataset.o);
+            if (state.quiz[qi] !== null) return;
+            state.quiz[qi] = oi;
+            pushLog(oi === QUIZ_DATA[qi].ans ? 'INFO' : 'WARN', 'QUIZ', '퀴즈 Q' + (qi + 1) + ' 응답', oi === QUIZ_DATA[qi].ans ? '정답' : '오답');
+            renderQuiz();
+          });
+        });
+
+        var doneCnt = state.quiz.filter(function (v) { return v !== null; }).length;
+        var score = state.quiz.reduce(function (a, v, i) { return a + (v === QUIZ_DATA[i].ans ? 1 : 0); }, 0);
+        $('t4QuizScore').textContent = doneCnt < 5
+          ? '📝 5문제를 모두 풀어 보세요! (' + doneCnt + ' / 5 완료 · 현재 ' + score + '점)'
+          : (score === 5 ? '🏆 5 / 5점 만점! [S등급] 변압기 OWS · 방화격벽 & DGA 예방진단 마스터! 🎉' : '🥇 최종 점수: ' + score + ' / 5점! 해설을 보며 복습해 보세요.');
+      }
+
+      function exportCsv() {
+        try {
+          var esc = function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; };
+          var rows = [['Timestamp (1ms)', 'Severity', 'Category', 'Event Message', 'Snapshot']];
+          state.logs.forEach(function (r) { rows.push([r.ts, r.sev, r.cat, r.msg, r.snap]); });
+          var csv = '\uFEFF' + rows.map(function (r) { return r.map(esc).join(','); }).join('\r\n');
+          var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement('a');
+          a.href = url; a.download = 'bess_tr_08_oil_containment_ows_firewall_dga_log.csv';
+          document.body.appendChild(a); a.click(); document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast('📥 변압기 유수분리조·방화격벽·DGA 1ms 감사 로그 CSV 파일(bess_tr_08_oil_containment_ows_firewall_dga_log.csv)을 다운로드했습니다.');
+          pushLog('INFO', 'CSV', '1ms 감사 로그 CSV 내보내기 완료', 'UTF-8 BOM');
+        } catch (err) {
+          console.error('CSV Export Error:', err);
+        }
+      }
+
+      /* ---------------------------------------------------------------
+       * 11. 입력 동기화, 활성 탭 리드로우, ResizeObserver & 60fps 루프
+       * --------------------------------------------------------------- */
+      function syncInputsFromState() {
+        $('t1SelPreset').value = state.presetKey; $('t1SelMode').value = state.coolMode;
+        $('t1SlOil').value = state.oilL; $('t1SlRain').value = state.rainMmH;
+        $('t1SlWall').value = Math.round(state.wallH * 10); $('t1SlAmb').value = state.ambTemp;
+        $('t1SlLoad').value = state.loadPct;
+
+        $('t1TogSol').textContent  = '🇦🇺 1) 호주 45°C 태양복사(+4°C): ' + (state.solDerOn ? 'ON' : 'OFF');
+        $('t1TogSol').className    = 'btn-pill ' + (state.solDerOn ? 'active-gold' : '');
+        $('t1TogSkim').textContent  = '🛢️ 2) OWS 오일스키머/Coalescer: ' + (state.skimOn ? 'ON' : '🚨 OFF');
+        $('t1TogSkim').className    = 'btn-pill ' + (state.skimOn ? 'active-ok' : 'active-rose');
+        $('t1TogSeal').textContent  = '🧱 3) 격벽 관통부 내화실링(≥2h): ' + (state.fireSealOn ? 'ON' : '🚨 OFF');
+        $('t1TogSeal').className    = 'btn-pill ' + (state.fireSealOn ? 'active-ok' : 'active-rose');
+        $('t1TogGrav').textContent  = '🪨 4) 자갈층/소화배수 인터록: ' + (state.drainIntOn ? 'ON' : '⚠️ OFF');
+        $('t1TogGrav').className    = 'btn-pill ' + (state.drainIntOn ? 'active-ok' : 'active-amber');
+        $('t1TogLoto').textContent  = '🔒 5) 33kV LOTO & 접지: ' + (state.lotoGndOn ? 'ON' : '🚨 OFF');
+        $('t1TogLoto').className    = 'btn-pill ' + (state.lotoGndOn ? 'active-ok' : 'active-rose');
+
+        $('t2SelTap').value = state.tapType; $('t2SelBush').value = state.bushState;
+        $('t2SlH2').value = state.h2; $('t2SlCh4').value = state.ch4;
+        $('t2SlC2h4').value = state.c2h4; $('t2SlC2h2').value = state.c2h2;
+        $('t2SlAisle').value = Math.round(state.aisleM * 100);
+
+        $('t2TogDegas').textContent = '💧 1) 절연유 탈기/수분관리(<15ppm): ' + (state.degasOn ? 'ON' : 'OFF');
+        $('t2TogDegas').className   = 'btn-pill ' + (state.degasOn ? 'active-ok' : '');
+        $('t2TogMonB').textContent  = '🔌 2) 부싱 tanδ/절연감시: ' + (state.bushMonOn ? 'ON' : '⚠️ OFF');
+        $('t2TogMonB').className    = 'btn-pill ' + (state.bushMonOn ? 'active-ok' : 'active-amber');
+        $('t2TogPath').textContent  = '🚶 3) 보수동선 장애물 제거(≥1.0m): ' + (state.pathClearOn ? 'ON' : '🚨 OFF');
+        $('t2TogPath').className    = 'btn-pill ' + (state.pathClearOn ? 'active-ok' : 'active-rose');
+        $('t2TogPar3').textContent  = '🛡️ 4) 3단 병행안전 인터록: ' + (state.par3On ? 'ON' : '🚨 OFF');
+        $('t2TogPar3').className    = 'btn-pill ' + (state.par3On ? 'active-ok' : 'active-rose');
+      }
+
+      function renderActiveTab() {
+        updateAllUI();
+        if (state.activeTab === 'tab1') { renderOilContainmentCross(); renderOilThermalOwsChart(); }
+        else if (state.activeTab === 'tab2') { renderDgaBushingDiagnostic(); renderMaintenanceDgaTrend(0); }
+        else if (state.activeTab === 'tab3') { renderDrills(); renderTr8DrillArcs(0); }
+      }
+
+      function mainLoop(ts) {
+        try {
+          if (!state.lastTs) state.lastTs = ts;
+          var dt = Math.min((ts - state.lastTs) / 1000, 0.05);
+          state.lastTs = ts;
+          state.simTime += dt;
+
+          if (state.activeTab === 'tab1') renderOilContainmentCross();
+          else if (state.activeTab === 'tab2') renderMaintenanceDgaTrend(dt);
+          else if (state.activeTab === 'tab3') renderTr8DrillArcs(dt);
+        } catch (err) {
+          console.error('TR8 Loop Error:', err);
+        }
+        requestAnimationFrame(mainLoop);
+      }
+
+      /* ---------------------------------------------------------------
+       * 12. 이벤트 바인딩
+       * --------------------------------------------------------------- */
+      $('btnExportCsv').addEventListener('click', exportCsv);
+      $('t4BtnCsv').addEventListener('click', exportCsv);
+      $('btnCloseToast').addEventListener('click', function () { $('toastBar').classList.remove('show'); });
+
+      $('btnResetAll').addEventListener('click', function () {
+        state.country = 'au'; state.countryLbl = '🇦🇺 호주 NEM · 33kV · AS 2067 · AS 1940/OWS · IEC 60076/60599 · 45~48°C'; state.owsLimMgL = 5.0;
+        state.presetKey = 'ptr_33_132'; state.coolMode = 'onaf_ows'; state.oilL = 32000; state.rainMmH = 15; state.wallH = 3.6; state.ambTemp = 45; state.loadPct = 85;
+        state.solDerOn = true; state.skimOn = true; state.fireSealOn = true; state.drainIntOn = true; state.lotoGndOn = true; state.oilLeakLph = 0;
+        state.tapType = 'oltc'; state.bushState = 'good'; state.h2 = 35; state.ch4 = 22; state.c2h4 = 18; state.c2h2 = 1; state.aisleM = 1.45;
+        state.degasOn = true; state.bushMonOn = true; state.pathClearOn = true; state.par3On = true;
+        syncInputsFromState();
+        pushLog('INFO', 'SYSTEM', '전 탭 변압기 OWS·방화격벽·DGA 파라미터 초기화', 'NORMAL');
+        requestAnimationFrame(function () { renderActiveTab(); });
+      });
+
+      // Global 5-Country Presets
+      document.querySelectorAll('[data-g-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var p = btn.dataset.gPre;
+          state.country = p;
+          document.querySelectorAll('[data-g-pre]').forEach(function (b) {
+            b.classList.remove('active-blue', 'active-gold');
+            if (b === btn) b.classList.add(p === 'au' ? 'active-gold' : 'active-blue');
+          });
+          if (p === 'au') { state.countryLbl = '🇦🇺 호주 NEM · 33kV · AS 2067 · AS 1940/OWS · IEC 60076/60599 · 45~48°C'; state.owsLimMgL = 5.0; state.ambTemp = 45; }
+          else if (p === 'kr') { state.countryLbl = '🇰🇷 한국 · KEC · KEPCO · 물환경보전법 유수분리'; state.owsLimMgL = 5.0; state.ambTemp = 35; }
+          else if (p === 'eu') { state.countryLbl = '🇪🇺 유럽/영국 · IEC 60076 · ISO 14001 · IEC 60599'; state.owsLimMgL = 5.0; state.ambTemp = 30; }
+          else if (p === 'us') { state.countryLbl = '🇺🇸 미국 · IEEE C57.12/C57.104 · EPA SPCC 40 CFR 112'; state.owsLimMgL = 10.0; state.ambTemp = 38; }
+          else { state.countryLbl = '🇯🇵 일본 · JEC-2200 · 수질오탁방지법 · JEC-2220'; state.owsLimMgL = 5.0; state.ambTemp = 35; }
+          syncInputsFromState(); renderActiveTab();
+          pushLog('INFO', 'PRESET', '글로벌 변압기·OWS 프리셋 적용: ' + state.countryLbl, 'OWS ≤' + state.owsLimMgL + 'mg/L');
+        });
+      });
+
+      document.querySelectorAll('.tab-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var target = btn.dataset.tab;
+          state.activeTab = target;
+          document.querySelectorAll('.tab-btn').forEach(function (b) {
+            var on = b.dataset.tab === target;
+            b.classList.toggle('active', on);
+            b.setAttribute('aria-selected', String(on));
+          });
+          document.querySelectorAll('.tab-panel').forEach(function (p) {
+            p.classList.toggle('active', p.id === target);
+          });
+          requestAnimationFrame(function () { renderActiveTab(); });
+        });
+      });
+
+      // Tab 1 Controls
+      $('t1SelPreset').addEventListener('change', function () {
+        state.presetKey = this.value;
+        state.oilL = TR_PRESETS[this.value].oilL;
+        syncInputsFromState(); renderActiveTab();
+      });
+      $('t1SelMode').addEventListener('change', function () { state.coolMode = this.value; renderActiveTab(); });
+      $('t1SlOil').addEventListener('input', function () { state.oilL = Number(this.value); renderActiveTab(); });
+      $('t1SlRain').addEventListener('input', function () { state.rainMmH = Number(this.value); renderActiveTab(); });
+      $('t1SlWall').addEventListener('input', function () { state.wallH = Number(this.value) / 10; renderActiveTab(); });
+      $('t1SlAmb').addEventListener('input', function () { state.ambTemp = Number(this.value); renderActiveTab(); });
+      $('t1SlLoad').addEventListener('input', function () { state.loadPct = Number(this.value); renderActiveTab(); });
+
+      $('t1TogSol').addEventListener('click', function () { state.solDerOn = !state.solDerOn; syncInputsFromState(); renderActiveTab(); });
+      $('t1TogSkim').addEventListener('click', function () { state.skimOn = !state.skimOn; syncInputsFromState(); renderActiveTab(); });
+      $('t1TogSeal').addEventListener('click', function () { state.fireSealOn = !state.fireSealOn; syncInputsFromState(); renderActiveTab(); });
+      $('t1TogGrav').addEventListener('click', function () { state.drainIntOn = !state.drainIntOn; syncInputsFromState(); renderActiveTab(); });
+      $('t1TogLoto').addEventListener('click', function () { state.lotoGndOn = !state.lotoGndOn; syncInputsFromState(); renderActiveTab(); });
+
+      $('t1BtnLeak').addEventListener('click', function () {
+        state.oilLeakLph = 250; renderActiveTab();
+        pushLog('CRIT', 'OWS_LEAK', '🛢️ 변압기 절연유 누유(250 L/h) 주입', '방류 ' + calcTab1().owsOilMgL + ' mg/L');
+      });
+      $('t1BtnStorm').addEventListener('click', function () {
+        state.rainMmH = 85; syncInputsFromState(); renderActiveTab();
+        pushLog('WARN', 'STORM', '🌧️ 집중호우(85 mm/h) 주입', '체류여유 ' + calcTab1().retMarginPct + '%');
+      });
+      $('t1BtnRec1').addEventListener('click', function () {
+        state.oilLeakLph = 0; state.rainMmH = 15; state.skimOn = true; state.fireSealOn = true; state.drainIntOn = true; state.lotoGndOn = true;
+        syncInputsFromState(); renderActiveTab();
+        pushLog('INFO', 'SYSTEM', '정상 OWS·방화격벽 상태 복구', 'NORMAL');
+      });
+
+      // Tab 2 Scenarios & Controls
+      document.querySelectorAll('[data-t2-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var p = btn.dataset.t2Pre;
+          document.querySelectorAll('[data-t2-pre]').forEach(function (b) { b.classList.toggle('active-blue', b === btn); });
+          if (p === 'norm_ok') { state.h2 = 35; state.ch4 = 22; state.c2h4 = 18; state.c2h2 = 1; state.aisleM = 1.45; state.bushState = 'good'; state.pathClearOn = true; }
+          else if (p === 'arc_c2h2') { state.c2h2 = 24; state.c2h4 = 60; state.bushState = 'crit'; }
+          else if (p === 'th_c2h4') { state.c2h4 = 135; state.ch4 = 140; state.c2h2 = 2; }
+          else if (p === 'oltc_wear') { state.tapType = 'oltc'; state.c2h2 = 12; state.aisleM = 0.65; state.pathClearOn = false; }
+          else { state.bushState = 'warn'; state.degasOn = false; }
+          syncInputsFromState(); renderActiveTab();
+          pushLog('INFO', 'DGA', '시나리오: ' + btn.textContent.trim(), calcTab2().code);
+        });
+      });
+
+      $('t2SelTap').addEventListener('change', function () { state.tapType = this.value; renderActiveTab(); });
+      $('t2SelBush').addEventListener('change', function () { state.bushState = this.value; renderActiveTab(); });
+      $('t2SlH2').addEventListener('input', function () { state.h2 = Number(this.value); renderActiveTab(); });
+      $('t2SlCh4').addEventListener('input', function () { state.ch4 = Number(this.value); renderActiveTab(); });
+      $('t2SlC2h4').addEventListener('input', function () { state.c2h4 = Number(this.value); renderActiveTab(); });
+      $('t2SlC2h2').addEventListener('input', function () { state.c2h2 = Number(this.value); renderActiveTab(); });
+      $('t2SlAisle').addEventListener('input', function () { state.aisleM = Number(this.value) / 100; renderActiveTab(); });
+
+      $('t2TogDegas').addEventListener('click', function () { state.degasOn = !state.degasOn; syncInputsFromState(); renderActiveTab(); });
+      $('t2TogMonB').addEventListener('click', function () { state.bushMonOn = !state.bushMonOn; syncInputsFromState(); renderActiveTab(); });
+      $('t2TogPath').addEventListener('click', function () { state.pathClearOn = !state.pathClearOn; syncInputsFromState(); renderActiveTab(); });
+      $('t2TogPar3').addEventListener('click', function () { state.par3On = !state.par3On; syncInputsFromState(); renderActiveTab(); });
+
+      $('t2BtnArcG').addEventListener('click', function () {
+        state.c2h2 = 25; syncInputsFromState(); renderActiveTab();
+        pushLog('CRIT', 'DGA_ARC', '⚡ C₂H₂ 아크가스(25 ppm) 주입', calcTab2().code);
+      });
+      $('t2BtnThG').addEventListener('click', function () {
+        state.c2h4 = 140; state.ch4 = 135; syncInputsFromState(); renderActiveTab();
+        pushLog('WARN', 'DGA_THERM', '🔥 C₂H₄/CH₄ 열가스 주입', calcTab2().code);
+      });
+      $('t2BtnRec2').addEventListener('click', function () {
+        state.h2 = 35; state.ch4 = 22; state.c2h4 = 18; state.c2h2 = 1; state.bushState = 'good'; state.aisleM = 1.45; state.pathClearOn = true; state.bushMonOn = true; state.degasOn = true; state.par3On = true;
+        syncInputsFromState(); renderActiveTab();
+        pushLog('INFO', 'SYSTEM', 'DGA·부싱·보수동선 정상 리셋', 'NORMAL');
+      });
+
+      // Tab 3 Drill Actions
+      $('t3BtnReeval').addEventListener('click', function () {
+        renderDrills();
+        showToast('🔄 현재 탭 1/2 실제 파라미터 기준으로 4종 드릴 합격 여부를 재평가했습니다.');
+      });
+
+      $('t3BtnApply').addEventListener('click', function () {
+        var cur = DRILLS[state.drillIdx];
+        cur.applyLoad();
+        syncInputsFromState(); updateAllUI();
+        $('t3DashTag').textContent = '🚨 결함 시나리오 투입됨!';
+        $('t3DashTag').className = 'badge badge-err mono';
+        pushLog('CRIT', 'DRILL', cur.tag + ' 시나리오 적용', 'Tab 1/2 연동');
+        renderDrills();
+      });
+
+      $('t3BtnCapa').addEventListener('click', function () {
+        var cur = DRILLS[state.drillIdx];
+        cur.applyCapa();
+        syncInputsFromState(); updateAllUI();
+        $('t3DashTag').textContent = '✅ 드릴 통과 (PASS)';
+        $('t3DashTag').className = 'badge badge-ok mono';
+        pushLog('INFO', 'DRILL', cur.tag + ' CAPA 통과', 'Verified');
+        renderDrills();
+      });
+
+      $('t3BtnRecover').addEventListener('click', function () {
+        state.oilLeakLph = 0; state.rainMmH = 15; state.skimOn = true; state.fireSealOn = true; state.drainIntOn = true; state.solDerOn = true; state.loadPct = 85; state.coolMode = 'onaf_ows';
+        state.h2 = 35; state.ch4 = 22; state.c2h4 = 18; state.c2h2 = 1; state.bushState = 'good'; state.aisleM = 1.45; state.pathClearOn = true; state.bushMonOn = true; state.degasOn = true; state.par3On = true;
+        syncInputsFromState(); updateAllUI();
+        $('t3DashTag').textContent = '정상 상태 (97%)';
+        $('t3DashTag').className = 'badge badge-ok mono';
+        pushLog('INFO', 'DRILL', '정상 변압기·OWS·DGA 상태 복구', 'NORMAL');
+        renderDrills();
+      });
+
+      // Tab 4 Log Search & Filter
+      $('t4LogSearch').addEventListener('input', function () { state.logQuery = this.value; renderLogTable(); });
+      $('t4LogSev').addEventListener('change', function () { state.logSevFilter = this.value; renderLogTable(); });
+      $('t4BtnClearLog').addEventListener('click', function () {
+        state.logs = []; renderLogTable();
+        pushLog('INFO', 'SYSTEM', '1ms 감사 로그 초기화 완료', '-');
+      });
+
+      // Tab 4 Reset
+      $('t4BtnChkReset').addEventListener('click', function () {
+        state.chk = [false, false, false, false, false, false, false, false];
+        saveChecklist(state.chk);
+        renderChecklist();
+      });
+      $('t4BtnQuizReset').addEventListener('click', function () {
+        shuffleQuizOptions(QUIZ_DATA);
+        state.quiz = [null, null, null, null, null];
+        renderQuiz();
+      });
+
+      if (typeof ResizeObserver !== 'undefined') {
+        var ro = new ResizeObserver(function () {
+          requestAnimationFrame(function () { renderActiveTab(); });
+        });
+        document.querySelectorAll('.canvas-wrap').forEach(function (w) { ro.observe(w); });
+      }
+      window.addEventListener('resize', function () {
+        requestAnimationFrame(function () { renderActiveTab(); });
+      });
+
+      // 초기 실행
+      pushLog('INFO', 'INIT', '[3-TR-03] 변압기 유수분리조(OWS) · 방화격벽 · 33kV 부싱/OLTC & DGA 체험실 가동', 'AU 33kV NEM 45°C');
+      renderChecklist();
+      renderQuiz();
+      syncInputsFromState();
+      requestAnimationFrame(function () { renderActiveTab(); });
+      requestAnimationFrame(mainLoop);
+    });
+  </script>
+<!-- <labs-guide:next> -->
+<div class="lg-next" role="navigation" aria-label="다음 학습 안내"><p><b>선수 과목</b> · <a href="tr-oltc-detc-protective-accessories-dga-basics.html">2-TR-02 OLTC·DGA 기초</a></p><p><b>다음 추천</b> · <a href="transformer-oil-bund.html">3-설비-02 오일 번드</a> · <a href="fire-ul9540a-lsft-firewall-compartment-firefighter-erp.html">3-FIRE-02 UL 9540A·ERP</a></p><p><a href="curriculum-roadmap-hub.html">← 전체 코스 허브에서 내 진도·직무 경로 보기</a></p></div>
+<!-- </labs-guide:next> -->
+</body>
+</html>

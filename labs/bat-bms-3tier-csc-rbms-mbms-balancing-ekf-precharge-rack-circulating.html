@@ -1,0 +1,2338 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+<!-- <labs-guide:head> -->
+<style id="labs-guide-style">.lg-bar{display:flex;align-items:center;gap:8px;margin:0;padding:6px 14px;box-sizing:border-box;width:100%;overflow:hidden;white-space:nowrap;font:600 12.5px/1.45 Pretendard,"Malgun Gothic",system-ui,sans-serif;background:#0f172a;color:#cbd5e1;border-bottom:1px solid #1e293b}.lg-bar a{color:#7dd3fc;text-decoration:none;font-weight:800}.lg-bar a:focus-visible,.lg-next a:focus-visible{outline:2px solid #fbbf24;outline-offset:2px}.lg-num{font-family:ui-monospace,Consolas,monospace;color:#e2e8f0;font-weight:800}.lg-dot{color:#475569}.lg-next{margin:24px auto 18px;padding:14px 16px;box-sizing:border-box;max-width:1100px;width:calc(100% - 24px);border-radius:12px;font:500 13.5px/1.6 Pretendard,"Malgun Gothic",system-ui,sans-serif;background:#0f172a;color:#cbd5e1;border:1px solid #334155;text-align:left}.lg-next p{margin:4px 0;padding:0}.lg-next b{color:#e2e8f0}.lg-next a{color:#7dd3fc;text-decoration:none;font-weight:700}.lg-next a:hover{text-decoration:underline}@media (max-width:640px){.lg-bar{position:fixed;left:0;right:0;bottom:0;z-index:2147483000;border-bottom:0;border-top:1px solid #334155;padding:7px 12px calc(7px + env(safe-area-inset-bottom))}.lg-next{margin-bottom:56px}}</style>
+<script id="labs-guide-pause">(function () {
+  var w = window, raf = w.requestAnimationFrame, caf = w.cancelAnimationFrame;
+  if (!raf || raf.labsGuide) return;
+  var held = {}, n = 0;
+  var guarded = function (cb) {
+    if (!document.hidden) return raf.call(w, cb);
+    n += 1; held[-n] = cb; return -n;
+  };
+  guarded.labsGuide = true;
+  w.requestAnimationFrame = guarded;
+  w.cancelAnimationFrame = function (id) { if (id < 0) delete held[id]; else caf.call(w, id); };
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) return;
+    var list = Object.keys(held).map(function (k) { return held[k]; });
+    held = {};
+    list.forEach(function (cb) { raf.call(w, cb); });
+  });
+})();</script>
+<!-- </labs-guide:head> -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>[3-BAT-01] ⚖️ BMS 3계층 아키텍처(CSC–RBMS–MBMS) · Passive vs Active 셀 밸런싱 · LFP SOC 보정(EKF/만충) &amp; 1500V 프리차지/병렬 랙 순환전류 체험실</title>
+  <style>
+    /* =====================================================================
+     * 1. 다크 인더스트리얼 BMS/전력전자 디자인 토큰 & 제로-오버플로우 리셋
+     * ===================================================================== */
+    :root {
+      --bg-page: #0b1120;
+      --bg-card: #111827;
+      --bg-panel: #1e293b;
+      --bg-deep: #060a14;
+
+      --cyan: #38bdf8;
+      --blue: #3b82f6;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --rose: #f43f5e;
+      --violet: #a78bfa;
+
+      --border: #1f2937;
+      --border-hi: #334155;
+      --text-main: #f8fafc;
+      --text-sub: #cbd5e1;
+      --text-muted: #94a3b8;
+
+      --radius-lg: 16px;
+      --radius-md: 12px;
+      --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.36);
+      --shadow-md: 0 12px 30px rgba(0, 0, 0, 0.56);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      max-width: 100%;
+      overflow-x: hidden;
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      font-family: 'Pretendard', 'Noto Sans KR', 'Inter', 'Malgun Gothic', system-ui, -apple-system, sans-serif;
+      line-height: 1.56;
+      min-height: 100vh;
+    }
+
+    .mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .container {
+      max-width: 1360px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 16px;
+      overflow-x: hidden;
+    }
+
+    .container > *,
+    .hero-header > *,
+    .kpi-5-strip > *,
+    .tab-bar > *,
+    .card > *,
+    .grid-2 > *,
+    .ctrl-grid-5 > *,
+    .ctrl-grid-4 > *,
+    .ctrl-grid-3 > *,
+    .ctrl-grid-2 > *,
+    .drill-4-grid > *,
+    .safety-3-grid > *,
+    .chk-grid > *,
+    .quiz-grid > * {
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    /* =====================================================================
+     * 2. 상단 스티키 히어로 헤더 & 토스트 바
+     * ===================================================================== */
+    .hero-header {
+      position: sticky;
+      top: 8px;
+      z-index: 40;
+      width: 100%;
+      background: linear-gradient(135deg, rgba(11, 17, 32, 0.97) 0%, rgba(23, 37, 84, 0.96) 52%, rgba(20, 48, 66, 0.96) 100%);
+      backdrop-filter: blur(8px);
+      border: 1.5px solid rgba(56, 189, 248, 0.5);
+      color: #ffffff;
+      border-radius: var(--radius-lg);
+      padding: 14px 18px;
+      box-shadow: var(--shadow-md);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .hero-left {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      flex: 1 1 320px;
+      min-width: 0;
+    }
+
+    .hero-icon {
+      width: 46px;
+      height: 46px;
+      border-radius: 13px;
+      background: linear-gradient(135deg, #38bdf8, #a78bfa);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+      flex-shrink: 0;
+    }
+
+    .hero-text { min-width: 0; flex: 1; }
+
+    .hero-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 5px;
+    }
+
+    .pill-mod {
+      display: inline-flex;
+      align-items: center;
+      font-size: 0.72rem;
+      font-weight: 800;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.22);
+      border: 1px solid rgba(125, 211, 252, 0.72);
+      color: #e0f2fe;
+    }
+
+    .pill-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 0.71rem;
+      font-weight: 800;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.22);
+      border: 1px solid rgba(52, 211, 153, 0.6);
+      color: #d1fae5;
+    }
+    .pill-chip.amber { background: rgba(245, 158, 11, 0.22); border-color: #fcd34d; color: #fef3c7; }
+    .pill-chip.cyan  { background: rgba(56, 189, 248, 0.22); border-color: #7dd3fc; color: #e0f2fe; }
+    .pill-chip.rose  { background: rgba(244, 63, 94, 0.26);  border-color: #fda4af; color: #ffe4e6; }
+
+    .hero-title {
+      font-size: clamp(0.94rem, 1.78vw, 1.21rem);
+      font-weight: 900;
+      letter-spacing: -0.02em;
+      line-height: 1.3;
+      word-break: keep-all;
+    }
+
+    .hero-sub {
+      font-size: 0.77rem;
+      color: #cbd5e1;
+      margin-top: 2px;
+      word-break: keep-all;
+    }
+
+    .hdr-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .util-btn {
+      appearance: none;
+      border: 1.5px solid rgba(255, 255, 255, 0.32);
+      background: rgba(255, 255, 255, 0.10);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 800;
+      padding: 8px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+    }
+    .util-btn:hover { background: rgba(255, 255, 255, 0.22); border-color: #ffffff; }
+    .util-btn.btn-csv {
+      background: rgba(16, 185, 129, 0.26);
+      border-color: rgba(52, 211, 153, 0.72);
+    }
+
+    .toast-bar {
+      display: none;
+      width: 100%;
+      margin-bottom: 12px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: rgba(6, 78, 59, 0.92);
+      color: #d1fae5;
+      border: 1.5px solid var(--emerald);
+      font-size: 0.81rem;
+      font-weight: 800;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .toast-bar.show { display: flex; }
+
+    /* =====================================================================
+     * 3. 상단 실시간 5-KPI 텔레메트리 스트립 & 4-Tab 네비게이션
+     * ===================================================================== */
+    .kpi-5-strip {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .kpi-card {
+      width: 100%;
+      background: var(--bg-card);
+      border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-md);
+      padding: 11px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      box-shadow: var(--shadow-sm);
+    }
+    .kpi-lbl { font-size: 0.69rem; font-weight: 800; color: var(--text-muted); }
+    .kpi-val { font-size: 0.93rem; font-weight: 900; color: #ffffff; }
+    .kpi-sub { font-size: 0.68rem; font-weight: 700; color: var(--text-sub); line-height: 1.36; }
+
+    .tab-bar {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .tab-btn {
+      appearance: none;
+      width: 100%;
+      background: var(--bg-card);
+      border: 1.8px solid var(--border-hi);
+      border-radius: 14px;
+      padding: 12px 10px;
+      font-family: inherit;
+      font-size: 0.82rem;
+      font-weight: 800;
+      color: var(--text-sub);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      text-align: center;
+      box-shadow: var(--shadow-sm);
+      transition: all 0.15s ease;
+    }
+    .tab-btn:hover { border-color: var(--cyan); color: #ffffff; transform: translateY(-1px); }
+    .tab-btn .tab-sub { font-size: 0.69rem; font-weight: 700; color: var(--text-muted); }
+    .tab-btn.active {
+      background: linear-gradient(135deg, #172554, #0284c7);
+      border-color: var(--cyan);
+      color: #ffffff;
+    }
+    .tab-btn.active .tab-sub { color: #bae6fd; }
+
+    .tab-panel { display: none; width: 100%; }
+    .tab-panel.active { display: block; }
+
+    /* =====================================================================
+     * 4. 공통 카드, 경고 배너, 컨트롤, 버튼, 배지, 셀렉트 & 슬라이더
+     * ===================================================================== */
+    .card {
+      width: 100%;
+      background: var(--bg-card);
+      border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 16px;
+    }
+
+    .card-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .card-title {
+      font-size: 1.02rem;
+      font-weight: 900;
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      word-break: keep-all;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.74rem;
+      font-weight: 800;
+      padding: 4px 11px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.16);
+      color: #7dd3fc;
+      border: 1.5px solid rgba(56, 189, 248, 0.55);
+      max-width: 100%;
+    }
+    .badge-ok   { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border-color: rgba(52, 211, 153, 0.6); }
+    .badge-warn { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border-color: rgba(251, 191, 36, 0.6); }
+    .badge-err  { background: rgba(244, 63, 94, 0.20);  color: #fda4af; border-color: rgba(251, 113, 133, 0.65); }
+
+    .warn-alert {
+      display: none;
+      width: 100%;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: rgba(245, 158, 11, 0.16);
+      border: 1.5px solid var(--amber);
+      color: #fde68a;
+      font-size: 0.79rem;
+      font-weight: 800;
+      margin-bottom: 12px;
+      line-height: 1.5;
+    }
+    .warn-alert.show { display: block; }
+    .warn-alert.crit {
+      background: rgba(244, 63, 94, 0.18);
+      border-color: var(--rose);
+      color: #ffe4e6;
+    }
+
+    .ctrl-bar {
+      width: 100%;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 13px;
+      background: rgba(30, 41, 59, 0.85);
+      border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-md);
+      margin-bottom: 12px;
+    }
+
+    .ctrl-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .ctrl-label {
+      font-size: 0.76rem;
+      font-weight: 900;
+      color: var(--text-muted);
+      margin-right: 2px;
+    }
+
+    .btn-pill {
+      appearance: none;
+      border: 1.5px solid #475569;
+      background: #0b1120;
+      color: var(--text-sub);
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 800;
+      padding: 7px 11px;
+      border-radius: 10px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      transition: all 0.14s ease;
+    }
+    .btn-pill:hover { border-color: var(--cyan); color: #ffffff; }
+    .btn-pill.active-blue  { background: var(--blue); border-color: #60a5fa;      color: #ffffff; }
+    .btn-pill.active-ok    { background: #059669;     border-color: #34d399;      color: #ffffff; }
+    .btn-pill.active-amber { background: #b45309;     border-color: var(--amber); color: #ffffff; }
+    .btn-pill.active-rose  { background: #e11d48;     border-color: var(--rose);  color: #ffffff; }
+
+    .ctrl-grid-5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .ctrl-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .ctrl-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .ctrl-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .grid-2      { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+
+    .ctrl-box {
+      width: 100%;
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-md);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .ctrl-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.72rem;
+      font-weight: 800;
+      color: var(--text-sub);
+      gap: 6px;
+    }
+    .ctrl-head strong { color: var(--cyan); font-size: 0.81rem; white-space: nowrap; }
+    .ctrl-box input[type="range"] { width: 100%; height: 7px; cursor: pointer; accent-color: var(--cyan); }
+    .ctrl-box select {
+      width: 100%;
+      background: #0b1120;
+      color: #f8fafc;
+      border: 1.5px solid #475569;
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-family: inherit;
+      font-size: 0.79rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .ctrl-box select:focus { outline: none; border-color: var(--cyan); }
+
+    .search-input {
+      background: #0b1120;
+      color: #f8fafc;
+      border: 1.5px solid #475569;
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-family: inherit;
+      font-size: 0.74rem;
+      width: 165px;
+    }
+    .search-input:focus { outline: none; border-color: var(--cyan); }
+
+    /* =====================================================================
+     * 5. 캔버스
+     * ===================================================================== */
+    .canvas-card {
+      width: 100%;
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border-hi);
+      border-radius: 14px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .canvas-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.83rem;
+      font-weight: 900;
+      color: #f8fafc;
+    }
+    .canvas-wrap {
+      width: 100%;
+      max-width: 100%;
+      height: 390px;
+      background: var(--bg-deep);
+      border-radius: 11px;
+      overflow: hidden;
+      border: 1.5px solid var(--border-hi);
+      position: relative;
+    }
+    .canvas-wrap.h-290 { height: 290px; }
+    .canvas-wrap canvas {
+      width: 100% !important;
+      max-width: 100% !important;
+      height: 100% !important;
+      display: block;
+    }
+
+    /* =====================================================================
+     * 6. TAB 3: 실전 드릴, 3-Card 병행 안전 섹션 & 1ms 감사 로그
+     * ===================================================================== */
+    .drill-4-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 9px;
+      margin-bottom: 12px;
+    }
+    .drill-tab {
+      appearance: none;
+      width: 100%;
+      text-align: left;
+      cursor: pointer;
+      background: var(--bg-panel);
+      border: 1.8px solid var(--border-hi);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-family: inherit;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transition: all 0.14s ease;
+    }
+    .drill-tab:hover { border-color: var(--cyan); }
+    .drill-tab.active     { background: rgba(59, 130, 246, 0.25); border-color: var(--cyan); }
+    .drill-tab.state-capa { border-color: var(--emerald); }
+    .drill-num  { font-size: 0.69rem; font-weight: 900; color: #fcd34d; }
+    .drill-name { font-size: 0.79rem; font-weight: 900; color: #ffffff; line-height: 1.35; }
+    .drill-live { font-size: 0.68rem; font-weight: 800; color: var(--text-muted); }
+
+    .drill-stage {
+      width: 100%;
+      background: var(--bg-deep);
+      border: 1.5px solid var(--border-hi);
+      border-radius: 14px;
+      padding: 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .drill-quote {
+      font-size: 0.85rem;
+      font-weight: 800;
+      color: #f8fafc;
+      background: rgba(30, 41, 59, 0.94);
+      border-left: 4px solid var(--rose);
+      padding: 10px 13px;
+      border-radius: 8px;
+    }
+    .drill-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .drill-fb {
+      padding: 11px 13px;
+      border-radius: 10px;
+      font-size: 0.80rem;
+      line-height: 1.6;
+      background: rgba(30, 41, 59, 0.75);
+      border: 1.5px solid var(--border-hi);
+      color: var(--text-sub);
+    }
+    .drill-fb.capa { background: rgba(6, 78, 59, 0.50); border-color: var(--emerald); color: #d1fae5; }
+
+    .safety-card {
+      width: 100%;
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(56, 189, 248, 0.14));
+      border: 1.8px solid rgba(52, 211, 153, 0.65);
+      border-radius: 14px;
+      padding: 15px 16px;
+      margin-top: 14px;
+    }
+    .safety-card h4 { font-size: 0.94rem; font-weight: 900; color: #6ee7b7; margin-bottom: 10px; }
+    .safety-3-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; font-size: 0.79rem; color: var(--text-sub); }
+    .safety-sub { background: rgba(6, 10, 20, 0.88); border: 1px solid var(--border-hi); border-radius: 10px; padding: 11px 13px; }
+    .safety-sub strong { color: #ffffff; display: block; margin-bottom: 4px; }
+
+    .soe-card {
+      width: 100%;
+      background: var(--bg-deep);
+      color: #e2e8f0;
+      border: 1.5px solid var(--border-hi);
+      border-radius: 14px;
+      overflow: hidden;
+      margin-top: 14px;
+    }
+    .soe-head {
+      padding: 10px 14px;
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border-hi);
+      font-size: 0.82rem;
+      font-weight: 900;
+      color: var(--cyan);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      border-radius: var(--radius-md);
+      border: 1.5px solid var(--border-hi);
+      margin-bottom: 14px;
+    }
+    .soe-wrap {
+      width: 100%;
+      max-height: 230px;
+      overflow: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    .soe-table { width: 100%; border-collapse: collapse; min-width: 760px; font-size: 0.74rem; }
+    .soe-table th, .soe-table td { padding: 7px 11px; border-bottom: 1px solid rgba(51, 65, 85, 0.75); text-align: left; }
+    .soe-table th { background: #0f172a; color: #94a3b8; position: sticky; top: 0; font-weight: 800; }
+    .sev-pill { display: inline-block; padding: 2px 7px; border-radius: 6px; font-weight: 900; font-size: 0.67rem; color: #fff; }
+    .sev-INFO { background: #0284c7; }
+    .sev-WARN { background: #d97706; }
+    .sev-CRIT { background: #e11d48; }
+
+    /* =====================================================================
+     * 7. TAB 4: 마스터 표, 체크리스트 & 5문항 퀴즈
+     * ===================================================================== */
+    .comp-table { width: 100%; border-collapse: collapse; min-width: 820px; font-size: 0.80rem; }
+    .comp-table th, .comp-table td { padding: 9px 11px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; color: var(--text-sub); }
+    .comp-table th { background: var(--bg-panel); color: #f8fafc; font-weight: 900; }
+    .comp-table tr:nth-child(even) td { background: rgba(30, 41, 59, 0.45); }
+    .comp-table td strong { color: #ffffff; }
+    .comp-table tr:last-child td { border-bottom: none; }
+
+    .prog-track { width: 100%; height: 13px; border-radius: 999px; background: var(--bg-panel); overflow: hidden; margin-bottom: 12px; }
+    .prog-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #38bdf8, #10b981); transition: width 0.25s ease; }
+
+    .chk-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+    .chk-item {
+      width: 100%;
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      padding: 10px 12px;
+      border-radius: 11px;
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border-hi);
+      font-size: 0.81rem;
+      color: var(--text-sub);
+      cursor: pointer;
+    }
+    .chk-item input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--emerald); flex-shrink: 0; }
+    .chk-item.done { background: rgba(6, 78, 59, 0.45); border-color: var(--emerald); color: #d1fae5; font-weight: 700; }
+
+    .quiz-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .quiz-card {
+      width: 100%;
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border-hi);
+      border-radius: 14px;
+      padding: 15px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .quiz-card.span-2 { grid-column: span 2; }
+    .quiz-q { font-size: 0.9rem; font-weight: 800; color: #ffffff; line-height: 1.48; }
+    .quiz-opts { display: flex; flex-direction: column; gap: 7px; }
+    .quiz-opt {
+      appearance: none;
+      width: 100%;
+      text-align: left;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1.5px solid #475569;
+      background: #0b1120;
+      color: var(--text-sub);
+      font-family: inherit;
+      font-size: 0.81rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .quiz-opt:hover:not(:disabled) { border-color: var(--cyan); color: #ffffff; background: #172554; }
+    .quiz-opt.correct { background: rgba(6, 78, 59, 0.65);  border-color: var(--emerald); color: #d1fae5; }
+    .quiz-opt.wrong   { background: rgba(153, 27, 27, 0.65); border-color: var(--rose);    color: #ffe4e6; }
+    .quiz-fb { display: none; font-size: 0.79rem; font-weight: 700; padding: 9px 12px; border-radius: 10px; }
+    .quiz-fb.show { display: block; }
+    .quiz-fb.ok { background: rgba(6, 78, 59, 0.55); color: #d1fae5; border: 1.5px solid var(--emerald); }
+    .quiz-fb.no { background: rgba(153, 27, 27, 0.55); color: #ffe4e6; border: 1.5px solid var(--rose); }
+    .quiz-footer {
+      width: 100%;
+      margin-top: 14px;
+      padding: 14px 16px;
+      border-radius: 14px;
+      background: var(--bg-deep);
+      border: 1.5px solid var(--border-hi);
+      color: #fde047;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.92rem;
+      font-weight: 900;
+    }
+
+    /* =====================================================================
+     * 8. 반응형 브레이크포인트 (<= 960px: 1열 균등 정렬)
+     * ===================================================================== */
+    @media (max-width: 960px) {
+      .hero-header { position: relative; top: 0; }
+      .kpi-5-strip,
+      .tab-bar,
+      .grid-2,
+      .ctrl-grid-5,
+      .ctrl-grid-4,
+      .ctrl-grid-3,
+      .ctrl-grid-2,
+      .drill-4-grid,
+      .safety-3-grid,
+      .chk-grid,
+      .quiz-grid {
+        grid-template-columns: 1fr;
+      }
+      .quiz-card.span-2 { grid-column: span 1; }
+      .hdr-actions { width: 100%; }
+      .hdr-actions .util-btn { flex: 1 1 auto; }
+      .card { padding: 14px; }
+      .canvas-wrap { height: 295px; }
+    }
+      /* 공통 모바일 방어 블록 (2026-12-10 편입 시 추가) */
+    svg, canvas { max-width: 100%; }
+    @media (max-width: 640px) {
+      .container { padding: 12px; }
+      .hero-header { padding: 14px; }
+    }
+    @media (max-width: 480px) {
+      .container { padding: 8px; }
+      .canvas-card, .canvas-wrap { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+<!-- <labs-guide:top> -->
+<div class="lg-bar" role="navigation" aria-label="체험실 안내"><a href="curriculum-roadmap-hub.html">← 전체 코스 허브</a><span class="lg-dot">·</span><span class="lg-num">3-BAT-01</span><span class="lg-dot">·</span><span>예상 25분</span></div>
+<!-- </labs-guide:top> -->
+  <div class="container">
+    <!-- ================================================================= -->
+    <!-- 상단 스티키 히어로 헤더 -->
+    <!-- ================================================================= -->
+    <header class="hero-header">
+      <div class="hero-left">
+        <div class="hero-icon" aria-hidden="true">⚖️</div>
+        <div class="hero-text">
+          <div class="hero-badges">
+            <span class="pill-mod">[3-BAT-01] BMS 3계층 · 셀 밸런싱 · EKF · 프리차지</span>
+            <span id="hdrCountryChip" class="pill-chip cyan mono">🇦🇺 호주 NEM 33kV · AS/NZS 5139 · 45°C</span>
+            <span id="hdrSafeChip" class="pill-chip amber mono">🛡️ 병행 안전: PASS</span>
+          </div>
+          <h1 class="hero-title">[3-BAT-01] ⚖️ BMS 3계층 아키텍처(CSC–RBMS–MBMS) · Passive vs Active 셀 밸런싱 · LFP SOC 보정(EKF/만충) &amp; 1500V 프리차지/병렬 랙 순환전류 체험실</h1>
+          <p class="hero-sub">CSC–RBMS–MBMS · Passive vs Active 밸런싱 · LFP OCV EKF/만충 보정 · 1500V 프리차지(E=½CV²) · 병렬 랙 순환전류 &amp; 용착 백업 Pyro-Fuse</p>
+        </div>
+      </div>
+      <div class="hdr-actions">
+        <button id="btnExportCsv" type="button" class="util-btn btn-csv">📥 1ms 감사 로그 CSV</button>
+        <button id="btnResetAll" type="button" class="util-btn">🔄 초기화</button>
+      </div>
+    </header>
+
+    <!-- 글로벌 5개국 표준 프리셋 바 (호주 NEM 기본 활성) -->
+    <div class="ctrl-bar" style="margin-bottom:12px;">
+      <div class="ctrl-group">
+        <span class="ctrl-label">글로벌 5개국 BMS 표준 프리셋:</span>
+        <button type="button" class="btn-pill" data-g-pre="kr">1) 🇰🇷 한국 (KEC · KC 62619 · 1500V DC · IMD ≥ 500Ω/V)</button>
+        <button type="button" class="btn-pill" data-g-pre="eu">2) 🇪🇺 유럽/영국 (IEC 62619 · IEC 61508 SIL-2 · IEC 62933-5-2)</button>
+        <button type="button" class="btn-pill active-blue" data-g-pre="au">3) 🇦🇺 호주 NEM (33kV NEM · AS/NZS 5139 · AS 2067 · AEMO GPS · 45°C 혹서기 BMS 저항 열디레이팅)</button>
+        <button type="button" class="btn-pill" data-g-pre="us">4) 🇺🇸 미국 (UL 1973 · UL 991 · NFPA 855 · IEEE 1547)</button>
+        <button type="button" class="btn-pill" data-g-pre="jp">5) 🇯🇵 일본 (JIS C 8715-2 · 소방법 · 내진 연동)</button>
+      </div>
+    </div>
+
+    <!-- 인라인 토스트 -->
+    <div id="toastBar" class="toast-bar" role="status" aria-live="polite">
+      <span id="toastMsg">📥 BMS 밸런싱·EKF·프리차지 1ms 감사 로그 CSV 파일(bess_bat_03_bms_balancing_soc_kalman_precharge_log.csv)을 다운로드했습니다.</span>
+      <button id="btnCloseToast" type="button" class="btn-pill" style="padding:4px 10px; font-size:0.74rem;">닫기</button>
+    </div>
+
+    <!-- 상단 실시간 5-KPI 텔레메트리 스트립 -->
+    <div class="kpi-5-strip mono">
+      <div class="kpi-card">
+        <span class="kpi-lbl">1. 셀 전압 편차 (ΔV_cell) &amp; 용량손실</span>
+        <span id="kpiDv" class="kpi-val" style="color:var(--emerald);">24 mV · 손실 1.8 %</span>
+        <span id="kpiDvSub" class="kpi-sub">물통 효과 (목표 ΔV ≤ 30mV)</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">2. LFP SOC 추정 오차 (EKF vs 쿨롱)</span>
+        <span id="kpiSocErr" class="kpi-val" style="color:var(--emerald);">±1.4 % (EKF+만충)</span>
+        <span id="kpiSocErrSub" class="kpi-sub">순수 쿨롱카운팅 시 ±6.8%</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">3. 프리차지 시정수 τ &amp; 저항 에너지</span>
+        <span id="kpiPre" class="kpi-val" style="color:var(--cyan);">τ 600 ms · 13.3 kJ</span>
+        <span id="kpiPreSub" class="kpi-sub">3τ = 1,800ms · I_p 22.2A</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">4. 병렬 랙 순환전류 I_circ &amp; 컨택터</span>
+        <span id="kpiCirc" class="kpi-val" style="color:var(--emerald);">100 A · 컨택터 정상</span>
+        <span id="kpiCircSub" class="kpi-sub">ΔV 8V / 2×40mΩ (≤150A)</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">5. 호주 45°C 열마진 &amp; 병행안전</span>
+        <span id="kpiSafe" class="kpi-val" style="color:var(--emerald);">✅ PASS (정상)</span>
+        <span id="kpiSafeSub" class="kpi-sub">장비 보호 + 사람 안전 병행</span>
+      </div>
+    </div>
+
+    <!-- 4-Tab 네비게이션 -->
+    <nav class="tab-bar" role="tablist" aria-label="3-BAT-01 BMS 밸런싱 및 프리차지 학습 탭">
+      <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="tab1">
+        <span>⚖️ 1. Passive vs Active 셀 밸런싱 · LFP SOC 보정(EKF) &amp; BMS 3계층</span>
+        <span class="tab-sub">16셀 바 차트 · CSC–RBMS–MBMS · 60일 드리프트</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab2">
+        <span>🔌 2. 1500V 프리차지(Pre-Charge) · 병렬 랙 순환전류 &amp; 컨택터 용착 보호</span>
+        <span class="tab-sub">R_pre 열마진 · ΔV/(2R) 횡류 · Pyro-Fuse 백업</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab3">
+        <span>🎯 3. 실시간 실전 드릴 · 3단 병행안전 원칙 &amp; 1ms 감사 로그</span>
+        <span class="tab-sub">4종 실시간 드릴 · 4-Arc · 1ms CSV</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab4">
+        <span>📚 4. 글로벌 5개국 BMS 기준표 · 실무 체크리스트 &amp; 5문항 퀴즈</span>
+        <span class="tab-sub">5개국 표준 · 밸런싱/프리차지표 · 5퀴즈</span>
+      </button>
+    </nav>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 1] ⚖️ Passive vs Active 셀 밸런싱 · LFP SOC 보정(EKF) & BMS 3계층 -->
+    <!-- ================================================================= -->
+    <section id="tab1" class="tab-panel active">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">⚖️ 1. Passive vs Active 셀 밸런싱 · LFP SOC 보정(EKF) &amp; BMS 3계층 아키텍처</h2>
+          <span id="t1TopBadge" class="badge badge-ok mono">✅ Active 2A · ΔV 24mV · SOC 오차 ±1.4%</span>
+        </div>
+
+        <div id="t1WarnBox" class="warn-alert"></div>
+
+        <!-- Balancing Topology + 4 Sliders -->
+        <div class="ctrl-grid-5">
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>⚖️ 밸런싱 토폴로지</span><strong id="t1ValBal" class="mono">Active 2A</strong></div>
+            <select id="t1SelBal">
+              <option value="none">None (밸런싱 미적용)</option>
+              <option value="pass100">Passive 100mA (저항 방전)</option>
+              <option value="pass250">Passive 250mA (고출력 저항)</option>
+              <option value="act2a" selected>Active Flyback 2A (능동 전달)</option>
+              <option value="act5a">Active Bidirectional 5A (양방향 능동)</option>
+            </select>
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>📊 초기 셀 편차 ΔV (10~250mV)</span><strong id="t1ValDv" class="mono">65 mV</strong></div>
+            <input id="t1SlDv" type="range" min="10" max="250" step="5" value="65" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>📅 100% 만충 경과일 (0~60일)</span><strong id="t1ValDay" class="mono">14 일</strong></div>
+            <input id="t1SlDay" type="range" min="0" max="60" step="1" value="14" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🌡️ 주위 온도 (20~50°C · AU 45°C)</span><strong id="t1ValAmb" class="mono">45 °C</strong></div>
+            <input id="t1SlAmb" type="range" min="20" max="50" step="1" value="45" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🔋 셀 용량 (100~587 Ah)</span><strong id="t1ValAh" class="mono">314 Ah</strong></div>
+            <input id="t1SlAh" type="range" min="100" max="587" step="1" value="314" />
+          </div>
+        </div>
+
+        <!-- 5 Toggles + 3 Action Buttons -->
+        <div class="ctrl-bar" style="background:var(--bg-deep);">
+          <div class="ctrl-group">
+            <button id="t1TogEkf" type="button" class="btn-pill active-ok">🧠 EKF + OCV 하이브리드 SOC 보정: ON</button>
+            <button id="t1TogTop" type="button" class="btn-pill active-ok">🔋 주기적 100% 만충(3.65V) 캘리브레이션: ON</button>
+            <button id="t1TogCan" type="button" class="btn-pill active-ok">📡 CAN/IsoSPI 통신 이중화: ON</button>
+            <button id="t1TogDer" type="button" class="btn-pill active-amber">🇦🇺 호주 45°C 밸런싱 저항 열디레이팅: ON</button>
+            <button id="t1TogOw" type="button" class="btn-pill">⚠️ 셀 전압 센싱 단선(Open-Wire) 주입: OFF</button>
+          </div>
+          <div class="ctrl-group">
+            <button id="t1BtnBal" type="button" class="btn-pill active-blue">⚡ 밸런싱 1-Cycle 실행</button>
+            <button id="t1BtnTopRst" type="button" class="btn-pill active-ok">🔋 100% 만충 SOC 리셋</button>
+            <button id="t1BtnDef" type="button" class="btn-pill">🔄 기본값 복원</button>
+          </div>
+        </div>
+
+        <!-- Dual 60fps Canvases -->
+        <div class="grid-2">
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>⚖️ Canvas 1: 16-Cell 모듈 실시간 전압·물통효과·능동/수동 밸런싱 &amp; CSC→RBMS→MBMS→PCS 패킷 (60fps)</span>
+              <span id="t1RackTag" class="badge badge-ok mono">ΔV 24mV · 통신 정상</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="bat3CellBalancingRackCanvas"></canvas>
+            </div>
+          </div>
+
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>📈 Canvas 2: 좌측 60일 LFP SOC 오차(쿨롱 vs EKF+만충) + 우측 밸런싱 시간(hr) &amp; PCB 발열(W)</span>
+              <span id="t1EkfTag" class="badge badge-ok mono">EKF 오차 ±1.4%</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="bat3SocKalmanChartCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 2] 🔌 1500V 프리차지(Pre-Charge) · 병렬 랙 순환전류 & 컨택터 용착 보호 -->
+    <!-- ================================================================= -->
+    <section id="tab2" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🔌 2. 1500V 프리차지(Pre-Charge) · 병렬 랙 순환전류 &amp; 컨택터 용착 보호 시뮬레이터</h2>
+          <span id="t2TopBadge" class="badge badge-ok mono">✅ 3τ 1,800ms · I_p 22.2A · I_circ 100A 안전</span>
+        </div>
+
+        <div id="t2WarnBox" class="warn-alert"></div>
+
+        <!-- 5 One-Click Practical Scenarios -->
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <span class="ctrl-label">실전 시나리오 프리셋:</span>
+            <button type="button" class="btn-pill active-blue" data-t2-pre="au_norm">1) 🇦🇺 호주 45°C 정상 프리차지 &amp; ΔV≤10V 최적 병렬 투입</button>
+            <button type="button" class="btn-pill" data-t2-pre="par_75v">2) ⚠️ ΔV=75V 불일치 랙 강제 병렬 투입 (과도 순환전류 사고)</button>
+            <button type="button" class="btn-pill" data-t2-pre="rpre_burn">3) 🔥 프리차지 저항 과소/연속 투입 (R_pre 소손 &amp; 돌입전류)</button>
+            <button type="button" class="btn-pill" data-t2-pre="weld_pyro">4) 💥 주 컨택터 용착(Welding) 발생 → Aux 감지 &amp; Pyro-Fuse 백업</button>
+            <button type="button" class="btn-pill" data-t2-pre="imd_estop">5) ⚡ 1500V IMD 절연저하(120Ω/V) &amp; 하드와이어 비상정지(E-Stop)</button>
+          </div>
+        </div>
+
+        <!-- 5 Sliders -->
+        <div class="ctrl-grid-5">
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>⚡ DC 모선 전압 (1000~1500V)</span><strong id="t2ValVdc" class="mono">1,331 V</strong></div>
+            <input id="t2SlVdc" type="range" min="1000" max="1500" step="1" value="1331" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🔋 DC-Link 커패시턴스 C (5~40mF)</span><strong id="t2ValCap" class="mono">15 mF</strong></div>
+            <input id="t2SlCap" type="range" min="5" max="40" step="1" value="15" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🔥 프리차지 저항 R_pre (20~200Ω)</span><strong id="t2ValRpre" class="mono">60 Ω</strong></div>
+            <input id="t2SlRpre" type="range" min="20" max="200" step="5" value="60" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>⚖️ 병렬 랙 전압차 ΔV_rack (0~100V)</span><strong id="t2ValDvr" class="mono">8 V</strong></div>
+            <input id="t2SlDvr" type="range" min="0" max="100" step="1" value="8" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🔌 랙 내부저항 R_rack (15~80mΩ)</span><strong id="t2ValRrk" class="mono">40 mΩ</strong></div>
+            <input id="t2SlRrk" type="range" min="15" max="80" step="5" value="40" />
+          </div>
+        </div>
+
+        <!-- 4 Safety Toggles + 3 Action Buttons -->
+        <div class="ctrl-bar" style="background:var(--bg-deep);">
+          <div class="ctrl-group">
+            <button id="t2TogPre" type="button" class="btn-pill active-ok">🔌 프리차지 회로 활성: ON</button>
+            <button id="t2TogInt" type="button" class="btn-pill active-ok">🛡️ ΔV ≤ 15V 자동 병렬 인터록: ON</button>
+            <button id="t2TogAux" type="button" class="btn-pill active-ok">🔍 컨택터 보조접점(Aux) 용착 감시: ON</button>
+            <button id="t2TogImd" type="button" class="btn-pill active-ok">🧲 1500V IMD(&lt;500Ω/V) &amp; E-Stop: ON</button>
+          </div>
+          <div class="ctrl-group">
+            <button id="t2BtnSeq" type="button" class="btn-pill active-blue">▶️ 프리차지 &amp; 주컨택터 투입 시퀀스</button>
+            <button id="t2BtnForce" type="button" class="btn-pill active-amber">⚠️ 불일치 랙 강제 투입 테스트</button>
+            <button id="t2BtnEstop" type="button" class="btn-pill active-rose">🛑 비상정지(E-Stop) 트립</button>
+          </div>
+        </div>
+
+        <!-- Dual 60fps Canvases -->
+        <div class="grid-2">
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>🔌 Canvas 1: 2D 1500V DC 토폴로지 (Rack A/B · R_pre 열게이지 · 주컨택터 용착 · Pyro-Fuse · IMD, 60fps)</span>
+              <span id="t2TopoTag" class="badge badge-ok mono">프리차지 정상</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="bat3PrechargeParallelCanvas"></canvas>
+            </div>
+          </div>
+
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>📈 Canvas 2: 좌측 0~3000ms Vc(t)·Ip(t) &amp; E=½CV² + 우측 병렬 랙 순환전류 I_circ vs 퓨즈 한계</span>
+              <span id="t2WaveTag" class="badge badge-ok mono">I_circ 100A 안전</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="bat3InrushCurrentWaveCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 3] 🎯 실시간 실전 드릴 · 3단 병행안전 원칙 & 1ms 감사 로그 -->
+    <!-- ================================================================= -->
+    <section id="tab3" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🎯 3. 실시간 실전 드릴 (4종) · 3단 병행안전 원칙 &amp; 1ms 감사 로그</h2>
+          <div class="ctrl-group">
+            <span id="t3StatBadge" class="badge badge-ok mono">실시간 연동 중 · 탭 1/2 실제 상태 자동 판정</span>
+            <button id="t3BtnReeval" type="button" class="btn-pill active-blue">🔄 현재 상태 재평가</button>
+          </div>
+        </div>
+
+        <!-- 4 Drill Selector Tabs -->
+        <div class="drill-4-grid" id="t3DrillTabs"></div>
+
+        <!-- Drill Stage + 60fps 4-Arc Telemetry -->
+        <div class="grid-2">
+          <div class="drill-stage">
+            <div id="t3DrillQuote" class="drill-quote"></div>
+            <div class="drill-actions">
+              <button id="t3BtnApply" type="button" class="btn-pill active-rose">🚨 시나리오 적용 (결함 투입)</button>
+              <button id="t3BtnCapa" type="button" class="btn-pill active-ok">🛡️ 표준 대응(CAPA) 적용 &amp; 통과</button>
+              <button id="t3BtnRecover" type="button" class="btn-pill active-blue">🔄 정상 상태 복구</button>
+            </div>
+            <div id="t3DrillFb" class="drill-fb"></div>
+          </div>
+
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>📊 Canvas: 60fps 4-Arc 텔레메트리 (드릴통과 · 밸런싱/EKF · 프리차지/횡류 · 병행안전)</span>
+              <span id="t3DashTag" class="badge badge-ok mono">정상 상태 (97%)</span>
+            </div>
+            <div class="canvas-wrap h-290">
+              <canvas id="bat3DrillTelemetryCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Dedicated 3-Card Parallel Safety Principle Section -->
+        <div class="safety-card">
+          <h4>🛡️ BMS 3계층 · 셀 밸런싱 · 1500V 프리차지의 절대 원칙: 장비 보호와 사람의 안전을 병행하여 보호</h4>
+          <div class="safety-3-grid">
+            <div class="safety-sub">
+              <strong>🛡️ 1) 장비 보호 (Equipment Protection)</strong>
+              <strong>셀 과충전·과방전 차단, 프리차지 저항(R_pre) 소손 방지</strong>, 병렬 랙 돌입 순환전류 억제 및 컨택터 아크 용착 방지로 핵심 BESS 자산을 보호합니다.
+            </div>
+            <div class="safety-sub">
+              <strong>🦺 2) 인명 안전 (Human Safety)</strong>
+              <strong>1500V DC 감전·아크플래시 방호, IMD 절연감시(≥500Ω/V)</strong>, LOTO 및 작업 전 DC 링크 잔류전압 방전(&lt;60V DC) 검증으로 작업자의 생명을 보호합니다.
+            </div>
+            <div class="safety-sub">
+              <strong>⚖️ 3) 병행 안전 인터록 (Parallel Safety Interlock)</strong>
+              <strong>CSC–RBMS–MBMS SIL-2 하드와이어 이중화, 용착 시 백업 Pyro-Fuse 자동 분리</strong> 및 BMS–PCS–소방 동시 트립으로 장비 보호와 사람의 안전을 병행하여 보호합니다.
+            </div>
+          </div>
+        </div>
+
+        <!-- 1ms Precision Audit Log Table -->
+        <div class="soe-card mono">
+          <div class="soe-head">
+            <span>📋 1ms BMS 밸런싱 · EKF · 프리차지 · 병렬 랙 감사 로그 (HH:MM:SS.mmm)</span>
+            <div class="ctrl-group">
+              <input id="t3LogSearch" type="text" class="search-input" placeholder="🔍 로그 검색 (예: EKF, Pyro, IMD)..." />
+              <select id="t3LogSev" style="background:#0b1120; color:#f8fafc; border:1.5px solid #475569; border-radius:8px; padding:4px 8px; font-size:0.72rem; font-weight:800;">
+                <option value="ALL">전체 등급 (ALL)</option>
+                <option value="INFO">INFO</option>
+                <option value="WARN">WARN</option>
+                <option value="CRIT">CRIT</option>
+              </select>
+              <button id="t3BtnClearLog" type="button" class="btn-pill" style="padding:4px 10px; font-size:0.72rem;">🗑️ 초기화</button>
+              <button id="t3BtnCsv" type="button" class="btn-pill active-ok" style="padding:4px 10px; font-size:0.72rem;">📥 CSV 다운로드 (UTF-8 BOM)</button>
+            </div>
+          </div>
+          <div class="soe-wrap">
+            <table class="soe-table">
+              <thead>
+                <tr><th>Timestamp (1ms)</th><th>Severity</th><th>Category</th><th>Event Message</th><th>Snapshot</th></tr>
+              </thead>
+              <tbody id="t3LogBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 4] 📚 글로벌 5개국 BMS 기준표 · 실무 체크리스트 & 5문항 퀴즈 -->
+    <!-- ================================================================= -->
+    <section id="tab4" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">📚 4. 글로벌 5개국 BMS·1500V DC 안전 기준표 &amp; 밸런싱·프리차지 설계 참고표</h2>
+          <span class="badge">KEC · IEC 62619 · IEC 61508 SIL-2 · AS/NZS 5139 · UL 1973/991 · JIS C 8715-2</span>
+        </div>
+
+        <div class="src-note" style="padding:10px 13px;border-radius:10px;background:rgba(6,182,212,0.12);border:1px solid rgba(6,182,212,0.45);color:#cffafe;font-size:0.78rem;line-height:1.6;margin:0 0 14px;">
+          📌 <strong>출처 확인(2026-12-10):</strong> IMD 500 Ω/V(1500 V → 750 kΩ)는 IEC 61557-8 계열 실무 경보값으로, 나라별 법정 한도는 아니에요. I_circ = ΔV/(2R)·E = ½CV² 는 이상 회로 근사이고, 실제 프리차지 저항은 반복 투입 펄스 에너지와 제조사 저항 정격으로 골라요. 드릴 1 표준 대응의 밸런싱 진행률을 0.85(ΔV 38 mV) → 1.0(1사이클 완료, 20 mV)으로 고쳤어요.
+        </div>
+
+        <!-- Master Table 1: Global 5 Countries -->
+        <div class="table-wrap">
+          <table class="comp-table">
+            <thead>
+              <tr><th>국가 / 시장</th><th>BMS · 기능안전 규격</th><th>1500V DC IMD 기준</th><th>주요 안전·시운전 요건</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>🇰🇷 한국</strong></td><td>KEC · KC 62619 · 1500V DC</td><td class="mono">≥ 500 Ω/V (750 kΩ)</td><td>BMS 독립 과충전/과온도 차단 · 사용전검사</td></tr>
+              <tr><td><strong>🇪🇺 유럽/영국</strong></td><td>IEC 62619 · IEC 61508 SIL-2</td><td class="mono">≥ 500 Ω/V (IEC 61557-8)</td><td>SIL-2 하드와이어 이중화 · IEC 62933-5-2</td></tr>
+              <tr><td><strong>🇦🇺 호주 NEM</strong></td><td style="color:#6ee7b7;"><strong>AS/NZS 5139 · AS 2067 · AEMO</strong></td><td class="mono" style="color:#6ee7b7;"><strong>≥ 500 Ω/V + 45°C 보정</strong></td><td><strong>45°C 혹서기 BMS 저항 열디레이팅 · Active 밸런싱 권장</strong></td></tr>
+              <tr><td><strong>🇺🇸 미국</strong></td><td>UL 1973 · UL 991 · NFPA 855</td><td class="mono">≥ 500 Ω/V (UL 2231)</td><td>UL 991 소프트웨어/전자제어 기능안전 인증</td></tr>
+              <tr><td><strong>🇯🇵 일본</strong></td><td>JIS C 8715-2 · 소방법</td><td class="mono">≥ 500 Ω/V</td><td>내진 통신·전원 이중화 및 비상정지 연동</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Master Table 2: Passive vs Active Balancing & Pre-charge Reference -->
+        <div class="table-wrap" style="margin-bottom:0;">
+          <table class="comp-table">
+            <thead>
+              <tr><th>구분 / 방식</th><th>동작 원리</th><th>장점</th><th>한계 / 핵심 설계 기준</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Passive 밸런싱 (100~250mA)</strong></td><td>고전압 셀 에너지를 저항으로 열 소모</td><td>회로 단순 · 저비용</td><td><strong>314Ah 대용량 시 수십 시간 소요 · 45°C PCB 발열 주의</strong></td></tr>
+              <tr><td><strong>Active 밸런싱 (2A~5A)</strong></td><td>고전압→저전압 셀로 양방향 에너지 전달</td><td><strong>초고속 수렴 · 발열 극소 · 용량 극대화</strong></td><td>컨버터 원가 상승 · 대용량 LFP(314/587Ah) 최적</td></tr>
+              <tr><td><strong>1500V 프리차지 (R_pre)</strong></td><td>DC-Link 커패시터를 R_pre로 완만 충전</td><td>주컨택터 돌입 아크·용착 방지</td><td><strong>3τ ≤ 2000ms · 저항 펄스 에너지 E = ½CV² 검증</strong></td></tr>
+              <tr><td><strong>병렬 랙 투입 인터록</strong></td><td>투입 전 랙 간 전압차 ΔV_rack 확인</td><td>랙 간 과도 순환전류(I_circ) 차단</td><td><strong>ΔV ≤ 15V (I_circ = ΔV/(2R_rack) ≤ 150A) 필수</strong></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 8-Item Persistent Engineering Checklist -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🛠️ BMS 3계층 · 셀 밸런싱 &amp; 1500V 프리차지 체크리스트 (8항목 · localStorage 자동 저장)</h2>
+          <div class="ctrl-group">
+            <span id="t4ChkBadge" class="badge badge-ok mono">완료: 0 / 8 (0%)</span>
+            <button id="t4BtnChkReset" type="button" class="btn-pill">🔄 체크 초기화</button>
+          </div>
+        </div>
+        <div class="prog-track"><div id="t4ChkBar" class="prog-fill"></div></div>
+        <div id="t4ChkGrid" class="chk-grid"></div>
+      </div>
+
+      <!-- 5-Question Interactive Engineering Quiz -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🎯 [3-BAT-01] BMS 3계층 · 셀 밸런싱 · EKF &amp; 1500V 프리차지 5문항 퀴즈</h2>
+          <span class="badge">즉시 채점 · 상세 해설</span>
+        </div>
+        <div id="t4QuizGrid" class="quiz-grid"></div>
+        <div class="quiz-footer">
+          <span id="t4QuizScore">📝 5문제를 모두 풀어 보세요! (0 / 5 완료)</span>
+          <button id="t4BtnQuizReset" type="button" class="btn-pill">🔄 퀴즈 다시 풀기</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- 단일 DOMContentLoaded · ResizeObserver + DPR 반응형 60fps 엔진 -->
+  <!-- =================================================================== -->
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      'use strict';
+
+      function $(id) {
+        return document.getElementById(id);
+      }
+
+      /* ---------------------------------------------------------------
+       * 엄격한 반응형 Canvas 준비 헬퍼 (Zero-Overflow Guarantee)
+       * --------------------------------------------------------------- */
+      function prepareCanvas(canvas, fallbackH) {
+        if (!canvas || !canvas.parentElement) return null;
+        var ctx = canvas.getContext('2d');
+        if (!ctx) return null;
+        var wrap = canvas.parentElement;
+        var w = Math.max(260, Math.floor(wrap.clientWidth || 320));
+        var h = Math.max(200, Math.floor(wrap.clientHeight || fallbackH || 290));
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+          canvas.width = Math.round(w * dpr);
+          canvas.height = Math.round(h * dpr);
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+        return { ctx: ctx, w: w, h: h };
+      }
+
+      /* ---------------------------------------------------------------
+       * 1. 정적 데이터 (4종 실시간 드릴, 8항목 체크리스트, 5문항 퀴즈)
+       * --------------------------------------------------------------- */
+      var DRILLS = [
+        {
+          id: 0, tag: '드릴 1 · 🇦🇺 호주 45°C Active 밸런싱 + EKF SOC 보정',
+          title: '호주 45°C 환경에서 Active 밸런싱 + EKF + 100% 만충 보정으로 ΔV ≤ 30mV 및 SOC 오차 ≤ 2.0% 달성',
+          quote: '🇦🇺 [호주 45°C LFP 편차]: "호주 45°C 혹서기에서 45일간 100% 만충 보정 없이 Passive 100mA로만 운전되어 셀 편차가 140mV, SOC 오차가 ±8.5%까지 벌어졌습니다! Active 밸런싱 + EKF + 100% 만충 보정으로 ΔV ≤ 30mV & SOC 오차 ≤ 2.0%를 달성하세요!"',
+          checkPass: function () {
+            var m1 = calcTab1();
+            return state.country === 'au' && state.ambTemp >= 45 && (state.balMode === 'act2a' || state.balMode === 'act5a') && state.ekfOn && state.topBalOn && m1.liveDvMv <= 30 && m1.socErrPct <= 2.0;
+          },
+          applyLoad: function () {
+            state.country = 'au'; state.countryLbl = '🇦🇺 호주 NEM 33kV · AS/NZS 5139 · 45°C'; state.ambTemp = 45;
+            state.balMode = 'pass100'; state.initDvMv = 140; state.balProgress = 0; state.daysNoTop = 45; state.ekfOn = false; state.topBalOn = false;
+          },
+          applyCapa: function () {
+            state.country = 'au'; state.countryLbl = '🇦🇺 호주 NEM 33kV · AS/NZS 5139 · 45°C'; state.ambTemp = 45;
+            state.balMode = 'act2a'; state.balProgress = 1.0; state.daysNoTop = 5; state.ekfOn = true; state.topBalOn = true; // 밸런싱 1사이클 완료(0.85 면 ΔV 38 mV > 30 mV)
+          }
+        },
+        {
+          id: 1, tag: '드릴 2 · 1500V 프리차지 3τ≤2000ms · Ip≤30A · 열마진 안전',
+          title: '1500V 프리차지 시정수 3τ ≤ 2000ms, 돌입전류 ≤ 30A, 저항 열마진 안전 확보',
+          quote: '🔥 [프리차지 저항 소손]: "프리차지 저항 R_pre가 20 Ω으로 너무 작아 돌입전류가 66.5 A(>30A)로 급증하고 저항 펄스 열마진이 초과했습니다! R_pre와 프리차지 회로를 최적화해 3τ ≤ 2000ms, Ip ≤ 30A, 열마진 안전을 확보하세요!"',
+          checkPass: function () {
+            var m2 = calcTab2();
+            return state.preOn && m2.tau3Ms <= 2000 && m2.iPrePeak <= 30.0 && m2.rPreSafe;
+          },
+          applyLoad: function () {
+            state.vdcBus = 1331; state.cLinkMf = 25; state.rPreOhm = 20; state.preOn = true; state.rPreOverheat = true;
+          },
+          applyCapa: function () {
+            state.vdcBus = 1331; state.cLinkMf = 12; state.rPreOhm = 55; state.preOn = true; state.rPreOverheat = false;
+          }
+        },
+        {
+          id: 2, tag: '드릴 3 · 병렬 랙 ΔV≤15V & 순환전류≤150A 안전 투입',
+          title: '병렬 랙 전압 불일치 ΔV ≤ 15V 및 순환전류 ≤ 150A 안전 투입 달성 (자동 인터록 활성)',
+          quote: '⚡ [병렬 랙 순환전류]: "병렬 랙 간 전압차가 75V인 상태에서 자동 병렬 인터록이 꺼져 있어 938 A(>150A)의 치명적 순환전류가 흐를 위험이 있습니다! ΔV ≤ 15V 및 자동 인터록을 활성화해 I_circ ≤ 150A를 달성하세요!"',
+          checkPass: function () {
+            var m2 = calcTab2();
+            return state.parInterlock && state.dvRack <= 15 && m2.iCircA <= 150;
+          },
+          applyLoad: function () {
+            state.dvRack = 75; state.rRackMohm = 40; state.parInterlock = false;
+          },
+          applyCapa: function () {
+            state.dvRack = 8; state.rRackMohm = 40; state.parInterlock = true;
+          }
+        },
+        {
+          id: 3, tag: '드릴 4 · Open-Wire · 용착 · IMD 병행안전 인터록 100% 검증',
+          title: 'Open-Wire 단선 및 컨택터 용착/IMD 결함 대응 병행안전 인터록 100% 검증',
+          quote: '🛡️ [병행안전 인터록]: "셀 센싱 단선(Open-Wire)과 컨택터 용착/IMD 결함이 발생한 상태에서 보조접점(Aux) 용착 감시와 IMD/E-Stop 인터록이 꺼져 있습니다! 모든 결함을 정상화하고 병행안전 인터록을 100% 활성화하세요!"',
+          checkPass: function () {
+            return !state.openWireFlt && state.canRedund && state.auxWeldMon && state.imdEstopOn && !state.weldedFlt && state.imdOhmPerV >= 500;
+          },
+          applyLoad: function () {
+            state.openWireFlt = true; state.canRedund = false; state.auxWeldMon = false; state.imdEstopOn = false; state.weldedFlt = true; state.imdOhmPerV = 120;
+          },
+          applyCapa: function () {
+            state.openWireFlt = false; state.canRedund = true; state.auxWeldMon = true; state.imdEstopOn = true; state.weldedFlt = false; state.imdOhmPerV = 650; state.estopTripped = false;
+          }
+        }
+      ];
+
+      var CHK_STORAGE_KEY = 'bess_bat_03_bms_balancing_checklist_v1';
+
+      var CHK_ITEMS = [
+        'BMS 3계층(CSC–RBMS–MBMS) 간 CAN/IsoSPI 통신 이중화 및 셀 센싱 단선(Open-Wire) 진단 기능을 검증했다',
+        '314Ah/587Ah 대용량 LFP의 호주 45°C 환경에서 Active 밸런싱 또는 저항 열디레이팅을 반영해 ΔV ≤ 30mV를 확보했다',
+        'LFP 평탄 OCV 구간 드리프트 방지를 위해 EKF + OCV 하이브리드 추정 및 주기적 100% 만충 보정을 설정했다',
+        '1500V DC 프리차지 저항(R_pre)의 3τ 시정수(≤2000ms), 돌입전류(≤30A) 및 펄스 에너지(E=½CV²) 열마진을 검증했다',
+        '병렬 랙 투입 시 ΔV ≤ 15V 자동 인터록으로 랙 간 순환전류 I_circ = ΔV/(2R_rack) ≤ 150A를 제한했다',
+        '주 컨택터 보조접점(Aux) 용착 감시 및 용착 시 백업 Pyro-Fuse 자동 분리 시퀀스를 검증했다',
+        '🛡️ [장비 보호] 셀 과충방전 차단, R_pre 소손 방지, 병렬 랙 순환전류 억제 및 컨택터 아크 용착을 예방한다',
+        '🦺 [사람 안전] 1500V DC IMD(≥500Ω/V), 하드와이어 E-Stop, LOTO 및 잔류전압 방전(<60V DC)으로 병행 안전을 지킨다'
+      ];
+
+      var QUIZ_DATA = [
+        {
+          q: 'Q1. LFP 배터리의 평탄한 OCV 구간(SOC 20~80%)에서 순수 쿨롱카운팅(전류 적산)만 장기간 사용할 때 발생하는 문제와 해결책은?',
+          opts: [
+            '① 전류 센서 미세 오차가 누적되어 60일 후 ±10% 이상 SOC 드리프트가 발생하므로, EKF(확장칼만필터)와 주기적 100% 만충(3.65V) 캘리브레이션을 병행해 오차를 ±2% 이내로 유지한다',
+            '② LFP는 SOC 20~80% 구간 OCV 기울기가 커서 전압만으로 SOC를 정확히 읽을 수 있으므로, 쿨롱카운팅 누적 오차는 매일 휴지 상태 OCV 한 번 측정으로 자동 해소되고 100% 만충 보정은 따로 필요 없다',
+            '③ 쿨롱카운팅 오차는 전류 센서가 아니라 셀 온도에서만 생기므로 45°C 혹서기에 냉각만 강화하면 60일 뒤에도 ±1% 이내가 유지되고, EKF는 NMC 전용이라 LFP에는 쓰지 않는다',
+            '④ EKF를 켜면 전류 적산 오차를 모델이 영구히 상쇄하므로 100% 만충(3.65V) 보정은 연 1회로 충분하고, 평탄구간에서도 SOC 오차가 늘 ±0.5% 이하로 유지된다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! EKF 하이브리드 추정과 주기적 100% 만충 보정은 LFP BESS의 정확한 가용에너지 예측을 위한 필수 조합입니다.',
+          no: '❌ 오답입니다. 탭 1의 Canvas 2 좌측(60일 SOC 오차: 순수 쿨롱카운팅 vs EKF+만충)을 확인해 보세요!'
+        },
+        {
+          q: 'Q2. 호주 45°C 혹서기 314Ah/587Ah 대용량 LFP BESS에서 "Passive 밸런싱" 대비 "Active 밸런싱(2A~5A)"이 압도적으로 유리한 이유는?',
+          opts: [
+            '① Passive 방식은 고전압 셀 에너지를 저항으로 태워 45°C 환경에서 BMS PCB 과열과 열디레이팅을 유발하고 수십 시간이 걸리는 반면, Active 방식은 저전압 셀로 에너지를 전달해 발열이 적고 수렴이 빠르기 때문',
+            '② Passive 밸런싱은 저항 대신 인덕터로 에너지를 옮겨 발열이 전혀 없지만 밸런싱 전류가 50mA로 작아서, Active 방식이 전류를 2~5A로 키우는 대신 저항 발열과 45°C PCB 과열을 감수하는 구조라서 대용량일수록 불리하기 때문',
+            '③ 314Ah 대용량 셀은 셀 편차가 저절로 줄어 밸런싱이 거의 필요 없으므로, Active 방식의 장점은 수렴 속도가 아니라 BMS 보드 가격이 Passive보다 싸다는 점 하나뿐이기 때문',
+            '④ Active 방식은 고전압 셀 에너지를 냉각수로 직접 방출해 PCB 온도를 낮추고, Passive 방식은 45°C 이상에서 동작이 자동 정지되므로 호주 현장에서는 Active만 허용되기 때문'
+          ],
+          ans: 0,
+          ok: '✅ 정확합니다! Active 밸런싱은 대용량 LFP의 물통 효과(용량 손실)를 신속히 해소하고 45°C 혹서기 PCB 열마진을 지켜줍니다.',
+          no: '❌ 오답입니다. 탭 1의 Canvas 2 우측(Passive vs Active 밸런싱 시간 및 PCB 발열 비교)을 확인해 보세요!'
+        },
+        {
+          q: 'Q3. 1500V DC BESS에서 PCS DC-Link 커패시터(C)를 충전할 때 프리차지 저항(R_pre)이 흡수해야 하는 이론적 펄스 에너지(E) 공식은?',
+          opts: [
+            '① E = ½ · C · V² (커패시터에 저장되는 에너지와 동일한 크기의 에너지가 R_pre에서 열로 소모되므로, 연속 투입 시 저항 소손 방지를 위한 열마진과 냉각 대기시간이 필수이다)',
+            '② E = C · V² / R_pre (저항이 클수록 흡수 에너지가 작아지므로, R_pre를 키우기만 하면 반복·연속 투입해도 저항 발열과 냉각 대기시간, 열마진을 따로 고려할 필요가 없다)',
+            '③ E = ½ · L · I² (DC-Link 커패시터가 아니라 케이블 인덕턴스에 저장된 에너지만 R_pre에서 소모되므로, 커패시턴스 C는 프리차지 저항 열설계와 무관하다)',
+            '④ E = V² · t / R_pre (시간에 비례하므로, 3τ를 짧게 하려고 R_pre를 줄이면 흡수 에너지가 줄어 저항 열마진이 오히려 커지고 냉각 대기시간도 필요 없다)'
+          ],
+          ans: 0,
+          ok: '✅ 완벽합니다! 프리차지 저항 R_pre는 매 기동마다 E = ½CV²의 열에너지를 흡수하므로 펄스 내량과 연속 재투입 제한(쿨다운)이 필수입니다.',
+          no: '❌ 오답입니다. 탭 2의 Canvas 2 좌측(Vc(t), Ip(t) 및 E = ½CV² 표시)을 확인해 보세요!'
+        },
+        {
+          q: 'Q4. 병렬로 연결되는 두 1500V DC 배터리 랙(내부저항 각 40 mΩ) 사이에 전압차 ΔV = 75 V가 있는 상태로 강제 투입했을 때 발생하는 초기 순환전류(I_circ)는?',
+          opts: [
+            '① I_circ = ΔV / (2 × R_rack) = 75 / 0.08 = 937.5 A 의 과도 순환전류가 흘러 랙 퓨즈 용단 및 컨택터 아크 용착을 유발하므로, ΔV ≤ 15V 자동 병렬 인터록이 필수이다',
+            '② I_circ = ΔV / R_rack = 75 / 0.04 = 1,875 A 로 계산되며, 두 랙 중 한 랙의 내부저항만 회로에 들어가므로 병렬 인터록 기준을 ΔV ≤ 50V로 완화해도 랙 퓨즈와 주 컨택터가 충분히 견딘다',
+            '③ I_circ = ΔV × 2R_rack = 75 × 0.08 = 6 A 의 작은 전류만 흐르므로, 전압차가 75V여도 강제 투입한 뒤 랙끼리 자연 균등화되도록 두는 것이 SOC 정렬에 더 유리하다',
+            '④ I_circ = ΔV / (2 × R_rack) 이지만 내부저항 단위가 mΩ이라 75 / 80 = 0.94 A 에 불과하므로, 병렬 인터록 없이 투입해도 컨택터와 랙 퓨즈에는 아무 영향이 없다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 대용량 LFP 랙은 내부저항이 매우 작아 수십 볼트의 전압차만으로도 수백~수천 암페어의 위험한 순환전류가 흐릅니다.',
+          no: '❌ 오답입니다. 탭 2의 [2) ⚠️ ΔV=75V 불일치 랙 강제 병렬 투입] 프리셋과 Canvas 2 우측을 확인해 보세요!'
+        },
+        {
+          q: 'Q5. 1500V DC 주 컨택터가 아크로 인해 "용착(Welding)"되었을 때, "장비 보호와 사람의 안전을 병행하여 보호"하는 BMS의 올바른 대응은?',
+          opts: [
+            '① 컨택터 보조접점(Aux) 피드백으로 용착을 즉시 감지하고, 백업 Pyro-Fuse를 자동 기폭시켜 회로를 물리적으로 격리하며, IMD(≥500Ω/V)·LOTO·잔류전압 방전(<60V) 후 정비한다',
+            '② 용착이 감지되면 PCS로 랙 전류를 0A로 만든 뒤 주 컨택터 코일을 수십 회 반복 여닫아 붙은 접점을 떼어내고, 떨어지면 별도 절연 점검이나 잔류전압 확인 없이 바로 계통 운전과 FCAS 입찰을 재개한다',
+            '③ 용착 시 백업 Pyro-Fuse는 랙 교체 비용이 크므로 기폭하지 않고, IMD 경보만 확인한 뒤 작업자가 1500V 활선 상태에서 절연장갑을 끼고 용착된 컨택터를 직접 교체한다',
+            '④ 용착은 접점 온도가 내려가면 저절로 풀리므로 BMS는 경고만 기록하고, DC-Link 커패시터 방전 대기 5분이 지나면 잔류전압 검전 없이 바로 랙 내부 점검에 들어간다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 이로써 [3-BAT-01] BMS 3계층 · 셀 밸런싱 · EKF & 1500V 프리차지/병렬 랙 순환전류 과정을 완벽히 마스터하셨습니다! 🎉',
+          no: '❌ 오답입니다. 탭 3의 [🛡️ 병행 안전 원칙] 3단 카드를 다시 확인해 보세요!'
+        }
+      ];
+
+      function shuffleQuizOptions(items) {
+        // 문항 순서와 보기 순서를 Fisher-Yates 로 섞는다(처음 열 때·다시 풀기마다). 배열을 그 자리에서 바꾸므로 채점(items[i].ans)·해설은 문항을 따라간다.
+        for (var qi = items.length - 1; qi > 0; qi--) {
+          var qj = Math.floor(Math.random() * (qi + 1));
+          var qt = items[qi]; items[qi] = items[qj]; items[qj] = qt;
+        }
+        items.forEach(function (item, pos) {
+          if (typeof item.q === 'string') item.q = item.q.replace(/^Q\d+\.\s*/, function () { return 'Q' + (pos + 1) + '. '; });
+          if (!Array.isArray(item.opts)) return;
+          var order = item.opts.map(function (text, index) {
+            return { text: text.replace(/^[①②③④⑤⑥⑦⑧⑨⑩]\s*/, ''), correct: index === item.ans };
+          });
+          for (var oi = order.length - 1; oi > 0; oi--) {
+            var oj = Math.floor(Math.random() * (oi + 1));
+            var ot = order[oi]; order[oi] = order[oj]; order[oj] = ot;
+          }
+          item.opts = order.map(function (entry, n) { return '①②③④⑤⑥⑦⑧⑨⑩'[n] + ' ' + entry.text; });
+          item.ans = order.findIndex(function (entry) { return entry.correct; });
+        });
+      }
+
+      shuffleQuizOptions(QUIZ_DATA);
+
+      /* ---------------------------------------------------------------
+       * 2. 전역 시뮬레이션 상태 (호주 33kV NEM 45°C 기본 활성)
+       * --------------------------------------------------------------- */
+      function loadChecklist() {
+        try {
+          var raw = localStorage.getItem(CHK_STORAGE_KEY);
+          if (raw) {
+            var arr = JSON.parse(raw);
+            if (Array.isArray(arr) && arr.length === 8) return arr;
+          }
+        } catch (e) {}
+        return [false, false, false, false, false, false, false, false];
+      }
+
+      function saveChecklist(arr) {
+        try { localStorage.setItem(CHK_STORAGE_KEY, JSON.stringify(arr)); } catch (e) {}
+      }
+
+      // Base 16-cell normalized profile (-0.5 to +0.5)
+      var CELL_SHAPE = [-0.48, -0.22, 0.10, 0.35, -0.15, 0.05, 0.52, -0.08, 0.24, -0.32, 0.14, 0.42, -0.18, 0.08, 0.28, -0.38];
+
+      var state = {
+        activeTab: 'tab1',
+        lastTs: 0,
+        simTime: 0,
+
+        // Global Country Preset (AU NEM 45°C active by default)
+        country: 'au',
+        countryLbl: '🇦🇺 호주 NEM 33kV · AS/NZS 5139 · 45°C',
+
+        // Tab 1: BMS 3-Tier, Balancing & EKF SOC
+        balMode: 'act2a',     // none | pass100 | pass250 | act2a | act5a
+        initDvMv: 65,         // 10..250 mV
+        balProgress: 0.63,    // 0..1 (reduces live ΔV)
+        daysNoTop: 14,        // 0..60 days
+        ambTemp: 45,          // 20..50 C
+        cellAh: 314,          // 100..587 Ah
+        ekfOn: true,
+        topBalOn: true,
+        canRedund: true,
+        auDerateOn: true,
+        openWireFlt: false,
+
+        // Tab 2: 1500V Pre-Charge, Parallel Rack & Contactor Welding
+        vdcBus: 1331,         // 1000..1500 V
+        cLinkMf: 15,          // 5..40 mF
+        rPreOhm: 60,          // 20..200 Ohm
+        dvRack: 8,            // 0..100 V
+        rRackMohm: 40,        // 15..80 mOhm
+        preOn: true,
+        parInterlock: true,
+        auxWeldMon: true,
+        imdEstopOn: true,
+        rPreOverheat: false,
+        weldedFlt: false,
+        pyroBlown: false,
+        imdOhmPerV: 650,      // >= 500 Ohm/V safe
+        estopTripped: false,
+        preAnim: 1.0,
+        forcedParAnim: 0,
+
+        // Tab 3: Drills & 1ms Audit Log
+        drillIdx: 0,
+        visArcs: { dr: 25, bal: 96, pre: 95, safe: 98 },
+        logs: [],
+        logSevFilter: 'ALL',
+        logQuery: '',
+
+        // Tab 4: Checklist & Quiz
+        chk: loadChecklist(),
+        quiz: [null, null, null, null, null]
+      };
+
+      /* ---------------------------------------------------------------
+       * 3. 1ms 정밀 감사 로그 & 실시간 시계 (HH:MM:SS.mmm)
+       * --------------------------------------------------------------- */
+      function formatTs1ms() {
+        var d = new Date();
+        var p2 = function (n) { return String(n).padStart(2, '0'); };
+        var p3 = function (n) { return String(n).padStart(3, '0'); };
+        return p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds()) + '.' + p3(d.getMilliseconds());
+      }
+
+      function renderLogTable() {
+        var tbody = $('t3LogBody');
+        if (!tbody) return;
+        var q = state.logQuery.trim().toLowerCase();
+        var rows = state.logs.filter(function (r) {
+          var sevOk = (state.logSevFilter === 'ALL' || r.sev === state.logSevFilter);
+          var qOk = !q || r.msg.toLowerCase().indexOf(q) !== -1 || r.snap.toLowerCase().indexOf(q) !== -1;
+          return sevOk && qOk;
+        });
+        tbody.innerHTML = rows.map(function (r) {
+          return '<tr><td>' + r.ts + '</td><td><span class="sev-pill sev-' + r.sev + '">' + r.sev + '</span></td><td><strong>' + r.cat + '</strong></td><td>' + r.msg + '</td><td>' + r.snap + '</td></tr>';
+        }).join('');
+      }
+
+      function pushLog(sev, cat, msg, snap) {
+        state.logs.unshift({ ts: formatTs1ms(), sev: sev, cat: cat, msg: msg, snap: snap });
+        if (state.logs.length > 90) state.logs.pop();
+        renderLogTable();
+      }
+
+      function showToast(msg) {
+        $('toastMsg').textContent = msg;
+        $('toastBar').classList.add('show');
+      }
+
+      /* ---------------------------------------------------------------
+       * 4. TAB 1: 밸런싱(Passive/Active) · LFP SOC 오차(EKF) 계산 엔진
+       * --------------------------------------------------------------- */
+      function calcTab1() {
+        var balMap = {
+          none:    { lbl: 'None',       iBal: 0.0,  isAct: false },
+          pass100: { lbl: 'Pass 100mA', iBal: 0.10, isAct: false },
+          pass250: { lbl: 'Pass 250mA', iBal: 0.25, isAct: false },
+          act2a:   { lbl: 'Active 2A',  iBal: 2.0,  isAct: true  },
+          act5a:   { lbl: 'Active 5A',  iBal: 5.0,  isAct: true  }
+        };
+        var bm = balMap[state.balMode];
+
+        // 45°C thermal derating reduces passive balancing current to protect PCB
+        var effIbal = bm.iBal;
+        if (!bm.isAct && state.ambTemp >= 45 && state.auDerateOn) effIbal *= 0.65;
+
+        // Live ΔV (mV) after balancing progress
+        var liveDvMv = state.balMode === 'none'
+          ? state.initDvMv
+          : Math.max(8, Math.round(state.initDvMv * (1 - state.balProgress * (bm.isAct ? 0.86 : 0.45))));
+
+        // Barrel-effect usable capacity loss (%)
+        var capLossPct = +Math.min(18.0, (liveDvMv / 14.5)).toFixed(1);
+
+        // 16-cell voltages centered around 3.31V
+        var cells = CELL_SHAPE.map(function (s, idx) {
+          var v = 3.310 + s * (liveDvMv / 1000);
+          if (state.openWireFlt && idx === 6) v = 0.0; // Open-Wire fault on Cell #7!
+          return +v.toFixed(3);
+        });
+
+        // LFP SOC Estimation Error (%) after daysNoTop
+        var ccErrPct = +(0.6 + state.daysNoTop * 0.19).toFixed(1);
+        var socErrPct = state.ekfOn
+          ? +(0.5 + (state.topBalOn ? Math.min(1.1, state.daysNoTop * 0.04) : Math.min(3.8, state.daysNoTop * 0.08))).toFixed(1)
+          : (state.topBalOn ? +(ccErrPct * 0.55).toFixed(1) : ccErrPct);
+
+        // Balancing Time (hr) for 5% SOC imbalance of cellAh & PCB Heat (W) for 16 cells
+        var deltaAh = state.cellAh * 0.05;
+        var tPass100 = +(deltaAh / 0.10).toFixed(0);
+        var tPass250 = +(deltaAh / 0.25).toFixed(0);
+        var tAct2a   = +(deltaAh / 2.0).toFixed(1);
+        var tAct5a   = +(deltaAh / 5.0).toFixed(1);
+
+        var pcbHeatW = bm.isAct
+          ? +(bm.iBal * 3.3 * 0.12 * 4).toFixed(1) // ~88% DC-DC efficiency
+          : +(effIbal * 3.3 * 8).toFixed(1);       // 100% dissipated as heat in resistors!
+
+        return {
+          bm: bm, effIbal: effIbal, liveDvMv: liveDvMv, capLossPct: capLossPct, cells: cells,
+          ccErrPct: ccErrPct, socErrPct: socErrPct,
+          tPass100: tPass100, tPass250: tPass250, tAct2a: tAct2a, tAct5a: tAct5a, pcbHeatW: pcbHeatW
+        };
+      }
+
+      /* ---------------------------------------------------------------
+       * 5. TAB 2: 1500V 프리차지 · 병렬 랙 순환전류 & 컨택터 용착 엔진
+       * --------------------------------------------------------------- */
+      function calcTab2() {
+        var tauMs = Math.round(state.rPreOhm * (state.cLinkMf / 1000) * 1000); // R * C in ms
+        var tau3Ms = tauMs * 3;
+        var iPrePeak = state.preOn ? +(state.vdcBus / Math.max(5, state.rPreOhm)).toFixed(1) : 450.0;
+        var ePreKj = +(0.5 * (state.cLinkMf / 1000) * state.vdcBus * state.vdcBus / 1000).toFixed(2);
+        // Resistor thermal limit (derated at 45°C)
+        var rPreMaxKj = state.ambTemp >= 45 ? 20.0 : 26.0;
+        var rPreSafe = !state.rPreOverheat && (ePreKj <= rPreMaxKj) && (iPrePeak <= 30.0);
+
+        // Parallel Rack Circulating Current: I_circ = ΔV / (2 * R_rack)
+        var iCircA = Math.round(state.dvRack / (2 * (state.rRackMohm / 1000)));
+        var parBlocked = state.parInterlock && (state.dvRack > 15);
+        var circSafe = (iCircA <= 150) || parBlocked;
+
+        var imdFail = state.imdOhmPerV < 500;
+        var pyroAct = state.weldedFlt && state.auxWeldMon;
+
+        return {
+          tauMs: tauMs, tau3Ms: tau3Ms, iPrePeak: iPrePeak, ePreKj: ePreKj,
+          rPreMaxKj: rPreMaxKj, rPreSafe: rPreSafe,
+          iCircA: iCircA, parBlocked: parBlocked, circSafe: circSafe,
+          imdFail: imdFail, pyroAct: pyroAct
+        };
+      }
+
+      /* ---------------------------------------------------------------
+       * 6. UI 전체 동기화
+       * --------------------------------------------------------------- */
+      function updateAllUI() {
+        var m1 = calcTab1();
+        var m2 = calcTab2();
+
+        // Top 5-KPI Strip
+        $('kpiDv').textContent       = m1.liveDvMv + ' mV · 손실 ' + m1.capLossPct + ' %';
+        $('kpiDv').style.color       = m1.liveDvMv <= 30 ? 'var(--emerald)' : (m1.liveDvMv <= 60 ? 'var(--amber)' : 'var(--rose)');
+
+        $('kpiSocErr').textContent   = '±' + m1.socErrPct + ' % (' + (state.ekfOn ? 'EKF' : '쿨롱') + ')';
+        $('kpiSocErr').style.color   = m1.socErrPct <= 2.0 ? 'var(--emerald)' : (m1.socErrPct <= 4.0 ? 'var(--amber)' : 'var(--rose)');
+        $('kpiSocErrSub').textContent = '순수 쿨롱카운팅 시 ±' + m1.ccErrPct + '%';
+
+        $('kpiPre').textContent      = 'τ ' + m2.tauMs + ' ms · ' + m2.ePreKj + ' kJ';
+        $('kpiPre').style.color      = (m2.tau3Ms <= 2000 && m2.rPreSafe) ? 'var(--cyan)' : 'var(--rose)';
+        $('kpiPreSub').textContent   = '3τ=' + m2.tau3Ms + 'ms · I_p ' + m2.iPrePeak + 'A';
+
+        $('kpiCirc').textContent     = m2.iCircA + ' A · ' + (state.weldedFlt ? (m2.pyroAct ? 'Pyro 격리' : '🚨 용착!') : '컨택터 정상');
+        $('kpiCirc').style.color     = (m2.circSafe && !state.weldedFlt) ? 'var(--emerald)' : 'var(--rose)';
+        $('kpiCircSub').textContent  = 'ΔV ' + state.dvRack + 'V / 2×' + state.rRackMohm + 'mΩ';
+
+        var trip = state.openWireFlt || state.estopTripped || m2.imdFail || (state.weldedFlt && !m2.pyroAct) || !m2.rPreSafe || !m2.circSafe;
+        var warn = !trip && (m1.liveDvMv > 30 || m1.socErrPct > 2.0 || m2.tau3Ms > 2000);
+        var sTxt = trip ? '🚨 TRIP' : (warn ? '⚠️ WARN' : '✅ PASS');
+        $('kpiSafe').textContent     = sTxt;
+        $('kpiSafe').style.color     = trip ? 'var(--rose)' : (warn ? 'var(--amber)' : 'var(--emerald)');
+
+        // Tab 1 Readouts & Alerts
+        $('t1ValBal').textContent = m1.bm.lbl;
+        $('t1ValDv').textContent  = state.initDvMv + ' mV';
+        $('t1ValDay').textContent = state.daysNoTop + ' 일';
+        $('t1ValAmb').textContent = state.ambTemp + ' °C' + (state.ambTemp >= 45 ? ' (🇦🇺)' : '');
+        $('t1ValAh').textContent  = state.cellAh + ' Ah';
+
+        var w1 = $('t1WarnBox');
+        var w1Arr = [];
+        if (state.openWireFlt) w1Arr.push('🚨 [셀 전압 센싱 단선(Open-Wire) 결함!] Cell #7 전압 0.000V 감지 — CSC–RBMS 하드와이어 안전 정지 필요!');
+        if (m1.liveDvMv > 30) w1Arr.push('⚠️ [셀 전압 편차 초과] 현재 ΔV=' + m1.liveDvMv + 'mV (>30mV) · 물통 효과 용량 손실 ' + m1.capLossPct + '% — Active 밸런싱을 실행하세요.');
+        if (m1.socErrPct > 2.0) w1Arr.push('📉 [LFP SOC 드리프트 경보] 오차 ±' + m1.socErrPct + '% (>2.0%) — EKF 보정 및 100% 만충 리셋이 필요합니다.');
+        if (w1Arr.length > 0) { w1.innerHTML = w1Arr.join('<br/>'); w1.className = 'warn-alert show' + (state.openWireFlt ? ' crit' : ''); }
+        else { w1.className = 'warn-alert'; }
+
+        var t1Cls = (!state.openWireFlt && m1.liveDvMv <= 30 && m1.socErrPct <= 2.0) ? 'badge-ok' : (state.openWireFlt ? 'badge-err' : 'badge-warn');
+        $('t1TopBadge').textContent = (t1Cls === 'badge-ok' ? '✅ ' : '⚠️ ') + m1.bm.lbl + ' · ΔV ' + m1.liveDvMv + 'mV · SOC ±' + m1.socErrPct + '%';
+        $('t1TopBadge').className   = 'badge mono ' + t1Cls;
+        $('t1RackTag').textContent  = state.openWireFlt ? '🚨 Cell #7 단선!' : ('ΔV ' + m1.liveDvMv + 'mV · 통신 ' + (state.canRedund ? '이중화' : '단일'));
+        $('t1RackTag').className    = 'badge mono ' + t1Cls;
+        $('t1EkfTag').textContent   = '오차 ±' + m1.socErrPct + '%';
+
+        // Tab 2 Readouts & Alerts
+        $('t2ValVdc').textContent  = state.vdcBus.toLocaleString() + ' V';
+        $('t2ValCap').textContent  = state.cLinkMf + ' mF';
+        $('t2ValRpre').textContent = state.rPreOhm + ' Ω';
+        $('t2ValDvr').textContent  = state.dvRack + ' V';
+        $('t2ValRrk').textContent  = state.rRackMohm + ' mΩ';
+
+        var w2 = $('t2WarnBox');
+        var w2Arr = [];
+        if (state.estopTripped) w2Arr.push('🛑 [하드와이어 비상정지(E-Stop) 트립!] 전 계통 주 컨택터 및 프리차지 회로가 개방되었습니다.');
+        if (m2.imdFail) w2Arr.push('⚡ [1500V DC IMD 절연저하 경보!] 현재 ' + state.imdOhmPerV + ' Ω/V (<500 Ω/V 기준) — 감전 방지를 위해 즉시 차단하세요!');
+        if (state.weldedFlt) w2Arr.push(m2.pyroAct ? '💥 [주 컨택터 용착 → Aux 감지 → 백업 Pyro-Fuse 격리 완료!] 설비와 인명을 안전하게 분리했습니다.' : '🚨 [주 컨택터 용착 미감지!] Aux 용착 감시가 꺼져 있어 회로 분리가 불가능합니다!');
+        if (!m2.rPreSafe) w2Arr.push('🔥 [프리차지 저항 과부하/소손 위험!] 돌입전류 ' + m2.iPrePeak + 'A (>30A) 또는 펄스 에너지 ' + m2.ePreKj + 'kJ (한계 ' + m2.rPreMaxKj + 'kJ) 초과!');
+        if (!m2.circSafe) w2Arr.push('⚠️ [병렬 랙 과도 순환전류!] I_circ=' + m2.iCircA + 'A (>150A) — ΔV ≤ 15V 자동 병렬 인터록을 활성화하세요!');
+        if (w2Arr.length > 0) { w2.innerHTML = w2Arr.join('<br/>'); w2.className = 'warn-alert show crit'; }
+        else { w2.className = 'warn-alert'; }
+
+        var t2Cls = (m2.rPreSafe && m2.circSafe && !m2.imdFail && !state.weldedFlt && !state.estopTripped) ? 'badge-ok' : 'badge-err';
+        $('t2TopBadge').textContent = (t2Cls === 'badge-ok' ? '✅ ' : '🚨 ') + '3τ ' + m2.tau3Ms + 'ms · I_p ' + m2.iPrePeak + 'A · I_circ ' + m2.iCircA + 'A';
+        $('t2TopBadge').className   = 'badge mono ' + t2Cls;
+        $('t2TopoTag').textContent  = state.estopTripped ? '🛑 E-STOP TRIP' : (state.weldedFlt ? (m2.pyroAct ? '💥 Pyro 격리' : '🚨 용착!') : '프리차지 정상');
+        $('t2TopoTag').className    = 'badge mono ' + t2Cls;
+        $('t2WaveTag').textContent  = 'I_circ ' + m2.iCircA + 'A (' + (m2.circSafe ? '안전' : '🚨 초과!') + ')';
+        $('t2WaveTag').className    = 'badge mono ' + (m2.circSafe ? 'badge-ok' : 'badge-err');
+
+        // Header Sync
+        $('hdrCountryChip').textContent = state.countryLbl;
+        $('hdrSafeChip').textContent    = '🛡️ 병행 안전: ' + (trip ? 'TRIP' : (warn ? 'WARN' : 'PASS'));
+        $('hdrSafeChip').className      = 'pill-chip mono ' + (trip ? 'rose' : 'amber');
+      }
+
+      /* ---------------------------------------------------------------
+       * 7. TAB 1 CANVASES (60fps): 16-Cell Balancing & EKF/Heat Chart
+       * --------------------------------------------------------------- */
+      function renderCellBalancing() {
+        var m1 = calcTab1();
+        var p = prepareCanvas($('bat3CellBalancingRackCanvas'), 390);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var pad = { l: 38, r: 14, t: 28, b: 86 };
+        var pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+
+        var yV = function (v) { return pad.t + (1 - Math.max(0, Math.min(0.55, v - 3.12)) / 0.55) * ph; };
+        var bw = Math.max(8, pw / 16 - 4);
+        var maxIdx = 6, minIdx = 0;
+
+        // 16-Cell Vertical Bar Chart
+        m1.cells.forEach(function (v, i) {
+          var x = pad.l + i * (pw / 16) + 2;
+          var isOw = state.openWireFlt && i === 6;
+          var yTop = isOw ? (pad.t + ph - 6) : yV(v);
+          var bh = (pad.t + ph) - yTop;
+
+          ctx.fillStyle = isOw ? '#f43f5e' : (v > 3.35 ? '#f59e0b' : (v < 3.27 ? '#38bdf8' : '#10b981'));
+          ctx.fillRect(x, yTop, bw, bh);
+
+          // Passive Resistor Thermal Glow on High Cells
+          if (!m1.bm.isAct && state.balMode !== 'none' && v > 3.32 && !isOw) {
+            ctx.fillStyle = 'rgba(244, 63, 94, ' + (0.35 + 0.35 * Math.sin(state.simTime * 10)).toFixed(2) + ')';
+            ctx.fillRect(x, yTop - 6, bw, 5);
+          }
+
+          ctx.fillStyle = '#94a3b8'; ctx.font = '800 6.5px monospace'; ctx.textAlign = 'center';
+          ctx.fillText('C' + (i + 1), x + bw / 2, pad.t + ph + 11);
+        });
+
+        // Active Balancing Energy-Transfer Animated Arc (High Cell #7 -> Low Cell #1)
+        if (m1.bm.isAct && !state.openWireFlt) {
+          var xHi = pad.l + maxIdx * (pw / 16) + bw / 2;
+          var xLo = pad.l + minIdx * (pw / 16) + bw / 2;
+          var yArc = pad.t + 16;
+          ctx.save(); ctx.strokeStyle = '#a78bfa'; ctx.lineWidth = 2.2; ctx.setLineDash([4, 3]);
+          ctx.lineDashOffset = state.simTime * 28;
+          ctx.beginPath(); ctx.moveTo(xHi, yV(m1.cells[maxIdx])); ctx.quadraticCurveTo((xHi + xLo) / 2, yArc - 10, xLo, yV(m1.cells[minIdx])); ctx.stroke();
+          ctx.restore();
+        }
+
+        // Bottom BMS 3-Tier Architecture Packet Flow Bar (CSC -> RBMS -> MBMS -> PCS/EMS)
+        var by = h - 46, bwTot = w - 32;
+        var tiers = ['CSC (셀감시)', 'RBMS (랙제어)', 'MBMS (마스터)', 'PCS / EMS'];
+        ctx.strokeStyle = state.canRedund ? '#38bdf8' : '#f59e0b'; ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.moveTo(46, by + 14); ctx.lineTo(w - 46, by + 14); ctx.stroke();
+
+        var u = (state.simTime * 0.9) % 1;
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath(); ctx.arc(46 + u * (w - 92), by + 14, 3.6, 0, Math.PI * 2); ctx.fill();
+
+        tiers.forEach(function (t, i) {
+          var tx = 16 + (bwTot / 4) * (i + 0.5);
+          ctx.fillStyle = '#0b1120'; ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.6;
+          ctx.fillRect(tx - 40, by, 80, 28); ctx.strokeRect(tx - 40, by, 80, 28);
+          ctx.fillStyle = '#ffffff'; ctx.font = '800 6.8px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(t, tx, by + 17);
+        });
+
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.4px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('16-Cell 전압 분포 (ΔV ' + m1.liveDvMv + 'mV · 물통손실 ' + m1.capLossPct + '%)', pad.l, 16);
+      }
+
+      function renderSocKalmanChart() {
+        var m1 = calcTab1();
+        var p = prepareCanvas($('bat3SocKalmanChartCanvas'), 390);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var midX = w * 0.52;
+
+        ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(midX, 12); ctx.lineTo(midX, h - 12); ctx.stroke();
+
+        // --- LEFT: 60-Day LFP SOC Drift (Pure Coulomb Counting vs EKF + Top-Balancing) ---
+        var pL = { l: 38, r: 10, t: 30, b: 34 };
+        var lw = midX - pL.l - pL.r, lh = h - pL.t - pL.b;
+        var xD = function (d) { return pL.l + (d / 60) * lw; };
+        var yE = function (e) { return pL.t + (1 - Math.min(14, e) / 14) * lh; };
+
+        // 2% Target Error Line
+        var y2 = yE(2.0);
+        ctx.save(); ctx.strokeStyle = '#10b981'; ctx.lineWidth = 1.3; ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(pL.l, y2); ctx.lineTo(midX - pL.r, y2); ctx.stroke(); ctx.restore();
+
+        // Pure Coulomb Counting Drift (Rose Dashed)
+        ctx.save(); ctx.strokeStyle = '#f43f5e'; ctx.lineWidth = 2.0; ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        for (var d = 0; d <= 60; d += 3) {
+          var e0 = 0.6 + d * 0.19;
+          if (d === 0) ctx.moveTo(xD(d), yE(e0)); else ctx.lineTo(xD(d), yE(e0));
+        }
+        ctx.stroke(); ctx.restore();
+
+        // EKF + Top-Balancing Curve (Cyan Solid)
+        ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.6; ctx.beginPath();
+        for (var d2 = 0; d2 <= 60; d2 += 2) {
+          var e1 = state.ekfOn ? (0.5 + (state.topBalOn ? ((d2 % 14) * 0.08) : Math.min(3.8, d2 * 0.08))) : (0.6 + d2 * 0.19);
+          if (d2 === 0) ctx.moveTo(xD(d2), yE(e1)); else ctx.lineTo(xD(d2), yE(e1));
+        }
+        ctx.stroke();
+
+        ctx.fillStyle = m1.socErrPct <= 2.0 ? '#10b981' : '#f43f5e';
+        ctx.beginPath(); ctx.arc(xD(state.daysNoTop), yE(m1.socErrPct), 5.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.4px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('60일 LFP SOC 오차 (%)', pL.l - 16, 16);
+
+        // --- RIGHT: Balancing Time (hr) & PCB Heat Comparison ---
+        var pR = { l: midX + 20, r: 12, t: 30, b: 34 };
+        var rw = w - pR.l - pR.r, rh = h - pR.t - pR.b;
+        var y0 = h - pR.b;
+        var items = [
+          { l: 'P100', v: m1.tPass100, c: '#f43f5e' },
+          { l: 'P250', v: m1.tPass250, c: '#f59e0b' },
+          { l: 'A2A',  v: m1.tAct2a,   c: '#38bdf8' },
+          { l: 'A5A',  v: m1.tAct5a,   c: '#10b981' }
+        ];
+        var maxH = Math.max(160, m1.tPass100 * 1.1);
+        var bw = Math.min(30, (rw / 4) * 0.6);
+        items.forEach(function (it, i) {
+          var cx = pR.l + (rw / 4) * (i + 0.5);
+          var bh = Math.max(6, (it.v / maxH) * rh);
+          ctx.fillStyle = it.c; ctx.fillRect(cx - bw / 2, y0 - bh, bw, bh);
+          ctx.fillStyle = '#ffffff'; ctx.font = '800 6.6px monospace'; ctx.textAlign = 'center';
+          ctx.fillText(it.v + 'h', cx, y0 - bh - 4);
+          ctx.fillStyle = '#cbd5e1'; ctx.fillText(it.l, cx, h - 10);
+        });
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.4px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('밸런싱 시간(hr) · PCB ' + m1.pcbHeatW + 'W', pR.l - 6, 16);
+      }
+
+      /* ---------------------------------------------------------------
+       * 8. TAB 2 CANVASES (60fps): 1500V Topology & Pre-Charge/Circ Wave
+       * --------------------------------------------------------------- */
+      function renderPrechargeTopology(dt) {
+        if (dt > 0 && state.preAnim < 1.0) state.preAnim = Math.min(1.0, state.preAnim + dt * 0.9);
+        if (dt > 0 && state.forcedParAnim > 0) state.forcedParAnim = Math.max(0, state.forcedParAnim - dt * 0.5);
+        var m2 = calcTab2();
+        var p = prepareCanvas($('bat3PrechargeParallelCanvas'), 390);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var pulse = 0.55 + 0.45 * Math.sin(state.simTime * 14);
+
+        var xR = 54, xMid = w * 0.46, xPcs = w - 66;
+        var yA = 96, yB = 226, yC = 160;
+
+        // Bus lines
+        var live = !state.estopTripped && !m2.pyroAct;
+        ctx.strokeStyle = live ? '#38bdf8' : '#475569'; ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(xR + 36, yA); ctx.lineTo(xMid, yA); ctx.lineTo(xMid, yC); ctx.lineTo(xPcs - 40, yC);
+        ctx.moveTo(xR + 36, yB); ctx.lineTo(xMid, yB); ctx.lineTo(xMid, yC);
+        ctx.stroke();
+
+        // Animated Current Particles (Circulating if forced/high ΔV, else charging)
+        if (live) {
+          var u = (state.simTime * 1.0) % 1;
+          ctx.fillStyle = m2.circSafe ? '#fde047' : '#f43f5e';
+          ctx.beginPath(); ctx.arc(xR + 36 + u * (xPcs - xR - 76), yC, 4, 0, Math.PI * 2); ctx.fill();
+        }
+
+        var box = function (x, y, nw, nh, t, s, c) {
+          ctx.fillStyle = '#060a14'; ctx.strokeStyle = c; ctx.lineWidth = 2;
+          ctx.fillRect(x - nw / 2, y - nh / 2, nw, nh); ctx.strokeRect(x - nw / 2, y - nh / 2, nw, nh);
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 7px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(t, x, y - 4);
+          ctx.fillStyle = c; ctx.font = '800 6.5px monospace';
+          ctx.fillText(s, x, y + 10);
+        };
+
+        box(xR, yA, 78, 48, 'Rack A', state.vdcBus + 'V', '#10b981');
+        box(xR, yB, 78, 48, 'Rack B', (state.vdcBus - state.dvRack) + 'V', m2.circSafe ? '#38bdf8' : '#f43f5e');
+
+        // Pre-Charge Branch & Main Contactor + Pyro-Fuse
+        box(xMid, yA - 28, 96, 36, 'R_pre ' + state.rPreOhm + 'Ω', m2.ePreKj + ' kJ', m2.rPreSafe ? '#38bdf8' : '#f43f5e');
+        box(xMid, yC, 96, 44, 'Main Contactor', state.weldedFlt ? '🚨 용착!' : (state.estopTripped ? 'OPEN' : 'CLOSED'), state.weldedFlt ? '#f43f5e' : '#10b981');
+        box(xMid, yB + 28, 96, 36, 'Pyro-Fuse', m2.pyroAct ? '💥 기폭 격리!' : '대기 (<3ms)', m2.pyroAct ? '#f59e0b' : '#a78bfa');
+
+        // PCS DC-Link Capacitor Bank
+        box(xPcs, yC, 86, 68, 'PCS DC-Link', state.cLinkMf + ' mF', '#38bdf8');
+
+        // Bottom IMD & E-Stop Bar
+        var imdCol = m2.imdFail ? '#f43f5e' : '#10b981';
+        ctx.fillStyle = m2.imdFail ? 'rgba(244,63,94,0.24)' : 'rgba(16,185,129,0.16)';
+        ctx.strokeStyle = imdCol; ctx.lineWidth = 1.6;
+        ctx.fillRect(16, h - 40, w - 32, 26); ctx.strokeRect(16, h - 40, w - 32, 26);
+        ctx.fillStyle = '#ffffff'; ctx.font = '800 7.6px ui-monospace, monospace'; ctx.textAlign = 'center';
+        ctx.fillText('1500V IMD: ' + state.imdOhmPerV + ' Ω/V (기준 ≥500) | E-Stop: ' + (state.estopTripped ? '🚨 TRIPPED' : 'ARMED'), w / 2, h - 23);
+
+        if (state.weldedFlt && !m2.pyroAct) {
+          ctx.fillStyle = 'rgba(244, 63, 94, ' + pulse.toFixed(2) + ')';
+          ctx.beginPath(); ctx.arc(xMid, yC, 30, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+
+      function renderInrushWave() {
+        var m2 = calcTab2();
+        var p = prepareCanvas($('bat3InrushCurrentWaveCanvas'), 390);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var midX = w * 0.56;
+
+        ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(midX, 12); ctx.lineTo(midX, h - 12); ctx.stroke();
+
+        // --- LEFT: Pre-Charge Vc(t) & Ip(t) over 0~3000ms ---
+        var pL = { l: 40, r: 10, t: 30, b: 34 };
+        var lw = midX - pL.l - pL.r, lh = h - pL.t - pL.b;
+        var xMs = function (ms) { return pL.l + (ms / 3000) * lw; };
+        var yU  = function (u)  { return pL.t + (1 - Math.min(1.1, Math.max(0, u)) / 1.1) * lh; };
+
+        // 95% (3τ) Threshold Marker
+        var y95 = yU(0.95);
+        ctx.save(); ctx.strokeStyle = '#10b981'; ctx.lineWidth = 1.2; ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(pL.l, y95); ctx.lineTo(midX - pL.r, y95); ctx.stroke(); ctx.restore();
+
+        var maxMs = 3000 * state.preAnim;
+        // Vc(t) normalized (Cyan)
+        ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.5; ctx.beginPath();
+        for (var ms = 0; ms <= maxMs; ms += 40) {
+          var vc = 1 - Math.exp(-ms / Math.max(50, m2.tauMs));
+          if (ms === 0) ctx.moveTo(xMs(ms), yU(vc)); else ctx.lineTo(xMs(ms), yU(vc));
+        }
+        ctx.stroke();
+
+        // Ip(t) normalized (Amber)
+        ctx.strokeStyle = m2.rPreSafe ? '#f59e0b' : '#f43f5e'; ctx.lineWidth = 2.2; ctx.beginPath();
+        for (var ms2 = 0; ms2 <= maxMs; ms2 += 40) {
+          var ip = Math.exp(-ms2 / Math.max(50, m2.tauMs)) * Math.min(1.05, m2.iPrePeak / 30);
+          if (ms2 === 0) ctx.moveTo(xMs(ms2), yU(ip)); else ctx.lineTo(xMs(ms2), yU(ip));
+        }
+        ctx.stroke();
+
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.4px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('파랑: Vc(t) | 주황: Ip(t) · E=' + m2.ePreKj + 'kJ', pL.l - 16, 16);
+
+        // --- RIGHT: Parallel Rack Circulating Current vs Limit (150A) ---
+        var pR = { l: midX + 22, r: 12, t: 30, b: 34 };
+        var rw = w - pR.l - pR.r, rh = h - pR.t - pR.b;
+        var y0 = h - pR.b;
+        var maxA = Math.max(300, m2.iCircA * 1.15);
+        var bw = Math.min(40, (rw / 2) * 0.56);
+
+        [{ l: '순환 I_circ', v: m2.iCircA, c: m2.iCircA <= 150 ? '#10b981' : '#f43f5e' },
+         { l: '안전 한계',   v: 150,       c: '#38bdf8' }].forEach(function (b, i) {
+          var cx = pR.l + (rw / 2) * (i + 0.5);
+          var bh = (b.v / maxA) * rh;
+          ctx.fillStyle = b.c; ctx.fillRect(cx - bw / 2, y0 - bh, bw, bh);
+          ctx.fillStyle = '#ffffff'; ctx.font = '800 7.4px monospace'; ctx.textAlign = 'center';
+          ctx.fillText(b.v + 'A', cx, y0 - bh - 5);
+          ctx.fillStyle = '#cbd5e1'; ctx.fillText(b.l, cx, h - 10);
+        });
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.4px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('병렬 랙 순환전류 (A)', pR.l - 6, 16);
+      }
+
+      /* ---------------------------------------------------------------
+       * 9. TAB 3: 실전 실시간 드릴 & 60fps 4-Arc 텔레메트리
+       * --------------------------------------------------------------- */
+      function renderDrills() {
+        $('t3DrillTabs').innerHTML = DRILLS.map(function (d, i) {
+          var passed = d.checkPass();
+          var cls = 'drill-tab' + (i === state.drillIdx ? ' active' : '') + (passed ? ' state-capa' : '');
+          return '<button type="button" class="' + cls + '" data-di="' + i + '">' +
+            '<span class="drill-num">' + d.tag + '</span>' +
+            '<span class="drill-name">' + d.title + '</span>' +
+            '<span class="drill-live" style="color:' + (passed ? '#6ee7b7' : '#fcd34d') + ';">' + (passed ? '✅ PASS' : '⏳ IN-PROGRESS') + '</span>' +
+            '</button>';
+        }).join('');
+
+        $('t3DrillTabs').querySelectorAll('button').forEach(function (b) {
+          b.addEventListener('click', function () { state.drillIdx = Number(b.dataset.di); renderDrills(); });
+        });
+
+        var cur = DRILLS[state.drillIdx];
+        var passed = cur.checkPass();
+        $('t3DrillQuote').textContent = cur.quote;
+        var fb = $('t3DrillFb');
+        if (passed) {
+          fb.textContent = '✅ [실시간 드릴 통과 PASS!] 현재 탭 1/2 설정이 "' + cur.title + '" 합격 기준을 완벽히 충족했습니다!';
+          fb.className = 'drill-fb capa';
+        } else {
+          fb.textContent = '💡 [🚨 시나리오 적용] 후 탭 1/2에서 직접 수정하거나, [🛡️ 표준 대응(CAPA) 적용] 버튼으로 통과를 검증해 보세요.';
+          fb.className = 'drill-fb';
+        }
+      }
+
+      function renderBat3DrillArcs(dt) {
+        var m1 = calcTab1();
+        var m2 = calcTab2();
+        var passCnt = DRILLS.filter(function (d) { return d.checkPass(); }).length;
+
+        var tgtDr   = Math.round((passCnt / 4) * 100);
+        var tgtBal  = (m1.liveDvMv <= 30 && m1.socErrPct <= 2.0) ? 98 : 34;
+        var tgtPre  = (m2.rPreSafe && m2.circSafe) ? 98 : 30;
+        var tgtSafe = (!state.openWireFlt && !m2.imdFail && state.auxWeldMon && state.imdEstopOn) ? 98 : 28;
+
+        if (dt > 0) {
+          var k = Math.min(1, dt * 6);
+          state.visArcs.dr   += (tgtDr   - state.visArcs.dr)   * k;
+          state.visArcs.bal  += (tgtBal  - state.visArcs.bal)  * k;
+          state.visArcs.pre  += (tgtPre  - state.visArcs.pre)  * k;
+          state.visArcs.safe += (tgtSafe - state.visArcs.safe) * k;
+        }
+
+        var p = prepareCanvas($('bat3DrillTelemetryCanvas'), 290);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var gauges = [
+          { lbl: '드릴 통과율',   v: state.visArcs.dr,   col: '#a78bfa', x: w * 0.25, y: h * 0.30 },
+          { lbl: '밸런싱·EKF',    v: state.visArcs.bal,  col: '#38bdf8', x: w * 0.75, y: h * 0.30 },
+          { lbl: '프리차지·횡류', v: state.visArcs.pre,  col: '#f59e0b', x: w * 0.25, y: h * 0.76 },
+          { lbl: '병행 안전도',   v: state.visArcs.safe, col: '#10b981', x: w * 0.75, y: h * 0.76 }
+        ];
+        var R = Math.min(w * 0.14, h * 0.18);
+
+        gauges.forEach(function (g) {
+          ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 10;
+          ctx.beginPath(); ctx.arc(g.x, g.y, R, Math.PI * 0.75, Math.PI * 2.25); ctx.stroke();
+          ctx.strokeStyle = g.v < 60 ? '#f43f5e' : g.col; ctx.lineWidth = 10;
+          ctx.beginPath(); ctx.arc(g.x, g.y, R, Math.PI * 0.75, Math.PI * 0.75 + (Math.max(2, g.v) / 100) * Math.PI * 1.5); ctx.stroke();
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 13.5px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText(Math.round(g.v) + '%', g.x, g.y + 5);
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '800 8.8px sans-serif';
+          ctx.fillText(g.lbl, g.x, g.y + R + 16);
+        });
+      }
+
+      /* ---------------------------------------------------------------
+       * 10. TAB 4: 체크리스트 & 5문항 퀴즈 + CSV 내보내기
+       * --------------------------------------------------------------- */
+      function renderChecklist() {
+        $('t4ChkGrid').innerHTML = CHK_ITEMS.map(function (t, i) {
+          var on = state.chk[i];
+          return '<label class="chk-item ' + (on ? 'done' : '') + '"><input type="checkbox" data-chk="' + i + '"' + (on ? ' checked' : '') + ' /><span>' + t + '</span></label>';
+        }).join('');
+        $('t4ChkGrid').querySelectorAll('input').forEach(function (cb) {
+          cb.addEventListener('change', function () {
+            state.chk[Number(cb.dataset.chk)] = cb.checked;
+            saveChecklist(state.chk);
+            renderChecklist();
+          });
+        });
+        var done = state.chk.filter(Boolean).length;
+        var pct = Math.round((done / CHK_ITEMS.length) * 100);
+        $('t4ChkBadge').textContent = '완료: ' + done + ' / ' + CHK_ITEMS.length + ' (' + pct + '%)';
+        $('t4ChkBar').style.width = pct + '%';
+      }
+
+      function renderQuiz() {
+        $('t4QuizGrid').innerHTML = QUIZ_DATA.map(function (item, qi) {
+          var picked = state.quiz[qi];
+          var done = picked !== null;
+          var isOk = picked === item.ans;
+          var opts = item.opts.map(function (txt, oi) {
+            var cls = 'quiz-opt';
+            if (done) {
+              if (oi === item.ans) cls += ' correct';
+              else if (oi === picked) cls += ' wrong';
+            }
+            return '<button type="button" class="' + cls + '" data-q="' + qi + '" data-o="' + oi + '"' + (done ? ' disabled' : '') + '>' + txt + '</button>';
+          }).join('');
+          return '<div class="quiz-card ' + (qi === 4 ? 'span-2' : '') + '"><div class="quiz-q">' + item.q + '</div><div class="quiz-opts">' + opts + '</div><div class="quiz-fb ' + (done ? (isOk ? 'show ok' : 'show no') : '') + '">' + (done ? (isOk ? item.ok : item.no) : '') + '</div></div>';
+        }).join('');
+
+        $('t4QuizGrid').querySelectorAll('.quiz-opt').forEach(function (b) {
+          b.addEventListener('click', function () {
+            var qi = Number(b.dataset.q), oi = Number(b.dataset.o);
+            if (state.quiz[qi] !== null) return;
+            state.quiz[qi] = oi;
+            pushLog(oi === QUIZ_DATA[qi].ans ? 'INFO' : 'WARN', 'QUIZ', '퀴즈 Q' + (qi + 1) + ' 응답', oi === QUIZ_DATA[qi].ans ? '정답' : '오답');
+            renderQuiz();
+          });
+        });
+
+        var doneCnt = state.quiz.filter(function (v) { return v !== null; }).length;
+        var score = state.quiz.reduce(function (a, v, i) { return a + (v === QUIZ_DATA[i].ans ? 1 : 0); }, 0);
+        $('t4QuizScore').textContent = doneCnt < 5
+          ? '📝 5문제를 모두 풀어 보세요! (' + doneCnt + ' / 5 완료 · 현재 ' + score + '점)'
+          : (score === 5 ? '🏆 5 / 5점 만점! [S등급] BMS 3계층 · 밸런싱 · EKF & 1500V 프리차지 마스터! 🎉' : '🥇 최종 점수: ' + score + ' / 5점! 해설을 보며 복습해 보세요.');
+      }
+
+      function exportCsv() {
+        try {
+          var esc = function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; };
+          var rows = [['Timestamp (1ms)', 'Severity', 'Category', 'Event Message', 'Snapshot']];
+          state.logs.forEach(function (r) { rows.push([r.ts, r.sev, r.cat, r.msg, r.snap]); });
+          var csv = '\uFEFF' + rows.map(function (r) { return r.map(esc).join(','); }).join('\r\n');
+          var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement('a');
+          a.href = url; a.download = 'bess_bat_03_bms_balancing_soc_kalman_precharge_log.csv';
+          document.body.appendChild(a); a.click(); document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast('📥 BMS 밸런싱·EKF·프리차지 1ms 감사 로그 CSV 파일(bess_bat_03_bms_balancing_soc_kalman_precharge_log.csv)을 다운로드했습니다.');
+          pushLog('INFO', 'CSV', '1ms 감사 로그 CSV 내보내기 완료', 'UTF-8 BOM');
+        } catch (err) {
+          console.error('CSV Export Error:', err);
+        }
+      }
+
+      /* ---------------------------------------------------------------
+       * 11. 입력 동기화, 활성 탭 리드로우, ResizeObserver & 60fps 루프
+       * --------------------------------------------------------------- */
+      function syncInputsFromState() {
+        $('t1SelBal').value = state.balMode; $('t1SlDv').value = state.initDvMv;
+        $('t1SlDay').value = state.daysNoTop; $('t1SlAmb').value = state.ambTemp; $('t1SlAh').value = state.cellAh;
+
+        $('t1TogEkf').textContent = '🧠 EKF + OCV 하이브리드 SOC 보정: ' + (state.ekfOn ? 'ON' : 'OFF');
+        $('t1TogEkf').className   = 'btn-pill ' + (state.ekfOn ? 'active-ok' : 'active-amber');
+        $('t1TogTop').textContent = '🔋 주기적 100% 만충(3.65V) 캘리브레이션: ' + (state.topBalOn ? 'ON' : 'OFF');
+        $('t1TogTop').className   = 'btn-pill ' + (state.topBalOn ? 'active-ok' : '');
+        $('t1TogCan').textContent = '📡 CAN/IsoSPI 통신 이중화: ' + (state.canRedund ? 'ON' : '⚠️ OFF');
+        $('t1TogCan').className   = 'btn-pill ' + (state.canRedund ? 'active-ok' : 'active-amber');
+        $('t1TogDer').textContent = '🇦🇺 호주 45°C 밸런싱 저항 열디레이팅: ' + (state.auDerateOn ? 'ON' : 'OFF');
+        $('t1TogDer').className   = 'btn-pill ' + (state.auDerateOn ? 'active-amber' : '');
+        $('t1TogOw').textContent  = '⚠️ 셀 전압 센싱 단선(Open-Wire) 주입: ' + (state.openWireFlt ? '🚨 ON' : 'OFF');
+        $('t1TogOw').className    = 'btn-pill ' + (state.openWireFlt ? 'active-rose' : '');
+
+        $('t2SlVdc').value = state.vdcBus; $('t2SlCap').value = state.cLinkMf;
+        $('t2SlRpre').value = state.rPreOhm; $('t2SlDvr').value = state.dvRack; $('t2SlRrk').value = state.rRackMohm;
+
+        $('t2TogPre').textContent = '🔌 프리차지 회로 활성: ' + (state.preOn ? 'ON' : '🚨 OFF');
+        $('t2TogPre').className   = 'btn-pill ' + (state.preOn ? 'active-ok' : 'active-rose');
+        $('t2TogInt').textContent = '🛡️ ΔV ≤ 15V 자동 병렬 인터록: ' + (state.parInterlock ? 'ON' : '🚨 OFF');
+        $('t2TogInt').className   = 'btn-pill ' + (state.parInterlock ? 'active-ok' : 'active-rose');
+        $('t2TogAux').textContent = '🔍 컨택터 보조접점(Aux) 용착 감시: ' + (state.auxWeldMon ? 'ON' : '🚨 OFF');
+        $('t2TogAux').className   = 'btn-pill ' + (state.auxWeldMon ? 'active-ok' : 'active-rose');
+        $('t2TogImd').textContent = '🧲 1500V IMD(<500Ω/V) & E-Stop: ' + (state.imdEstopOn ? 'ON' : '🚨 OFF');
+        $('t2TogImd').className   = 'btn-pill ' + (state.imdEstopOn ? 'active-ok' : 'active-rose');
+      }
+
+      function renderActiveTab() {
+        updateAllUI();
+        if (state.activeTab === 'tab1') { renderCellBalancing(); renderSocKalmanChart(); }
+        else if (state.activeTab === 'tab2') { renderPrechargeTopology(0); renderInrushWave(); }
+        else if (state.activeTab === 'tab3') { renderDrills(); renderBat3DrillArcs(0); }
+      }
+
+      function mainLoop(ts) {
+        try {
+          if (!state.lastTs) state.lastTs = ts;
+          var dt = Math.min((ts - state.lastTs) / 1000, 0.05);
+          state.lastTs = ts;
+          state.simTime += dt;
+
+          if (state.activeTab === 'tab1') renderCellBalancing();
+          else if (state.activeTab === 'tab2') { renderPrechargeTopology(dt); renderInrushWave(); }
+          else if (state.activeTab === 'tab3') renderBat3DrillArcs(dt);
+        } catch (err) {
+          console.error('BAT3 Loop Error:', err);
+        }
+        requestAnimationFrame(mainLoop);
+      }
+
+      /* ---------------------------------------------------------------
+       * 12. 이벤트 바인딩
+       * --------------------------------------------------------------- */
+      $('btnExportCsv').addEventListener('click', exportCsv);
+      $('t3BtnCsv').addEventListener('click', exportCsv);
+      $('btnCloseToast').addEventListener('click', function () { $('toastBar').classList.remove('show'); });
+
+      $('btnResetAll').addEventListener('click', function () {
+        state.country = 'au'; state.countryLbl = '🇦🇺 호주 NEM 33kV · AS/NZS 5139 · 45°C';
+        state.balMode = 'act2a'; state.initDvMv = 65; state.balProgress = 0.63; state.daysNoTop = 14; state.ambTemp = 45; state.cellAh = 314;
+        state.ekfOn = true; state.topBalOn = true; state.canRedund = true; state.auDerateOn = true; state.openWireFlt = false;
+        state.vdcBus = 1331; state.cLinkMf = 15; state.rPreOhm = 60; state.dvRack = 8; state.rRackMohm = 40;
+        state.preOn = true; state.parInterlock = true; state.auxWeldMon = true; state.imdEstopOn = true;
+        state.rPreOverheat = false; state.weldedFlt = false; state.imdOhmPerV = 650; state.estopTripped = false;
+        syncInputsFromState();
+        pushLog('INFO', 'SYSTEM', '전 탭 BMS 밸런싱·EKF·프리차지 파라미터 초기화', 'NORMAL');
+        requestAnimationFrame(function () { renderActiveTab(); });
+      });
+
+      // Global 5-Country Presets
+      document.querySelectorAll('[data-g-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var p = btn.dataset.gPre;
+          state.country = p;
+          document.querySelectorAll('[data-g-pre]').forEach(function (b) { b.classList.toggle('active-blue', b === btn); });
+          if (p === 'kr') { state.countryLbl = '🇰🇷 한국 KEC · KC 62619 · 1500V DC'; state.ambTemp = 35; }
+          else if (p === 'eu') { state.countryLbl = '🇪🇺 유럽 IEC 62619 · SIL-2'; state.ambTemp = 30; }
+          else if (p === 'au') { state.countryLbl = '🇦🇺 호주 NEM 33kV · AS/NZS 5139 · 45°C'; state.ambTemp = 45; state.auDerateOn = true; }
+          else if (p === 'us') { state.countryLbl = '🇺🇸 미국 UL 1973 · UL 991 · NFPA 855'; state.ambTemp = 38; }
+          else { state.countryLbl = '🇯🇵 일본 JIS C 8715-2 · 내진 연동'; state.ambTemp = 35; }
+          syncInputsFromState(); renderActiveTab();
+          pushLog('INFO', 'PRESET', '글로벌 BMS 프리셋 적용: ' + state.countryLbl, 'Ta ' + state.ambTemp + '°C');
+        });
+      });
+
+      document.querySelectorAll('.tab-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var target = btn.dataset.tab;
+          state.activeTab = target;
+          document.querySelectorAll('.tab-btn').forEach(function (b) {
+            var on = b.dataset.tab === target;
+            b.classList.toggle('active', on);
+            b.setAttribute('aria-selected', String(on));
+          });
+          document.querySelectorAll('.tab-panel').forEach(function (p) {
+            p.classList.toggle('active', p.id === target);
+          });
+          requestAnimationFrame(function () { renderActiveTab(); });
+        });
+      });
+
+      // Tab 1 Controls
+      $('t1SelBal').addEventListener('change', function () { state.balMode = this.value; renderActiveTab(); });
+      $('t1SlDv').addEventListener('input', function () { state.initDvMv = Number(this.value); state.balProgress = 0.2; renderActiveTab(); });
+      $('t1SlDay').addEventListener('input', function () { state.daysNoTop = Number(this.value); renderActiveTab(); });
+      $('t1SlAmb').addEventListener('input', function () { state.ambTemp = Number(this.value); renderActiveTab(); });
+      $('t1SlAh').addEventListener('input', function () { state.cellAh = Number(this.value); renderActiveTab(); });
+
+      $('t1TogEkf').addEventListener('click', function () { state.ekfOn = !state.ekfOn; syncInputsFromState(); renderActiveTab(); });
+      $('t1TogTop').addEventListener('click', function () { state.topBalOn = !state.topBalOn; syncInputsFromState(); renderActiveTab(); });
+      $('t1TogCan').addEventListener('click', function () { state.canRedund = !state.canRedund; syncInputsFromState(); renderActiveTab(); });
+      $('t1TogDer').addEventListener('click', function () { state.auDerateOn = !state.auDerateOn; syncInputsFromState(); renderActiveTab(); });
+      $('t1TogOw').addEventListener('click', function () { state.openWireFlt = !state.openWireFlt; syncInputsFromState(); renderActiveTab(); pushLog(state.openWireFlt ? 'CRIT' : 'INFO', 'CSC', 'Open-Wire 센싱 단선=' + state.openWireFlt, 'Cell #7'); });
+
+      $('t1BtnBal').addEventListener('click', function () {
+        state.balProgress = Math.min(1.0, state.balProgress + 0.35);
+        renderActiveTab();
+        pushLog('INFO', 'BALANCE', '밸런싱 1-Cycle 실행 (' + state.balMode + ')', 'ΔV ' + calcTab1().liveDvMv + 'mV');
+      });
+      $('t1BtnTopRst').addEventListener('click', function () {
+        state.daysNoTop = 0; state.balProgress = 0.85;
+        syncInputsFromState(); renderActiveTab();
+        pushLog('INFO', 'SOC_CAL', '100% 만충(3.65V) SOC 캘리브레이션 리셋 완료', '오차 ±' + calcTab1().socErrPct + '%');
+        showToast('🔋 100% 만충(3.65V) SOC 캘리브레이션 리셋을 완료했습니다.');
+      });
+      $('t1BtnDef').addEventListener('click', function () {
+        state.balMode = 'act2a'; state.initDvMv = 65; state.balProgress = 0.63; state.daysNoTop = 14; state.ekfOn = true; state.topBalOn = true; state.openWireFlt = false;
+        syncInputsFromState(); renderActiveTab();
+      });
+
+      // Tab 2 Scenarios & Controls
+      document.querySelectorAll('[data-t2-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var p = btn.dataset.t2Pre;
+          document.querySelectorAll('[data-t2-pre]').forEach(function (b) { b.classList.toggle('active-blue', b === btn); });
+          state.rPreOverheat = false; state.weldedFlt = false; state.estopTripped = false; state.imdOhmPerV = 650;
+          if (p === 'au_norm') { state.vdcBus = 1331; state.cLinkMf = 15; state.rPreOhm = 60; state.dvRack = 8; state.rRackMohm = 40; state.preOn = true; state.parInterlock = true; state.auxWeldMon = true; state.imdEstopOn = true; }
+          else if (p === 'par_75v') { state.dvRack = 75; state.rRackMohm = 40; state.parInterlock = false; }
+          else if (p === 'rpre_burn') { state.cLinkMf = 28; state.rPreOhm = 20; state.rPreOverheat = true; }
+          else if (p === 'weld_pyro') { state.weldedFlt = true; state.auxWeldMon = true; }
+          else { state.imdOhmPerV = 120; state.estopTripped = true; }
+          state.preAnim = 0;
+          syncInputsFromState(); renderActiveTab();
+          pushLog(calcTab2().rPreSafe && calcTab2().circSafe && !state.weldedFlt ? 'INFO' : 'CRIT', 'PRECHARGE', '시나리오: ' + btn.textContent.trim(), 'I_circ ' + calcTab2().iCircA + 'A');
+        });
+      });
+
+      $('t2SlVdc').addEventListener('input', function () { state.vdcBus = Number(this.value); renderActiveTab(); });
+      $('t2SlCap').addEventListener('input', function () { state.cLinkMf = Number(this.value); renderActiveTab(); });
+      $('t2SlRpre').addEventListener('input', function () { state.rPreOhm = Number(this.value); state.rPreOverheat = false; renderActiveTab(); });
+      $('t2SlDvr').addEventListener('input', function () { state.dvRack = Number(this.value); renderActiveTab(); });
+      $('t2SlRrk').addEventListener('input', function () { state.rRackMohm = Number(this.value); renderActiveTab(); });
+
+      $('t2TogPre').addEventListener('click', function () { state.preOn = !state.preOn; syncInputsFromState(); renderActiveTab(); });
+      $('t2TogInt').addEventListener('click', function () { state.parInterlock = !state.parInterlock; syncInputsFromState(); renderActiveTab(); });
+      $('t2TogAux').addEventListener('click', function () { state.auxWeldMon = !state.auxWeldMon; syncInputsFromState(); renderActiveTab(); });
+      $('t2TogImd').addEventListener('click', function () { state.imdEstopOn = !state.imdEstopOn; syncInputsFromState(); renderActiveTab(); });
+
+      $('t2BtnSeq').addEventListener('click', function () {
+        state.estopTripped = false; state.preAnim = 0;
+        renderActiveTab();
+        pushLog('INFO', 'PRECHARGE', '프리차지 & 주컨택터 투입 시퀀스 실행', '3τ=' + calcTab2().tau3Ms + 'ms · E=' + calcTab2().ePreKj + 'kJ');
+      });
+      $('t2BtnForce').addEventListener('click', function () {
+        state.forcedParAnim = 1.0;
+        var m2 = calcTab2();
+        if (m2.parBlocked) {
+          pushLog('INFO', 'INTERLOCK', 'ΔV ≤ 15V 자동 병렬 인터록 정상 차단(BLOCK)', 'ΔV ' + state.dvRack + 'V');
+          showToast('🛡️ ΔV ≤ 15V 자동 병렬 인터록이 불일치 랙 투입을 안전하게 차단했습니다!');
+        } else {
+          pushLog(m2.iCircA <= 150 ? 'INFO' : 'CRIT', 'PARALLEL', '병렬 랙 투입 실행', 'I_circ ' + m2.iCircA + 'A');
+        }
+        renderActiveTab();
+      });
+      $('t2BtnEstop').addEventListener('click', function () {
+        state.estopTripped = true;
+        renderActiveTab();
+        pushLog('CRIT', 'ESTOP', '🛑 하드와이어 비상정지(E-Stop) 트립 완료', '전 계통 개방');
+        showToast('🛑 하드와이어 비상정지(E-Stop) 트립으로 모든 주 컨택터를 개방했습니다.');
+      });
+
+      // Tab 3 Drill Actions
+      $('t3BtnReeval').addEventListener('click', function () {
+        renderDrills();
+        showToast('🔄 현재 탭 1/2 실제 파라미터 기준으로 4종 드릴 합격 여부를 재평가했습니다.');
+      });
+
+      $('t3BtnApply').addEventListener('click', function () {
+        var cur = DRILLS[state.drillIdx];
+        cur.applyLoad();
+        syncInputsFromState(); updateAllUI();
+        $('t3DashTag').textContent = '🚨 결함 시나리오 투입됨!';
+        $('t3DashTag').className = 'badge badge-err mono';
+        pushLog('CRIT', 'DRILL', cur.tag + ' 시나리오 적용', 'Tab 1/2 연동');
+        renderDrills();
+      });
+
+      $('t3BtnCapa').addEventListener('click', function () {
+        var cur = DRILLS[state.drillIdx];
+        cur.applyCapa();
+        syncInputsFromState(); updateAllUI();
+        $('t3DashTag').textContent = '✅ 드릴 통과 (PASS)';
+        $('t3DashTag').className = 'badge badge-ok mono';
+        pushLog('INFO', 'DRILL', cur.tag + ' CAPA 통과', 'Verified');
+        renderDrills();
+      });
+
+      $('t3BtnRecover').addEventListener('click', function () {
+        state.balMode = 'act2a'; state.balProgress = 0.85; state.daysNoTop = 5; state.ekfOn = true; state.topBalOn = true; state.canRedund = true; state.openWireFlt = false;
+        state.cLinkMf = 15; state.rPreOhm = 60; state.dvRack = 8; state.parInterlock = true; state.auxWeldMon = true; state.imdEstopOn = true;
+        state.rPreOverheat = false; state.weldedFlt = false; state.imdOhmPerV = 650; state.estopTripped = false;
+        syncInputsFromState(); updateAllUI();
+        $('t3DashTag').textContent = '정상 상태 (97%)';
+        $('t3DashTag').className = 'badge badge-ok mono';
+        pushLog('INFO', 'DRILL', '정상 BMS 밸런싱·프리차지 상태 복구', 'NORMAL');
+        renderDrills();
+      });
+
+      // Tab 3 Log Search & Filter
+      $('t3LogSearch').addEventListener('input', function () { state.logQuery = this.value; renderLogTable(); });
+      $('t3LogSev').addEventListener('change', function () { state.logSevFilter = this.value; renderLogTable(); });
+      $('t3BtnClearLog').addEventListener('click', function () {
+        state.logs = []; renderLogTable();
+        pushLog('INFO', 'SYSTEM', '1ms 감사 로그 초기화 완료', '-');
+      });
+
+      // Tab 4 Reset
+      $('t4BtnChkReset').addEventListener('click', function () {
+        state.chk = [false, false, false, false, false, false, false, false];
+        saveChecklist(state.chk);
+        renderChecklist();
+      });
+      $('t4BtnQuizReset').addEventListener('click', function () {
+        shuffleQuizOptions(QUIZ_DATA);
+        state.quiz = [null, null, null, null, null];
+        renderQuiz();
+      });
+
+      if (typeof ResizeObserver !== 'undefined') {
+        var ro = new ResizeObserver(function () {
+          requestAnimationFrame(function () { renderActiveTab(); });
+        });
+        document.querySelectorAll('.canvas-wrap').forEach(function (w) { ro.observe(w); });
+      }
+      window.addEventListener('resize', function () {
+        requestAnimationFrame(function () { renderActiveTab(); });
+      });
+
+      // 초기 실행
+      pushLog('INFO', 'INIT', '[3-BAT-01] BMS 3계층 · 셀 밸런싱 · EKF & 1500V 프리차지 체험실 가동', 'AU 33kV NEM 45°C');
+      renderChecklist();
+      renderQuiz();
+      syncInputsFromState();
+      requestAnimationFrame(function () { renderActiveTab(); });
+      requestAnimationFrame(mainLoop);
+    });
+  </script>
+<!-- <labs-guide:next> -->
+<div class="lg-next" role="navigation" aria-label="다음 학습 안내"><p><b>선수 과목</b> · <a href="bess-bms-cell-balancing-ekf-soc-rack-circulating-current.html">2-고급-11 BMS·밸런싱·EKF</a></p><p><b>다음 추천</b> · <a href="dc-1500v-arc-bess-rack-fault-fuse-coordination.html">2-중급-14 DC 아크·퓨즈 협조</a> · <a href="pcs-dc1500v-protection-dccb-fuse-pyro-contactor-active-discharge-it-imd.html">3-PCS-02 DC 보호·IMD</a></p><p><a href="curriculum-roadmap-hub.html">← 전체 코스 허브에서 내 진도·직무 경로 보기</a></p></div>
+<!-- </labs-guide:next> -->
+</body>
+</html>
