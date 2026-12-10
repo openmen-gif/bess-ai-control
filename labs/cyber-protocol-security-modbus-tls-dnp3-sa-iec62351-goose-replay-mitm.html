@@ -1,0 +1,1822 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+<!-- <labs-guide:head> -->
+<style id="labs-guide-style">.lg-bar{display:flex;align-items:center;gap:8px;margin:0;padding:6px 14px;box-sizing:border-box;width:100%;overflow:hidden;white-space:nowrap;font:600 12.5px/1.45 Pretendard,"Malgun Gothic",system-ui,sans-serif;background:#0f172a;color:#cbd5e1;border-bottom:1px solid #1e293b}.lg-bar a{color:#7dd3fc;text-decoration:none;font-weight:800}.lg-bar a:focus-visible,.lg-next a:focus-visible{outline:2px solid #fbbf24;outline-offset:2px}.lg-num{font-family:ui-monospace,Consolas,monospace;color:#e2e8f0;font-weight:800}.lg-dot{color:#475569}.lg-next{margin:24px auto 18px;padding:14px 16px;box-sizing:border-box;max-width:1100px;width:calc(100% - 24px);border-radius:12px;font:500 13.5px/1.6 Pretendard,"Malgun Gothic",system-ui,sans-serif;background:#0f172a;color:#cbd5e1;border:1px solid #334155;text-align:left}.lg-next p{margin:4px 0;padding:0}.lg-next b{color:#e2e8f0}.lg-next a{color:#7dd3fc;text-decoration:none;font-weight:700}.lg-next a:hover{text-decoration:underline}@media (max-width:640px){.lg-bar{position:fixed;left:0;right:0;bottom:0;z-index:2147483000;border-bottom:0;border-top:1px solid #334155;padding:7px 12px calc(7px + env(safe-area-inset-bottom))}.lg-next{margin-bottom:56px}}</style>
+<script id="labs-guide-pause">(function () {
+  var w = window, raf = w.requestAnimationFrame, caf = w.cancelAnimationFrame;
+  if (!raf || raf.labsGuide) return;
+  var held = {}, n = 0;
+  var guarded = function (cb) {
+    if (!document.hidden) return raf.call(w, cb);
+    n += 1; held[-n] = cb; return -n;
+  };
+  guarded.labsGuide = true;
+  w.requestAnimationFrame = guarded;
+  w.cancelAnimationFrame = function (id) { if (id < 0) delete held[id]; else caf.call(w, id); };
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) return;
+    var list = Object.keys(held).map(function (k) { return held[k]; });
+    held = {};
+    list.forEach(function (cb) { raf.call(w, cb); });
+  });
+})();</script>
+<!-- </labs-guide:head> -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>[3-CYB-02] 🔐 BESS/변전소 산업용 프로토콜 보안(Modbus TCP/TLS · DNP3-SA · IEC 62351 GOOSE/SV 인증) · MITM/재생공격 방어 &amp; 호주 33kV NEM AEMO 통신보안 체험실</title>
+  <style>
+    /* =====================================================================
+     * 1. 다크 인더스트리얼 SCADA/OT 보안 디자인 토큰 & 리셋
+     * ===================================================================== */
+    :root {
+      --bg-page: #0b1120;
+      --bg-card: #111827;
+      --bg-panel: #1e293b;
+      --bg-deep: #060a14;
+
+      --cyan: #38bdf8;
+      --blue: #3b82f6;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --gold: #f59e0b;
+      --rose: #f43f5e;
+      --violet: #a78bfa;
+
+      --border: #1e293b;
+      --border-hi: #334155;
+      --text-main: #f8fafc;
+      --text-sub: #cbd5e1;
+      --text-muted: #94a3b8;
+
+      --radius-lg: 16px;
+      --radius-md: 12px;
+      --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.44);
+      --shadow-md: 0 12px 30px rgba(0, 0, 0, 0.64);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%; max-width: 100%; overflow-x: hidden;
+      background-color: var(--bg-page); color: var(--text-main);
+      font-family: 'Pretendard', 'Noto Sans KR', 'Inter', 'Malgun Gothic', system-ui, -apple-system, sans-serif;
+      line-height: 1.55; min-height: 100vh;
+    }
+
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #060a14; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+    .mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .container { max-width: 1380px; width: 100%; margin: 0 auto; padding: 16px; overflow-x: hidden; }
+    .container > *, .hero-header > *, .kpi-5-strip > *, .tab-bar > *, .card > *,
+    .split-layout > *, .grid-2 > *, .ctrl-grid-5 > *, .ctrl-grid-2 > *,
+    .drill-4-grid > *, .safety-3-grid > *, .chk-grid > *, .quiz-grid > * { min-width: 0; max-width: 100%; }
+
+    /* =====================================================================
+     * 2. 상단 스티키 히어로 헤더 & 토스트 바
+     * ===================================================================== */
+    .hero-header {
+      position: sticky; top: 8px; z-index: 40; width: 100%;
+      background: linear-gradient(135deg, rgba(11, 17, 32, 0.97) 0%, rgba(17, 24, 39, 0.96) 52%, rgba(54, 35, 11, 0.95) 100%);
+      backdrop-filter: blur(8px); border: 1.5px solid rgba(245, 158, 11, 0.65);
+      color: #ffffff; border-radius: var(--radius-lg); padding: 14px 18px;
+      box-shadow: var(--shadow-md); display: flex; flex-wrap: wrap;
+      align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px;
+    }
+    .hero-left { display: flex; align-items: flex-start; gap: 12px; flex: 1 1 320px; min-width: 0; }
+    .hero-icon {
+      width: 46px; height: 46px; border-radius: 13px;
+      background: linear-gradient(135deg, #38bdf8, #f59e0b);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 24px; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45); flex-shrink: 0;
+    }
+    .hero-text { min-width: 0; flex: 1; }
+    .hero-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 5px; }
+    .pill-mod {
+      display: inline-flex; align-items: center; font-size: 0.72rem; font-weight: 800;
+      padding: 3px 10px; border-radius: 999px; background: rgba(56, 189, 248, 0.22);
+      border: 1px solid rgba(125, 211, 252, 0.72); color: #e0f2fe;
+    }
+    .pill-chip {
+      display: inline-flex; align-items: center; gap: 4px; font-size: 0.71rem; font-weight: 800;
+      padding: 3px 10px; border-radius: 999px; background: rgba(16, 185, 129, 0.22);
+      border: 1px solid rgba(52, 211, 153, 0.6); color: #d1fae5;
+    }
+    .pill-chip.gold { background: rgba(245, 158, 11, 0.25); border-color: var(--gold); color: #fef3c7; box-shadow: 0 0 12px rgba(245, 158, 11, 0.35); }
+    .pill-chip.rose { background: rgba(244, 63, 94, 0.26); border-color: #fda4af; color: #ffe4e6; }
+    .hero-title { font-size: clamp(0.92rem, 1.72vw, 1.15rem); font-weight: 900; letter-spacing: -0.02em; line-height: 1.3; word-break: keep-all; }
+    .hero-sub { font-size: 0.76rem; color: #cbd5e1; margin-top: 2px; word-break: keep-all; }
+    .hdr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex-shrink: 0; }
+    .util-btn {
+      appearance: none; border: 1.5px solid rgba(255, 255, 255, 0.32); background: rgba(255, 255, 255, 0.10);
+      color: #ffffff; font-family: inherit; font-size: 0.78rem; font-weight: 800;
+      padding: 8px 12px; border-radius: 10px; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px; transition: all 0.15s ease;
+    }
+    .util-btn:hover { background: rgba(255, 255, 255, 0.22); border-color: #ffffff; }
+    .util-btn.btn-csv { background: rgba(16, 185, 129, 0.26); border-color: rgba(52, 211, 153, 0.72); }
+
+    .toast-bar {
+      display: none; width: 100%; margin-bottom: 12px; padding: 10px 14px; border-radius: 12px;
+      background: rgba(6, 78, 59, 0.92); color: #d1fae5; border: 1.5px solid var(--emerald);
+      font-size: 0.81rem; font-weight: 800; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .toast-bar.show { display: flex; }
+
+    /* =====================================================================
+     * 3. 5-KPI 텔레메트리 스트립 & 4-Tab 네비게이션
+     * ===================================================================== */
+    .kpi-5-strip { width: 100%; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .kpi-card {
+      width: 100%; background: var(--bg-card); border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-md); padding: 11px 13px; display: flex; flex-direction: column; gap: 3px; box-shadow: var(--shadow-sm);
+    }
+    .kpi-lbl { font-size: 0.69rem; font-weight: 800; color: var(--text-muted); }
+    .kpi-val { font-size: 0.90rem; font-weight: 900; color: #ffffff; }
+    .kpi-sub { font-size: 0.68rem; font-weight: 700; color: var(--text-sub); line-height: 1.36; }
+
+    .tab-bar { width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+    .tab-btn {
+      appearance: none; width: 100%; background: var(--bg-card); border: 1.8px solid var(--border-hi);
+      border-radius: 14px; padding: 12px 10px; font-family: inherit; font-size: 0.82rem; font-weight: 800;
+      color: var(--text-sub); cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 3px; text-align: center; box-shadow: var(--shadow-sm); transition: all 0.15s ease;
+    }
+    .tab-btn:hover { border-color: var(--cyan); color: #ffffff; transform: translateY(-1px); }
+    .tab-btn .tab-sub { font-size: 0.69rem; font-weight: 700; color: var(--text-muted); }
+    .tab-btn.active { background: linear-gradient(135deg, #172554, #0284c7); border-color: var(--cyan); color: #ffffff; }
+    .tab-btn.active .tab-sub { color: #bae6fd; }
+    .tab-panel { display: none; width: 100%; }
+    .tab-panel.active { display: block; }
+
+    /* =====================================================================
+     * 4. 공통 카드, 경고 배너, 컨트롤, 버튼, 배지 & 슬라이더
+     * ===================================================================== */
+    .card {
+      width: 100%; background: var(--bg-card); border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-lg); padding: 18px; box-shadow: var(--shadow-sm); margin-bottom: 16px;
+    }
+    .card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+    .card-title { font-size: 1.02rem; font-weight: 900; color: #f8fafc; display: flex; align-items: center; gap: 8px; word-break: keep-all; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px; font-size: 0.74rem; font-weight: 800;
+      padding: 4px 11px; border-radius: 999px; background: rgba(56, 189, 248, 0.16);
+      color: #7dd3fc; border: 1.5px solid rgba(56, 189, 248, 0.55); max-width: 100%;
+    }
+    .badge-ok   { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border-color: rgba(52, 211, 153, 0.6); }
+    .badge-warn { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border-color: rgba(251, 191, 36, 0.6); }
+    .badge-err  { background: rgba(244, 63, 94, 0.20);  color: #fda4af; border-color: rgba(251, 113, 133, 0.65); }
+
+    .warn-alert {
+      display: none; width: 100%; padding: 10px 14px; border-radius: 10px;
+      background: rgba(245, 158, 11, 0.16); border: 1.5px solid var(--amber); color: #fde68a;
+      font-size: 0.79rem; font-weight: 800; margin-bottom: 12px; line-height: 1.5;
+    }
+    .warn-alert.show { display: block; }
+    .warn-alert.crit { background: rgba(244, 63, 94, 0.18); border-color: var(--rose); color: #ffe4e6; }
+    .warn-alert.ok   { background: rgba(6, 78, 59, 0.45); border-color: var(--emerald); color: #d1fae5; }
+
+    .ctrl-bar {
+      width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; padding: 11px 13px; background: var(--bg-panel); border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-md); margin-bottom: 12px;
+    }
+    .ctrl-group { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+    .ctrl-label { font-size: 0.76rem; font-weight: 900; color: var(--text-muted); margin-right: 2px; }
+    .btn-pill {
+      appearance: none; border: 1.5px solid #475569; background: #0b1120; color: var(--text-sub);
+      font-family: inherit; font-size: 0.77rem; font-weight: 800; padding: 7px 10px; border-radius: 10px;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px; transition: all 0.14s ease;
+    }
+    .btn-pill:hover { border-color: var(--cyan); color: #ffffff; }
+    .btn-pill.active-blue  { background: var(--blue); border-color: #60a5fa; color: #ffffff; }
+    .btn-pill.active-ok    { background: #059669; border-color: #34d399; color: #ffffff; }
+    .btn-pill.active-gold  { background: linear-gradient(135deg, #b45309, #d97706); border-color: var(--gold); color: #ffffff; box-shadow: 0 0 14px rgba(245, 158, 11, 0.45); }
+    .btn-pill.active-amber { background: #b45309; border-color: var(--amber); color: #ffffff; }
+    .btn-pill.active-rose  { background: #e11d48; border-color: var(--rose); color: #ffffff; }
+
+    .split-layout { display: grid; grid-template-columns: 385px minmax(0, 1fr); gap: 14px; align-items: start; }
+    .side-col { display: flex; flex-direction: column; gap: 9px; }
+    .ctrl-grid-5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .ctrl-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+    .grid-2      { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+
+    .ctrl-box {
+      width: 100%; background: var(--bg-panel); border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-md); padding: 9px 11px; display: flex; flex-direction: column; gap: 5px;
+    }
+    .ctrl-head { display: flex; justify-content: space-between; align-items: center; font-size: 0.72rem; font-weight: 800; color: var(--text-sub); gap: 6px; }
+    .ctrl-head strong { color: var(--cyan); font-size: 0.80rem; white-space: nowrap; }
+    .ctrl-box input[type="range"] { width: 100%; height: 7px; cursor: pointer; accent-color: var(--cyan); }
+    .search-input {
+      background: #0b1120; color: #f8fafc; border: 1.5px solid #475569;
+      border-radius: 8px; padding: 5px 10px; font-family: inherit; font-size: 0.74rem; width: 170px;
+    }
+    .search-input:focus { outline: none; border-color: var(--cyan); }
+
+    /* =====================================================================
+     * 5. 캔버스
+     * ===================================================================== */
+    .canvas-card {
+      width: 100%; background: var(--bg-panel); border: 1.5px solid var(--border-hi);
+      border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .canvas-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.83rem; font-weight: 900; color: #f8fafc; }
+    .canvas-wrap {
+      width: 100%; max-width: 100%; height: 350px; background: var(--bg-deep);
+      border-radius: 11px; overflow: hidden; border: 1.5px solid var(--border-hi); position: relative;
+    }
+    .canvas-wrap.h-280 { height: 280px; }
+    .canvas-wrap.h-290 { height: 290px; }
+    .canvas-wrap canvas { width: 100% !important; max-width: 100% !important; height: 100% !important; display: block; }
+
+    /* =====================================================================
+     * 6. TAB 3: 실전 드릴, 카운트다운 바, 3단 병행안전 & 1ms 감사 로그
+     * ===================================================================== */
+    .drill-4-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; margin-bottom: 12px; }
+    .drill-tab {
+      appearance: none; width: 100%; text-align: left; cursor: pointer; background: var(--bg-panel);
+      border: 1.8px solid var(--border-hi); border-radius: 12px; padding: 10px 12px; font-family: inherit;
+      display: flex; flex-direction: column; gap: 4px; transition: all 0.14s ease;
+    }
+    .drill-tab:hover { border-color: var(--cyan); }
+    .drill-tab.active     { background: rgba(59, 130, 246, 0.25); border-color: var(--cyan); }
+    .drill-tab.state-pass { border-color: var(--emerald); }
+    .drill-num  { font-size: 0.69rem; font-weight: 900; color: #fcd34d; }
+    .drill-name { font-size: 0.79rem; font-weight: 900; color: #ffffff; line-height: 1.35; }
+    .drill-live { font-size: 0.68rem; font-weight: 800; color: var(--text-muted); }
+    .drill-stage {
+      width: 100%; background: var(--bg-deep); border: 1.5px solid var(--border-hi);
+      border-radius: 14px; padding: 15px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .drill-bar-track { width: 100%; height: 8px; border-radius: 999px; background: #1e293b; overflow: hidden; }
+    .drill-bar-fill  { height: 100%; width: 100%; background: linear-gradient(90deg, #10b981, #f59e0b); transition: width 0.1s linear; }
+    .drill-quote {
+      font-size: 0.85rem; font-weight: 800; color: #f8fafc; background: rgba(30, 41, 59, 0.94);
+      border-left: 4px solid var(--rose); padding: 10px 13px; border-radius: 8px;
+    }
+    .drill-choices { display: flex; flex-direction: column; gap: 7px; }
+    .drill-choice {
+      appearance: none; width: 100%; text-align: left; padding: 9px 12px; border-radius: 10px;
+      border: 1.5px solid #475569; background: #0b1120; color: var(--text-sub);
+      font-family: inherit; font-size: 0.80rem; font-weight: 700; cursor: pointer; transition: all 0.14s ease;
+    }
+    .drill-choice:hover { border-color: var(--cyan); color: #ffffff; background: #172554; }
+    .drill-choice.pass { background: rgba(6, 78, 59, 0.65); border-color: var(--emerald); color: #d1fae5; }
+    .drill-choice.fail { background: rgba(153, 27, 27, 0.65); border-color: var(--rose); color: #ffe4e6; }
+    .drill-fb {
+      padding: 10px 13px; border-radius: 10px; font-size: 0.80rem; line-height: 1.55;
+      background: rgba(30, 41, 59, 0.75); border: 1.5px solid var(--border-hi); color: var(--text-sub);
+    }
+    .drill-fb.pass { background: rgba(6, 78, 59, 0.50); border-color: var(--emerald); color: #d1fae5; }
+    .drill-fb.fail { background: rgba(153, 27, 27, 0.50); border-color: var(--rose); color: #ffe4e6; }
+
+    .safety-card {
+      width: 100%; background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(56, 189, 248, 0.14));
+      border: 1.8px solid rgba(52, 211, 153, 0.65); border-radius: 14px; padding: 15px 16px; margin-top: 14px;
+    }
+    .safety-card h4 { font-size: 0.94rem; font-weight: 900; color: #6ee7b7; margin-bottom: 10px; }
+    .safety-3-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; font-size: 0.79rem; color: var(--text-sub); }
+    .safety-sub { background: rgba(6, 10, 20, 0.88); border: 1px solid var(--border-hi); border-radius: 10px; padding: 11px 13px; }
+    .safety-sub strong { color: #ffffff; display: block; margin-bottom: 4px; }
+
+    .soe-card { width: 100%; background: var(--bg-deep); color: #e2e8f0; border: 1.5px solid var(--border-hi); border-radius: 14px; overflow: hidden; margin-top: 14px; }
+    .soe-head {
+      padding: 10px 14px; background: var(--bg-panel); border-bottom: 1px solid var(--border-hi);
+      font-size: 0.82rem; font-weight: 900; color: var(--cyan);
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; border-radius: var(--radius-md); border: 1.5px solid var(--border-hi); margin-bottom: 14px; }
+    .soe-wrap { width: 100%; max-height: 240px; overflow: auto; -webkit-overflow-scrolling: touch; }
+    .soe-table { width: 100%; border-collapse: collapse; min-width: 760px; font-size: 0.74rem; }
+    .soe-table th, .soe-table td { padding: 7px 11px; border-bottom: 1px solid rgba(51, 65, 85, 0.75); text-align: left; }
+    .soe-table th { background: #0f172a; color: #94a3b8; position: sticky; top: 0; font-weight: 800; }
+    .sev-pill { display: inline-block; padding: 2px 7px; border-radius: 6px; font-weight: 900; font-size: 0.67rem; color: #fff; }
+    .sev-INFO { background: #0284c7; }
+    .sev-WARN { background: #d97706; }
+    .sev-CRIT { background: #e11d48; }
+    .sev-SEC  { background: #7c3aed; }
+
+    /* =====================================================================
+     * 7. TAB 4: 마스터 표, 체크리스트 & 5문항 라디오 퀴즈
+     * ===================================================================== */
+    .comp-table { width: 100%; border-collapse: collapse; min-width: 820px; font-size: 0.80rem; }
+    .comp-table th, .comp-table td { padding: 9px 11px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; color: var(--text-sub); }
+    .comp-table th { background: var(--bg-panel); color: #f8fafc; font-weight: 900; }
+    .comp-table tr:nth-child(even) td { background: rgba(30, 41, 59, 0.45); }
+    .comp-table td strong { color: #ffffff; }
+    .comp-table tr:last-child td { border-bottom: none; }
+    .row-active td { background: rgba(56, 189, 248, 0.14) !important; border-top: 1px solid var(--cyan); border-bottom: 1px solid var(--cyan); }
+
+    .prog-track { width: 100%; height: 13px; border-radius: 999px; background: var(--bg-panel); overflow: hidden; margin-bottom: 12px; }
+    .prog-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #38bdf8, #10b981); transition: width 0.25s ease; }
+    .chk-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+    .chk-item {
+      width: 100%; display: flex; align-items: flex-start; gap: 9px; padding: 10px 12px;
+      border-radius: 11px; background: var(--bg-panel); border: 1.5px solid var(--border-hi);
+      font-size: 0.81rem; color: var(--text-sub); cursor: pointer;
+    }
+    .chk-item input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--emerald); flex-shrink: 0; }
+    .chk-item.done { background: rgba(6, 78, 59, 0.45); border-color: var(--emerald); color: #d1fae5; font-weight: 700; }
+
+    .quiz-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .quiz-card {
+      width: 100%; background: var(--bg-panel); border: 1.5px solid var(--border-hi);
+      border-radius: 14px; padding: 15px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+    }
+    .quiz-card.span-2 { grid-column: span 2; }
+    .quiz-q { font-size: 0.9rem; font-weight: 800; color: #ffffff; line-height: 1.48; }
+    .quiz-opts { display: flex; flex-direction: column; gap: 7px; }
+    .quiz-radio-lbl {
+      display: flex; align-items: flex-start; gap: 8px; padding: 8px 11px; border-radius: 10px;
+      border: 1.5px solid #475569; background: #0b1120; color: var(--text-sub);
+      font-size: 0.81rem; font-weight: 700; cursor: pointer; transition: all 0.14s ease;
+    }
+    .quiz-radio-lbl:hover { border-color: var(--cyan); color: #ffffff; }
+    .quiz-radio-lbl input { margin-top: 3px; accent-color: var(--cyan); flex-shrink: 0; }
+    .quiz-radio-lbl.correct { background: rgba(6, 78, 59, 0.65); border-color: var(--emerald); color: #d1fae5; }
+    .quiz-radio-lbl.wrong   { background: rgba(153, 27, 27, 0.65); border-color: var(--rose); color: #ffe4e6; }
+    .quiz-fb { display: none; font-size: 0.79rem; font-weight: 700; padding: 9px 12px; border-radius: 10px; }
+    .quiz-fb.show { display: block; }
+    .quiz-fb.ok { background: rgba(6, 78, 59, 0.55); color: #d1fae5; border: 1.5px solid var(--emerald); }
+    .quiz-fb.no { background: rgba(153, 27, 27, 0.55); color: #ffe4e6; border: 1.5px solid var(--rose); }
+    .quiz-footer {
+      width: 100%; margin-top: 14px; padding: 14px 16px; border-radius: 14px;
+      background: var(--bg-deep); border: 1.5px solid var(--border-hi); color: #fde047;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      font-size: 0.92rem; font-weight: 900;
+    }
+
+    @media (max-width: 960px) {
+      .hero-header { position: relative; top: 0; }
+      .kpi-5-strip, .tab-bar, .split-layout, .grid-2, .ctrl-grid-5,
+      .drill-4-grid, .safety-3-grid, .chk-grid, .quiz-grid { grid-template-columns: 1fr; }
+      .quiz-card.span-2 { grid-column: span 1; }
+      .hdr-actions { width: 100%; }
+      .hdr-actions .util-btn { flex: 1 1 auto; }
+      .card { padding: 14px; }
+      .canvas-wrap { height: 290px; }
+    }
+      /* 공통 모바일 방어 블록 (2026-12-10 항목 256 편입 시 추가) */
+    svg, canvas { max-width: 100%; }
+    @media (max-width: 640px) {
+      .container { padding: 12px; }
+      .hero-header { padding: 14px; }
+    }
+    @media (max-width: 480px) {
+      .container { padding: 8px; }
+      .canvas-card, .canvas-wrap { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+<!-- <labs-guide:top> -->
+<div class="lg-bar" role="navigation" aria-label="체험실 안내"><a href="curriculum-roadmap-hub.html">← 전체 코스 허브</a><span class="lg-dot">·</span><span class="lg-num">3-CYB-02</span><span class="lg-dot">·</span><span>예상 25분</span></div><div class="lg-pair" role="note" aria-label="짝 체험실" style="margin:0;padding:6px 14px;box-sizing:border-box;width:100%;font:600 12.5px/1.5 Pretendard,'Malgun Gothic',system-ui,sans-serif;background:#13233a;color:#e2e8f0;border-bottom:1px solid #1e293b;overflow-wrap:anywhere">짝 체험실: <a href="cyber-ot-purdue-iec62443-dmz-data-diode-prp-hsr-ptp-soci-aescsf.html" style="color:#fbbf24;font-weight:800;text-decoration:none">3-CYB-01 Purdue 모델 보안</a> — 이 체험실은 나란한 짝 · 프로토콜 인증(TLS·DNP3-SA·62351) 쪽<br>짝 체험실: <a href="ot-industrial-protocols-modbus-dnp3-iec104.html" style="color:#fbbf24;font-weight:800;text-decoration:none">2-OT-01 산업용 프로토콜</a> — 이 체험실은 2편(심화) · 프로토콜 보안·재생공격 방어 쪽<br>짝 체험실: <a href="prot-digital-substation-goose-sv-fast-trip-ras-sps-setting-audit.html" style="color:#fbbf24;font-weight:800;text-decoration:none">3-PROT-06 디지털 변전소 보호</a> — 이 체험실은 나란한 짝 · GOOSE/SV 인증 — 보안 관점 쪽</div>
+<!-- </labs-guide:top> -->
+  <div class="container">
+    <!-- 상단 스티키 히어로 헤더 -->
+    <header class="hero-header">
+      <div class="hero-left">
+        <div class="hero-icon" aria-hidden="true">🔐</div>
+        <div class="hero-text">
+          <div class="hero-badges">
+            <span class="pill-mod">[3-CYB-02] 사이버 보안 분야 · OT Cybersecurity | Industrial Protocol Security &amp; Cryptographic Latency Lab</span>
+            <span id="hdrCountryChip" class="pill-chip gold mono">🇦🇺 호주 NEM · 33kV · SOCI Act 2018 · AESCSF · DNP3-SA / IEC 62351 · 46°C</span>
+            <span id="hdrSafeChip" class="pill-chip mono">🛡️ 3단 병행안전: PASS</span>
+          </div>
+          <h1 class="hero-title">[3-CYB-02] 🔐 BESS/변전소 산업용 프로토콜 보안(Modbus TCP/TLS · DNP3-SA · IEC 62351 GOOSE/SV 인증) · MITM/재생공격 방어 &amp; 호주 33kV NEM AEMO 통신보안 체험실</h1>
+          <p class="hero-sub">HMAC-SHA256 / HSM 가속 3ms GOOSE · DNP3-SA Challenge-Response · stNum/sqNum 재생방어 · 45~48°C IED 열마진 &amp; Hardwired ESD</p>
+        </div>
+      </div>
+      <div class="hdr-actions">
+        <button id="btnExportCsv" type="button" class="util-btn btn-csv">📥 1ms 감사 로그 CSV</button>
+        <button id="btnResetAll" type="button" class="util-btn">🔄 초기화</button>
+      </div>
+    </header>
+
+    <!-- 글로벌 5개국 프로토콜 보안 표준 프리셋 바 (호주 NEM 기본 활성 · 골드 강조) -->
+    <div class="ctrl-bar" style="margin-bottom:12px;">
+      <div class="ctrl-group">
+        <span class="ctrl-label">글로벌 5개국 프로토콜 보안 프리셋:</span>
+        <button type="button" class="btn-pill active-gold" data-g-pre="au">1) 🇦🇺 호주 NEM (33kV · SOCI Act 2018 · AESCSF · AEMO DNP3-SA / IEC 62351 · AS 2067 · AS/NZS 5139 · 45~48°C)</button>
+        <button type="button" class="btn-pill" data-g-pre="kr">2) 🇰🇷 한국 KEPCO/KPX (22.9kV · 국정원 제어시스템 보안가이드 · IEC 62351 · 35°C)</button>
+        <button type="button" class="btn-pill" data-g-pre="eu">3) 🇪🇺 유럽/영국 ENTSO-E (33kV · NIS2 Directive · NC CS · IEC 62351-6/7/8 · 35°C)</button>
+        <button type="button" class="btn-pill" data-g-pre="us">4) 🇺🇸 미국 NERC CIP (34.5kV · NERC CIP-005/007/012 · IEEE 1815 DNP3-SA v5/v6 · 40°C)</button>
+        <button type="button" class="btn-pill" data-g-pre="jp">5) 🇯🇵 일본 METI/OCCTO (66kV · METI 사이버보안 가이드라인 · JEAC 9701 · TLS 1.3 · 38°C)</button>
+      </div>
+    </div>
+
+    <!-- 인라인 토스트 -->
+    <div id="toastBar" class="toast-bar" role="status" aria-live="polite">
+      <span id="toastMsg">📥 프로토콜 보안 1ms 감사 로그 CSV 파일(bess_cyber_02_protocol_security_dnp3sa_iec62351_log.csv)을 다운로드했습니다.</span>
+      <button id="btnCloseToast" type="button" class="btn-pill" style="padding:4px 10px; font-size:0.74rem;">닫기</button>
+    </div>
+
+    <!-- 상단 실시간 5-KPI 텔레메트리 스트립 -->
+    <div class="kpi-5-strip mono">
+      <div class="kpi-card">
+        <span class="kpi-lbl">1. 프로토콜 인증·무결성 상태</span>
+        <span id="kpiAuth" class="kpi-val" style="color:var(--emerald);">99.8 % · HMAC-SHA256</span>
+        <span id="kpiAuthSub" class="kpi-sub">IEC 62351-6 + HSM 가속 ON</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">2. GOOSE/DNP3 종단간 지연</span>
+        <span id="kpiLat" class="kpi-val" style="color:var(--cyan);">1.42 ms · PASS (≤3ms)</span>
+        <span id="kpiLatSub" class="kpi-sub">GOOSE 3.0ms / PPC 20ms 기준</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">3. MITM·재생공격 차단률 &amp; 드롭</span>
+        <span id="kpiBlock" class="kpi-val" style="color:var(--emerald);">차단 99.2 % · 42 drops</span>
+        <span id="kpiBlockSub" class="kpi-sub">Nonce/stNum/DPI 화이트리스트</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">4. 45~48°C IED/HSM 열마진</span>
+        <span id="kpiTh" class="kpi-val" style="color:var(--amber);">62.4°C · 마진 +26.6 %</span>
+        <span id="kpiThSub" class="kpi-sub">Ta 46°C · HSM 오프로드 ON</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">5. 3단 병행안전 지수</span>
+        <span id="kpiSafe" class="kpi-val" style="color:var(--emerald);">98 % · Hardwired ESD</span>
+        <span id="kpiSafeSub" class="kpi-sub">장비 보호와 사람의 안전을 병행하여 보호</span>
+      </div>
+    </div>
+
+    <!-- 4-Tab 네비게이션 -->
+    <nav class="tab-bar" role="tablist" aria-label="3-CYB-02 프로토콜 보안 학습 탭">
+      <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="tab1">
+        <span>🔐 1. 프로토콜 보안(Modbus/TLS · DNP3-SA · IEC 62351) &amp; 45~48°C</span>
+        <span class="tab-sub">패킷 흐름도 · 3ms 지연/IED 열 · 4프로토콜 표</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab2">
+        <span>⚔️ 2. MITM · 재생공격(Replay) · 프레임 검증 &amp; AEMO 통신보안</span>
+        <span class="tab-sub">실시간 프레임 검사기 · 5축 레이더 &amp; 적합성</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab3">
+        <span>🚨 3. 실시간 60초 침해 위기 드릴 · 3단 병행안전 &amp; 1ms 로그</span>
+        <span class="tab-sub">4종 60초 드릴 · 4-Arc · 1ms CSV</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab4">
+        <span>📚 4. 글로벌 5개국 기준표 · 체크리스트 &amp; 5문항 퀴즈</span>
+        <span class="tab-sub">5개국 기준표 · 8항목 체크리스트 · 5퀴즈</span>
+      </button>
+    </nav>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 1] 🔐 프로토콜 보안(Modbus/TLS · DNP3-SA · IEC 62351) & 45~48°C 열부하 -->
+    <!-- ================================================================= -->
+    <section id="tab1" class="tab-panel active">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🔐 1. 프로토콜 보안(Modbus/TLS · DNP3-SA · IEC 62351) &amp; 45~48°C 암호화 열부하</h2>
+          <span id="t1TopBadge" class="badge badge-ok mono">✅ IEC 62351-6 + HSM · 지연 1.42ms (≤3ms PASS)</span>
+        </div>
+
+        <div id="t1WarnBox" class="warn-alert"></div>
+
+        <div class="split-layout">
+          <!-- Left Controls -->
+          <div class="side-col">
+            <div class="ctrl-box">
+              <span class="ctrl-label" style="margin-bottom:3px;">산업용 프로토콜 보안 모드 (4 Modes):</span>
+              <div class="ctrl-grid-2">
+                <button type="button" class="btn-pill" data-proto="plain">1) 평문 Modbus / GOOSE (취약)</button>
+                <button type="button" class="btn-pill" data-proto="mtls">2) Modbus TCP + TLS 1.3</button>
+                <button type="button" class="btn-pill" data-proto="dnp3sa">3) DNP3-SA v5/v6</button>
+                <button type="button" class="btn-pill active-blue" data-proto="iec62351">4) IEC 62351-6 + HSM</button>
+              </div>
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>📦 패킷 전송률 (50~2000 pps)</span><strong id="t1ValPps" class="mono">600 pps</strong></div>
+              <input id="t1SlPps" type="range" min="50" max="2000" step="50" value="600" />
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>🔑 암호화 강도 (128 / 256 / 384-bit)</span><strong id="t1ValKey" class="mono">256-bit</strong></div>
+              <input id="t1SlKey" type="range" min="1" max="3" step="1" value="2" />
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>⚔️ 공격 주입 강도 (0~100%)</span><strong id="t1ValAtk" class="mono">20 %</strong></div>
+              <input id="t1SlAtk" type="range" min="0" max="100" step="5" value="20" />
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>🌡️ 외기온도 Ta (20~50°C · AU 46°C)</span><strong id="t1ValAmb" class="mono">46 °C (🇦🇺)</strong></div>
+              <input id="t1SlAmb" type="range" min="20" max="50" step="1" value="46" />
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>〰️ 네트워크 지터 (0.1~5.0 ms)</span><strong id="t1ValJit" class="mono">0.4 ms</strong></div>
+              <input id="t1SlJit" type="range" min="1" max="50" step="1" value="4" />
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>🔄 키 로테이션 주기 (1~60 min)</span><strong id="t1ValRot" class="mono">15 min</strong></div>
+              <input id="t1SlRot" type="range" min="1" max="60" step="1" value="15" />
+            </div>
+
+            <!-- 5 Toggle Switches -->
+            <div class="ctrl-box" style="background:var(--bg-deep); gap:6px;">
+              <button id="t1TogHsm" type="button" class="btn-pill active-ok" style="width:100%; justify-content:flex-start;">🚀 1) HSM 하드웨어 암호가속 (지연·발열 저감): ON</button>
+              <button id="t1TogRep" type="button" class="btn-pill active-ok" style="width:100%; justify-content:flex-start;">⏱️ 2) Nonce/Timestamp 재생공격(Replay) 방어: ON</button>
+              <button id="t1TogDpi" type="button" class="btn-pill active-ok" style="width:100%; justify-content:flex-start;">🔍 3) OT 딥 패킷 검사 (DPI 화이트리스트): ON</button>
+              <button id="t1TogEsd" type="button" class="btn-pill active-gold" style="width:100%; justify-content:flex-start;">🛡️ 4) 하드와이어드 ESD 독립 우회선 (3단 병행안전): ON</button>
+              <button id="t1TogFlt" type="button" class="btn-pill" style="width:100%; justify-content:flex-start;">🚨 5) 평문 원격 트립·Setpoint 위변조 결함 주입: OFF</button>
+            </div>
+
+            <!-- 3 Action Buttons -->
+            <div class="ctrl-box" style="background:var(--bg-deep); gap:6px;">
+              <button id="t1BtnDisp" type="button" class="btn-pill active-blue" style="width:100%;">📤 정상 제어 프레임 전송 (Normal Dispatch)</button>
+              <div class="ctrl-grid-2">
+                <button id="t1BtnMitm" type="button" class="btn-pill active-rose">⚔️ MITM/재생공격</button>
+                <button id="t1BtnRekey" type="button" class="btn-pill active-ok">🔑 HSM Rekey</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Visuals -->
+          <div style="display:flex; flex-direction:column; gap:14px;">
+            <div class="canvas-card">
+              <div class="canvas-head">
+                <span>🔐 Canvas 1: 2D 프로토콜 패킷 흐름도 (AEMO/SCADA → DPI → PPC → 33kV IED/BMS · MITM 차단 · Hardwired ESD, 60fps)</span>
+                <span id="t1FlowTag" class="badge badge-ok mono">HMAC-SHA256 인증 OK</span>
+              </div>
+              <div class="canvas-wrap">
+                <canvas id="cyber2ProtocolPacketFlowCanvas"></canvas>
+              </div>
+            </div>
+
+            <div class="canvas-card">
+              <div class="canvas-head">
+                <span>📈 Canvas 2: 좌측 종단간 지연 파형(ms vs 3.0ms GOOSE Redline) + 우측 IED/HSM 온도 vs 45~48°C 디레이팅 (60fps)</span>
+                <span id="t1CurTag" class="badge badge-ok mono">지연 1.42ms · 62.4°C</span>
+              </div>
+              <div class="canvas-wrap h-280">
+                <canvas id="cyber2LatencyThermalChartCanvas"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live 4-Protocol Comparison Matrix Table -->
+        <div style="margin-top:14px;">
+          <div class="card-head" style="margin-bottom:8px;">
+            <h3 class="card-title" style="font-size:0.93rem;">📋 실시간 4대 산업용 프로토콜 보안 비교표 (현재 선택 강조)</h3>
+            <span class="badge mono">지연시간 · 오버헤드 · 재생방어 · 3ms GOOSE 호환 · 호주 NEM 적합성</span>
+          </div>
+          <div class="table-wrap" style="margin-bottom:0;">
+            <table class="comp-table">
+              <thead>
+                <tr><th>프로토콜 모드</th><th>종단간 지연</th><th>암호 오버헤드</th><th>재생공격(Replay) 방어</th><th>3ms GOOSE 호환</th><th>호주 NEM 적합성</th></tr>
+              </thead>
+              <tbody id="t1ProtoBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 2] ⚔️ MITM · 재생공격(Replay) · 프레임 검증 & AEMO 통신보안 평가 -->
+    <!-- ================================================================= -->
+    <section id="tab2" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">⚔️ 2. MITM · 재생공격(Replay) · 프레임 검증 &amp; AEMO 통신보안 적합성 평가</h2>
+          <span id="t2TopBadge" class="badge badge-ok mono">✅ AEMO / SOCI 통신보안 적합 (95/100)</span>
+        </div>
+
+        <div id="t2VerdictBox" class="warn-alert"></div>
+
+        <!-- 5 Real-World Scenario Buttons -->
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <span class="ctrl-label">실전 프로토콜 침해 시나리오:</span>
+            <button type="button" class="btn-pill active-blue" data-t2-pre="fc06">1) 평문 Modbus FC06 출력/SOC 위변조 공격</button>
+            <button type="button" class="btn-pill" data-t2-pre="goose_rep">2) 33kV 차단기 GOOSE stNum/sqNum 재생공격</button>
+            <button type="button" class="btn-pill" data-t2-pre="dnp3_key">3) AEMO DNP3-SA Challenge-Response 키 탈취 시도</button>
+            <button type="button" class="btn-pill" data-t2-pre="cpu48">4) 48°C 혹서기 IED CPU 포화로 인한 3ms GOOSE 타임아웃</button>
+            <button type="button" class="btn-pill" data-t2-pre="full_def">5) mTLS + DNP3-SA + IEC 62351 HSM 완전 방어 검증</button>
+          </div>
+        </div>
+
+        <!-- 5 Sliders -->
+        <div class="ctrl-grid-5">
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>⚔️ 공격 패킷 비율 (0~80%)</span><strong id="t2ValAtkR" class="mono">20 %</strong></div>
+            <input id="t2SlAtkR" type="range" min="0" max="80" step="5" value="20" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>⏱️ 타임스탬프 허용 오차 (5~500ms)</span><strong id="t2ValWin" class="mono">50 ms</strong></div>
+            <input id="t2SlWin" type="range" min="5" max="500" step="5" value="50" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🔍 OT DPI 이상탐지 민감도 (10~100%)</span><strong id="t2ValDpiS" class="mono">90 %</strong></div>
+            <input id="t2SlDpiS" type="range" min="10" max="100" step="5" value="90" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>📜 PKI 인증서 잔여 유효일 (0~365일)</span><strong id="t2ValCert" class="mono">180 일</strong></div>
+            <input id="t2SlCert" type="range" min="0" max="365" step="5" value="180" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🔄 백업 통신경로 지연 (1~30 ms)</span><strong id="t2ValBak" class="mono">4 ms</strong></div>
+            <input id="t2SlBak" type="range" min="1" max="30" step="1" value="4" />
+          </div>
+        </div>
+
+        <!-- 4 Governance/Safety Toggles + 2 Action Buttons -->
+        <div class="ctrl-bar" style="background:var(--bg-deep);">
+          <div class="ctrl-group">
+            <button id="t2TogPin" type="button" class="btn-pill active-ok">📜 1) Strict PKI Certificate Pinning: ON</button>
+            <button id="t2TogSeq" type="button" class="btn-pill active-ok">🔢 2) GOOSE stNum/sqNum 시퀀스 엄격 검증: ON</button>
+            <button id="t2TogKey" type="button" class="btn-pill active-ok">🔑 3) 로컬 물리적 제어 전환(Local/Remote Hard Key) 잠금: ON</button>
+            <button id="t2TogHold" type="button" class="btn-pill active-gold">🛡️ 4) 침해 탐지 시 안전 정지(Fail-Safe Hold) 및 알람: ON</button>
+          </div>
+          <div class="ctrl-group">
+            <button id="t2BtnPen" type="button" class="btn-pill active-rose">⚔️ 침투 모의평가 실행 (Run Pen-Test Burst)</button>
+            <button id="t2BtnComp" type="button" class="btn-pill active-blue">📋 AEMO/SOCI 프로토콜 적합성 판정</button>
+          </div>
+        </div>
+
+        <!-- Dual 60fps Canvases -->
+        <div class="grid-2">
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>🔍 Canvas 1: 실시간 프로토콜 프레임 검사기 (Protocol · stNum/sqNum · Nonce · HMAC · PASS/DROP, 60fps)</span>
+              <span id="t2FrmTag" class="badge badge-ok mono">실시간 디코딩 중</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="cyber2AttackFrameInspectorCanvas"></canvas>
+            </div>
+          </div>
+
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>🛡️ Canvas 2: 5축 보안 태세 레이더(기밀·무결·실시간·재생방어·48°C 열내성) &amp; AEMO/SOCI 점수 (60fps)</span>
+              <span id="t2RadTag" class="badge badge-ok mono">적합성 95 / 100</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="cyber2DefenseRadarComplianceCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 3] 🚨 실시간 60초 프로토콜 침해 위기 드릴 · 3단 병행안전 & 1ms 감사 로그 -->
+    <!-- ================================================================= -->
+    <section id="tab3" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🚨 3. 실시간 60초 프로토콜 침해 위기 드릴 (4종) · 3단 병행안전 &amp; 1ms 감사 로그</h2>
+          <div class="ctrl-group">
+            <span id="t3StatBadge" class="badge badge-ok mono">남은시간 <span id="t3Timer">60.0</span>s · 점수 <span id="t3Score">0</span>/4</span>
+            <button id="t3BtnStart" type="button" class="btn-pill active-rose">▶ 60초 드릴 시작</button>
+            <button id="t3BtnReset" type="button" class="btn-pill active-blue">🔄 드릴 리셋</button>
+          </div>
+        </div>
+
+        <div class="drill-4-grid" id="t3DrillTabs"></div>
+
+        <div class="grid-2">
+          <div class="drill-stage">
+            <div class="drill-bar-track"><div id="t3BarFill" class="drill-bar-fill"></div></div>
+            <div id="t3DrillQuote" class="drill-quote"></div>
+            <div id="t3DrillChoices" class="drill-choices"></div>
+            <div id="t3DrillFb" class="drill-fb"></div>
+          </div>
+
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>📊 Canvas: 60fps 4-Arc 텔레메트리 (인증 무결성 · GOOSE 지연 마진 · HSM 열여유 · 3단 병행안전)</span>
+              <span id="t3DashTag" class="badge badge-ok mono">정상 대기</span>
+            </div>
+            <div class="canvas-wrap h-290">
+              <canvas id="cyber2DrillTelemetryCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3-Tier Parallel Safety Cards ("장비 보호와 사람의 안전을 병행하여 보호") -->
+        <div class="safety-card">
+          <h4>🛡️ BESS/변전소 프로토콜 보안의 절대 원칙: 장비 보호와 사람의 안전을 병행하여 보호</h4>
+          <div class="safety-3-grid">
+            <div class="safety-sub">
+              <strong>🛡️ Tier 1 [설비·계통 보호] (Equipment &amp; Grid)</strong>
+              <strong>IEC 62351-6 HMAC-SHA256 인증 + HSM 가속(≤3ms GOOSE) 및 stNum/sqNum 검증</strong>으로 위변조 트립과 과충전 명령을 차단해 설비·계통을 보호합니다.
+            </div>
+            <div class="safety-sub">
+              <strong>🦺 Tier 2 [현장 작업자·인명 안전] (Human Safety)</strong>
+              <strong>원격 위변조 투입에 의한 아크플래시·감전 방지를 위해 Local/Remote 물리 하드키 및 33kV LOTO 잠금</strong>을 강제하여 현장 인력을 보호합니다.
+            </div>
+            <div class="safety-sub">
+              <strong>⚡ Tier 3 [물리적 하드와이어드 ESD 독립성] (Hardwired ESD)</strong>
+              <strong>통신망 침해·PKI 만료·암호화 장애 시에도 독립 하드와이어드 E-Stop 및 보호계전기(87T/50/51)</strong>가 물리적으로 독립 동작해 장비와 사람을 병행 보호합니다.
+            </div>
+          </div>
+        </div>
+
+        <!-- 1ms Precision Audit Log Table -->
+        <div class="soe-card mono">
+          <div class="soe-head">
+            <span>📋 1ms 프로토콜 보안 · MITM/재생방어 · HSM 감사 로그 (YYYY-MM-DD HH:MM:SS.mmm)</span>
+            <div class="ctrl-group">
+              <input id="t3LogSearch" type="text" class="search-input" placeholder="🔍 로그 검색 (예: GOOSE, DNP3, HSM)..." />
+              <select id="t3LogSev" style="background:#0b1120; color:#f8fafc; border:1.5px solid #475569; border-radius:8px; padding:4px 8px; font-size:0.72rem; font-weight:800;">
+                <option value="ALL">전체 등급 (ALL)</option>
+                <option value="INFO">INFO</option>
+                <option value="WARN">WARN</option>
+                <option value="CRIT">CRIT</option>
+                <option value="SEC">SEC</option>
+              </select>
+              <button id="t3BtnClearLog" type="button" class="btn-pill" style="padding:4px 10px; font-size:0.72rem;">🗑️ 초기화</button>
+              <button id="t3BtnCsv" type="button" class="btn-pill active-ok" style="padding:4px 10px; font-size:0.72rem;">📥 CSV (UTF-8 BOM)</button>
+            </div>
+          </div>
+          <div class="soe-wrap">
+            <table class="soe-table">
+              <thead>
+                <tr><th>Timestamp (1ms)</th><th>Severity</th><th>Protocol/Module</th><th>Event Message</th></tr>
+              </thead>
+              <tbody id="t3LogBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 4] 📚 글로벌 5개국 프로토콜 보안 기준표 · 체크리스트 & 5문항 퀴즈 -->
+    <!-- ================================================================= -->
+    <section id="tab4" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">📚 4. 글로벌 5개국 BESS/변전소 산업용 프로토콜 보안 기준 비교표</h2>
+          <span class="badge">AEMO DNP3-SA / IEC 62351 · NCSC · NIS2 · NERC CIP · METI TLS 1.3</span>
+        </div>
+
+        <div class="src-note" style="padding:10px 13px;border-radius:10px;background:rgba(6,182,212,0.12);border:1px solid rgba(6,182,212,0.45);color:#cffafe;font-size:0.78rem;line-height:1.6;margin:0 0 14px;">
+          📌 <strong>출처 확인(2026-12-10):</strong> DNP3-SA(IEEE 1815) Challenge-Response, IEC 62351-6 GOOSE/SV HMAC 인증, TLS 상호인증으로 Modbus TCP 를 감싸는 구성은 원문과 같아요. HSM 0.2~0.5 ms·소프트웨어 4~8 ms 지연·IED 84°C 는 교육용 대표값이에요(실제 값은 IED 제조사·암호 모드마다 달라요).
+        </div>
+
+        <div class="table-wrap" style="margin-bottom:0;">
+          <table class="comp-table">
+            <thead>
+              <tr><th>국가 / 시장</th><th>핵심 보안 표준</th><th>주요 산업용 프로토콜</th><th>암호화 / 인증 요건</th><th>지연 목표 (Latency)</th><th>45~48°C 열 / 환경 고려</th></tr>
+            </thead>
+            <tbody>
+              <tr style="background:rgba(245,158,11,0.12);"><td><strong style="color:#fde047;">🇦🇺 호주 NEM</strong></td><td style="color:#f59e0b;"><strong>SOCI Act 2018 · AESCSF · AS 2067 · AS/NZS 5139</strong></td><td class="mono" style="color:#6ee7b7;"><strong>DNP3-SA v5/v6 · IEC 62351-6</strong></td><td>HMAC-SHA256 · HSM 가속 · mTLS</td><td class="mono">GOOSE ≤ 3ms / PPC ≤ 20ms</td><td><strong>45~48°C IED/HSM 열부하 디레이팅 필수</strong></td></tr>
+              <tr><td><strong>🇰🇷 한국</strong></td><td>국정원 제어시스템 보안가이드 · KEC</td><td class="mono">DNP3-SA · IEC 61850/62351</td><td>국정원 검증필 암호모듈(KCMVP)</td><td class="mono">GOOSE ≤ 3ms / SCADA ≤ 50ms</td><td>35°C · 망분리 + 단방향 전송</td></tr>
+              <tr><td><strong>🇪🇺 유럽/영국</strong></td><td>NIS2 Directive · ENTSO-E NC CS</td><td class="mono">IEC 62351-6/7/8 · IEC 104 TLS</td><td>TLS 1.3 mTLS · HMAC-SHA256</td><td class="mono">GOOSE ≤ 3ms / SV ≤ 1ms</td><td>35°C · RBAC(IEC 62351-8) 의무</td></tr>
+              <tr><td><strong>🇺🇸 미국</strong></td><td>NERC CIP-005/007/012 · IEEE 1815</td><td class="mono">DNP3-SA v5/v6 · Modbus/TLS</td><td>Challenge-Response · PKI Pinning</td><td class="mono">GOOSE ≤ 3ms / AGC ≤ 20ms</td><td>40°C · CIP-012 제어센터 간 암호화</td></tr>
+              <tr><td><strong>🇯🇵 일본</strong></td><td>METI 사이버보안 가이드라인 · JEAC 9701</td><td class="mono">TLS 1.3 · IEC 62351 · Modbus</td><td>상호인증(mTLS) · 키 주기적 갱신</td><td class="mono">보호 ≤ 4ms / 감시 ≤ 50ms</td><td>38°C · 내진/고온 IED 인증</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 8-Item Persistent Engineering Verification Checklist -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🛠️ 산업용 프로토콜 보안 · MITM 방어 &amp; 병행안전 체크리스트 (8항목 · localStorage 자동 저장)</h2>
+          <div class="ctrl-group">
+            <span id="t4ChkBadge" class="badge badge-ok mono">완료: 0 / 8 (0%)</span>
+            <button id="t4BtnChkReset" type="button" class="btn-pill">🔄 체크 초기화</button>
+          </div>
+        </div>
+        <div class="prog-track"><div id="t4ChkBar" class="prog-fill"></div></div>
+        <div id="t4ChkGrid" class="chk-grid"></div>
+      </div>
+
+      <!-- 5-Question Multiple-Choice Radio Quiz -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🎯 [3-CYB-02] Modbus/TLS · DNP3-SA · IEC 62351 GOOSE/HSM &amp; 3단 병행안전 5문항 퀴즈</h2>
+          <span class="badge">라디오 선택 → 채점하기</span>
+        </div>
+        <div id="t4QuizGrid" class="quiz-grid"></div>
+        <div class="quiz-footer">
+          <span id="t4QuizScore">📝 5문제를 모두 선택한 뒤 [✅ 채점하기] 버튼을 눌러 주세요!</span>
+          <div class="ctrl-group">
+            <button id="t4BtnQuizGrade" type="button" class="btn-pill active-ok">✅ 채점하기</button>
+            <button id="t4BtnQuizReset" type="button" class="btn-pill">🔄 다시 풀기</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      'use strict';
+
+      function $(id) { return document.getElementById(id); }
+
+      function prepareCanvas(canvas, fallbackH) {
+        if (!canvas || !canvas.parentElement) return null;
+        var ctx = canvas.getContext('2d');
+        if (!ctx) return null;
+        var wrap = canvas.parentElement;
+        var w = Math.max(260, Math.floor(wrap.clientWidth || 320));
+        var h = Math.max(200, Math.floor(wrap.clientHeight || fallbackH || 280));
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+        if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+          canvas.width = Math.round(w * dpr);
+          canvas.height = Math.round(h * dpr);
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+        return { ctx: ctx, w: w, h: h };
+      }
+
+      var CHK_KEY = 'bess_cyber_02_protocol_security_checklist_v1';
+
+      var COUNTRY_META = {
+        au: { amb: 46, kv: '33kV', lbl: '🇦🇺 호주 NEM · 33kV · SOCI Act 2018 · AESCSF · DNP3-SA / IEC 62351 · 46°C' },
+        kr: { amb: 35, kv: '22.9kV', lbl: '🇰🇷 한국 KEPCO/KPX · 22.9kV · 국정원 제어시스템 보안가이드 · IEC 62351 · 35°C' },
+        eu: { amb: 35, kv: '33kV', lbl: '🇪🇺 유럽/영국 ENTSO-E · 33kV · NIS2 Directive · NC CS · IEC 62351-6/7/8 · 35°C' },
+        us: { amb: 40, kv: '34.5kV', lbl: '🇺🇸 미국 NERC CIP · 34.5kV · NERC CIP-005/007/012 · IEEE 1815 DNP3-SA v5/v6 · 40°C' },
+        jp: { amb: 38, kv: '66kV', lbl: '🇯🇵 일본 METI/OCCTO · 66kV · METI 사이버보안 가이드라인 · JEAC 9701 · TLS 1.3 · 38°C' }
+      };
+
+      var CHK_ITEMS = [
+        '평문 Modbus TCP 사용을 금지하고 TLS 1.3 상호인증(mTLS) 및 OT DPI 화이트리스트(FC03/FC06)를 적용했다',
+        'AEMO/SCADA 원격 제어 링크에 DNP3-SA v5/v6(Challenge-Response) 및 PKI 인증서 잔여 유효기간 자동 감시를 설정했다',
+        'IEC 62351-6 GOOSE/SV HMAC-SHA256 인증 시 HSM 하드웨어 가속을 적용해 3.0ms 종단간 지연을 충족했다',
+        'Nonce/Timestamp 윈도우 및 GOOSE stNum/sqNum 시퀀스 엄격 검증으로 MITM·재생공격(Replay)을 차단했다',
+        '호주 45~48°C 혹서기 IED/HSM 암호화 열부하에 따른 CPU 포화 및 열마진을 검증했다',
+        '주기적 세션 키 로테이션(≤15분) 및 인증서 만료 전 무중단 롤오버(Rekey) 절차를 수립했다',
+        '🛡️ [설비 보호] 침해 탐지 시 Fail-Safe Hold 전환 및 1ms SOE 감사 로그 보존으로 오동작 트립을 방지한다',
+        '🦺 [사람 안전] Local/Remote 물리 하드키 잠금 및 독립 Hardwired ESD 우회선으로 장비와 사람을 병행 보호한다'
+      ];
+
+      var QUIZ_DATA = [
+        {
+          q: 'Q1. 변전소 IEC 61850 GOOSE 트립 프레임(허용 지연 ≤ 3.0 ms)에 IEC 62351-6 인증을 적용할 때, 소프트웨어 CPU 암호화 대신 "HSM(Hardware Security Module) 하드웨어 가속"이 필수적인 이유는?',
+          opts: [
+            '① 소프트웨어 방식은 초당 수백~수천 패킷의 HMAC-SHA256 연산 시 IED CPU 포화와 4~8ms 지연을 유발해 3ms GOOSE 실시간성을 위반하지만, HSM은 0.2~0.5ms 내 고속 처리하고 CPU 발열도 크게 낮추기 때문',
+            '② HSM 은 암호 연산을 생략하고 평문으로 보내되 패킷 앞에 인증 완료 표시만 붙이는 장치라서, CPU 를 쓰지 않고도 3 ms 를 맞출 수 있으며 실제 HMAC 검증은 수신 IED 가 나중에 한꺼번에 처리하기 때문이다. 실제로 여러 IED 제조사가 이 방식을 저지연 모드로 부르며 기본 설정으로 제공한다',
+            '③ 최신 IED CPU 는 소프트웨어 HMAC-SHA256 을 하드웨어보다 10배 빠르게 처리하고 발열도 거의 없으므로, HSM 은 성능이 아니라 인증서 보관 규정을 맞추기 위한 금고 역할로만 필요하기 때문',
+            '④ IEC 62351-6 은 MMS 같은 TCP 기반 통신만 다루고 Layer 2 GOOSE 프레임에는 적용할 수 없으므로, GOOSE 지연 3 ms 를 맞추는 문제는 인증과 무관하고 HSM 은 SCADA 서버 쪽에만 둔다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! HSM 하드웨어 가속은 3ms GOOSE 실시간성 보장과 45~48°C 혹서기 IED 열부하 저감의 핵심입니다.',
+          no: '❌ 오답입니다. 탭 1에서 [🚀 1) HSM 하드웨어 암호가속] 토글을 끄고 켜며 Canvas 2의 3.0ms 지연선과 IED 온도를 비교해 보세요!'
+        },
+        {
+          q: 'Q2. IEEE 1815 "DNP3-SA (Secure Authentication) v5/v6"가 중요 제어 명령(예: 33kV 차단기 개폐, 출력 지령)의 위변조를 막는 핵심 메커니즘은?',
+          opts: [
+            '① 중요 명령 수신 시 아웃스테이션(PPC/IED)이 무작위 Nonce가 포함된 Challenge를 반환하고, 마스터가 공유 세션키로 HMAC-SHA256 응답(Response)을 보내 검증하는 Challenge-Response 인증을 수행한다',
+            '② DNP3-SA 는 장비별 고정 비밀번호를 패킷 헤더에 평문으로 실어 보내고, 아웃스테이션이 그 문자열을 등록값과 비교하는 방식이라 구현이 단순하며 비밀번호를 길게 하면 위변조를 막을 수 있다. 비밀번호를 20자 이상으로 길게 잡으면 무차별 대입 공격에도 수백 년이 걸린다는 계산이 근거다',
+            '③ 마스터 IP 주소가 미리 등록된 화이트리스트와 같으면 인증 절차 없이 차단기 개폐 명령을 즉시 실행하는 구조라서, DNP3-SA 의 보안성은 IP 위조 방지 기능을 가진 방화벽에 달려 있다. 현장에서는 관리 부담이 작아 소규모 변전소에서 널리 쓰인다',
+            '④ 세션을 처음 맺을 때 1년에 한 번 인증을 수행하고, 이후에는 같은 세션키로 모든 명령을 검증 없이 통과시키므로 중요 명령의 실시간 지연이 생기지 않는 것이 DNP3-SA 의 핵심이다'
+          ],
+          ans: 0,
+          ok: '✅ 정확합니다! DNP3-SA의 Challenge-Response와 주기적 키 로테이션이 MITM 위변조와 재생공격을 효과적으로 차단합니다.',
+          no: '❌ 오답입니다. 탭 1에서 [3) DNP3-SA v5/v6] 모드를 선택하고 탭 2의 프레임 검사기를 확인해 보세요!'
+        },
+        {
+          q: 'Q3. 공격자가 정상적인 33kV 차단기 트립 GOOSE 패킷을 도청·녹화했다가 나중에 다시 주입하는 "재생공격(Replay Attack)"을 차단하는 핵심 검증 항목은?',
+          opts: [
+            '① GOOSE 프레임의 상태번호(stNum)·순서번호(sqNum) 단조 증가 엄격 검증과 타임스탬프 허용 윈도우 + HMAC-SHA256 태그 검증을 결합해 과거 패킷을 즉시 드롭(DROP)한다',
+            '② 재생 패킷은 원본과 바이트 크기가 정확히 같으므로, 수신 IED 가 프레임 길이와 EtherType 만 확인해 정상 GOOSE 크기와 일치하면 통과시키는 것으로 충분하고 시퀀스 번호 검사는 필요 없다',
+            '③ 현장 시계 오차로 정상 패킷이 버려지는 것을 막기 위해 타임스탬프 허용 윈도우를 24시간으로 넓혀 두고, 그 안에 들어온 패킷은 HMAC 이 맞으면 모두 유효한 트립 명령으로 받아들인다. 그래야 시계 오차로 정상 트립이 버려지는 사고를 막을 수 있다',
+            '④ stNum 이 이전보다 작아졌다는 것은 송신 IED 가 재부팅되어 새 상태를 알리는 신호이므로, 수신 측은 이를 가장 최신 이벤트로 보고 즉시 차단기를 트립시키는 것이 보호 관점에서 안전하다'
+          ],
+          ans: 0,
+          ok: '✅ 완벽합니다! stNum/sqNum 시퀀스 엄격 검증과 Nonce/Timestamp 윈도우가 재생공격 방어의 핵심입니다.',
+          no: '❌ 오답입니다. 탭 2의 [2) 33kV 차단기 GOOSE stNum/sqNum 재생공격] 시나리오와 Canvas 1을 확인해 보세요!'
+        },
+        {
+          q: 'Q4. 호주 45~48°C 혹서기 변전소에서 PKI 인증서 만료나 IED 암호화 과부하로 통신 장애가 발생했을 때, "3단 병행안전" 관점에서 가장 중요한 설계 원칙은?',
+          opts: [
+            '① 통신망과 물리적으로 완전히 분리된 독립 Hardwired ESD 우회선과 하드웨어 보호계전기(87T/50/51)가 독립 동작해 설비와 인명을 보호하고, Local/Remote 하드키로 현장 LOTO 안전을 보장한다',
+            '② 통신이 끊긴 상태에서 현장 E-Stop 이 눌리면 상위 SCADA 와 상태가 어긋나므로, 통신 장애 시에는 물리적 비상정지 버튼도 함께 비활성화해 원격 복구 뒤 한 번에 다시 살리는 것이 일관성 있는 설계다',
+            '③ 인증서가 만료되면 통신이 끊기는 것이 더 큰 위험이므로, 만료 즉시 TLS·DNP3-SA 인증을 영구 해제하고 평문 통신으로 운전을 이어 가는 것이 가용성 우선의 3단 병행안전 원칙에 맞다',
+            '④ 48°C 폭염에도 보안 강도를 낮추면 안 되므로 IED 열마진을 감수하고 소프트웨어 384-bit 암호화를 강행하며, CPU 포화로 지연이 생기면 GOOSE 재전송 주기를 늘려 패킷 손실을 보완한다. 혹서기에는 보안 사고 위험도 함께 커지므로 암호 강도를 낮추는 것은 규정 위반이다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 물리적 Hardwired ESD 독립성과 Local 하드키 LOTO가 사이버·통신 장애 시에도 장비와 사람을 병행 보호합니다.',
+          no: '❌ 오답입니다. 탭 1의 [🛡️ 4) 하드와이어드 ESD 독립 우회선]과 탭 3의 3단 병행안전 카드를 확인해 보세요!'
+        },
+        {
+          q: 'Q5. 평문 Modbus TCP(Port 502)로 운영되는 BESS에서 공격자가 Function Code 06(Write Single Register)으로 SOC 상한/출력 지령을 위변조하려 할 때의 올바른 심층방어 조합은?',
+          opts: [
+            '① Modbus TCP를 TLS 1.3 상호인증(mTLS)으로 암호화하고, OT DPI 화이트리스트로 허용된 레지스터/범위만 통과시키며, 독립 BMS가 과충전·과출력 명령을 하드웨어적으로 최종 차단한다',
+            '② Port 502 를 인터넷에 직접 열어 두면 원격 관제 센터가 VPN 없이도 빠르게 접속할 수 있고, 방화벽을 꺼서 지연을 줄인 대신 Modbus 장비 자체의 접근 제어 기능으로 쓰기 명령을 막으면 된다',
+            '③ Modbus 는 1979년 규격이라 암호화 확장이 존재하지 않으므로 FC06 쓰기 명령은 기술적으로 보호할 방법이 없고, 모니터링 시스템으로 이상 값을 기록해 두었다가 사후에 원인을 추적하는 것이 최선이다. 이 때문에 Modbus 계통의 보안 대책은 대부분 사후 추적 위주로 설계된다',
+            '④ BMS 상한 보호가 SCADA 지령과 충돌하면 출력이 흔들리므로 BMS 상한 기능을 끄고 SCADA 지령을 100% 신뢰하는 단일 제어 구조로 바꾸면, 공격 경로도 SCADA 한 곳으로 줄어 감시가 쉬워진다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 이로써 [3-CYB-02] 산업용 프로토콜 보안(Modbus/TLS · DNP3-SA · IEC 62351) & MITM/재생방어 과정을 완벽히 마스터하셨습니다! 🎉',
+          no: '❌ 오답입니다. 탭 1의 [2) Modbus TCP + TLS 1.3]과 [🔍 3) OT 딥 패킷 검사] 토글을 확인해 보세요!'
+        }
+      ];
+      function shuffleQuizOptions(items) {
+        // 문항 순서와 보기 순서를 Fisher-Yates 로 섞는다(처음 열 때·다시 풀기마다). 배열을 그 자리에서 바꾸므로 채점(items[i].ans)·해설은 문항을 따라간다.
+        for (var qi = items.length - 1; qi > 0; qi--) {
+          var qj = Math.floor(Math.random() * (qi + 1));
+          var qt = items[qi]; items[qi] = items[qj]; items[qj] = qt;
+        }
+        items.forEach(function (item, pos) {
+          if (typeof item.q === 'string') item.q = item.q.replace(/^Q\d+\.\s*/, function () { return 'Q' + (pos + 1) + '. '; });
+          if (!Array.isArray(item.opts)) return;
+          var order = item.opts.map(function (text, index) {
+            return { text: text.replace(/^[①②③④⑤⑥⑦⑧⑨⑩]\s*/, ''), correct: index === item.ans };
+          });
+          for (var oi = order.length - 1; oi > 0; oi--) {
+            var oj = Math.floor(Math.random() * (oi + 1));
+            var ot = order[oi]; order[oi] = order[oj]; order[oj] = ot;
+          }
+          item.opts = order.map(function (entry, n) { return '①②③④⑤⑥⑦⑧⑨⑩'[n] + ' ' + entry.text; });
+          item.ans = order.findIndex(function (entry) { return entry.correct; });
+        });
+      }
+
+      shuffleQuizOptions(QUIZ_DATA);
+
+
+      var DRILLS = [
+        {
+          id: 0,
+          tag: '드릴 1 · 평문 Modbus FC06 33kV BESS 과충전/과출력 변조 대응',
+          title: 'Modbus/TLS 1.3 mTLS 전환 + OT DPI 화이트리스트 + 독립 BMS 물리 차단 검증',
+          quote: '🚨 [Modbus FC06 출력/SOC 변조 공격!]: "평문 Modbus TCP 링크에 MITM 공격자가 침입해 FC06 명령으로 BESS 과충전(+120% SOC) 및 33kV 과출력을 주입하고 있습니다! 올바른 대응을 선택하세요!"',
+          choices: [
+            { txt: '① 즉시 Modbus TCP+TLS 1.3(mTLS) 및 OT DPI 화이트리스트로 위변조 프레임을 드롭하고, Fail-Safe Hold 전환 및 독립 BMS 과충전 물리 차단 상태를 확인한다', ok: true, fb: '✅ 정답(PASS)! mTLS·DPI 차단과 독립 BMS 물리 보호로 배터리 열폭주와 33kV 과부하를 동시에 막았습니다.' },
+            { txt: '② 평문 Modbus 는 그대로 두되 방화벽 로그가 너무 많아 분석을 방해하므로 로그 기록만 꺼서 관제 부하를 줄이고, 변조 프레임은 운전 데이터 추세로 나중에 걸러 내며 출력 운전은 계속 유지한다. 관제 인력이 경보 분석에 묶이지 않아야 운전 판단이 빨라진다', ok: false, fb: '❌ 실패(FAIL)! 악성 FC06 명령이 지속 유입되어 과충전 화재 및 계통 사고로 이어집니다.' },
+            { txt: '③ 변조 지령과 BMS 보호가 서로 충돌해 출력이 진동하므로 독립 하드와이어 ESD 와 BMS 상한 보호를 잠시 해제해 지령을 안정시키고, 공격 세션이 끊긴 뒤 보호 기능을 다시 살려 상태를 확인한다', ok: false, fb: '❌ 실패(FAIL)! 최후의 병행안전 방어선을 제거하는 치명적 오판입니다.' }
+          ]
+        },
+        {
+          id: 1,
+          tag: '드릴 2 · GOOSE stNum 스푸핑에 의한 33kV 주피더 오동작 트립 방어',
+          title: 'IEC 62351-6 HMAC-SHA256 + stNum/sqNum 엄격 검증 + Local Hard Key LOTO 확인',
+          quote: '⚔️ [33kV GOOSE stNum 재생공격!]: "공격자가 과거 33kV 주피더 트립 GOOSE 패킷(stNum=14)을 재생 주입해 BESS 강제 탈락 및 현장 작업자 아크 위험을 유발하려 합니다! 최적 대응은?"',
+          choices: [
+            { txt: '① IEC 62351-6 HMAC-SHA256 인증과 GOOSE stNum/sqNum 시퀀스 엄격 검증으로 재생 프레임을 즉시 드롭하고, Local Hard Key로 현장 LOTO 안전을 확인한다', ok: true, fb: '✅ 정답(PASS)! HMAC 인증과 stNum/sqNum 엄격 검증으로 33kV 오동작 트립과 현장 인명 위험을 완벽히 차단했습니다.' },
+            { txt: '② GOOSE 시퀀스 검증이 정상 트립까지 막을 수 있으므로 시퀀스 검증을 끄고 수신되는 모든 트립 패킷을 실행해 보호 신뢰성을 우선하며, 오트립이 나면 사후 로그 분석으로 재생 프레임을 찾는다', ok: false, fb: '❌ 실패(FAIL)! 재생공격에 의한 33kV 주피더 연쇄 탈락 및 AEMO 위약금이 발생합니다.' },
+            { txt: '③ 스푸핑 트립이 계속 들어오는 동안에는 33 kV 차단기 보호계전기(87T/50/51) 전원을 내려 오동작을 원천 차단하고, 공격이 멈춘 뒤 계전기를 다시 켜서 정정값을 확인하는 순서로 대응한다. 계전기를 다시 켤 때 정정값을 확인하면 보호 공백은 몇 분 안에 끝난다', ok: false, fb: '❌ 실패(FAIL)! 실제 단락고장 시 설비 전소 및 폭발 사고로 이어집니다.' }
+          ]
+        },
+        {
+          id: 2,
+          tag: '드릴 3 · 48°C 혹서기 IED 소프트웨어 암호화 CPU 99% 포화 & 3ms 초과 복구',
+          title: 'HSM 하드웨어 암호가속 전환으로 지연 ≤ 3ms 및 IED 열마진 즉각 회복',
+          quote: '🔥 [48°C IED CPU 99% 포화 · 지연 5.8ms!]: "호주 48°C 혹서기에서 HSM 없이 소프트웨어 384-bit 암호화를 돌려 IED 온도가 84°C에 육박하고 GOOSE 지연이 5.8ms(>3ms)를 초과했습니다! 최적 대응은?"',
+          choices: [
+            { txt: '① HSM 하드웨어 암호가속을 즉시 활성화하고 256-bit HMAC-SHA256으로 최적화하여 GOOSE 지연을 ≤1.5ms로 회복하고 IED 온도를 65°C 이하로 낮춘다', ok: true, fb: '✅ 정답(PASS)! HSM 오프로드로 3ms GOOSE 실시간성과 48°C 혹서기 IED 열마진을 동시에 회복했습니다.' },
+            { txt: '② CPU 99% 포화를 즉시 풀기 위해 모든 프로토콜 암호화와 인증을 완전히 끄고 평문으로 전환해 지연을 1 ms 아래로 낮추며, 보안은 폭염이 지나간 뒤 야간에 다시 켜서 회복한다', ok: false, fb: '❌ 실패(FAIL)! SOCI Act 및 AESCSF 보안 규정 위반으로 MITM 공격에 무방비 노출됩니다.' },
+            { txt: '③ 5.8 ms 지연과 84°C 는 IED 제조사 최대 정격 안의 일시 현상으로 보고 별도 조치 없이 운전을 계속하며, 다음 정기 정비 때 냉각 팬 상태와 암호 설정을 함께 점검한다', ok: false, fb: '❌ 실패(FAIL)! GOOSE 보호 타임아웃 및 IED 열폭주 셧다운이 발생합니다.' }
+          ]
+        },
+        {
+          id: 3,
+          tag: '드릴 4 · AEMO DNP3-SA 인증서 만료 직전 긴급 롤오버 및 통신 단절 방어',
+          title: 'HSM 무중단 키 재협상(Rekey) + PKI Pinning 유지 + Fail-Safe Hold 대비',
+          quote: '📜 [AEMO DNP3-SA PKI 인증서 D-1 만료 임박!]: "AEMO 연계 DNP3-SA PKI 인증서 잔여 유효기간이 1일 미만으로 Strict Pinning 차단 및 통신 단절 직전입니다! 올바른 대응은?"',
+          choices: [
+            { txt: '① HSM 무중단 키 재협상(Rekey) 및 신규 PKI 인증서 롤오버를 즉시 실행하고, 전환 중 이상 시 Fail-Safe Hold 및 독립 Hardwired ESD가 대기하도록 유지한다', ok: true, fb: '✅ 정답(PASS)! 무중단 Rekey·인증서 롤오버와 Fail-Safe 대비로 AEMO 통신 단절 없이 보안을 유지했습니다.' },
+            { txt: '② 인증서 롤오버 중 통신이 끊기면 더 위험하므로 Strict PKI Pinning 과 DNP3-SA 인증을 잠시 끄고 만료 인증서로 계속 통신하며, 새 인증서는 다음 계획 정지 때 한 번에 교체한다', ok: false, fb: '❌ 실패(FAIL)! 가짜 인증서를 이용한 MITM 공격에 즉시 노출됩니다.' },
+            { txt: '③ 만료 시점까지는 정상 통신이 되므로 그대로 기다렸다가 통신이 실제로 끊기면 그때 발전소를 수동 정지하고 인증서를 교체하는 것이 불필요한 작업을 줄이는 방법이다', ok: false, fb: '❌ 실패(FAIL)! 불필요한 발전 정지 및 AEMO 가용성 SLA 위반을 초래합니다.' }
+          ]
+        }
+      ];
+      function shuffleDrillChoices(list) {
+        // 드릴 대응 보기 순서를 섞는다(처음 열 때·드릴 초기화마다) — 정답이 늘 ① 자리에 있지 않게(항목 256).
+        list.forEach(function (d) {
+          var arr = d.choices.map(function (c) { return { txt: c.txt.replace(/^[①②③④]\s*/, ''), ok: c.ok, fb: c.fb }; });
+          for (var i = arr.length - 1; i > 0; i--) {
+            var j = Math.floor(Math.random() * (i + 1));
+            var t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+          }
+          d.choices = arr.map(function (c, n) { return { txt: '①②③④'[n] + ' ' + c.txt, ok: c.ok, fb: c.fb }; });
+        });
+      }
+
+      shuffleDrillChoices(DRILLS);
+
+
+      function loadChecklist() {
+        try {
+          var raw = localStorage.getItem(CHK_KEY);
+          if (raw) {
+            var arr = JSON.parse(raw);
+            if (Array.isArray(arr) && arr.length === 8) return arr;
+          }
+        } catch (e) {}
+        return [false, false, false, false, false, false, false, false];
+      }
+      function saveChecklist(arr) {
+        try { localStorage.setItem(CHK_KEY, JSON.stringify(arr)); } catch (e) {}
+      }
+
+      var state = {
+        activeTab: 'tab1', lastTs: 0, simTime: 0,
+        country: 'au',
+
+        // Tab 1
+        proto: 'iec62351',    // plain | mtls | dnp3sa | iec62351
+        pps: 600,             // 50..2000 pps
+        keyLvl: 2,            // 1:128, 2:256, 3:384
+        atkInt: 20,           // 0..100 %
+        ambTemp: 46,          // 20..50 C (AU default 46C)
+        jitterMs: 0.4,        // 0.1..5.0 ms
+        rotMin: 15,           // 1..60 min
+        hsmOn: true,
+        replayDefOn: true,
+        dpiOn: true,
+        hardEsdOn: true,
+        plainFltInj: false,
+        dropCount: 42,
+        mitmBurstAnim: 0,
+        histLat: [],
+
+        // Tab 2
+        atkRatio: 20,         // 0..80 %
+        tsWinMs: 50,          // 5..500 ms
+        dpiSens: 90,          // 10..100 %
+        certDays: 180,        // 0..365 d
+        bakLatMs: 4,          // 1..30 ms
+        pkiPinOn: true,
+        seqStrictOn: true,
+        hardKeyOn: true,
+        failHoldOn: true,
+        frames: [],
+        frameTimer: 0,
+        stNum: 24, sqNum: 108,
+
+        // Tab 3
+        drillIdx: 0, drillRemain: 60.0, drillRunning: false,
+        drillResults: [null, null, null, null],
+        visArcs: { auth: 99, lat: 92, th: 86, safe: 98 },
+        logs: [], logSevFilter: 'ALL', logQuery: '',
+
+        // Tab 4
+        chk: loadChecklist(),
+        quizSel: [null, null, null, null, null],
+        quizGraded: false
+      };
+
+      for (var i0 = 0; i0 < 65; i0++) state.histLat.push(1.4);
+
+      function formatTs1ms() {
+        var d = new Date();
+        var p2 = function (n) { return String(n).padStart(2, '0'); };
+        var p3 = function (n) { return String(n).padStart(3, '0'); };
+        return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' +
+               p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds()) + '.' + p3(d.getMilliseconds());
+      }
+
+      function renderLogTable() {
+        var tbody = $('t3LogBody');
+        if (!tbody) return;
+        var q = state.logQuery.trim().toLowerCase();
+        var rows = state.logs.filter(function (r) {
+          var sevOk = (state.logSevFilter === 'ALL' || r.sev === state.logSevFilter);
+          var qOk = !q || r.msg.toLowerCase().indexOf(q) !== -1 || r.mod.toLowerCase().indexOf(q) !== -1;
+          return sevOk && qOk;
+        });
+        tbody.innerHTML = rows.map(function (r) {
+          return '<tr><td>' + r.ts + '</td><td><span class="sev-pill sev-' + r.sev + '">' + r.sev + '</span></td><td><strong>' + r.mod + '</strong></td><td>' + r.msg + '</td></tr>';
+        }).join('');
+      }
+
+      function pushLog(sev, mod, msg) {
+        state.logs.unshift({ ts: formatTs1ms(), sev: sev, mod: mod, msg: msg });
+        if (state.logs.length > 100) state.logs.pop();
+        renderLogTable();
+      }
+
+      function showToast(msg) {
+        $('toastMsg').textContent = msg;
+        $('toastBar').classList.add('show');
+      }
+
+      /* ---------------------------------------------------------------
+       * Core Protocol Security, Crypto Latency & 45~48°C IED/HSM Thermal Engine
+       * --------------------------------------------------------------- */
+      function calcAll() {
+        var cm = COUNTRY_META[state.country];
+        var isPlain = state.proto === 'plain' || state.plainFltInj;
+        var keyBits = [128, 256, 384][state.keyLvl - 1];
+
+        // Crypto Processing Latency (ms)
+        var baseProtoMs = { plain: 0.35, mtls: 1.65, dnp3sa: 1.95, iec62351: 0.72 }[state.proto];
+        var keyMult = [0.85, 1.0, 1.38][state.keyLvl - 1];
+        var cryptoMs = isPlain ? 0.35 : (state.hsmOn ? baseProtoMs * keyMult : baseProtoMs * keyMult * 3.4);
+        var loadMs = (state.pps / 2000) * (state.hsmOn ? 0.35 : 1.85);
+        var endLatMs = +(cryptoMs + loadMs + state.jitterMs + (state.dpiOn ? 0.15 : 0)).toFixed(2);
+        var goosePass = endLatMs <= 3.0;
+
+        // IED / HSM Junction Temp (°C) at 45~48°C Ambient
+        var cpuHeat = (state.pps / 2000) * (state.hsmOn ? 6.5 : 22.0) * keyMult + (state.atkInt / 100) * (state.hsmOn ? 2.5 : 8.5);
+        var iedTempC = +(state.ambTemp + 11.5 + cpuHeat).toFixed(1);
+        var thMarginPct = +Math.max(0, Math.min(100, ((85.0 - iedTempC) / 85.0) * 100)).toFixed(1);
+
+        // Auth Integrity (%) & MITM/Replay Block Rate (%)
+        var certExpired = state.certDays <= 0;
+        var authPct = isPlain ? 18.0 : (certExpired && state.pkiPinOn ? 0.0 : +Math.min(99.9, 94.0 + (state.hsmOn ? 2.5 : 0) + (state.pkiPinOn ? 2.2 : 0) + (state.keyLvl * 0.4)).toFixed(1));
+        var blockPct = isPlain ? 14.0 : +Math.min(99.8, 72.0 + (state.replayDefOn ? 12 : 0) + (state.dpiOn ? state.dpiSens * 0.11 : 0) + (state.seqStrictOn ? 5 : 0) - (state.tsWinMs > 250 ? 12 : 0)).toFixed(1);
+
+        // 5-Axis Radar Scores (0..100)
+        var sConf = isPlain ? 10 : (state.proto === 'mtls' ? 98 : (state.proto === 'dnp3sa' ? 86 : 92));
+        var sIntg = Math.round(authPct);
+        var sReal = Math.max(10, Math.min(100, Math.round(105 - endLatMs * 16)));
+        var sRepl = isPlain ? 12 : Math.round(blockPct);
+        var sTher = Math.max(10, Math.min(100, Math.round(100 - Math.max(0, iedTempC - 55) * 2.8)));
+        var compScore = Math.round((sConf + sIntg + sReal + sRepl + sTher) / 5);
+
+        // 3-Tier Parallel Safety Index (0..100)
+        var safeIdx = 100;
+        if (!state.hardEsdOn) safeIdx -= 35;
+        if (isPlain) safeIdx -= 26;
+        if (!goosePass) safeIdx -= 16;
+        if (!state.hardKeyOn) safeIdx -= 14;
+        if (iedTempC >= 80) safeIdx -= 14;
+        safeIdx = Math.max(10, safeIdx);
+
+        return {
+          cm: cm, isPlain: isPlain, keyBits: keyBits, endLatMs: endLatMs, goosePass: goosePass,
+          iedTempC: iedTempC, thMarginPct: thMarginPct, certExpired: certExpired,
+          authPct: authPct, blockPct: blockPct,
+          radar: [sConf, sIntg, sReal, sRepl, sTher], compScore: compScore, safeIdx: safeIdx
+        };
+      }
+
+      function renderProtoTable() {
+        var rows = [
+          { k: 'plain',    n: '1) 평문 Modbus TCP / GOOSE',     lat: '0.7 ms', ovh: '0%',   rep: '❌ 없음',      g3: '⚠️ 보안미달', au: '❌ 부적합' },
+          { k: 'mtls',     n: '2) Modbus TCP + TLS 1.3 (mTLS)', lat: '2.1 ms', ovh: '+18%', rep: '✅ TLS Nonce', g3: '⚠️ SCADA용',  au: '✅ BESS-EMS' },
+          { k: 'dnp3sa',   n: '3) DNP3-SA v5/v6 (Challenge)',   lat: '2.4 ms', ovh: '+14%', rep: '✅ Challenge', g3: '⚠️ AEMO용',   au: '🏆 AEMO 표준' },
+          { k: 'iec62351', n: '4) IEC 62351-6 GOOSE/SV + HSM',  lat: '1.4 ms', ovh: '+8%',  rep: '✅ stNum+HMAC',g3: '🏆 ≤3ms PASS',au: '🏆 33kV 표준' }
+        ];
+        $('t1ProtoBody').innerHTML = rows.map(function (r) {
+          var cls = r.k === state.proto ? ' class="row-active"' : '';
+          return '<tr' + cls + '><td><strong>' + r.n + '</strong></td><td class="mono">' + r.lat + '</td><td class="mono">' + r.ovh + '</td><td>' + r.rep + '</td><td>' + r.g3 + '</td><td>' + r.au + '</td></tr>';
+        }).join('');
+      }
+
+      function updateAllUI() {
+        var m = calcAll();
+
+        // Top 5-KPI Strip
+        var authLbl = m.isPlain ? '🚨 평문(미인증)' : (state.proto === 'mtls' ? 'TLS 1.3 mTLS' : (state.proto === 'dnp3sa' ? 'DNP3-SA' : 'HMAC-SHA256'));
+        $('kpiAuth').textContent    = m.authPct.toFixed(1) + ' % · ' + authLbl;
+        $('kpiAuth').style.color    = m.authPct >= 90 ? 'var(--emerald)' : 'var(--rose)';
+        $('kpiAuthSub').textContent = state.hsmOn ? 'HSM 하드웨어 가속 ON' : '⚠️ SW CPU 암호화';
+
+        $('kpiLat').textContent    = m.endLatMs.toFixed(2) + ' ms · ' + (m.goosePass ? 'PASS (≤3ms)' : '🚨 초과!');
+        $('kpiLat').style.color    = m.goosePass ? 'var(--cyan)' : 'var(--rose)';
+
+        $('kpiBlock').textContent    = '차단 ' + m.blockPct.toFixed(1) + ' % · ' + state.dropCount + ' drops';
+        $('kpiBlock').style.color    = m.blockPct >= 85 ? 'var(--emerald)' : 'var(--rose)';
+
+        $('kpiTh').textContent    = m.iedTempC.toFixed(1) + '°C · 마진 +' + m.thMarginPct + '%';
+        $('kpiTh').style.color    = m.iedTempC < 75 ? 'var(--amber)' : 'var(--rose)';
+        $('kpiThSub').textContent = 'Ta ' + state.ambTemp + '°C · ' + (state.hsmOn ? 'HSM 오프로드 ON' : '🚨 CPU 과부하');
+
+        $('kpiSafe').textContent    = m.safeIdx + ' % · ' + (state.hardEsdOn ? 'Hardwired ESD' : '🚨 ESD OFF');
+        $('kpiSafe').style.color    = m.safeIdx >= 85 ? 'var(--emerald)' : 'var(--rose)';
+
+        // Tab 1 Readouts & Alerts
+        $('t1ValPps').textContent   = state.pps + ' pps';
+        $('t1ValKey').textContent   = m.keyBits + '-bit';
+        $('t1ValAtk').textContent   = state.atkInt + ' %';
+        $('t1ValAmb').textContent   = state.ambTemp + ' °C' + (state.ambTemp >= 45 ? ' (🇦🇺)' : '');
+        $('t1ValJit').textContent   = state.jitterMs.toFixed(1) + ' ms';
+        $('t1ValRot').textContent   = state.rotMin + ' min';
+
+        var w1 = $('t1WarnBox'), w1Arr = [];
+        if (m.isPlain) w1Arr.push('🚨 [평문 프로토콜 위변조 위험!] 미인증 평문 제어 링크로 인해 MITM/Setpoint 변조에 무방비 상태입니다!');
+        if (!m.goosePass) w1Arr.push('⏱️ [3.0ms GOOSE 지연 한계 초과!] 현재 ' + m.endLatMs + ' ms — HSM 하드웨어 암호가속을 활성화하세요.');
+        if (m.iedTempC >= 78) w1Arr.push('🔥 [45~48°C IED/HSM 과열 경고!] 접합온도 ' + m.iedTempC + '°C — HSM 오프로드 및 냉각 점검이 필요합니다.');
+        if (w1Arr.length > 0) { w1.innerHTML = w1Arr.join('<br/>'); w1.className = 'warn-alert show crit'; }
+        else { w1.className = 'warn-alert'; }
+
+        $('t1TopBadge').textContent = (w1Arr.length === 0 ? '✅ ' : '🚨 ') + state.proto.toUpperCase() + ' · 지연 ' + m.endLatMs + 'ms';
+        $('t1TopBadge').className   = 'badge mono ' + (w1Arr.length === 0 ? 'badge-ok' : 'badge-err');
+        $('t1FlowTag').textContent  = m.isPlain ? '🚨 평문 미인증!' : (authLbl + ' OK');
+        $('t1CurTag').textContent   = '지연 ' + m.endLatMs + 'ms · ' + m.iedTempC + '°C';
+
+        // Tab 2 Readouts
+        $('t2ValAtkR').textContent = state.atkRatio + ' %';
+        $('t2ValWin').textContent  = state.tsWinMs + ' ms';
+        $('t2ValDpiS').textContent = state.dpiSens + ' %';
+        $('t2ValCert').textContent = state.certDays + ' 일' + (state.certDays <= 7 ? ' 🚨' : '');
+        $('t2ValBak').textContent  = state.bakLatMs + ' ms';
+
+        $('t2TopBadge').textContent = (m.compScore >= 80 && !m.certExpired ? '✅ ' : '🚨 ') + 'AEMO / SOCI 적합성 (' + m.compScore + '/100)';
+        $('t2RadTag').textContent   = '적합성 ' + m.compScore + ' / 100';
+
+        // Header
+        $('hdrCountryChip').textContent = m.cm.lbl;
+        $('hdrSafeChip').textContent    = '🛡️ 3단 병행안전: ' + (m.safeIdx >= 85 ? 'PASS' : 'ALERT');
+        $('hdrSafeChip').className      = 'pill-chip mono ' + (m.safeIdx >= 85 ? '' : 'rose');
+
+        renderProtoTable();
+      }
+
+      /* ---------------------------------------------------------------
+       * Canvas 1: 60fps 2D Protocol Packet Flow + MITM Node + Hardwired ESD
+       * --------------------------------------------------------------- */
+      function renderProtocolPacketFlow(dt) {
+        var m = calcAll();
+        if (dt > 0) {
+          if (state.mitmBurstAnim > 0) state.mitmBurstAnim = Math.max(0, state.mitmBurstAnim - dt * 0.5);
+          state.histLat.push(m.endLatMs + Math.sin(state.simTime * 6) * (state.jitterMs * 0.25));
+          if (state.histLat.length > 65) state.histLat.shift();
+        }
+
+        var p = prepareCanvas($('cyber2ProtocolPacketFlowCanvas'), 350);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var yMain = 112, yMitm = 216, yEsd = h - 42, padX = 20, bw = w - padX * 2;
+        var xs = [padX + bw * 0.12, padX + bw * 0.37, padX + bw * 0.63, padX + bw * 0.88];
+        var pulse = 0.55 + 0.45 * Math.sin(state.simTime * 14);
+
+        // Main Data Link Spine
+        ctx.strokeStyle = m.isPlain ? '#f43f5e' : '#10b981'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(xs[0], yMain); ctx.lineTo(xs[3], yMain); ctx.stroke();
+
+        // Animated Legitimate Encrypted Packets (Emerald)
+        for (var i = 0; i < 3; i++) {
+          var u = (state.simTime * 0.75 + i * 0.33) % 1;
+          ctx.fillStyle = m.isPlain ? '#f59e0b' : '#10b981';
+          ctx.beginPath(); ctx.arc(xs[0] + u * (xs[3] - xs[0]), yMain, 4.5, 0, Math.PI * 2); ctx.fill();
+        }
+
+        // MITM Attacker Node attempting to inject into DPI/PPC link
+        var xAtk = (xs[1] + xs[2]) / 2;
+        if (state.atkInt > 0 || state.mitmBurstAnim > 0 || state.plainFltInj) {
+          ctx.save(); ctx.strokeStyle = '#f43f5e'; ctx.lineWidth = 2.2; ctx.setLineDash([4, 3]);
+          ctx.beginPath(); ctx.moveTo(xAtk, yMitm - 22); ctx.lineTo(xAtk, yMain + 10); ctx.stroke(); ctx.restore();
+
+          var uA = (state.simTime * 1.25) % 1;
+          ctx.fillStyle = '#f43f5e';
+          ctx.beginPath(); ctx.arc(xAtk, yMitm - 22 - uA * (yMitm - 32 - yMain), 4.5, 0, Math.PI * 2); ctx.fill();
+
+          // Block/Drop Explosion Shield if defended
+          if (!m.isPlain && state.dpiOn) {
+            ctx.strokeStyle = 'rgba(251, 191, 36, ' + (0.5 + 0.5 * pulse).toFixed(2) + ')'; ctx.lineWidth = 2.6;
+            ctx.beginPath(); ctx.arc(xAtk, yMain + 16, 12, 0, Math.PI * 2); ctx.stroke();
+            ctx.fillStyle = '#fde047'; ctx.font = '900 6.8px monospace'; ctx.textAlign = 'left';
+            ctx.fillText('🛡️ DROP', xAtk + 16, yMain + 19);
+          }
+
+          ctx.fillStyle = '#060a14'; ctx.strokeStyle = '#f43f5e'; ctx.lineWidth = 2;
+          ctx.fillRect(xAtk - 56, yMitm - 22, 112, 42); ctx.strokeRect(xAtk - 56, yMitm - 22, 112, 42);
+          ctx.fillStyle = '#fda4af'; ctx.font = '900 6.8px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText('⚔️ MITM / Replay', xAtk, yMitm - 4);
+          ctx.fillStyle = '#ffffff'; ctx.font = '800 6.2px monospace';
+          ctx.fillText('강도 ' + state.atkInt + '% · ' + (m.isPlain ? '침투!' : '차단됨'), xAtk, yMitm + 12);
+        }
+
+        // Dedicated Glowing Amber Hardwired ESD Bypass Line at Bottom
+        ctx.strokeStyle = state.hardEsdOn ? '#f59e0b' : '#475569'; ctx.lineWidth = 3.2;
+        ctx.beginPath(); ctx.moveTo(xs[0], yEsd); ctx.lineTo(xs[3], yEsd); ctx.stroke();
+        ctx.fillStyle = state.hardEsdOn ? '#fde047' : '#fda4af'; ctx.font = '900 7px monospace'; ctx.textAlign = 'center';
+        ctx.fillText(state.hardEsdOn ? '🛡️ HARDWIRED ESD BYPASS LINE (통신망 독립 물리 보호 · 3단 병행안전)' : '🚨 HARDWIRED ESD OFF!', w / 2, yEsd - 8);
+
+        var box = function (x, y, t, s, c) {
+          ctx.fillStyle = '#060a14'; ctx.strokeStyle = c; ctx.lineWidth = 2.2;
+          ctx.fillRect(x - 46, y - 28, 92, 56); ctx.strokeRect(x - 46, y - 28, 92, 56);
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 6.8px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(t, x, y - 6);
+          ctx.fillStyle = c; ctx.font = '800 6.2px monospace';
+          ctx.fillText(s, x, y + 11);
+        };
+
+        box(xs[0], yMain, 'AEMO / SCADA', state.proto.toUpperCase(), '#38bdf8');
+        box(xs[1], yMain, 'FW / OT DPI', state.dpiOn ? '화이트리스트 ON' : '⚠️ OFF', state.dpiOn ? '#10b981' : '#f43f5e');
+        box(xs[2], yMain, 'PPC + HSM', state.hsmOn ? ('HSM ' + m.keyBits + 'b') : 'SW CPU', state.hsmOn ? '#10b981' : '#f59e0b');
+        box(xs[3], yMain, '33kV IED/BMS', m.endLatMs + ' ms', m.goosePass ? '#10b981' : '#f43f5e');
+      }
+
+      /* ---------------------------------------------------------------
+       * Canvas 2: End-to-End Latency vs 3.0ms GOOSE (Left) & IED Temp (Right)
+       * --------------------------------------------------------------- */
+      function renderLatencyThermalChart() {
+        var m = calcAll();
+        var p = prepareCanvas($('cyber2LatencyThermalChartCanvas'), 280);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var midX = w * 0.52;
+
+        ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(midX, 12); ctx.lineTo(midX, h - 12); ctx.stroke();
+
+        // --- LEFT: Live Latency Waveform vs 3.0ms GOOSE Redline ---
+        var pL = { l: 38, r: 10, t: 28, b: 30 };
+        var lw = midX - pL.l - pL.r, lh = h - pL.t - pL.b;
+        var yL = function (ms) { return pL.t + (1 - Math.min(8.0, ms) / 8.0) * lh; };
+
+        var y3 = yL(3.0);
+        ctx.save(); ctx.strokeStyle = '#f43f5e'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(pL.l, y3); ctx.lineTo(midX - pL.r, y3); ctx.stroke(); ctx.restore();
+        ctx.fillStyle = '#fda4af'; ctx.font = '800 6.4px monospace'; ctx.textAlign = 'right';
+        ctx.fillText('GOOSE 3.0ms 한계', midX - pL.r - 2, y3 - 3);
+
+        ctx.strokeStyle = m.goosePass ? '#38bdf8' : '#f43f5e'; ctx.lineWidth = 2.4; ctx.beginPath();
+        state.histLat.forEach(function (v, i) {
+          var x = pL.l + (i / (state.histLat.length - 1)) * lw;
+          if (i === 0) ctx.moveTo(x, yL(v)); else ctx.lineTo(x, yL(v));
+        });
+        ctx.stroke();
+
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.2px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('종단간 지연 (' + m.endLatMs + 'ms)', 10, 15);
+
+        // --- RIGHT: IED/HSM Junction Temp vs Ambient Temp (20..50°C) ---
+        var pR = { l: midX + 34, r: 12, t: 28, b: 30 };
+        var rw = w - pR.l - pR.r, rh = lh;
+        var xT = function (t) { return pR.l + ((t - 20) / 30) * rw; };
+        var yS = function (s) { return pR.t + (1 - Math.min(100, s) / 100) * rh; };
+
+        ctx.fillStyle = 'rgba(245, 158, 11, 0.20)';
+        ctx.fillRect(xT(45), pR.t, xT(48) - xT(45), rh);
+
+        ctx.save(); ctx.strokeStyle = '#f43f5e'; ctx.lineWidth = 1.3; ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(pR.l, yS(85)); ctx.lineTo(w - pR.r, yS(85)); ctx.stroke(); ctx.restore();
+
+        ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 2.4; ctx.beginPath();
+        for (var t = 20; t <= 50; t += 2) {
+          var jt = t + 11.5 + (state.pps / 2000) * (state.hsmOn ? 6.5 : 22.0);
+          if (t === 20) ctx.moveTo(xT(t), yS(jt)); else ctx.lineTo(xT(t), yS(jt));
+        }
+        ctx.stroke();
+
+        ctx.fillStyle = m.iedTempC < 75 ? '#10b981' : '#f43f5e';
+        ctx.beginPath(); ctx.arc(xT(state.ambTemp), yS(m.iedTempC), 5.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.2px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('IED/HSM 온도 (' + m.iedTempC + '°C)', pR.l - 10, 15);
+      }
+
+      /* ---------------------------------------------------------------
+       * Tab 2 Canvas 1: Real-Time Decoded Frame Inspector
+       * --------------------------------------------------------------- */
+      function renderAttackFrameInspector(dt) {
+        var m = calcAll();
+        if (dt > 0) {
+          state.frameTimer += dt;
+          if (state.frameTimer >= 0.55) {
+            state.frameTimer = 0;
+            var isAtk = Math.random() * 100 < state.atkRatio;
+            state.sqNum++;
+            var verdict = 'PASS';
+            if (isAtk) {
+              if (!m.isPlain && (state.dpiOn || state.replayDefOn || state.seqStrictOn)) {
+                verdict = 'DROP'; state.dropCount++;
+              } else {
+                verdict = 'BREACH';
+              }
+            }
+            var tag = isAtk ? (verdict === 'DROP' ? 'BAD_HMAC/OLD_ST' : 'SPOOFED_FC06') : ('HMAC:' + (0xA4F0 + (state.sqNum % 900)).toString(16).toUpperCase());
+            state.frames.unshift({
+              proto: state.proto.toUpperCase(),
+              seq: 'st:' + (isAtk ? state.stNum - 2 : state.stNum) + '/sq:' + state.sqNum,
+              tag: tag,
+              lat: m.endLatMs + 'ms',
+              ver: verdict
+            });
+            if (state.frames.length > 8) state.frames.pop();
+          }
+        }
+
+        var p = prepareCanvas($('cyber2AttackFrameInspectorCanvas'), 350);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        ctx.fillStyle = '#94a3b8'; ctx.font = '900 7px monospace'; ctx.textAlign = 'left';
+        ctx.fillText('PROTO     | stNum/sqNum  | HMAC / Nonce Tag    | LAT    | VERDICT', 14, 22);
+        ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.moveTo(12, 28); ctx.lineTo(w - 12, 28); ctx.stroke();
+
+        state.frames.forEach(function (f, i) {
+          var y = 48 + i * 32;
+          var col = f.ver === 'PASS' ? '#10b981' : (f.ver === 'DROP' ? '#f59e0b' : '#f43f5e');
+          ctx.fillStyle = f.ver === 'PASS' ? 'rgba(16,185,129,0.08)' : (f.ver === 'DROP' ? 'rgba(245,158,11,0.12)' : 'rgba(244,63,94,0.20)');
+          ctx.fillRect(12, y - 14, w - 24, 24);
+          ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7px monospace'; ctx.textAlign = 'left';
+          ctx.fillText(f.proto.padEnd(9) + ' | ' + f.seq.padEnd(12) + ' | ' + f.tag.padEnd(19) + ' | ' + f.lat.padEnd(6), 16, y + 2);
+          ctx.fillStyle = col; ctx.font = '900 7.2px monospace'; ctx.textAlign = 'right';
+          ctx.fillText(f.ver === 'PASS' ? '✅ PASS' : (f.ver === 'DROP' ? '🛡️ DROP' : '🚨 BREACH'), w - 18, y + 2);
+        });
+
+        ctx.fillStyle = '#cbd5e1'; ctx.font = '800 7.2px ui-monospace, monospace'; ctx.textAlign = 'center';
+        ctx.fillText('누적 차단 드롭: ' + state.dropCount + ' pkts | 타임스탬프 윈도우: ±' + state.tsWinMs + 'ms | 인증서 잔여: ' + state.certDays + '일', w / 2, h - 12);
+      }
+
+      /* ---------------------------------------------------------------
+       * Tab 2 Canvas 2: 5-Axis Security Posture Radar + Compliance Gauge
+       * --------------------------------------------------------------- */
+      function renderDefenseRadarCompliance() {
+        var m = calcAll();
+        var p = prepareCanvas($('cyber2DefenseRadarComplianceCanvas'), 350);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var cx = w * 0.36, cy = h * 0.54, R = Math.min(w * 0.25, h * 0.36);
+        var labels = ['기밀성', '무결성', '실시간성', '재생방어', '48°C열내성'];
+
+        // Pentagon Grid
+        [0.4, 0.7, 1.0].forEach(function (r) {
+          ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.2; ctx.beginPath();
+          for (var i = 0; i < 5; i++) {
+            var a = -Math.PI / 2 + (i * Math.PI * 2) / 5;
+            var x = cx + Math.cos(a) * R * r, y = cy + Math.sin(a) * R * r;
+            if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          }
+          ctx.closePath(); ctx.stroke();
+        });
+
+        // Filled Security Posture Polygon
+        ctx.fillStyle = m.compScore >= 80 ? 'rgba(16, 185, 129, 0.28)' : 'rgba(244, 63, 94, 0.28)';
+        ctx.strokeStyle = m.compScore >= 80 ? '#10b981' : '#f43f5e'; ctx.lineWidth = 2.4; ctx.beginPath();
+        m.radar.forEach(function (v, i) {
+          var a = -Math.PI / 2 + (i * Math.PI * 2) / 5;
+          var x = cx + Math.cos(a) * R * (v / 100), y = cy + Math.sin(a) * R * (v / 100);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+
+        labels.forEach(function (lbl, i) {
+          var a = -Math.PI / 2 + (i * Math.PI * 2) / 5;
+          ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(lbl + '(' + m.radar[i] + ')', cx + Math.cos(a) * (R + 22), cy + Math.sin(a) * (R + 18));
+        });
+
+        // Right: AEMO / SOCI Compliance Score Arc
+        var gx = w * 0.78, gy = h * 0.54, Rg = Math.min(w * 0.16, h * 0.28);
+        ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 11;
+        ctx.beginPath(); ctx.arc(gx, gy, Rg, Math.PI * 0.75, Math.PI * 2.25); ctx.stroke();
+        ctx.strokeStyle = m.compScore >= 80 ? '#10b981' : '#f43f5e'; ctx.lineWidth = 11;
+        ctx.beginPath(); ctx.arc(gx, gy, Rg, Math.PI * 0.75, Math.PI * 0.75 + (m.compScore / 100) * Math.PI * 1.5); ctx.stroke();
+        ctx.fillStyle = '#ffffff'; ctx.font = '900 15px monospace'; ctx.textAlign = 'center';
+        ctx.fillText(m.compScore + '점', gx, gy + 5);
+        ctx.fillStyle = '#cbd5e1'; ctx.font = '800 7.4px sans-serif';
+        ctx.fillText('AEMO/SOCI 적합성', gx, gy + Rg + 18);
+      }
+
+      /* ---------------------------------------------------------------
+       * Tab 3 Drills & 60fps 4-Arc Telemetry
+       * --------------------------------------------------------------- */
+      function renderDrills() {
+        var passCnt = state.drillResults.filter(function (v) { return v === true; }).length;
+        $('t3Score').textContent = String(passCnt);
+        $('t3DrillTabs').innerHTML = DRILLS.map(function (d, i) {
+          var res = state.drillResults[i];
+          var cls = 'drill-tab' + (i === state.drillIdx ? ' active' : '') + (res === true ? ' state-pass' : '');
+          var st = res === true ? '✅ PASS' : (res === false ? '❌ FAIL' : '⏳ READY');
+          return '<button type="button" class="' + cls + '" data-di="' + i + '">' +
+            '<span class="drill-num">' + d.tag + '</span>' +
+            '<span class="drill-name">' + d.title + '</span>' +
+            '<span class="drill-live" style="color:' + (res === true ? '#6ee7b7' : (res === false ? '#fda4af' : '#fcd34d')) + ';">' + st + '</span>' +
+            '</button>';
+        }).join('');
+        $('t3DrillTabs').querySelectorAll('button').forEach(function (b) {
+          b.addEventListener('click', function () { state.drillIdx = Number(b.dataset.di); state.drillRemain = 60.0; renderDrills(); });
+        });
+
+        var cur = DRILLS[state.drillIdx];
+        $('t3DrillQuote').textContent = cur.quote;
+        $('t3DrillChoices').innerHTML = cur.choices.map(function (ch, ci) {
+          return '<button type="button" class="drill-choice" data-ci="' + ci + '">' + ch.txt + '</button>';
+        }).join('');
+
+        $('t3DrillChoices').querySelectorAll('button').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            var ch = cur.choices[Number(btn.dataset.ci)];
+            state.drillResults[state.drillIdx] = ch.ok;
+            state.drillRunning = false;
+            btn.classList.add(ch.ok ? 'pass' : 'fail');
+            var fb = $('t3DrillFb');
+            fb.textContent = ch.fb;
+            fb.className = 'drill-fb ' + (ch.ok ? 'pass' : 'fail');
+            $('t3DashTag').textContent = ch.ok ? '✅ 드릴 통과 (PASS)' : '❌ 재시도 필요';
+            $('t3DashTag').className = 'badge mono ' + (ch.ok ? 'badge-ok' : 'badge-err');
+            pushLog(ch.ok ? 'SEC' : 'WARN', 'DRILL', cur.tag + ' → ' + (ch.ok ? 'PASS' : 'FAIL'));
+            renderDrills();
+          });
+        });
+
+        if (state.drillResults[state.drillIdx] === null) {
+          $('t3DrillFb').textContent = '💡 [▶ 60초 드릴 시작]을 누르거나 위 대응 조치 중 하나를 선택해 즉시 판정을 받아 보세요.';
+          $('t3DrillFb').className = 'drill-fb';
+        }
+      }
+
+      function renderDrillArcs(dt) {
+        var m = calcAll();
+        if (dt > 0) {
+          if (state.drillRunning) state.drillRemain = Math.max(0, state.drillRemain - dt);
+          $('t3Timer').textContent = state.drillRemain.toFixed(1).padStart(4, '0');
+          $('t3BarFill').style.width = ((state.drillRemain / 60) * 100) + '%';
+          var k = Math.min(1, dt * 6);
+          state.visArcs.auth += (Math.round(m.authPct) - state.visArcs.auth) * k;
+          state.visArcs.lat  += (m.radar[2] - state.visArcs.lat) * k;
+          state.visArcs.th   += (m.radar[4] - state.visArcs.th) * k;
+          state.visArcs.safe += (m.safeIdx - state.visArcs.safe) * k;
+        }
+        var p = prepareCanvas($('cyber2DrillTelemetryCanvas'), 290);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var gauges = [
+          { lbl: '인증 무결성',    v: state.visArcs.auth, col: '#38bdf8', x: w * 0.25, y: h * 0.30 },
+          { lbl: 'GOOSE 지연마진', v: state.visArcs.lat,  col: '#a78bfa', x: w * 0.75, y: h * 0.30 },
+          { lbl: 'HSM 열여유',     v: state.visArcs.th,   col: '#f59e0b', x: w * 0.25, y: h * 0.76 },
+          { lbl: '3단 병행안전',   v: state.visArcs.safe, col: '#10b981', x: w * 0.75, y: h * 0.76 }
+        ];
+        var R = Math.min(w * 0.14, h * 0.18);
+        gauges.forEach(function (g) {
+          ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 10;
+          ctx.beginPath(); ctx.arc(g.x, g.y, R, Math.PI * 0.75, Math.PI * 2.25); ctx.stroke();
+          ctx.strokeStyle = g.v < 60 ? '#f43f5e' : g.col; ctx.lineWidth = 10;
+          ctx.beginPath(); ctx.arc(g.x, g.y, R, Math.PI * 0.75, Math.PI * 0.75 + (Math.max(2, g.v) / 100) * Math.PI * 1.5); ctx.stroke();
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 13px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText(Math.round(g.v) + '%', g.x, g.y + 5);
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '800 8.6px sans-serif';
+          ctx.fillText(g.lbl, g.x, g.y + R + 16);
+        });
+      }
+
+      /* ---------------------------------------------------------------
+       * Tab 4 Checklist, Radio Quiz & CSV Export
+       * --------------------------------------------------------------- */
+      function renderChecklist() {
+        $('t4ChkGrid').innerHTML = CHK_ITEMS.map(function (t, i) {
+          var on = state.chk[i];
+          return '<label class="chk-item ' + (on ? 'done' : '') + '"><input type="checkbox" data-chk="' + i + '"' + (on ? ' checked' : '') + ' /><span>' + t + '</span></label>';
+        }).join('');
+        $('t4ChkGrid').querySelectorAll('input').forEach(function (cb) {
+          cb.addEventListener('change', function () { state.chk[Number(cb.dataset.chk)] = cb.checked; saveChecklist(state.chk); renderChecklist(); });
+        });
+        var done = state.chk.filter(Boolean).length, pct = Math.round((done / CHK_ITEMS.length) * 100);
+        $('t4ChkBadge').textContent = '완료: ' + done + ' / ' + CHK_ITEMS.length + ' (' + pct + '%)';
+        $('t4ChkBar').style.width = pct + '%';
+      }
+
+      function renderQuiz() {
+        $('t4QuizGrid').innerHTML = QUIZ_DATA.map(function (item, qi) {
+          var sel = state.quizSel[qi];
+          var isOk = state.quizGraded && sel === item.ans;
+          var opts = item.opts.map(function (txt, oi) {
+            var cls = 'quiz-radio-lbl';
+            if (state.quizGraded) {
+              if (oi === item.ans) cls += ' correct';
+              else if (oi === sel) cls += ' wrong';
+            }
+            return '<label class="' + cls + '"><input type="radio" name="cyber2q' + qi + '" value="' + oi + '"' + (sel === oi ? ' checked' : '') + (state.quizGraded ? ' disabled' : '') + ' /><span>' + txt + '</span></label>';
+          }).join('');
+          return '<div class="quiz-card ' + (qi === 4 ? 'span-2' : '') + '"><div class="quiz-q">' + item.q + '</div><div class="quiz-opts">' + opts + '</div><div class="quiz-fb ' + (state.quizGraded ? (isOk ? 'show ok' : 'show no') : '') + '">' + (state.quizGraded ? (isOk ? item.ok : item.no) : '') + '</div></div>';
+        }).join('');
+
+        $('t4QuizGrid').querySelectorAll('input[type="radio"]').forEach(function (r) {
+          r.addEventListener('change', function () {
+            var qi = Number(r.name.replace('cyber2q', ''));
+            state.quizSel[qi] = Number(r.value);
+          });
+        });
+
+        if (state.quizGraded) {
+          var score = state.quizSel.reduce(function (a, v, i) { return a + (v === QUIZ_DATA[i].ans ? 1 : 0); }, 0);
+          $('t4QuizScore').textContent = score === 5
+            ? '🏆 5 / 5점 만점! [S등급] 산업용 프로토콜 보안 & MITM/재생방어 마스터! 🎉'
+            : '🥇 최종 점수: ' + score + ' / 5점! 해설을 보며 복습해 보세요.';
+        } else {
+          $('t4QuizScore').textContent = '📝 5문제를 모두 선택한 뒤 [✅ 채점하기] 버튼을 눌러 주세요!';
+        }
+      }
+
+      function exportCsv() {
+        try {
+          var esc = function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; };
+          var rows = [['Timestamp (1ms)', 'Severity', 'Protocol/Module', 'Event Message']];
+          state.logs.forEach(function (r) { rows.push([r.ts, r.sev, r.mod, r.msg]); });
+          var csv = '\uFEFF' + rows.map(function (r) { return r.map(esc).join(','); }).join('\r\n');
+          var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement('a');
+          a.href = url; a.download = 'bess_cyber_02_protocol_security_dnp3sa_iec62351_log.csv';
+          document.body.appendChild(a); a.click(); document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast('📥 프로토콜 보안 1ms 감사 로그 CSV 파일(bess_cyber_02_protocol_security_dnp3sa_iec62351_log.csv)을 다운로드했습니다.');
+          pushLog('INFO', 'CSV', '1ms 감사 로그 CSV 내보내기 완료 (UTF-8 BOM)');
+        } catch (err) { console.error(err); }
+      }
+
+      function syncInputsFromState() {
+        document.querySelectorAll('[data-proto]').forEach(function (b) { b.classList.toggle('active-blue', b.dataset.proto === state.proto); });
+        $('t1SlPps').value = state.pps; $('t1SlKey').value = state.keyLvl;
+        $('t1SlAtk').value = state.atkInt; $('t1SlAmb').value = state.ambTemp;
+        $('t1SlJit').value = Math.round(state.jitterMs * 10); $('t1SlRot').value = state.rotMin;
+
+        $('t1TogHsm').textContent = '🚀 1) HSM 하드웨어 암호가속 (지연·발열 저감): ' + (state.hsmOn ? 'ON' : '⚠️ OFF');
+        $('t1TogHsm').className   = 'btn-pill ' + (state.hsmOn ? 'active-ok' : 'active-amber');
+        $('t1TogRep').textContent = '⏱️ 2) Nonce/Timestamp 재생공격(Replay) 방어: ' + (state.replayDefOn ? 'ON' : '🚨 OFF');
+        $('t1TogRep').className   = 'btn-pill ' + (state.replayDefOn ? 'active-ok' : 'active-rose');
+        $('t1TogDpi').textContent = '🔍 3) OT 딥 패킷 검사 (DPI 화이트리스트): ' + (state.dpiOn ? 'ON' : '🚨 OFF');
+        $('t1TogDpi').className   = 'btn-pill ' + (state.dpiOn ? 'active-ok' : 'active-rose');
+        $('t1TogEsd').textContent = '🛡️ 4) 하드와이어드 ESD 독립 우회선 (3단 병행안전): ' + (state.hardEsdOn ? 'ON' : '🚨 OFF');
+        $('t1TogEsd').className   = 'btn-pill ' + (state.hardEsdOn ? 'active-gold' : 'active-rose');
+        $('t1TogFlt').textContent = '🚨 5) 평문 원격 트립·Setpoint 위변조 결함 주입: ' + (state.plainFltInj ? '🚨 ON' : 'OFF');
+        $('t1TogFlt').className   = 'btn-pill ' + (state.plainFltInj ? 'active-rose' : '');
+
+        $('t2SlAtkR').value = state.atkRatio; $('t2SlWin').value = state.tsWinMs;
+        $('t2SlDpiS').value = state.dpiSens; $('t2SlCert').value = state.certDays; $('t2SlBak').value = state.bakLatMs;
+
+        $('t2TogPin').textContent  = '📜 1) Strict PKI Certificate Pinning: ' + (state.pkiPinOn ? 'ON' : '🚨 OFF');
+        $('t2TogPin').className    = 'btn-pill ' + (state.pkiPinOn ? 'active-ok' : 'active-rose');
+        $('t2TogSeq').textContent  = '🔢 2) GOOSE stNum/sqNum 시퀀스 엄격 검증: ' + (state.seqStrictOn ? 'ON' : '🚨 OFF');
+        $('t2TogSeq').className    = 'btn-pill ' + (state.seqStrictOn ? 'active-ok' : 'active-rose');
+        $('t2TogKey').textContent  = '🔑 3) 로컬 물리적 제어 전환(Local/Remote Hard Key) 잠금: ' + (state.hardKeyOn ? 'ON' : '🚨 OFF');
+        $('t2TogKey').className    = 'btn-pill ' + (state.hardKeyOn ? 'active-ok' : 'active-rose');
+        $('t2TogHold').textContent = '🛡️ 4) 침해 탐지 시 안전 정지(Fail-Safe Hold) 및 알람: ' + (state.failHoldOn ? 'ON' : 'OFF');
+        $('t2TogHold').className   = 'btn-pill ' + (state.failHoldOn ? 'active-gold' : '');
+      }
+
+      function renderActiveTab() {
+        updateAllUI();
+        if (state.activeTab === 'tab1') { renderProtocolPacketFlow(0); renderLatencyThermalChart(); }
+        else if (state.activeTab === 'tab2') { renderAttackFrameInspector(0); renderDefenseRadarCompliance(); }
+        else if (state.activeTab === 'tab3') { renderDrills(); renderDrillArcs(0); }
+      }
+
+      function mainLoop(ts) {
+        try {
+          if (!state.lastTs) state.lastTs = ts;
+          var dt = Math.min((ts - state.lastTs) / 1000, 0.05);
+          state.lastTs = ts; state.simTime += dt;
+          if (state.activeTab === 'tab1') { renderProtocolPacketFlow(dt); renderLatencyThermalChart(); }
+          else if (state.activeTab === 'tab2') renderAttackFrameInspector(dt);
+          else if (state.activeTab === 'tab3') renderDrillArcs(dt);
+        } catch (err) { console.error(err); }
+        requestAnimationFrame(mainLoop);
+      }
+
+      function resetAll() {
+        state.country = 'au'; state.proto = 'iec62351'; state.pps = 600; state.keyLvl = 2; state.atkInt = 20; state.ambTemp = 46; state.jitterMs = 0.4; state.rotMin = 15;
+        state.hsmOn = true; state.replayDefOn = true; state.dpiOn = true; state.hardEsdOn = true; state.plainFltInj = false; state.mitmBurstAnim = 0;
+        state.atkRatio = 20; state.tsWinMs = 50; state.dpiSens = 90; state.certDays = 180; state.bakLatMs = 4;
+        state.pkiPinOn = true; state.seqStrictOn = true; state.hardKeyOn = true; state.failHoldOn = true;
+        $('t2VerdictBox').className = 'warn-alert';
+        syncInputsFromState(); pushLog('INFO', 'SYSTEM', '전 탭 프로토콜 보안 파라미터 초기화');
+        requestAnimationFrame(renderActiveTab);
+      }
+
+      // Event Bindings
+      $('btnExportCsv').addEventListener('click', exportCsv);
+      $('t3BtnCsv').addEventListener('click', exportCsv);
+      $('btnCloseToast').addEventListener('click', function () { $('toastBar').classList.remove('show'); });
+      $('btnResetAll').addEventListener('click', resetAll);
+
+      document.querySelectorAll('[data-g-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var p = btn.dataset.gPre; state.country = p; state.ambTemp = COUNTRY_META[p].amb;
+          document.querySelectorAll('[data-g-pre]').forEach(function (b) {
+            b.classList.remove('active-blue', 'active-gold');
+            if (b === btn) b.classList.add(p === 'au' ? 'active-gold' : 'active-blue');
+          });
+          syncInputsFromState(); renderActiveTab();
+          pushLog('INFO', 'PRESET', '글로벌 프로토콜 보안 프리셋 적용: ' + COUNTRY_META[p].lbl);
+        });
+      });
+
+      document.querySelectorAll('.tab-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var target = btn.dataset.tab; state.activeTab = target;
+          document.querySelectorAll('.tab-btn').forEach(function (b) {
+            var on = b.dataset.tab === target; b.classList.toggle('active', on); b.setAttribute('aria-selected', String(on));
+          });
+          document.querySelectorAll('.tab-panel').forEach(function (p) { p.classList.toggle('active', p.id === target); });
+          requestAnimationFrame(renderActiveTab);
+        });
+      });
+
+      // Tab 1
+      document.querySelectorAll('[data-proto]').forEach(function (b) {
+        b.addEventListener('click', function () { state.proto = b.dataset.proto; syncInputsFromState(); renderActiveTab(); pushLog('SEC', 'PROTO', '프로토콜 모드 변경 → ' + state.proto.toUpperCase()); });
+      });
+      $('t1SlPps').addEventListener('input', function () { state.pps = Number(this.value); renderActiveTab(); });
+      $('t1SlKey').addEventListener('input', function () { state.keyLvl = Number(this.value); renderActiveTab(); });
+      $('t1SlAtk').addEventListener('input', function () { state.atkInt = Number(this.value); renderActiveTab(); });
+      $('t1SlAmb').addEventListener('input', function () { state.ambTemp = Number(this.value); renderActiveTab(); });
+      $('t1SlJit').addEventListener('input', function () { state.jitterMs = Number(this.value) / 10; renderActiveTab(); });
+      $('t1SlRot').addEventListener('input', function () { state.rotMin = Number(this.value); renderActiveTab(); });
+
+      $('t1TogHsm').addEventListener('click', function () { state.hsmOn = !state.hsmOn; syncInputsFromState(); renderActiveTab(); });
+      $('t1TogRep').addEventListener('click', function () { state.replayDefOn = !state.replayDefOn; syncInputsFromState(); renderActiveTab(); });
+      $('t1TogDpi').addEventListener('click', function () { state.dpiOn = !state.dpiOn; syncInputsFromState(); renderActiveTab(); });
+      $('t1TogEsd').addEventListener('click', function () { state.hardEsdOn = !state.hardEsdOn; syncInputsFromState(); renderActiveTab(); pushLog(state.hardEsdOn ? 'SEC' : 'CRIT', 'SAFETY', '하드와이어드 ESD 독립 우회선=' + state.hardEsdOn); });
+      $('t1TogFlt').addEventListener('click', function () { state.plainFltInj = !state.plainFltInj; syncInputsFromState(); renderActiveTab(); pushLog(state.plainFltInj ? 'CRIT' : 'INFO', 'FAULT', '평문 원격 트립·Setpoint 위변조 결함=' + state.plainFltInj); });
+
+      $('t1BtnDisp').addEventListener('click', function () {
+        state.stNum++; renderActiveTab();
+        pushLog('INFO', state.proto.toUpperCase(), '📤 정상 제어 프레임 전송 완료 (stNum=' + state.stNum + ' · 지연 ' + calcAll().endLatMs + 'ms)');
+      });
+      $('t1BtnMitm').addEventListener('click', function () {
+        state.mitmBurstAnim = 1.0; state.atkInt = 75; state.dropCount += 12; syncInputsFromState(); renderActiveTab();
+        pushLog('CRIT', 'MITM', '⚔️ MITM/재생공격 주입 (Fake 33kV Trip / SOC 조작 · 차단 ' + calcAll().blockPct + '%)');
+      });
+      $('t1BtnRekey').addEventListener('click', function () {
+        state.hsmOn = true; state.certDays = 365; state.plainFltInj = false; syncInputsFromState(); renderActiveTab();
+        pushLog('SEC', 'HSM_REKEY', '🔑 HSM Fail-Safe 전환 및 세션 키·인증서 재협상(Rekey) 완료');
+        showToast('🔑 HSM 키 재협상(Rekey) 및 신규 PKI 인증서 롤오버를 완료했습니다.');
+      });
+
+      // Tab 2
+      document.querySelectorAll('[data-t2-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var p = btn.dataset.t2Pre;
+          document.querySelectorAll('[data-t2-pre]').forEach(function (b) { b.classList.toggle('active-blue', b === btn); });
+          state.plainFltInj = false;
+          if (p === 'fc06') { state.proto = 'plain'; state.atkRatio = 55; state.dpiOn = false; }
+          else if (p === 'goose_rep') { state.proto = 'iec62351'; state.atkRatio = 45; state.seqStrictOn = true; }
+          else if (p === 'dnp3_key') { state.proto = 'dnp3sa'; state.atkRatio = 40; state.pkiPinOn = true; }
+          else if (p === 'cpu48') { state.ambTemp = 48; state.hsmOn = false; state.pps = 1600; state.keyLvl = 3; }
+          else { state.proto = 'iec62351'; state.hsmOn = true; state.dpiOn = true; state.replayDefOn = true; state.seqStrictOn = true; state.pkiPinOn = true; state.certDays = 365; }
+          syncInputsFromState(); renderActiveTab();
+          pushLog('SEC', 'SCENARIO', '시나리오: ' + btn.textContent.trim());
+        });
+      });
+
+      $('t2SlAtkR').addEventListener('input', function () { state.atkRatio = Number(this.value); renderActiveTab(); });
+      $('t2SlWin').addEventListener('input', function () { state.tsWinMs = Number(this.value); renderActiveTab(); });
+      $('t2SlDpiS').addEventListener('input', function () { state.dpiSens = Number(this.value); renderActiveTab(); });
+      $('t2SlCert').addEventListener('input', function () { state.certDays = Number(this.value); renderActiveTab(); });
+      $('t2SlBak').addEventListener('input', function () { state.bakLatMs = Number(this.value); renderActiveTab(); });
+
+      $('t2TogPin').addEventListener('click', function () { state.pkiPinOn = !state.pkiPinOn; syncInputsFromState(); renderActiveTab(); });
+      $('t2TogSeq').addEventListener('click', function () { state.seqStrictOn = !state.seqStrictOn; syncInputsFromState(); renderActiveTab(); });
+      $('t2TogKey').addEventListener('click', function () { state.hardKeyOn = !state.hardKeyOn; syncInputsFromState(); renderActiveTab(); });
+      $('t2TogHold').addEventListener('click', function () { state.failHoldOn = !state.failHoldOn; syncInputsFromState(); renderActiveTab(); });
+
+      $('t2BtnPen').addEventListener('click', function () {
+        state.atkRatio = 65; state.dropCount += 18; syncInputsFromState(); renderActiveTab();
+        pushLog('WARN', 'PENTEST', '⚔️ 침투 모의평가 버스트 실행 완료 (차단률 ' + calcAll().blockPct + '%)');
+      });
+      $('t2BtnComp').addEventListener('click', function () {
+        var m = calcAll();
+        var vb = $('t2VerdictBox');
+        if (m.compScore >= 80 && m.goosePass && !m.certExpired && state.hardEsdOn) {
+          vb.innerHTML = '✅ <strong>[AEMO / SOCI 프로토콜 적합성 판정: PASS (' + m.compScore + '/100)]</strong> — 인증 무결성 ' + m.authPct + '% · GOOSE 지연 ' + m.endLatMs + 'ms(≤3ms) · Hardwired ESD 병행안전 완벽 준수!';
+          vb.className = 'warn-alert show ok';
+          pushLog('SEC', 'AUDIT', 'AEMO/SOCI 프로토콜 적합성 판정 PASS (' + m.compScore + '/100)');
+        } else {
+          vb.innerHTML = '🚨 <strong>[AEMO / SOCI 프로토콜 적합성 판정: 부적합 / FAIL (' + m.compScore + '/100)]</strong> — 평문 사용, 3ms GOOSE 지연 초과, 인증서 만료 또는 Hardwired ESD 설정을 보완하세요.';
+          vb.className = 'warn-alert show crit';
+          pushLog('CRIT', 'AUDIT', 'AEMO/SOCI 프로토콜 적합성 판정 FAIL (' + m.compScore + '/100)');
+        }
+      });
+
+      // Tab 3
+      $('t3BtnStart').addEventListener('click', function () {
+        state.drillRemain = 60.0; state.drillRunning = true;
+        $('t3DashTag').textContent = '⏱️ 60초 드릴 진행 중!'; $('t3DashTag').className = 'badge badge-warn mono';
+        pushLog('SEC', 'DRILL', DRILLS[state.drillIdx].tag + ' 60초 타이머 시작');
+      });
+      $('t3BtnReset').addEventListener('click', function () {
+        state.drillRemain = 60.0; state.drillRunning = false; state.drillResults = [null, null, null, null]; shuffleDrillChoices(DRILLS);
+        $('t3DashTag').textContent = '정상 대기'; $('t3DashTag').className = 'badge badge-ok mono';
+        renderDrills(); pushLog('INFO', 'DRILL', '60초 위기 드릴 초기화');
+      });
+
+      $('t3LogSearch').addEventListener('input', function () { state.logQuery = this.value; renderLogTable(); });
+      $('t3LogSev').addEventListener('change', function () { state.logSevFilter = this.value; renderLogTable(); });
+      $('t3BtnClearLog').addEventListener('click', function () { state.logs = []; renderLogTable(); pushLog('INFO', 'SYSTEM', '1ms 감사 로그 초기화 완료'); });
+
+      // Tab 4
+      $('t4BtnChkReset').addEventListener('click', function () { state.chk = [false, false, false, false, false, false, false, false]; saveChecklist(state.chk); renderChecklist(); });
+      $('t4BtnQuizGrade').addEventListener('click', function () {
+        state.quizGraded = true; renderQuiz();
+        var score = state.quizSel.reduce(function (a, v, i) { return a + (v === QUIZ_DATA[i].ans ? 1 : 0); }, 0);
+        pushLog('SEC', 'QUIZ', '퀴즈 5문항 최종 채점 완료 (' + score + '/5점)');
+      });
+      $('t4BtnQuizReset').addEventListener('click', function () {
+        shuffleQuizOptions(QUIZ_DATA); state.quizSel = [null, null, null, null, null]; state.quizGraded = false; renderQuiz();
+      });
+
+      if (typeof ResizeObserver !== 'undefined') {
+        var ro = new ResizeObserver(function () { requestAnimationFrame(renderActiveTab); });
+        document.querySelectorAll('.canvas-wrap').forEach(function (w) { ro.observe(w); });
+      }
+      window.addEventListener('resize', function () { requestAnimationFrame(renderActiveTab); });
+
+      pushLog('SEC', 'INIT', '[3-CYB-02] 산업용 프로토콜 보안(Modbus/TLS · DNP3-SA · IEC 62351) 체험실 가동');
+      renderChecklist(); renderQuiz(); syncInputsFromState();
+      requestAnimationFrame(renderActiveTab);
+      requestAnimationFrame(mainLoop);
+    });
+  </script>
+<!-- <labs-guide:next> -->
+<div class="lg-next" role="navigation" aria-label="다음 학습 안내"><p><b>선수 과목</b> · <a href="ot-industrial-protocols-modbus-dnp3-iec104.html">2-OT-01 산업용 프로토콜</a></p><p><b>다음 추천</b> · <a href="prot-digital-substation-goose-sv-fast-trip-ras-sps-setting-audit.html">3-PROT-06 디지털 변전소 보호</a> · <a href="iec61850-goose-sv-prp-hsr.html">3-보호-03 IEC 61850</a></p><p>짝 체험실: <a href="cyber-ot-purdue-iec62443-dmz-data-diode-prp-hsr-ptp-soci-aescsf.html" style="color:#fbbf24;font-weight:800;text-decoration:none">3-CYB-01 Purdue 모델 보안</a> — 이 체험실은 나란한 짝 · 프로토콜 인증(TLS·DNP3-SA·62351) 쪽</p><p>짝 체험실: <a href="ot-industrial-protocols-modbus-dnp3-iec104.html" style="color:#fbbf24;font-weight:800;text-decoration:none">2-OT-01 산업용 프로토콜</a> — 이 체험실은 2편(심화) · 프로토콜 보안·재생공격 방어 쪽</p><p>짝 체험실: <a href="prot-digital-substation-goose-sv-fast-trip-ras-sps-setting-audit.html" style="color:#fbbf24;font-weight:800;text-decoration:none">3-PROT-06 디지털 변전소 보호</a> — 이 체험실은 나란한 짝 · GOOSE/SV 인증 — 보안 관점 쪽</p><p><a href="curriculum-roadmap-hub.html">← 전체 코스 허브에서 내 진도·직무 경로 보기</a></p></div>
+<!-- </labs-guide:next> -->
+</body>
+</html>

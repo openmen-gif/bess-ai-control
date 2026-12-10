@@ -1,0 +1,1839 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+<!-- <labs-guide:head> -->
+<style id="labs-guide-style">.lg-bar{display:flex;align-items:center;gap:8px;margin:0;padding:6px 14px;box-sizing:border-box;width:100%;overflow:hidden;white-space:nowrap;font:600 12.5px/1.45 Pretendard,"Malgun Gothic",system-ui,sans-serif;background:#0f172a;color:#cbd5e1;border-bottom:1px solid #1e293b}.lg-bar a{color:#7dd3fc;text-decoration:none;font-weight:800}.lg-bar a:focus-visible,.lg-next a:focus-visible{outline:2px solid #fbbf24;outline-offset:2px}.lg-num{font-family:ui-monospace,Consolas,monospace;color:#e2e8f0;font-weight:800}.lg-dot{color:#475569}.lg-next{margin:24px auto 18px;padding:14px 16px;box-sizing:border-box;max-width:1100px;width:calc(100% - 24px);border-radius:12px;font:500 13.5px/1.6 Pretendard,"Malgun Gothic",system-ui,sans-serif;background:#0f172a;color:#cbd5e1;border:1px solid #334155;text-align:left}.lg-next p{margin:4px 0;padding:0}.lg-next b{color:#e2e8f0}.lg-next a{color:#7dd3fc;text-decoration:none;font-weight:700}.lg-next a:hover{text-decoration:underline}@media (max-width:640px){.lg-bar{position:fixed;left:0;right:0;bottom:0;z-index:2147483000;border-bottom:0;border-top:1px solid #334155;padding:7px 12px calc(7px + env(safe-area-inset-bottom))}.lg-next{margin-bottom:56px}}</style>
+<script id="labs-guide-pause">(function () {
+  var w = window, raf = w.requestAnimationFrame, caf = w.cancelAnimationFrame;
+  if (!raf || raf.labsGuide) return;
+  var held = {}, n = 0;
+  var guarded = function (cb) {
+    if (!document.hidden) return raf.call(w, cb);
+    n += 1; held[-n] = cb; return -n;
+  };
+  guarded.labsGuide = true;
+  w.requestAnimationFrame = guarded;
+  w.cancelAnimationFrame = function (id) { if (id < 0) delete held[id]; else caf.call(w, id); };
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) return;
+    var list = Object.keys(held).map(function (k) { return held[k]; });
+    held = {};
+    list.forEach(function (cb) { raf.call(w, cb); });
+  });
+})();</script>
+<!-- </labs-guide:head> -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>[3-CYB-01] 🛡️ BESS OT 네트워크 아키텍처 · IEC 62443 Purdue 모델 · 호주 SOCI Act/AESCSF 보안 및 PRP/HSR 이중화 체험실</title>
+  <style>
+    /* =====================================================================
+     * 1. 다크 인더스트리얼 OT 제어실 디자인 토큰 & 제로-오버플로우 리셋
+     * ===================================================================== */
+    :root {
+      --bg-page: #0a0f1c;
+      --bg-card: #111827;
+      --bg-panel: #192338;
+      --bg-deep: #050811;
+
+      --cyan: #06b6d4;
+      --cyan-hi: #38bdf8;
+      --blue: #3b82f6;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --gold: #fbbf24;
+      --crimson: #ef4444;
+      --violet: #a78bfa;
+
+      --border: #1f2937;
+      --border-hi: #334155;
+      --text-main: #f8fafc;
+      --text-sub: #cbd5e1;
+      --text-muted: #94a3b8;
+
+      --radius-lg: 16px;
+      --radius-md: 12px;
+      --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.44);
+      --shadow-md: 0 12px 30px rgba(0, 0, 0, 0.64);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%; max-width: 100%; overflow-x: hidden;
+      background-color: var(--bg-page); color: var(--text-main);
+      font-family: 'Pretendard', 'Noto Sans KR', 'Inter', 'Malgun Gothic', system-ui, -apple-system, sans-serif;
+      line-height: 1.55; min-height: 100vh;
+    }
+
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #050811; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+    .mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .container { max-width: 1380px; width: 100%; margin: 0 auto; padding: 16px; overflow-x: hidden; }
+    .container > *, .hero-header > *, .kpi-5-strip > *, .tab-bar > *, .card > *,
+    .split-layout > *, .grid-2 > *, .ctrl-grid-5 > *, .ctrl-grid-2 > *,
+    .drill-4-grid > *, .safety-3-grid > *, .chk-grid > *, .quiz-grid > * { min-width: 0; max-width: 100%; }
+
+    /* =====================================================================
+     * 2. 상단 스티키 히어로 헤더 & 토스트 바
+     * ===================================================================== */
+    .hero-header {
+      position: sticky; top: 8px; z-index: 40; width: 100%;
+      background: linear-gradient(135deg, rgba(10, 15, 28, 0.97) 0%, rgba(17, 24, 39, 0.96) 52%, rgba(52, 38, 12, 0.95) 100%);
+      backdrop-filter: blur(8px); border: 1.5px solid rgba(251, 191, 36, 0.65);
+      color: #ffffff; border-radius: var(--radius-lg); padding: 14px 18px;
+      box-shadow: var(--shadow-md); display: flex; flex-wrap: wrap;
+      align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px;
+    }
+    .hero-left { display: flex; align-items: flex-start; gap: 12px; flex: 1 1 320px; min-width: 0; }
+    .hero-icon {
+      width: 46px; height: 46px; border-radius: 13px;
+      background: linear-gradient(135deg, #06b6d4, #fbbf24);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 24px; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45); flex-shrink: 0;
+    }
+    .hero-text { min-width: 0; flex: 1; }
+    .hero-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 5px; }
+    .pill-mod {
+      display: inline-flex; align-items: center; font-size: 0.72rem; font-weight: 800;
+      padding: 3px 10px; border-radius: 999px; background: rgba(6, 182, 212, 0.22);
+      border: 1px solid rgba(56, 189, 248, 0.72); color: #e0f2fe;
+    }
+    .pill-chip {
+      display: inline-flex; align-items: center; gap: 4px; font-size: 0.71rem; font-weight: 800;
+      padding: 3px 10px; border-radius: 999px; background: rgba(16, 185, 129, 0.22);
+      border: 1px solid rgba(52, 211, 153, 0.6); color: #d1fae5;
+    }
+    .pill-chip.gold { background: rgba(251, 191, 36, 0.25); border-color: var(--gold); color: #fef3c7; box-shadow: 0 0 12px rgba(251, 191, 36, 0.35); }
+    .pill-chip.rose { background: rgba(239, 68, 68, 0.26); border-color: #fca5a5; color: #fee2e2; }
+    .hero-title { font-size: clamp(0.92rem, 1.72vw, 1.15rem); font-weight: 900; letter-spacing: -0.02em; line-height: 1.3; word-break: keep-all; }
+    .hero-sub { font-size: 0.76rem; color: #cbd5e1; margin-top: 2px; word-break: keep-all; }
+    .hdr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex-shrink: 0; }
+    .util-btn {
+      appearance: none; border: 1.5px solid rgba(255, 255, 255, 0.32); background: rgba(255, 255, 255, 0.10);
+      color: #ffffff; font-family: inherit; font-size: 0.78rem; font-weight: 800;
+      padding: 8px 12px; border-radius: 10px; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px; transition: all 0.15s ease;
+    }
+    .util-btn:hover { background: rgba(255, 255, 255, 0.22); border-color: #ffffff; }
+    .util-btn.btn-csv { background: rgba(16, 185, 129, 0.26); border-color: rgba(52, 211, 153, 0.72); }
+
+    .toast-bar {
+      display: none; width: 100%; margin-bottom: 12px; padding: 10px 14px; border-radius: 12px;
+      background: rgba(6, 78, 59, 0.92); color: #d1fae5; border: 1.5px solid var(--emerald);
+      font-size: 0.81rem; font-weight: 800; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .toast-bar.show { display: flex; }
+
+    /* =====================================================================
+     * 3. 5-KPI 텔레메트리 스트립 & 4-Tab 네비게이션
+     * ===================================================================== */
+    .kpi-5-strip { width: 100%; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .kpi-card {
+      width: 100%; background: var(--bg-card); border: 1.5px solid var(--border);
+      border-radius: var(--radius-md); padding: 11px 13px; display: flex; flex-direction: column; gap: 3px; box-shadow: var(--shadow-sm);
+    }
+    .kpi-lbl { font-size: 0.69rem; font-weight: 800; color: var(--text-muted); }
+    .kpi-val { font-size: 0.90rem; font-weight: 900; color: #ffffff; }
+    .kpi-sub { font-size: 0.68rem; font-weight: 700; color: var(--text-sub); line-height: 1.36; }
+
+    .tab-bar { width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+    .tab-btn {
+      appearance: none; width: 100%; background: var(--bg-card); border: 1.8px solid var(--border);
+      border-radius: 14px; padding: 12px 10px; font-family: inherit; font-size: 0.82rem; font-weight: 800;
+      color: var(--text-sub); cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 3px; text-align: center; box-shadow: var(--shadow-sm); transition: all 0.15s ease;
+    }
+    .tab-btn:hover { border-color: var(--cyan-hi); color: #ffffff; transform: translateY(-1px); }
+    .tab-btn .tab-sub { font-size: 0.69rem; font-weight: 700; color: var(--text-muted); }
+    .tab-btn.active { background: linear-gradient(135deg, #172554, #0284c7); border-color: var(--cyan-hi); color: #ffffff; }
+    .tab-btn.active .tab-sub { color: #bae6fd; }
+    .tab-panel { display: none; width: 100%; }
+    .tab-panel.active { display: block; }
+
+    /* =====================================================================
+     * 4. 공통 카드, 경고 배너, 컨트롤, 버튼, 배지 & 슬라이더
+     * ===================================================================== */
+    .card {
+      width: 100%; background: var(--bg-card); border: 1.5px solid var(--border);
+      border-radius: var(--radius-lg); padding: 18px; box-shadow: var(--shadow-sm); margin-bottom: 16px;
+    }
+    .card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+    .card-title { font-size: 1.02rem; font-weight: 900; color: #f8fafc; display: flex; align-items: center; gap: 8px; word-break: keep-all; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px; font-size: 0.74rem; font-weight: 800;
+      padding: 4px 11px; border-radius: 999px; background: rgba(6, 182, 212, 0.16);
+      color: #67e8f9; border: 1.5px solid rgba(6, 182, 212, 0.55); max-width: 100%;
+    }
+    .badge-ok   { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border-color: rgba(52, 211, 153, 0.6); }
+    .badge-warn { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border-color: rgba(251, 191, 36, 0.6); }
+    .badge-err  { background: rgba(239, 68, 68, 0.20);  color: #fca5a5; border-color: rgba(248, 113, 113, 0.65); }
+
+    .warn-alert {
+      display: none; width: 100%; padding: 10px 14px; border-radius: 10px;
+      background: rgba(245, 158, 11, 0.16); border: 1.5px solid var(--amber); color: #fde68a;
+      font-size: 0.79rem; font-weight: 800; margin-bottom: 12px; line-height: 1.5;
+    }
+    .warn-alert.show { display: block; }
+    .warn-alert.crit { background: rgba(239, 68, 68, 0.18); border-color: var(--crimson); color: #fee2e2; }
+    .warn-alert.ok   { background: rgba(6, 78, 59, 0.45); border-color: var(--emerald); color: #d1fae5; }
+
+    .ctrl-bar {
+      width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; padding: 11px 13px; background: var(--bg-panel); border: 1.5px solid var(--border);
+      border-radius: var(--radius-md); margin-bottom: 12px;
+    }
+    .ctrl-group { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+    .ctrl-label { font-size: 0.76rem; font-weight: 900; color: var(--text-muted); margin-right: 2px; }
+    .btn-pill {
+      appearance: none; border: 1.5px solid #475569; background: #0a0f1c; color: var(--text-sub);
+      font-family: inherit; font-size: 0.77rem; font-weight: 800; padding: 7px 10px; border-radius: 10px;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px; transition: all 0.14s ease;
+    }
+    .btn-pill:hover { border-color: var(--cyan-hi); color: #ffffff; }
+    .btn-pill.active-blue  { background: var(--blue); border-color: #60a5fa; color: #ffffff; }
+    .btn-pill.active-ok    { background: #059669; border-color: #34d399; color: #ffffff; }
+    .btn-pill.active-gold  { background: linear-gradient(135deg, #b45309, #d97706); border-color: var(--gold); color: #ffffff; box-shadow: 0 0 14px rgba(251, 191, 36, 0.45); }
+    .btn-pill.active-amber { background: #b45309; border-color: var(--amber); color: #ffffff; }
+    .btn-pill.active-rose  { background: #dc2626; border-color: var(--crimson); color: #ffffff; }
+
+    .split-layout { display: grid; grid-template-columns: 385px minmax(0, 1fr); gap: 14px; align-items: start; }
+    .side-col { display: flex; flex-direction: column; gap: 9px; }
+    .ctrl-grid-5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .ctrl-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+    .grid-2      { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+
+    .ctrl-box {
+      width: 100%; background: var(--bg-panel); border: 1.5px solid var(--border);
+      border-radius: var(--radius-md); padding: 9px 11px; display: flex; flex-direction: column; gap: 5px;
+    }
+    .ctrl-head { display: flex; justify-content: space-between; align-items: center; font-size: 0.72rem; font-weight: 800; color: var(--text-sub); gap: 6px; }
+    .ctrl-head strong { color: var(--cyan-hi); font-size: 0.80rem; white-space: nowrap; }
+    .ctrl-box input[type="range"] { width: 100%; height: 7px; cursor: pointer; accent-color: var(--cyan); }
+    .search-input {
+      background: #0a0f1c; color: #f8fafc; border: 1.5px solid #475569;
+      border-radius: 8px; padding: 5px 10px; font-family: inherit; font-size: 0.74rem; width: 170px;
+    }
+    .search-input:focus { outline: none; border-color: var(--cyan-hi); }
+
+    /* =====================================================================
+     * 5. 캔버스
+     * ===================================================================== */
+    .canvas-card {
+      width: 100%; background: var(--bg-panel); border: 1.5px solid var(--border);
+      border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .canvas-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.83rem; font-weight: 900; color: #f8fafc; }
+    .canvas-wrap {
+      width: 100%; max-width: 100%; height: 350px; background: var(--bg-deep);
+      border-radius: 11px; overflow: hidden; border: 1.5px solid var(--border); position: relative;
+    }
+    .canvas-wrap.h-280 { height: 280px; }
+    .canvas-wrap.h-290 { height: 290px; }
+    .canvas-wrap canvas { width: 100% !important; max-width: 100% !important; height: 100% !important; display: block; }
+
+    /* =====================================================================
+     * 6. TAB 3: 실전 드릴, 카운트다운 바, 3단 병행안전 & 1ms 감사 로그
+     * ===================================================================== */
+    .drill-4-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; margin-bottom: 12px; }
+    .drill-tab {
+      appearance: none; width: 100%; text-align: left; cursor: pointer; background: var(--bg-panel);
+      border: 1.8px solid var(--border); border-radius: 12px; padding: 10px 12px; font-family: inherit;
+      display: flex; flex-direction: column; gap: 4px; transition: all 0.14s ease;
+    }
+    .drill-tab:hover { border-color: var(--cyan-hi); }
+    .drill-tab.active     { background: rgba(59, 130, 246, 0.25); border-color: var(--cyan-hi); }
+    .drill-tab.state-pass { border-color: var(--emerald); }
+    .drill-num  { font-size: 0.69rem; font-weight: 900; color: #fcd34d; }
+    .drill-name { font-size: 0.79rem; font-weight: 900; color: #ffffff; line-height: 1.35; }
+    .drill-live { font-size: 0.68rem; font-weight: 800; color: var(--text-muted); }
+    .drill-stage {
+      width: 100%; background: var(--bg-deep); border: 1.5px solid var(--border);
+      border-radius: 14px; padding: 15px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .drill-bar-track { width: 100%; height: 8px; border-radius: 999px; background: #1e293b; overflow: hidden; }
+    .drill-bar-fill  { height: 100%; width: 100%; background: linear-gradient(90deg, #10b981, #fbbf24); transition: width 0.1s linear; }
+    .drill-quote {
+      font-size: 0.85rem; font-weight: 800; color: #f8fafc; background: rgba(25, 35, 56, 0.94);
+      border-left: 4px solid var(--crimson); padding: 10px 13px; border-radius: 8px;
+    }
+    .drill-choices { display: flex; flex-direction: column; gap: 7px; }
+    .drill-choice {
+      appearance: none; width: 100%; text-align: left; padding: 9px 12px; border-radius: 10px;
+      border: 1.5px solid #475569; background: #0a0f1c; color: var(--text-sub);
+      font-family: inherit; font-size: 0.80rem; font-weight: 700; cursor: pointer; transition: all 0.14s ease;
+    }
+    .drill-choice:hover { border-color: var(--cyan-hi); color: #ffffff; background: #172554; }
+    .drill-choice.pass { background: rgba(6, 78, 59, 0.65); border-color: var(--emerald); color: #d1fae5; }
+    .drill-choice.fail { background: rgba(153, 27, 27, 0.65); border-color: var(--crimson); color: #fee2e2; }
+    .drill-fb {
+      padding: 10px 13px; border-radius: 10px; font-size: 0.80rem; line-height: 1.55;
+      background: rgba(25, 35, 56, 0.75); border: 1.5px solid var(--border); color: var(--text-sub);
+    }
+    .drill-fb.pass { background: rgba(6, 78, 59, 0.50); border-color: var(--emerald); color: #d1fae5; }
+    .drill-fb.fail { background: rgba(153, 27, 27, 0.50); border-color: var(--crimson); color: #fee2e2; }
+
+    .safety-card {
+      width: 100%; background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(6, 182, 212, 0.14));
+      border: 1.8px solid rgba(52, 211, 153, 0.65); border-radius: 14px; padding: 15px 16px; margin-top: 14px;
+    }
+    .safety-card h4 { font-size: 0.94rem; font-weight: 900; color: #6ee7b7; margin-bottom: 10px; }
+    .safety-3-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; font-size: 0.79rem; color: var(--text-sub); }
+    .safety-sub { background: rgba(5, 8, 17, 0.88); border: 1px solid var(--border); border-radius: 10px; padding: 11px 13px; }
+    .safety-sub strong { color: #ffffff; display: block; margin-bottom: 4px; }
+
+    .soe-card { width: 100%; background: var(--bg-deep); color: #e2e8f0; border: 1.5px solid var(--border); border-radius: 14px; overflow: hidden; margin-top: 14px; }
+    .soe-head {
+      padding: 10px 14px; background: var(--bg-panel); border-bottom: 1px solid var(--border);
+      font-size: 0.82rem; font-weight: 900; color: var(--cyan-hi);
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; border-radius: var(--radius-md); border: 1.5px solid var(--border); margin-bottom: 14px; }
+    .soe-wrap { width: 100%; max-height: 240px; overflow: auto; -webkit-overflow-scrolling: touch; }
+    .soe-table { width: 100%; border-collapse: collapse; min-width: 760px; font-size: 0.74rem; }
+    .soe-table th, .soe-table td { padding: 7px 11px; border-bottom: 1px solid rgba(51, 65, 85, 0.75); text-align: left; }
+    .soe-table th { background: #0f172a; color: #94a3b8; position: sticky; top: 0; font-weight: 800; }
+    .sev-pill { display: inline-block; padding: 2px 7px; border-radius: 6px; font-weight: 900; font-size: 0.67rem; color: #fff; }
+    .cat-NET    { background: #0284c7; }
+    .cat-SEC    { background: #dc2626; }
+    .cat-SAFETY { background: #059669; }
+    .cat-DRILL  { background: #7c3aed; }
+    .cat-PRESET { background: #b45309; }
+
+    /* =====================================================================
+     * 7. TAB 4: 마스터 표, 체크리스트 & 5문항 라디오 퀴즈
+     * ===================================================================== */
+    .comp-table { width: 100%; border-collapse: collapse; min-width: 820px; font-size: 0.80rem; }
+    .comp-table th, .comp-table td { padding: 9px 11px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; color: var(--text-sub); }
+    .comp-table th { background: var(--bg-panel); color: #f8fafc; font-weight: 900; }
+    .comp-table tr:nth-child(even) td { background: rgba(25, 35, 56, 0.45); }
+    .comp-table td strong { color: #ffffff; }
+    .comp-table tr:last-child td { border-bottom: none; }
+    .row-active td { background: rgba(6, 182, 212, 0.14) !important; border-top: 1px solid var(--cyan); border-bottom: 1px solid var(--cyan); }
+
+    .prog-track { width: 100%; height: 13px; border-radius: 999px; background: var(--bg-panel); overflow: hidden; margin-bottom: 12px; }
+    .prog-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #06b6d4, #10b981); transition: width 0.25s ease; }
+    .chk-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+    .chk-item {
+      width: 100%; display: flex; align-items: flex-start; gap: 9px; padding: 10px 12px;
+      border-radius: 11px; background: var(--bg-panel); border: 1.5px solid var(--border);
+      font-size: 0.81rem; color: var(--text-sub); cursor: pointer;
+    }
+    .chk-item input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--emerald); flex-shrink: 0; }
+    .chk-item.done { background: rgba(6, 78, 59, 0.45); border-color: var(--emerald); color: #d1fae5; font-weight: 700; }
+
+    .quiz-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .quiz-card {
+      width: 100%; background: var(--bg-panel); border: 1.5px solid var(--border);
+      border-radius: 14px; padding: 15px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+    }
+    .quiz-card.span-2 { grid-column: span 2; }
+    .quiz-q { font-size: 0.9rem; font-weight: 800; color: #ffffff; line-height: 1.48; }
+    .quiz-opts { display: flex; flex-direction: column; gap: 7px; }
+    .quiz-radio-lbl {
+      display: flex; align-items: flex-start; gap: 8px; padding: 8px 11px; border-radius: 10px;
+      border: 1.5px solid #475569; background: #0a0f1c; color: var(--text-sub);
+      font-size: 0.81rem; font-weight: 700; cursor: pointer; transition: all 0.14s ease;
+    }
+    .quiz-radio-lbl:hover { border-color: var(--cyan-hi); color: #ffffff; }
+    .quiz-radio-lbl input { margin-top: 3px; accent-color: var(--cyan); flex-shrink: 0; }
+    .quiz-radio-lbl.correct { background: rgba(6, 78, 59, 0.65); border-color: var(--emerald); color: #d1fae5; }
+    .quiz-radio-lbl.wrong   { background: rgba(153, 27, 27, 0.65); border-color: var(--crimson); color: #fee2e2; }
+    .quiz-fb { display: none; font-size: 0.79rem; font-weight: 700; padding: 9px 12px; border-radius: 10px; }
+    .quiz-fb.show { display: block; }
+    .quiz-fb.ok { background: rgba(6, 78, 59, 0.55); color: #d1fae5; border: 1.5px solid var(--emerald); }
+    .quiz-fb.no { background: rgba(153, 27, 27, 0.55); color: #fee2e2; border: 1.5px solid var(--crimson); }
+    .quiz-footer {
+      width: 100%; margin-top: 14px; padding: 14px 16px; border-radius: 14px;
+      background: var(--bg-deep); border: 1.5px solid var(--border); color: #fde047;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      font-size: 0.92rem; font-weight: 900;
+    }
+
+    @media (max-width: 960px) {
+      .hero-header { position: relative; top: 0; }
+      .kpi-5-strip, .tab-bar, .split-layout, .grid-2, .ctrl-grid-5,
+      .drill-4-grid, .safety-3-grid, .chk-grid, .quiz-grid { grid-template-columns: 1fr; }
+      .quiz-card.span-2 { grid-column: span 1; }
+      .hdr-actions { width: 100%; }
+      .hdr-actions .util-btn { flex: 1 1 auto; }
+      .card { padding: 14px; }
+      .canvas-wrap { height: 290px; }
+    }
+      /* 공통 모바일 방어 블록 (2026-12-10 항목 256 편입 시 추가) */
+    svg, canvas { max-width: 100%; }
+    @media (max-width: 640px) {
+      .container { padding: 12px; }
+      .hero-header { padding: 14px; }
+    }
+    @media (max-width: 480px) {
+      .container { padding: 8px; }
+      .canvas-card, .canvas-wrap { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+<!-- <labs-guide:top> -->
+<div class="lg-bar" role="navigation" aria-label="체험실 안내"><a href="curriculum-roadmap-hub.html">← 전체 코스 허브</a><span class="lg-dot">·</span><span class="lg-num">3-CYB-01</span><span class="lg-dot">·</span><span>예상 25분</span></div><div class="lg-pair" role="note" aria-label="짝 체험실" style="margin:0;padding:6px 14px;box-sizing:border-box;width:100%;font:600 12.5px/1.5 Pretendard,'Malgun Gothic',system-ui,sans-serif;background:#13233a;color:#e2e8f0;border-bottom:1px solid #1e293b;overflow-wrap:anywhere">짝 체험실: <a href="ot-network-architecture-historian-sizing-bandwidth-hsr-prp.html" style="color:#fbbf24;font-weight:800;text-decoration:none">2-OT-03 OT 망·데이터 사이징</a> — 이 체험실은 2편(심화) · Purdue 보안 구역·PTP 스푸핑·SOCI 까지 쪽<br>짝 체험실: <a href="ems-cybersecurity-iec62443-soci-nerc-cip-dmz-data-diode-ids-local-failsafe.html" style="color:#fbbf24;font-weight:800;text-decoration:none">3-계통-07 BESS 사이버보안</a> — 이 체험실은 나란한 짝 · 네트워크 관점 — PRP/HSR·PTP·SFP+ 열관리 쪽<br>짝 체험실: <a href="cyber-protocol-security-modbus-tls-dnp3-sa-iec62351-goose-replay-mitm.html" style="color:#fbbf24;font-weight:800;text-decoration:none">3-CYB-02 프로토콜 보안</a> — 이 체험실은 나란한 짝 · 망 구조(Purdue·이중화) 쪽</div>
+<!-- </labs-guide:top> -->
+  <div class="container">
+    <!-- 상단 스티키 히어로 헤더 -->
+    <header class="hero-header">
+      <div class="hero-left">
+        <div class="hero-icon" aria-hidden="true">🛡️</div>
+        <div class="hero-text">
+          <div class="hero-badges">
+            <span class="pill-mod">[3-CYB-01] 사이버 보안 분야 시작 | BESS OT Cybersecurity &amp; Resilient Network Lab</span>
+            <span id="hdrCountryChip" class="pill-chip gold mono">🇦🇺 호주 NEM · 33kV · SOCI Act 2018(CIRMP) · AESCSF SP2/SP3 · IEC 62443 · 46°C</span>
+            <span id="hdrSafeChip" class="pill-chip mono">🛡️ 3단 병행안전: PASS</span>
+          </div>
+          <h1 class="hero-title">[3-CYB-01] 🛡️ BESS OT 네트워크 아키텍처 · IEC 62443 Purdue 모델 · 호주 SOCI Act/AESCSF 보안 및 PRP/HSR 이중화 체험실</h1>
+          <p class="hero-sub">Purdue L0~L5 + Data Diode · PRP/HSR 0ms 이중화 · IEEE 1588v2 PTP · 45~48°C SFP+ 열관리 &amp; Hardwired ESD 병행안전</p>
+        </div>
+      </div>
+      <div class="hdr-actions">
+        <button id="btnExportCsv" type="button" class="util-btn btn-csv">📥 1ms 감사 로그 CSV</button>
+        <button id="btnResetAll" type="button" class="util-btn">🔄 초기화</button>
+      </div>
+    </header>
+
+    <!-- 글로벌 5개국 OT 보안 표준 프리셋 바 (호주 NEM 기본 활성 · 골드 강조) -->
+    <div class="ctrl-bar" style="margin-bottom:12px;">
+      <div class="ctrl-group">
+        <span class="ctrl-label">글로벌 5개국 OT 사이버보안 표준 프리셋:</span>
+        <button type="button" class="btn-pill active-gold" data-g-pre="au">1. 🇦🇺 호주 NEM (33kV · SOCI Act 2018(CIRMP) · AESCSF SP2/SP3 · IEC 62443-3-3 · AS 2067 · AS/NZS 5139 · 45~48°C)</button>
+        <button type="button" class="btn-pill" data-g-pre="kr">2. 🇰🇷 한국 KEC/KPX (22.9kV · 정보통신기반보호법 · NCSC 제어시스템 보안가이드 · KEC · 35°C)</button>
+        <button type="button" class="btn-pill" data-g-pre="eu">3. 🇪🇺 유럽/영국 (33kV · NIS2 Directive · UK NCSC CAF · IEC 62443 · ENTSO-E NCCS · 35°C)</button>
+        <button type="button" class="btn-pill" data-g-pre="us">4. 🇺🇸 미국 NERC CIP (34.5kV · NERC CIP-002~014 · NIST SP 800-82 Rev.3 · IEEE 1686 · 40°C)</button>
+        <button type="button" class="btn-pill" data-g-pre="jp">5. 🇯🇵 일본 METI (66kV · 전력제어시스템 보안가이드라인 · JC-STAR · JEAC 9701 · 38°C)</button>
+      </div>
+    </div>
+
+    <!-- 인라인 토스트 -->
+    <div id="toastBar" class="toast-bar" role="status" aria-live="polite">
+      <span id="toastMsg">📥 BESS OT 보안·PRP/HSR 1ms 감사 로그 CSV 파일(bess_cyber_01_ot_network_iec62443_soci_prp_hsr_log.csv)을 다운로드했습니다.</span>
+      <button id="btnCloseToast" type="button" class="btn-pill" style="padding:4px 10px; font-size:0.74rem;">닫기</button>
+    </div>
+
+    <!-- 상단 실시간 5-KPI 텔레메트리 스트립 -->
+    <div class="kpi-5-strip mono">
+      <div class="kpi-card">
+        <span class="kpi-lbl">1. IEC 62443 SL-A &amp; Purdue 격리도</span>
+        <span id="kpiSl" class="kpi-val" style="color:var(--emerald);">SL-3 · 격리 96 %</span>
+        <span id="kpiSlSub" class="kpi-sub">Strict Purdue + Data Diode</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">2. PRP/HSR 절체시간 &amp; 패킷 생존율</span>
+        <span id="kpiPrp" class="kpi-val" style="color:var(--cyan);">0.0 ms · 생존 100.0%</span>
+        <span id="kpiPrpSub" class="kpi-sub">IEC 62439-3 PRP Dual-LAN</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">3. PTP 시각동기 &amp; GOOSE 무결성</span>
+        <span id="kpiPtp" class="kpi-val" style="color:var(--emerald);">0.4 μs · GOOSE OK</span>
+        <span id="kpiPtpSub" class="kpi-sub">IEEE 1588v2 + Holdover ON</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">4. 45~48°C 스위치/SFP+ 열여유 &amp; BER</span>
+        <span id="kpiTh" class="kpi-val" style="color:var(--amber);">64.2°C (+20.8°C) · 1e-12</span>
+        <span id="kpiThSub" class="kpi-sub">Ta 46°C · 산업용 -40~85°C</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">5. 3단 병행안전 &amp; SOCI/AESCSF 지수</span>
+        <span id="kpiSafe" class="kpi-val" style="color:var(--emerald);">97 % · Hardwired ESD</span>
+        <span id="kpiSafeSub" class="kpi-sub">장비 보호 + 사람 안전 병행</span>
+      </div>
+    </div>
+
+    <!-- 4-Tab 네비게이션 -->
+    <nav class="tab-bar" role="tablist" aria-label="3-CYB-01 OT 보안 학습 탭">
+      <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="tab1">
+        <span>🛡️ 1. IEC 62443 Purdue 모델 · DMZ/Conduit &amp; 45~48°C 열관리</span>
+        <span class="tab-sub">Purdue L0~L5 2D 맵 · 공격차단/SFP+ 열 · 비교표</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab2">
+        <span>🔄 2. PRP/HSR 무중단 이중화 · PTP 시각동기 &amp; SOCI/AESCSF</span>
+        <span class="tab-sub">PRP/HSR 0ms 토폴로지 · 절체비교 &amp; 5영역 성숙도</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab3">
+        <span>🚨 3. 실시간 60초 OT 위기 드릴 · 3단 병행안전 &amp; 1ms 감사 로그</span>
+        <span class="tab-sub">4종 60초 드릴 · 4-Arc · 1ms CSV</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab4">
+        <span>📚 4. 글로벌 5개국 OT 보안 기준표 · 체크리스트 &amp; 5문항 퀴즈</span>
+        <span class="tab-sub">5개국 기준표 · 8항목 체크리스트 · 5퀴즈</span>
+      </button>
+    </nav>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 1] 🛡️ IEC 62443 Purdue 모델 · DMZ/Conduit & 45~48°C OT 하드웨어 열관리 -->
+    <!-- ================================================================= -->
+    <section id="tab1" class="tab-panel active">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🛡️ 1. IEC 62443 Purdue 모델 · DMZ/Conduit &amp; 45~48°C OT 하드웨어 열관리</h2>
+          <span id="t1TopBadge" class="badge badge-ok mono">✅ Strict Purdue + Data Diode · SL-3 · 격리 96%</span>
+        </div>
+
+        <div id="t1WarnBox" class="warn-alert"></div>
+
+        <div class="split-layout">
+          <!-- Left Controls -->
+          <div class="side-col">
+            <div class="ctrl-box">
+              <span class="ctrl-label" style="margin-bottom:3px;">OT 네트워크 아키텍처 (4 Modes):</span>
+              <div class="ctrl-grid-2">
+                <button type="button" class="btn-pill" data-arch="flat">Flat Network (평면망/취약)</button>
+                <button type="button" class="btn-pill" data-arch="dmz">Standard Firewall DMZ</button>
+                <button type="button" class="btn-pill active-blue" data-arch="diode">Strict Purdue + Data Diode</button>
+                <button type="button" class="btn-pill" data-arch="zt">Zero-Trust OT + HSM</button>
+              </div>
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>🌡️ 외기온도 Ta (20~50°C · AU 46°C)</span><strong id="t1ValAmb" class="mono">46 °C (🇦🇺)</strong></div>
+              <input id="t1SlAmb" type="range" min="20" max="50" step="1" value="46" />
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>🧱 방화벽/Conduit 통제 강도 (0~100%)</span><strong id="t1ValFw" class="mono">92 %</strong></div>
+              <input id="t1SlFw" type="range" min="0" max="100" step="2" value="92" />
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>🦠 사이버 스캔/공격 트래픽 (0~1000 pkt/s)</span><strong id="t1ValAtk" class="mono">180 pkt/s</strong></div>
+              <input id="t1SlAtk" type="range" min="0" max="1000" step="20" value="180" />
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>🔐 펌웨어/패치 보안수준 (0~100%)</span><strong id="t1ValPatch" class="mono">90 %</strong></div>
+              <input id="t1SlPatch" type="range" min="0" max="100" step="5" value="90" />
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>❄️ OT 캐비닛 냉각 효율 (40~100%)</span><strong id="t1ValCool" class="mono">85 %</strong></div>
+              <input id="t1SlCool" type="range" min="40" max="100" step="5" value="85" />
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>🌐 원격 벤더 접속 노출도 (0~100%)</span><strong id="t1ValVpn" class="mono">15 %</strong></div>
+              <input id="t1SlVpn" type="range" min="0" max="100" step="5" value="15" />
+            </div>
+
+            <!-- 5 Toggles -->
+            <div class="ctrl-box" style="background:var(--bg-deep); gap:6px;">
+              <button id="t1TogSl3" type="button" class="btn-pill active-ok" style="width:100%; justify-content:flex-start;">🔒 1) IEC 62443-3-3 SL-3 Conduit 잠금: ON</button>
+              <button id="t1TogDiode" type="button" class="btn-pill active-ok" style="width:100%; justify-content:flex-start;">➡️ 2) Level 3.5 단방향 Data Diode: ON</button>
+              <button id="t1TogUsb" type="button" class="btn-pill active-ok" style="width:100%; justify-content:flex-start;">🔌 3) 현장 USB/콘솔 물리 포트 잠금: ON</button>
+              <button id="t1TogEsd" type="button" class="btn-pill active-gold" style="width:100%; justify-content:flex-start;">🛡️ 4) 3단 병행안전 Hardwired ESD 독립: ON</button>
+              <button id="t1TogFlt" type="button" class="btn-pill" style="width:100%; justify-content:flex-start;">🚨 5) 결함 주입: 평면망 + 원격 VPN 침투: OFF</button>
+            </div>
+
+            <!-- 3 Action Buttons -->
+            <div class="ctrl-box" style="background:var(--bg-deep); gap:6px;">
+              <button id="t1BtnNorm" type="button" class="btn-pill active-ok" style="width:100%;">✅ 정상 보안 운전 복원</button>
+              <div class="ctrl-grid-2">
+                <button id="t1BtnRansom" type="button" class="btn-pill active-rose">🦠 랜섬웨어 확산</button>
+                <button id="t1BtnSfp48" type="button" class="btn-pill active-amber">🔥 48°C SFP+ 과열</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Visuals -->
+          <div style="display:flex; flex-direction:column; gap:14px;">
+            <div class="canvas-card">
+              <div class="canvas-head">
+                <span>🛡️ Canvas 1: 2D IEC 62443 Purdue 모델 (L5/L4 → L3.5 DMZ/Diode → L3 EMS → L2 SCADA → L1 PPC/IED → L0 BESS &amp; Hardwired ESD, 60fps)</span>
+                <span id="t1MapTag" class="badge badge-ok mono">L3.5 DMZ 차단 98%</span>
+              </div>
+              <div class="canvas-wrap">
+                <canvas id="cyber1PurdueNetworkCanvas"></canvas>
+              </div>
+            </div>
+
+            <div class="canvas-card">
+              <div class="canvas-head">
+                <span>📈 Canvas 2: 좌측 실시간 공격 차단율 vs 패킷 지연 + 우측 20~50°C OT 스위치/SFP+ 온도 &amp; BER 곡선 (60fps)</span>
+                <span id="t1CurTag" class="badge badge-ok mono">SFP+ 64.2°C · BER 1e-12</span>
+              </div>
+              <div class="canvas-wrap h-280">
+                <canvas id="cyber1ThermalAttackTrendCanvas"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live 4-Row Architecture Comparison Table -->
+        <div style="margin-top:14px;">
+          <div class="card-head" style="margin-bottom:8px;">
+            <h3 class="card-title" style="font-size:0.93rem;">📋 실시간 4대 BESS OT 네트워크 아키텍처 보안 비교표 (현재 선택 강조)</h3>
+            <span class="badge mono">Purdue 분리 · IEC 62443 SL · SOCI/AESCSF · 지연 · 비용 · 판정</span>
+          </div>
+          <div class="table-wrap" style="margin-bottom:0;">
+            <table class="comp-table">
+              <thead>
+                <tr><th>아키텍처 (Architecture)</th><th>Purdue Zone 분리</th><th>IEC 62443 SL</th><th>SOCI / AESCSF 적합</th><th>패킷 지연</th><th>비용 지수</th><th>리스크 판정</th></tr>
+              </thead>
+              <tbody id="t1ArchBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 2] 🔄 PRP/HSR 무중단 이중화(IEC 62439-3) · PTP 시각동기 & SOCI/AESCSF -->
+    <!-- ================================================================= -->
+    <section id="tab2" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🔄 2. PRP/HSR 무중단 이중화(IEC 62439-3) · PTP 시각동기 &amp; SOCI/AESCSF 거버넌스</h2>
+          <span id="t2TopBadge" class="badge badge-ok mono">✅ PRP Dual-LAN 0.0ms · PTP 0.4μs · AESCSF MIL 3</span>
+        </div>
+
+        <div id="t2VerdictBox" class="warn-alert"></div>
+
+        <!-- 5 Real-World Scenario Buttons -->
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <span class="ctrl-label">실전 OT 이중화·거버넌스 시나리오:</span>
+            <button type="button" class="btn-pill active-blue" data-t2-pre="prp_ok">1) 정상 PRP 이중망 (LAN A/B 0ms)</button>
+            <button type="button" class="btn-pill" data-t2-pre="lan_cut">2) LAN A 광케이블 굴착 단선</button>
+            <button type="button" class="btn-pill" data-t2-pre="rstp_lag">3) RSTP 재수렴 지연 (GOOSE 트립 손실)</button>
+            <button type="button" class="btn-pill" data-t2-pre="ptp_spoof">4) GNSS 스푸핑 / PTP 시각동기 이탈</button>
+            <button type="button" class="btn-pill" data-t2-pre="soci12h">5) 호주 SOCI Act 12시간 중대사고 보고</button>
+          </div>
+        </div>
+
+        <!-- 5 Sliders -->
+        <div class="ctrl-grid-5">
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🔦 광링크 감쇠 (0~25 dB)</span><strong id="t2ValAtt" class="mono">4.0 dB</strong></div>
+            <input id="t2SlAtt" type="range" min="0" max="25" step="1" value="4" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>⚡ GOOSE/SV 네트워크 부하 (10~100%)</span><strong id="t2ValLoad" class="mono">35 %</strong></div>
+            <input id="t2SlLoad" type="range" min="10" max="100" step="5" value="35" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>⏱️ PTP 클럭 오차 (0.1~50 μs)</span><strong id="t2ValPtp" class="mono">0.4 μs</strong></div>
+            <input id="t2SlPtp" type="range" min="1" max="500" step="1" value="4" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🏛️ AESCSF 목표 성숙도 (MIL 1~3)</span><strong id="t2ValMil" class="mono">MIL 3</strong></div>
+            <input id="t2SlMil" type="range" min="1" max="3" step="1" value="3" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🔍 침해 탐지시간 MTTD (1~120 min)</span><strong id="t2ValMttd" class="mono">8 min</strong></div>
+            <input id="t2SlMttd" type="range" min="1" max="120" step="1" value="8" />
+          </div>
+        </div>
+
+        <!-- 4 Governance/Safety Toggles + 2 Action Buttons -->
+        <div class="ctrl-bar" style="background:var(--bg-deep);">
+          <div class="ctrl-group">
+            <button id="t2TogPrp" type="button" class="btn-pill active-ok">🔄 1) PRP (IEC 62439-3 Cl.4) 0ms 이중망: ON</button>
+            <button id="t2TogHsr" type="button" class="btn-pill active-ok">⭕ 2) HSR 링(Cl.5) + RedBox 이중화: ON</button>
+            <button id="t2TogPtp" type="button" class="btn-pill active-ok">⏱️ 3) IEEE 1588v2 PTP Power Profile + Holdover: ON</button>
+            <button id="t2TogSoci" type="button" class="btn-pill active-gold">🇦🇺 4) SOCI Act CIRMP 12h/72h 자동보고 &amp; 병행안전 격리: ON</button>
+          </div>
+          <div class="ctrl-group">
+            <button id="t2BtnCutA" type="button" class="btn-pill active-rose">✂️ LAN A 강제 단선 (0ms 절체 검증)</button>
+            <button id="t2BtnAudit" type="button" class="btn-pill active-blue">📋 AESCSF / SOCI 적합성 평가 실행</button>
+          </div>
+        </div>
+
+        <!-- Dual 60fps Canvases -->
+        <div class="grid-2">
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>🔄 Canvas 3: 60fps PRP Dual-LAN(LAN A 파랑 · LAN B 녹색) &amp; HSR 링 + RedBox + PTP Grandmaster</span>
+              <span id="t2TopoTag" class="badge badge-ok mono">LAN A/B 정상 · 0.0ms</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="cyber1PrpHsrTopologyCanvas"></canvas>
+            </div>
+          </div>
+
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>📊 Canvas 4: 좌측 절체시간 비교(PRP/HSR 0ms vs RSTP vs GOOSE 3ms) + 우측 AESCSF 5영역 성숙도 (60fps)</span>
+              <span id="t2AudTag" class="badge badge-ok mono">GOOSE 3ms 준수</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="cyber1RedundancyAuditChartCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 3] 🚨 실시간 60초 OT 사이버 위기 드릴 · 3단 병행안전 & 1ms 감사 로그 -->
+    <!-- ================================================================= -->
+    <section id="tab3" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🚨 3. 실시간 60초 OT 사이버 위기 드릴 (4종) · 3단 병행안전 원칙 &amp; 1ms 감사 로그</h2>
+          <div class="ctrl-group">
+            <span id="t3StatBadge" class="badge badge-ok mono">남은시간 <span id="t3Timer">60.0</span>s · 점수 <span id="t3Score">0</span>/4</span>
+            <button id="t3BtnStart" type="button" class="btn-pill active-rose">▶ 60초 드릴 시작</button>
+            <button id="t3BtnReset" type="button" class="btn-pill active-blue">🔄 드릴 리셋</button>
+          </div>
+        </div>
+
+        <div class="drill-4-grid" id="t3DrillTabs"></div>
+
+        <div class="grid-2">
+          <div class="drill-stage">
+            <div class="drill-bar-track"><div id="t3BarFill" class="drill-bar-fill"></div></div>
+            <div id="t3DrillQuote" class="drill-quote"></div>
+            <div id="t3DrillChoices" class="drill-choices"></div>
+            <div id="t3DrillFb" class="drill-fb"></div>
+          </div>
+
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>📊 Canvas: 60fps 4-Arc 텔레메트리 (보안 무결성 · 이중화 건전도 · 열마진 · 3단 병행안전 지수)</span>
+              <span id="t3DashTag" class="badge badge-ok mono">정상 대기</span>
+            </div>
+            <div class="canvas-wrap h-290">
+              <canvas id="cyber1DrillTelemetryCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3-Tier Parallel Safety Principle Cards ("장비 보호와 사람의 안전을 병행하여 보호") -->
+        <div class="safety-card">
+          <h4>🛡️ BESS OT 사이버보안의 절대 원칙: 장비 보호와 사람의 안전을 병행하여 보호</h4>
+          <div class="safety-3-grid">
+            <div class="safety-sub">
+              <strong>🦺 Tier 1 [인명 안전 보호] (Human Safety)</strong>
+              <strong>OT 네트워크 마비·해킹 시에도 독립 Hardwired E-Stop, 아크플래시 차단, 물리 LOTO</strong>로 현장 작업자의 생명을 네트워크와 무관하게 독립 보호합니다.
+            </div>
+            <div class="safety-sub">
+              <strong>🛡️ Tier 2 [설비·자산 보호] (Equipment &amp; Asset Protection)</strong>
+              <strong>악성 과충전·과방전·차단기 오조작 명령을 독립 BMS 및 하드웨어 보호계전기(87T/50/51)로 물리 차단</strong>하여 배터리 열폭주와 변압기 파손을 방지합니다.
+            </div>
+            <div class="safety-sub">
+              <strong>🏛️ Tier 3 [계통·규제 병행 보호] (Grid &amp; Regulatory)</strong>
+              <strong>AEMO GPS / SOCI Act 12시간 중대사고 보고 준수, 1ms 불변 SOE 감사 로그 보존 및 안전한 계통 분리</strong>로 장비 보호와 사람의 안전을 병행하여 보호합니다.
+            </div>
+          </div>
+        </div>
+
+        <!-- 1ms Precision Audit Log Table -->
+        <div class="soe-card mono">
+          <div class="soe-head">
+            <span>📋 1ms BESS OT 사이버보안 · Purdue · PRP/HSR · SOCI 감사 로그 (YYYY-MM-DD HH:MM:SS.mmm)</span>
+            <div class="ctrl-group">
+              <input id="t3LogSearch" type="text" class="search-input" placeholder="🔍 로그 검색 (예: PRP, DMZ, SOCI)..." />
+              <select id="t3LogCat" style="background:#0a0f1c; color:#f8fafc; border:1.5px solid #475569; border-radius:8px; padding:4px 8px; font-size:0.72rem; font-weight:800;">
+                <option value="ALL">전체 카테고리 (ALL)</option>
+                <option value="NET">NET</option>
+                <option value="SEC">SEC</option>
+                <option value="SAFETY">SAFETY</option>
+                <option value="DRILL">DRILL</option>
+                <option value="PRESET">PRESET</option>
+              </select>
+              <button id="t3BtnClearLog" type="button" class="btn-pill" style="padding:4px 10px; font-size:0.72rem;">🗑️ 초기화</button>
+              <button id="t3BtnCsv" type="button" class="btn-pill active-ok" style="padding:4px 10px; font-size:0.72rem;">📥 CSV (UTF-8 BOM)</button>
+            </div>
+          </div>
+          <div class="soe-wrap">
+            <table class="soe-table">
+              <thead>
+                <tr><th>Timestamp (1ms)</th><th>Category</th><th>Event Message</th><th>Status</th></tr>
+              </thead>
+              <tbody id="t3LogBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 4] 📚 글로벌 5개국 OT 보안 기준표 · 체크리스트 & 5문항 퀴즈 -->
+    <!-- ================================================================= -->
+    <section id="tab4" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">📚 4. 글로벌 5개국 BESS OT 사이버보안 · 네트워크 이중화 &amp; 보고 기준 비교표</h2>
+          <span class="badge">SOCI Act / AESCSF · NCSC · NIS2 · NERC CIP · METI JC-STAR</span>
+        </div>
+
+        <div class="src-note" style="padding:10px 13px;border-radius:10px;background:rgba(6,182,212,0.12);border:1px solid rgba(6,182,212,0.45);color:#cffafe;font-size:0.78rem;line-height:1.6;margin:0 0 14px;">
+          📌 <strong>출처 확인(2026-12-10):</strong> IEC 62443 Purdue L3.5 DMZ·Data Diode, PRP/HSR(IEC 62439-3) 0 ms 절체, 호주 SOCI Act 중대 사이버 사고 12시간·기타 72시간 신고, AESCSF 성숙도 구분은 원문과 같아요. SFP+ 82°C·PTP 42 µs 이탈·성숙도 점수는 교육용 대표값이에요.
+        </div>
+
+        <div class="table-wrap" style="margin-bottom:0;">
+          <table class="comp-table">
+            <thead>
+              <tr><th>국가 / 시장</th><th>핵심 OT 사이버보안 법규</th><th>성숙도 / 설계 프레임워크</th><th>사고 보고 기한</th><th>이중화 / 시각동기</th><th>45~48°C 하드웨어 / 병행안전</th></tr>
+            </thead>
+            <tbody>
+              <tr style="background:rgba(251,191,36,0.12);"><td><strong style="color:#fde047;">🇦🇺 호주 NEM</strong></td><td style="color:#fbbf24;"><strong>SOCI Act 2018 (CIRMP) · AEMO GPS</strong></td><td style="color:#6ee7b7;"><strong>AESCSF SP2/SP3 · IEC 62443-3-3</strong></td><td class="mono" style="color:#6ee7b7;"><strong>12시간(중대) / 72시간(기타)</strong></td><td>IEC 62439-3 PRP/HSR · PTP</td><td><strong>45~48°C 산업용 스위치/SFP+ · Hardwired ESD</strong></td></tr>
+              <tr><td><strong>🇰🇷 한국</strong></td><td>정보통신기반보호법 · KEC</td><td>NCSC 제어시스템 보안가이드 · 망분리</td><td class="mono">즉시 / 24시간(NCSC/KPX)</td><td>이중화 망 · 단방향 전송장비</td><td>물리 망분리 · 독립 비상정지(ESD)</td></tr>
+              <tr><td><strong>🇪🇺 유럽/영국</strong></td><td>NIS2 Directive · ENTSO-E NCCS</td><td>UK NCSC CAF · IEC 62443</td><td class="mono">24시간(조기경보) / 72시간</td><td>PRP/HSR 0ms · IEC 61850</td><td>IEC 62443 SL-3 · EN 50110-1 LOTO</td></tr>
+              <tr><td><strong>🇺🇸 미국</strong></td><td>NERC CIP-002~014 · IEEE 1686</td><td>NIST SP 800-82 Rev.3 · ESP/PSP</td><td class="mono">1시간(E-ISAC 중대) / 24h</td><td>PRP/HSR · IEEE 1588v2</td><td>NFPA 855 독립 방호 · 물리 포트 잠금</td></tr>
+              <tr><td><strong>🇯🇵 일본</strong></td><td>전력제어시스템 보안가이드라인</td><td>METI / JC-STAR · JEAC 9701</td><td class="mono">즉시(METI/OCCTO)</td><td>이중화 제어망 · 정밀시각동기</td><td>내진·고온 산업용 스위치 · 하드와이어 정지</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 8-Item Persistent Checklist -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🛠️ BESS OT 네트워크 보안 · PRP/HSR &amp; 병행안전 체크리스트 (8항목 · localStorage 자동 저장)</h2>
+          <div class="ctrl-group">
+            <span id="t4ChkBadge" class="badge badge-ok mono">완료: 0 / 8 (0%)</span>
+            <button id="t4BtnChkReset" type="button" class="btn-pill">🔄 체크 초기화</button>
+          </div>
+        </div>
+        <div class="prog-track"><div id="t4ChkBar" class="prog-fill"></div></div>
+        <div id="t4ChkGrid" class="chk-grid"></div>
+      </div>
+
+      <!-- 5-Question Radio Quiz -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🎯 [3-CYB-01] IEC 62443 Purdue · PRP/HSR 0ms · SOCI 12h · 48°C SFP+ &amp; 병행안전 5문항 퀴즈</h2>
+          <span class="badge">라디오 선택 → 채점하기</span>
+        </div>
+        <div id="t4QuizGrid" class="quiz-grid"></div>
+        <div class="quiz-footer">
+          <span id="t4QuizScore">📝 5문제를 모두 선택한 뒤 [✅ 채점하기] 버튼을 눌러 주세요!</span>
+          <div class="ctrl-group">
+            <button id="t4BtnQuizGrade" type="button" class="btn-pill active-ok">✅ 채점하기</button>
+            <button id="t4BtnQuizReset" type="button" class="btn-pill">🔄 다시 풀기</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      'use strict';
+
+      function $(id) { return document.getElementById(id); }
+
+      function prepareCanvas(canvas, fallbackH) {
+        if (!canvas || !canvas.parentElement) return null;
+        var ctx = canvas.getContext('2d');
+        if (!ctx) return null;
+        var wrap = canvas.parentElement;
+        var w = Math.max(260, Math.floor(wrap.clientWidth || 320));
+        var h = Math.max(200, Math.floor(wrap.clientHeight || fallbackH || 280));
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+        if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+          canvas.width = Math.round(w * dpr);
+          canvas.height = Math.round(h * dpr);
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+        return { ctx: ctx, w: w, h: h };
+      }
+
+      var CHK_KEY = 'bess_cyber_01_ot_network_checklist_v1';
+
+      var COUNTRY_META = {
+        au: { amb: 46, kv: '33kV', lbl: '🇦🇺 호주 NEM · 33kV · SOCI Act 2018(CIRMP) · AESCSF SP2/SP3 · IEC 62443 · 46°C' },
+        kr: { amb: 35, kv: '22.9kV', lbl: '🇰🇷 한국 KEC/KPX · 22.9kV · 정보통신기반보호법 · NCSC 제어시스템 보안가이드 · 35°C' },
+        eu: { amb: 35, kv: '33kV', lbl: '🇪🇺 유럽/영국 · 33kV · NIS2 Directive · UK NCSC CAF · IEC 62443 · ENTSO-E NCCS · 35°C' },
+        us: { amb: 40, kv: '34.5kV', lbl: '🇺🇸 미국 NERC CIP · 34.5kV · NERC CIP-002~014 · NIST SP 800-82 Rev.3 · IEEE 1686 · 40°C' },
+        jp: { amb: 38, kv: '66kV', lbl: '🇯🇵 일본 METI · 66kV · 전력제어시스템 보안가이드라인 · JC-STAR · JEAC 9701 · 38°C' }
+      };
+
+      var CHK_ITEMS = [
+        'IEC 62443 Purdue 모델에 따라 Level 4/5(IT)와 Level 3~1(OT) 사이에 Level 3.5 OT DMZ 및 단방향 Data Diode를 구축했다',
+        '현장 OT 스위치·HMI의 미사용 USB 및 물리 콘솔 포트를 잠금(Port Security) 처리하고 원격 벤더 접속을 MFA로 통제한다',
+        'IEC 62439-3 PRP(LAN A/B) 또는 HSR 링 이중화를 적용해 단일 광케이블 단선 시 0ms 무중단 GOOSE 트립을 검증했다',
+        'IEEE 1588v2 PTP Power Profile과 내부 Holdover 오실레이터를 구성해 GNSS 스푸핑 시에도 1ms SOE 시각동기를 유지한다',
+        '호주 45~48°C 혹서기 변전소 환경에 적합한 산업용(-40~85°C) 스위치 및 광모듈(SFP+) 열여유와 BER을 검증했다',
+        '호주 SOCI Act 2018(CIRMP) 12시간(중대)/72시간(기타) 사고보고 절차 및 AESCSF 5영역 성숙도를 정기 평가한다',
+        '🛡️ [설비 보호] OT 네트워크가 침해되어도 독립 BMS 및 하드웨어 보호계전기(87T/50/51)가 악성 과충전/오조작을 물리 차단한다',
+        '🦺 [사람 안전] OT 네트워크와 완전히 분리된 Hardwired E-Stop·아크플래시 차단·물리 LOTO로 장비와 사람을 병행 보호한다'
+      ];
+
+      var QUIZ_DATA = [
+        {
+          q: 'Q1. IEC 62443 Purdue 모델에서 IT 망(Level 4/5)과 OT 제어망(Level 3~1) 사이에 "Level 3.5 OT DMZ 및 단방향 Data Diode"를 두는 핵심 이유는?',
+          opts: [
+            '① IT 망의 랜섬웨어나 외부 침투가 Level 1(PPC/IED/BMS)로 직접 전파되는 것을 물리·논리적으로 차단하고, 1ms SOE/운전 데이터만 안전하게 외부로 단방향 전송하기 위해',
+            '② Level 5 인터넷 쪽 원격 관제 센터가 Level 1 보호계전기와 BMS 에 직접 세션을 맺어야 고장 대응이 빨라지므로, DMZ 와 Data Diode 는 그 직접 접속 경로를 인증서로 암호화해 안전하게 열어 주는 중계 장치 역할을 하기 때문',
+            '③ Flat Network(평면망)는 모든 장비가 같은 VLAN 에 있어 방화벽 규칙이 단순하고 감시가 쉬우므로 IEC 62443 에서 보안 등급(SL)이 가장 높게 평가되며, Purdue 계층 분리는 대역폭 확보를 위한 성능 설계일 뿐이기 때문',
+            '④ Data Diode 는 양방향 광링크를 두 가닥 묶은 고속 장치라 본사에서 Level 1 PPC·BMS 로 펌웨어를 제한 없이 내려보낼 수 있고, DMZ 는 그 업데이트 파일을 임시로 저장하는 캐시 서버이기 때문'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! Level 3.5 OT DMZ와 단방향 Data Diode는 IT→OT 침투를 원천 차단하는 심층방어(Defense-in-Depth)의 핵심입니다.',
+          no: '❌ 오답입니다. 탭 1의 Canvas 1(Purdue 모델 L5→L3.5→L0)에서 Flat Network와 Data Diode의 차이를 확인해 보세요!'
+        },
+        {
+          q: 'Q2. 33kV 변전소 IEC 61850 GOOSE 트립 신호(허용 지연 ≤ 3ms)를 전송할 때, 일반 "RSTP(50~500ms)" 대신 "PRP/HSR(IEC 62439-3)" 이중화가 필수인 이유는?',
+          opts: [
+            '① PRP/HSR은 동일한 패킷을 LAN A와 LAN B(또는 양방향 링)로 동시 전송하므로 한쪽 광케이블이 굴착 단선되어도 재수렴 시간 없이 0 ms 무중단 절체가 가능해 GOOSE 트립 손실이 없기 때문',
+            '② RSTP 는 스위치가 포트 상태를 미리 계산해 두므로 링크 단선 시 절체 시간이 0.001 ms 수준으로 PRP 보다 빠르며, PRP/HSR 은 RSTP 가 지원하지 않는 구형 IED 를 위한 하위 호환 방식에 불과하기 때문',
+            '③ PRP 는 광케이블 한 가닥 안에서 파장만 둘로 나눠 LAN A·LAN B 를 만드는 방식이라 별도 배선 없이 이중화가 되므로, 굴착 단선 한 번에 두 LAN 이 함께 끊겨도 재전송 버퍼가 패킷을 지켜 주기 때문',
+            '④ GOOSE 트립은 차단기 보조접점 확인 뒤에 보내는 상태 보고 메시지라 10초 정도 지연되어도 보호협조에 영향이 없으므로, PRP/HSR 이 필요한 이유는 트립이 아니라 SCADA 화면 갱신 속도를 지키기 위해서이기 때문'
+          ],
+          ans: 0,
+          ok: '✅ 정확합니다! 0ms 무중단(Bump-less) 복구가 가능한 PRP/HSR만이 3ms 이내 GOOSE 보호 트립 요구사항을 충족합니다.',
+          no: '❌ 오답입니다. 탭 2의 Canvas 3(PRP/HSR 토폴로지)과 Canvas 4 좌측(절체시간 비교 차트)을 확인해 보세요!'
+        },
+        {
+          q: 'Q3. 호주 "SOCI Act 2018 (Security of Critical Infrastructure Act)"에서 중요 전력 인프라(BESS 포함)에 중대 사이버 사고(Critical Cyber Incident)가 발생했을 때의 법정 보고 기한은?',
+          opts: [
+            '① 서비스 가용성에 중대한 영향을 미치는 사고는 인지 후 12시간 이내(기타 관련 사고는 72시간 이내)에 호주 사이버보안센터(ACSC)에 의무 보고해야 한다',
+            '② SOCI Act 는 사고 신고보다 연간 위험관리 계획을 중시하므로, 중대 사이버 사고도 다음 정기 감사 때 1년에 한 번 구두로 경위를 설명하면 되고 별도의 시간 기한은 법에 정해져 있지 않다',
+            '③ 중대 사고는 원인 분석이 끝나야 정확한 신고가 가능하므로 인지 후 30일 이내에 서면 보고하면 되며, 12시간 기한은 은행·통신 분야에만 적용되고 전력 자산은 72시간 규정만 받는다',
+            '④ SOCI Act 는 금융망과 통신망만 중요 인프라로 지정하므로 33 kV BESS 는 적용 대상이 아니고, BESS 사이버 사고는 AEMO 운영 절차에 따라 시장 공지로만 알리면 법정 신고 의무가 끝난다'
+          ],
+          ans: 0,
+          ok: '✅ 완벽합니다! 호주 SOCI Act의 12시간(중대)/72시간(기타) 보고 의무와 CIRMP 관리는 호주 BESS 운영의 법적 필수 요건입니다.',
+          no: '❌ 오답입니다. 탭 2의 [5) 호주 SOCI Act 12시간 중대사고 보고] 시나리오와 탭 4의 5개국 기준표를 확인해 보세요!'
+        },
+        {
+          q: 'Q4. 호주 45~48°C 혹서기 33kV 변전소 OT 캐비닛에 상업용(0~50°C) 스위치 대신 "산업용(-40~85°C) 스위치 및 광모듈(SFP+)"을 적용해야 하는 이유는?',
+          opts: [
+            '① 외기 48°C 환경에서 캐비닛 내부 및 SFP+ 광모듈 온도가 75~85°C까지 급상승할 수 있으며, 과열 시 광신호 비트오류율(BER) 급증 및 링크 단절로 GOOSE/PTP 통신이 마비되기 때문',
+            '② SFP+ 광모듈은 레이저 다이오드 특성상 온도가 85°C 를 넘을수록 발진 효율이 올라가 링크 속도가 2배 가까이 빨라지므로, 산업용 모듈은 고온에서 이 가속 효과를 안정적으로 쓰기 위한 선택이다',
+            '③ 48°C 외기에서는 광섬유 코어 굴절률이 낮아져 감쇠가 0 dB 수준으로 사라지므로 광 예산이 남게 되고, 산업용 모듈은 그 남는 광출력을 자동으로 줄여 전력 소비를 아끼려고 쓰는 것이다',
+            '④ OT 캐비닛은 단열재로 둘러싸여 있어 냉각 장치가 멈춰도 내부가 20°C 안팎으로 유지되므로, 산업용 등급은 온도 때문이 아니라 진동·분진 인증(IP 등급)을 맞추려고 고르는 것이다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 혹서기 OT 스위치/SFP+ 열여유와 캐비닛 냉각 관리는 통신 신뢰도와 직결됩니다.',
+          no: '❌ 오답입니다. 탭 1의 Canvas 2 우측(OT 스위치/SFP+ 온도 & BER 곡선)과 [🔥 48°C SFP+ 과열] 버튼을 확인해 보세요!'
+        },
+        {
+          q: 'Q5. BESS OT 네트워크가 랜섬웨어나 외부 해킹으로 침해되었을 때 "장비 보호와 사람의 안전을 병행하여 보호"하는 가장 핵심적인 최후 방어선은?',
+          opts: [
+            '① OT 네트워크와 물리적으로 완전히 분리된 독립 Hardwired E-Stop(인명 안전), 독립 BMS·하드웨어 보호계전기 87T/50/51(설비 보호) 및 1ms 불변 SOE 로그 보존(계통/규제 보호)을 병행 구축한다',
+            '② 비상정지(E-Stop)까지 클라우드 웹페이지 한 곳으로 통합하면 운영자가 어디서든 동시에 누를 수 있어 응답이 빨라지므로, 현장 하드와이어 버튼을 없애고 웹 단일 화면으로 일원화하는 것이 최후 방어선이 된다',
+            '③ 보호계전기 대신 차세대 방화벽 한 대가 33 kV 차단기 트립 명령까지 직접 검사·실행하도록 구성하면 장비가 줄어 고장점이 적어지므로, 하드웨어 계전기를 걷어 내고 소프트웨어 방화벽으로 보호를 통합한다',
+            '④ 침해가 의심되면 공격자가 로그를 이용해 추가 정보를 얻지 못하도록 1 ms SOE 감사 로그를 즉시 지우고 장비를 초기화하는 것이 정보 유출을 막는 최후 방어선이므로, 로그 보존보다 삭제를 먼저 한다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 이로써 [3-CYB-01] BESS OT 네트워크 아키텍처 · IEC 62443 · SOCI/AESCSF 및 PRP/HSR 이중화 과정을 완벽히 마스터하셨습니다! 🎉',
+          no: '❌ 오답입니다. 탭 3의 [🛡️ 3단 병행안전 원칙] 카드와 탭 1의 Hardwired ESD 우회선을 확인해 보세요!'
+        }
+      ];
+      function shuffleQuizOptions(items) {
+        // 문항 순서와 보기 순서를 Fisher-Yates 로 섞는다(처음 열 때·다시 풀기마다). 배열을 그 자리에서 바꾸므로 채점(items[i].ans)·해설은 문항을 따라간다.
+        for (var qi = items.length - 1; qi > 0; qi--) {
+          var qj = Math.floor(Math.random() * (qi + 1));
+          var qt = items[qi]; items[qi] = items[qj]; items[qj] = qt;
+        }
+        items.forEach(function (item, pos) {
+          if (typeof item.q === 'string') item.q = item.q.replace(/^Q\d+\.\s*/, function () { return 'Q' + (pos + 1) + '. '; });
+          if (!Array.isArray(item.opts)) return;
+          var order = item.opts.map(function (text, index) {
+            return { text: text.replace(/^[①②③④⑤⑥⑦⑧⑨⑩]\s*/, ''), correct: index === item.ans };
+          });
+          for (var oi = order.length - 1; oi > 0; oi--) {
+            var oj = Math.floor(Math.random() * (oi + 1));
+            var ot = order[oi]; order[oi] = order[oj]; order[oj] = ot;
+          }
+          item.opts = order.map(function (entry, n) { return '①②③④⑤⑥⑦⑧⑨⑩'[n] + ' ' + entry.text; });
+          item.ans = order.findIndex(function (entry) { return entry.correct; });
+        });
+      }
+
+      shuffleQuizOptions(QUIZ_DATA);
+
+
+      var DRILLS = [
+        {
+          id: 0,
+          tag: '드릴 1 · IT 랜섬웨어 Level 3.5 DMZ 돌파 시도',
+          title: 'Level 3.5 DMZ 차단 + Data Diode 활성화 + Hardwired ESD 독립 상태 확인',
+          quote: '🦠 [IT→OT 랜섬웨어 확산 경보!]: "기업 IT 망(Level 4)에서 발생한 랜섬웨어가 Level 3.5 OT DMZ 방화벽을 초당 800 pkt/s로 공격하며 Level 3 EMS 침투를 시도 중입니다! 올바른 대응을 선택하세요!"',
+          choices: [
+            { txt: '① Level 3.5 DMZ 외부 인바운드 세션을 즉시 차단하고 단방향 Data Diode 격리를 유지하며, 독립 Hardwired ESD 및 보호계전기 정상 상태를 확인한다', ok: true, fb: '✅ 정답(PASS)! Level 3.5 DMZ 격리와 Hardwired ESD 독립 확인으로 OT 제어망 침투와 설비·인명 위험을 완벽히 차단했습니다.' },
+            { txt: '② 원격 복구 인력이 바로 접속할 수 있도록 Level 3.5 방화벽 규칙을 잠시 모두 허용으로 바꾸고 Flat Network 로 전환해 Level 1 PPC·BMS 까지 한 번에 점검·복구한 뒤 다시 원래 규칙으로 되돌린다', ok: false, fb: '❌ 실패(FAIL)! 랜섬웨어가 즉시 Level 1 PPC/BMS로 확산되어 전 설비 마비 및 오조작 위험을 초래합니다.' },
+            { txt: '③ 랜섬웨어가 보호계전기 설정을 바꿔 오동작시킬 수 있으므로 33 kV 보호계전기(87T/50/51)와 하드와이어 E-Stop 회로를 잠시 비활성화해 두고, 감염이 정리된 뒤 하나씩 다시 살려 시험한다', ok: false, fb: '❌ 실패(FAIL)! 최후의 물리적 병행안전 방어선을 해제하는 치명적 오판입니다.' }
+          ]
+        },
+        {
+          id: 1,
+          tag: '드릴 2 · 48°C 혹서기 33kV 변전소 PRP LAN A 단선 + SFP+ 과열',
+          title: 'PRP LAN B 0ms 무중단 유지 + OT 캐비닛 냉각 강화 + LOTO 후 LAN A 복구',
+          quote: '🔥 [48°C PRP LAN A 단선 + SFP+ 82°C 과열!]: "호주 48°C 폭염 변전소에서 굴착 작업으로 PRP LAN A 광케이블이 단선되었고, LAN B 스위치 SFP+ 온도가 82°C로 치솟았습니다! 최적 대응은?"',
+          choices: [
+            { txt: '① PRP LAN B 0ms 무중단 패킷 생존을 확인하고, 즉시 OT 캐비닛 예비 냉각을 가동해 SFP+ 온도를 70°C 이하로 낮춘 뒤 33kV 안전이격/LOTO 후 LAN A를 복구한다', ok: true, fb: '✅ 정답(PASS)! PRP 0ms 이중화 유지 + SFP+ 과열 해소 + LOTO 복구로 설비 보호와 인명 안전을 동시에 지켰습니다.' },
+            { txt: '② PRP 는 두 LAN 에 같은 패킷을 보내 스위치 발열이 두 배가 되므로 PRP 를 끄고 RSTP 단일망으로 전환해 부하를 절반으로 줄이고, 그 사이 SFP+ 온도가 떨어지면 LAN A 복구 뒤 PRP 를 다시 켠다', ok: false, fb: '❌ 실패(FAIL)! RSTP 재수렴 지연(50~500ms)으로 GOOSE 트립(3ms)이 손실되고 단일 장애점이 발생합니다.' },
+            { txt: '③ LAN B 가 아직 패킷을 전달하고 있으므로 82°C 는 산업용 모듈 한계 안이라고 보고 별도 냉각 없이 운전을 이어 가며, LAN B 광링크가 끊기면 그때 예비 냉각과 복구 작업을 한꺼번에 시작한다', ok: false, fb: '❌ 실패(FAIL)! SFP+ 열폭주로 LAN B마저 단절되면 전체 변전소 제어·감시가 마비됩니다.' }
+          ]
+        },
+        {
+          id: 2,
+          tag: '드릴 3 · 비인가 유지보수 노트북/USB 접속 & PPC 출력 변조 시도',
+          title: '물리 USB/콘솔 포트 잠금 + 비인가 단말 격리 + 독립 BMS/보호계전기 검증',
+          quote: '🔌 [비인가 USB 접속 & PPC 변조 시도!]: "현장 Level 2 HMI에 비인가 외주 노트북/USB가 연결되어 PPC 유효전력 지령 변조가 탐지되었습니다! 올바른 대응을 선택하세요!"',
+          choices: [
+            { txt: '① 물리 USB/콘솔 포트 잠금(Port Security) 및 비인가 단말을 즉시 네트워크 격리하고, 1ms 감사 로그를 보존한 뒤 독립 BMS/보호계전기 안전 범위를 검증한다', ok: true, fb: '✅ 정답(PASS)! 비인가 단말 즉각 격리, 1ms 증거 보존, 독립 BMS 검증으로 악성 제어 명령을 원천 봉쇄했습니다.' },
+            { txt: '② 외주 작업 지연을 막기 위해 해당 노트북·USB 접속을 임시 허용 목록에 올려 작업을 마치게 하고, 감사 때 문제가 되지 않도록 그 시간대 방화벽 접속 로그를 정리해 기록을 단순하게 만든다', ok: false, fb: '❌ 실패(FAIL)! 악성코드 감염 및 SOCI Act 감사 증적 훼손으로 중대한 법적·안전 위반이 됩니다.' },
+            { txt: '③ 변조된 PPC 지령이 실제로 반영됐는지 확인하려고 현장 작업자 안전 확인 없이 원격에서 33 kV 차단기를 몇 차례 개폐해 보고, 차단기 응답이 정상이면 지령 변조가 없었던 것으로 판단한다', ok: false, fb: '❌ 실패(FAIL)! 현장 작업자 아크플래시 및 감전 사고를 유발할 수 있습니다.' }
+          ]
+        },
+        {
+          id: 3,
+          tag: '드릴 4 · GPS 스푸핑 → PTP 시각동기 이탈 & 1ms SOE 위변조 위협',
+          title: 'PTP 내부 Holdover 오실레이터 전환 + SOCI Act 12h/72h 보고 및 불변 로그 보존',
+          quote: '⏱️ [GNSS 스푸핑 · PTP 오차 42μs 이탈!]: "외부 GPS 스푸핑 공격으로 PTP 시각동기 오차가 42 μs(>1 μs 한계)로 이탈해 1ms SOE 로그와 GOOSE 타임스탬프가 흔들립니다! 최적 대응은?"',
+          choices: [
+            { txt: '① GNSS 입력을 차단하고 내부 고정밀 Holdover 오실레이터(OCXO/Rubidium)로 자동 절체해 μs 정밀도를 유지하며, 호주 SOCI Act 보고 및 1ms 불변 로그를 보존한다', ok: true, fb: '✅ 정답(PASS)! Holdover 오실레이터 절체와 SOCI Act 보고 절차 준수로 시각동기 무결성과 규제 적합성을 완벽히 지켰습니다.' },
+            { txt: '② GNSS 신호가 흔들리면 PTP 가 오히려 오차를 퍼뜨리므로 PTP 시각동기를 영구히 끄고, 각 스위치·IED 내부 시계를 운영자 PC 시간에 맞춰 수동으로 한 번 설정해 두는 것으로 대신한다', ok: false, fb: '❌ 실패(FAIL)! 1ms SOE 사고 분석과 IEC 61850 Sampled Values(SV) 보호협조가 불가능해집니다.' },
+            { txt: '③ GPS 수신기는 암호화된 군용 신호를 쓰므로 스푸핑이 원천적으로 불가능하다고 보고, 42 µs 오차는 일시적 전파 지연으로 판단해 들어오는 GPS 시각을 그대로 믿고 모든 IED 시계를 다시 맞춘다', ok: false, fb: '❌ 실패(FAIL)! 차동보호(87L) 오동작 및 시계열 감사 로그 위변조로 이어집니다.' }
+          ]
+        }
+      ];
+      function shuffleDrillChoices(list) {
+        // 드릴 대응 보기 순서를 섞는다(처음 열 때·드릴 초기화마다) — 정답이 늘 ① 자리에 있지 않게(항목 256).
+        list.forEach(function (d) {
+          var arr = d.choices.map(function (c) { return { txt: c.txt.replace(/^[①②③④]\s*/, ''), ok: c.ok, fb: c.fb }; });
+          for (var i = arr.length - 1; i > 0; i--) {
+            var j = Math.floor(Math.random() * (i + 1));
+            var t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+          }
+          d.choices = arr.map(function (c, n) { return { txt: '①②③④'[n] + ' ' + c.txt, ok: c.ok, fb: c.fb }; });
+        });
+      }
+
+      shuffleDrillChoices(DRILLS);
+
+
+      function loadChecklist() {
+        try {
+          var raw = localStorage.getItem(CHK_KEY);
+          if (raw) {
+            var arr = JSON.parse(raw);
+            if (Array.isArray(arr) && arr.length === 8) return arr;
+          }
+        } catch (e) {}
+        return [false, false, false, false, false, false, false, false];
+      }
+      function saveChecklist(arr) {
+        try { localStorage.setItem(CHK_KEY, JSON.stringify(arr)); } catch (e) {}
+      }
+
+      var state = {
+        activeTab: 'tab1', lastTs: 0, simTime: 0,
+        country: 'au',
+
+        // Tab 1
+        arch: 'diode',        // flat | dmz | diode | zt
+        ambTemp: 46,          // 20..50 C (AU default 46C)
+        fwStrength: 92,       // 0..100 %
+        atkTraffic: 180,      // 0..1000 pkt/s
+        patchLvl: 90,         // 0..100 %
+        coolEff: 85,          // 40..100 %
+        vpnExp: 15,           // 0..100 %
+        sl3LockOn: true,
+        dataDiodeOn: true,
+        usbLockOn: true,
+        hardEsdOn: true,
+        breachFlt: false,
+        histCont: [], histLat: [],
+
+        // Tab 2
+        optAttDb: 4,          // 0..25 dB
+        gooseLoad: 35,        // 10..100 %
+        ptpOffsetUs: 0.4,     // 0.1..50 us
+        aescsfMil: 3,         // 1..3
+        mttdMin: 8,           // 1..120 min
+        prpOn: true,
+        hsrOn: true,
+        ptpHoldOn: true,
+        sociAutoOn: true,
+        lanACut: false,
+
+        // Tab 3
+        drillIdx: 0, drillRemain: 60.0, drillRunning: false,
+        drillResults: [null, null, null, null],
+        visArcs: { sec: 96, red: 100, th: 88, safe: 97 },
+        logs: [], logCatFilter: 'ALL', logQuery: '',
+
+        // Tab 4
+        chk: loadChecklist(),
+        quizSel: [null, null, null, null, null],
+        quizGraded: false
+      };
+
+      for (var i0 = 0; i0 < 60; i0++) { state.histCont.push(98); state.histLat.push(1.2); }
+
+      function formatTs1ms() {
+        var d = new Date();
+        var p2 = function (n) { return String(n).padStart(2, '0'); };
+        var p3 = function (n) { return String(n).padStart(3, '0'); };
+        return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' +
+               p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds()) + '.' + p3(d.getMilliseconds());
+      }
+
+      function renderLogTable() {
+        var tbody = $('t3LogBody');
+        if (!tbody) return;
+        var q = state.logQuery.trim().toLowerCase();
+        var rows = state.logs.filter(function (r) {
+          var catOk = (state.logCatFilter === 'ALL' || r.cat === state.logCatFilter);
+          var qOk = !q || r.msg.toLowerCase().indexOf(q) !== -1 || r.stat.toLowerCase().indexOf(q) !== -1;
+          return catOk && qOk;
+        });
+        tbody.innerHTML = rows.map(function (r) {
+          return '<tr><td>' + r.ts + '</td><td><span class="sev-pill cat-' + r.cat + '">' + r.cat + '</span></td><td>' + r.msg + '</td><td>' + r.stat + '</td></tr>';
+        }).join('');
+      }
+
+      function pushLog(cat, msg, stat) {
+        state.logs.unshift({ ts: formatTs1ms(), cat: cat, msg: msg, stat: stat || 'OK' });
+        if (state.logs.length > 100) state.logs.pop();
+        renderLogTable();
+      }
+
+      function showToast(msg) {
+        $('toastMsg').textContent = msg;
+        $('toastBar').classList.add('show');
+      }
+
+      /* ---------------------------------------------------------------
+       * Core OT Cybersecurity, PRP/HSR Redundancy, PTP & Thermal Physics
+       * --------------------------------------------------------------- */
+      function calcAll() {
+        var cm = COUNTRY_META[state.country];
+        var archScore = { flat: 25, dmz: 74, diode: 94, zt: 99 }[state.arch];
+        var isBreached = state.breachFlt || (state.arch === 'flat' && state.atkTraffic > 300);
+
+        // Purdue Isolation (%) & IEC 62443 SL-A
+        var isoPct = Math.max(10, Math.min(100, Math.round(
+          archScore * 0.48 + state.fwStrength * 0.25 + state.patchLvl * 0.15 +
+          (state.sl3LockOn ? 6 : -12) + (state.dataDiodeOn ? 6 : -8) + (state.usbLockOn ? 4 : -10) -
+          (state.vpnExp * 0.18) - (state.breachFlt ? 38 : 0)
+        )));
+        var slLabel = isoPct >= 92 ? 'SL-4' : (isoPct >= 80 ? 'SL-3' : (isoPct >= 60 ? 'SL-2' : 'SL-1'));
+
+        // Attack Containment (%) & Packet Latency (ms)
+        var containPct = isBreached ? Math.max(18, Math.round(isoPct * 0.55)) : Math.min(100, Math.round(isoPct + 3));
+        var latMs = +(0.8 + (state.gooseLoad / 100) * 1.1 + (state.atkTraffic / 1000) * (isBreached ? 8.5 : 0.4)).toFixed(2);
+
+        // 45~48°C Industrial Switch / SFP+ Optical Module Temp (°C) & BER
+        var cabDelta = (100 - state.coolEff) * 0.34 + 12.5 + (state.gooseLoad * 0.04);
+        var sfpTempC = +(state.ambTemp + cabDelta).toFixed(1);
+        var sfpMarginC = +(85.0 - sfpTempC).toFixed(1); // Industrial -40~85°C rating
+        var berStr = (sfpTempC > 80 || state.optAttDb > 18) ? '1e-6 🚨' : (sfpTempC > 72 || state.optAttDb > 12 ? '1e-9 ⚠️' : '1e-12');
+
+        // PRP/HSR Failover Time (ms) & Packet Survival (%)
+        var failoverMs = (state.prpOn || state.hsrOn) ? 0.0 : Math.round(80 + state.gooseLoad * 2.8);
+        var survPct = 100.0;
+        if (state.lanACut && !state.prpOn && !state.hsrOn) survPct = +(Math.max(42, 92 - state.gooseLoad * 0.35)).toFixed(1);
+        else if (sfpTempC > 82 || state.optAttDb > 20) survPct = 96.4;
+
+        // PTP Precision (μs) & GOOSE Integrity
+        var effPtpUs = state.ptpHoldOn ? +Math.min(state.ptpOffsetUs, 1.8).toFixed(1) : state.ptpOffsetUs;
+        var ptpOk = effPtpUs <= 2.0;
+        var gooseOk = failoverMs <= 3.0 && survPct >= 99.5 && ptpOk;
+
+        // 3-Tier Parallel Safety & SOCI/AESCSF Compliance Index (%)
+        var safeIdx = 100;
+        if (!state.hardEsdOn) safeIdx -= 34;
+        if (isBreached) safeIdx -= 26;
+        if (!state.sociAutoOn) safeIdx -= 14;
+        if (!gooseOk) safeIdx -= 18;
+        if (sfpMarginC < 5) safeIdx -= 14;
+        safeIdx = Math.max(10, safeIdx);
+
+        return {
+          cm: cm, isBreached: isBreached, isoPct: isoPct, slLabel: slLabel,
+          containPct: containPct, latMs: latMs, sfpTempC: sfpTempC, sfpMarginC: sfpMarginC, berStr: berStr,
+          failoverMs: failoverMs, survPct: survPct, effPtpUs: effPtpUs, ptpOk: ptpOk, gooseOk: gooseOk,
+          safeIdx: safeIdx
+        };
+      }
+
+      function renderArchTable() {
+        var rows = [
+          { k: 'flat',  n: '1) Flat Network (평면망/취약)',   seg: '없음 (L1~L5 혼용)', sl: 'SL-1', soci: '❌ 부적합', lat: '0.6 ms', cost: '1.0×', risk: '🚨 극위험 (랜섬웨어 전파)' },
+          { k: 'dmz',   n: '2) Standard Firewall DMZ',       seg: 'L3.5 방화벽 분리',  sl: 'SL-2', soci: '⚠️ SP1',    lat: '1.1 ms', cost: '1.4×', risk: '보통 (방화벽 설정 의존)' },
+          { k: 'diode', n: '3) Strict Purdue + Data Diode',  seg: 'L3.5 단방향 물리격리',sl: 'SL-3', soci: '✅ SP2/SP3',lat: '1.2 ms', cost: '1.8×', risk: '✅ 우수 (인바운드 원천차단)' },
+          { k: 'zt',    n: '4) Zero-Trust OT + HSM',         seg: '마이크로세그먼테이션',sl: 'SL-4', soci: '🏆 SP3+',   lat: '1.4 ms', cost: '2.3×', risk: '🏆 최상 (인증서/HSM 무결성)' }
+        ];
+        $('t1ArchBody').innerHTML = rows.map(function (r) {
+          var cls = r.k === state.arch ? ' class="row-active"' : '';
+          return '<tr' + cls + '><td><strong>' + r.n + '</strong></td><td>' + r.seg + '</td><td class="mono">' + r.sl + '</td><td>' + r.soci + '</td><td class="mono">' + r.lat + '</td><td class="mono">' + r.cost + '</td><td>' + r.risk + '</td></tr>';
+        }).join('');
+      }
+
+      function updateAllUI() {
+        var m = calcAll();
+
+        // Top 5-KPI Strip
+        $('kpiSl').textContent    = m.slLabel + ' · 격리 ' + m.isoPct + ' %';
+        $('kpiSl').style.color    = m.isoPct >= 80 ? 'var(--emerald)' : (m.isoPct >= 60 ? 'var(--amber)' : 'var(--crimson)');
+        $('kpiSlSub').textContent = state.arch.toUpperCase() + (state.dataDiodeOn ? ' + Data Diode' : '');
+
+        $('kpiPrp').textContent    = m.failoverMs.toFixed(1) + ' ms · 생존 ' + m.survPct.toFixed(1) + '%';
+        $('kpiPrp').style.color    = m.failoverMs === 0 ? 'var(--cyan)' : 'var(--crimson)';
+        $('kpiPrpSub').textContent = state.prpOn ? 'IEC 62439-3 PRP Dual-LAN' : '⚠️ RSTP 단일망';
+
+        $('kpiPtp').textContent    = m.effPtpUs.toFixed(1) + ' μs · ' + (m.gooseOk ? 'GOOSE OK' : '🚨 이탈');
+        $('kpiPtp').style.color    = m.gooseOk ? 'var(--emerald)' : 'var(--crimson)';
+        $('kpiPtpSub').textContent = 'IEEE 1588v2 + Holdover ' + (state.ptpHoldOn ? 'ON' : 'OFF');
+
+        $('kpiTh').textContent    = m.sfpTempC + '°C (' + (m.sfpMarginC >= 0 ? '+' : '') + m.sfpMarginC + '°C) · ' + m.berStr;
+        $('kpiTh').style.color    = m.sfpMarginC >= 10 ? 'var(--amber)' : 'var(--crimson)';
+        $('kpiThSub').textContent = 'Ta ' + state.ambTemp + '°C · 산업용 -40~85°C';
+
+        $('kpiSafe').textContent    = m.safeIdx + ' % · ' + (state.hardEsdOn ? 'Hardwired ESD' : '🚨 ESD OFF');
+        $('kpiSafe').style.color    = m.safeIdx >= 85 ? 'var(--emerald)' : 'var(--crimson)';
+
+        // Tab 1 Readouts & Alerts
+        $('t1ValAmb').textContent   = state.ambTemp + ' °C' + (state.ambTemp >= 45 ? ' (🇦🇺)' : '');
+        $('t1ValFw').textContent    = state.fwStrength + ' %';
+        $('t1ValAtk').textContent   = state.atkTraffic + ' pkt/s';
+        $('t1ValPatch').textContent = state.patchLvl + ' %';
+        $('t1ValCool').textContent  = state.coolEff + ' %';
+        $('t1ValVpn').textContent   = state.vpnExp + ' %';
+
+        var w1 = $('t1WarnBox'), w1Arr = [];
+        if (m.isBreached) w1Arr.push('🚨 [OT 침투 경보!] 평면망 또는 VPN 취약점으로 악성 트래픽이 Level 1 제어망에 도달했습니다! ' + (state.hardEsdOn ? '🛡️ 독립 Hardwired ESD로 물리 안전은 유지 중입니다.' : '💀 Hardwired ESD OFF — 즉시 복구하세요!'));
+        if (m.sfpMarginC < 8) w1Arr.push('🔥 [45~48°C SFP+ 광모듈 과열!] 현재 ' + m.sfpTempC + '°C (여유 ' + m.sfpMarginC + '°C) — OT 캐비닛 냉각 효율을 높이세요.');
+        if (w1Arr.length > 0) { w1.innerHTML = w1Arr.join('<br/>'); w1.className = 'warn-alert show crit'; }
+        else { w1.className = 'warn-alert'; }
+
+        $('t1TopBadge').textContent = (w1Arr.length === 0 ? '✅ ' : '🚨 ') + state.arch.toUpperCase() + ' · ' + m.slLabel + ' · 격리 ' + m.isoPct + '%';
+        $('t1TopBadge').className   = 'badge mono ' + (w1Arr.length === 0 ? 'badge-ok' : 'badge-err');
+        $('t1MapTag').textContent   = m.isBreached ? '🚨 L1 침투 감지!' : ('L3.5 DMZ 차단 ' + m.containPct + '%');
+        $('t1CurTag').textContent   = 'SFP+ ' + m.sfpTempC + '°C · BER ' + m.berStr;
+
+        // Tab 2 Readouts
+        $('t2ValAtt').textContent  = state.optAttDb.toFixed(1) + ' dB';
+        $('t2ValLoad').textContent = state.gooseLoad + ' %';
+        $('t2ValPtp').textContent  = state.ptpOffsetUs.toFixed(1) + ' μs (실효 ' + m.effPtpUs + ')';
+        $('t2ValMil').textContent  = 'MIL ' + state.aescsfMil;
+        $('t2ValMttd').textContent = state.mttdMin + ' min';
+
+        $('t2TopBadge').textContent = (m.gooseOk ? '✅ ' : '🚨 ') + (state.prpOn ? 'PRP 0.0ms' : ('RSTP ' + m.failoverMs + 'ms')) + ' · PTP ' + m.effPtpUs + 'μs · MIL ' + state.aescsfMil;
+        $('t2TopoTag').textContent  = state.lanACut ? (state.prpOn ? '✂️ LAN A 단선 → LAN B 0ms OK' : '🚨 RSTP 재수렴 패킷 손실!') : 'LAN A/B 정상 · 0.0ms';
+        $('t2AudTag').textContent   = m.failoverMs <= 3 ? 'GOOSE 3ms 준수' : '🚨 GOOSE 3ms 초과!';
+
+        // Header
+        $('hdrCountryChip').textContent = m.cm.lbl;
+        $('hdrSafeChip').textContent    = '🛡️ 3단 병행안전: ' + (m.safeIdx >= 85 ? 'PASS' : 'ALERT');
+        $('hdrSafeChip').className      = 'pill-chip mono ' + (m.safeIdx >= 85 ? '' : 'rose');
+
+        renderArchTable();
+      }
+
+      /* ---------------------------------------------------------------
+       * Canvas 1: 60fps Interactive 2D Purdue Model (Level 5 -> Level 0 + ESD)
+       * --------------------------------------------------------------- */
+      function renderPurdueNetwork(dt) {
+        var m = calcAll();
+        if (dt > 0) {
+          state.histCont.push(m.containPct);
+          state.histLat.push(m.latMs);
+          if (state.histCont.length > 60) { state.histCont.shift(); state.histLat.shift(); }
+        }
+
+        var p = prepareCanvas($('cyber1PurdueNetworkCanvas'), 350);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var xMain = w * 0.42, xEsd = w * 0.86;
+        var levels = [
+          { y: 38,  l: 'L5/L4 Enterprise · AEMO IT',  c: '#94a3b8' },
+          { y: 94,  l: state.arch === 'flat' ? '⚠️ L3.5 없음 (Flat 망)' : ('L3.5 OT DMZ ' + (state.dataDiodeOn ? '+ Data Diode' : '+ FW')), c: state.arch === 'flat' ? '#ef4444' : '#fbbf24' },
+          { y: 150, l: 'L3 Site EMS · 1ms Historian', c: '#38bdf8' },
+          { y: 206, l: 'L2 Local SCADA · HMI',        c: '#06b6d4' },
+          { y: 262, l: 'L1 PPC · IED (87T) · BMS',    c: '#10b981' },
+          { y: 318, l: 'L0 33kV BESS · Physical Plant',c: '#a78bfa' }
+        ];
+
+        // Vertical Spine
+        ctx.strokeStyle = '#334155'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(xMain, levels[0].y); ctx.lineTo(xMain, levels[5].y); ctx.stroke();
+
+        // Dedicated Hardwired Safety ESD Bypass Line on Right (L1/L0 Physical Independence)
+        ctx.save();
+        ctx.strokeStyle = state.hardEsdOn ? '#10b981' : '#ef4444'; ctx.lineWidth = 3.2;
+        if (!state.hardEsdOn) ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.moveTo(xMain + 115, levels[4].y); ctx.lineTo(xEsd, levels[4].y);
+        ctx.lineTo(xEsd, levels[5].y); ctx.lineTo(xMain + 115, levels[5].y);
+        ctx.stroke(); ctx.restore();
+
+        ctx.fillStyle = '#050811'; ctx.strokeStyle = state.hardEsdOn ? '#fbbf24' : '#ef4444'; ctx.lineWidth = 1.8;
+        ctx.fillRect(xEsd - 44, 270, 88, 38); ctx.strokeRect(xEsd - 44, 270, 88, 38);
+        ctx.fillStyle = '#fef08a'; ctx.font = '900 6.4px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('🛡️ Hardwired', xEsd, 286);
+        ctx.fillStyle = state.hardEsdOn ? '#6ee7b7' : '#fca5a5'; ctx.font = '800 6.2px monospace';
+        ctx.fillText(state.hardEsdOn ? 'ESD 독립 OK' : '🚨 OFF', xEsd, 300);
+
+        // Animated Legitimate Packets (Cyan/Emerald) flowing up/down
+        var u = (state.simTime * 0.75) % 1;
+        ctx.fillStyle = '#06b6d4';
+        ctx.beginPath(); ctx.arc(xMain - 14, levels[5].y - u * (levels[5].y - levels[0].y), 4, 0, Math.PI * 2); ctx.fill();
+
+        // Animated Malicious Attack Packets (Red) from L5/L4
+        if (state.atkTraffic > 0 || state.breachFlt) {
+          var maxStopY = m.isBreached ? levels[4].y : levels[1].y;
+          var uAtk = (state.simTime * 1.1) % 1;
+          var ay = levels[0].y + uAtk * (maxStopY - levels[0].y);
+          ctx.fillStyle = '#ef4444';
+          ctx.beginPath(); ctx.arc(xMain + 14, ay, 4.5, 0, Math.PI * 2); ctx.fill();
+          if (!m.isBreached && uAtk > 0.85) {
+            ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.arc(xMain + 14, levels[1].y, 10, 0, Math.PI * 2); ctx.stroke();
+          }
+        }
+
+        // Draw Purdue Level Boxes with 45~48°C Thermal Glow on OT Switches
+        var bw = Math.min(230, w * 0.54), bh = 34;
+        levels.forEach(function (lv, idx) {
+          var isHot = idx >= 2 && idx <= 4 && m.sfpTempC >= 70;
+          ctx.fillStyle = isHot ? 'rgba(245, 158, 11, 0.20)' : '#050811';
+          ctx.strokeStyle = isHot ? '#f59e0b' : lv.c; ctx.lineWidth = 2;
+          ctx.fillRect(xMain - bw / 2, lv.y - bh / 2, bw, bh); ctx.strokeRect(xMain - bw / 2, lv.y - bh / 2, bw, bh);
+          ctx.fillStyle = '#ffffff'; ctx.font = '800 6.8px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(lv.l, xMain, lv.y + 3);
+        });
+      }
+
+      /* ---------------------------------------------------------------
+       * Canvas 2: Attack Containment/Latency (Left) & 20~50°C SFP+ Temp (Right)
+       * --------------------------------------------------------------- */
+      function renderThermalAttackTrend() {
+        var m = calcAll();
+        var p = prepareCanvas($('cyber1ThermalAttackTrendCanvas'), 280);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var midX = w * 0.50;
+
+        ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(midX, 12); ctx.lineTo(midX, h - 12); ctx.stroke();
+
+        // --- LEFT: Scrolling Attack Containment (%) ---
+        var pL = { l: 38, r: 10, t: 28, b: 30 };
+        var lw = midX - pL.l - pL.r, lh = h - pL.t - pL.b;
+        var yP = function (v) { return pL.t + (1 - Math.max(0, Math.min(105, v)) / 105) * lh; };
+
+        ctx.strokeStyle = m.isBreached ? '#ef4444' : '#10b981'; ctx.lineWidth = 2.4; ctx.beginPath();
+        state.histCont.forEach(function (v, i) {
+          var x = pL.l + (i / (state.histCont.length - 1)) * lw;
+          if (i === 0) ctx.moveTo(x, yP(v)); else ctx.lineTo(x, yP(v));
+        });
+        ctx.stroke();
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.2px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('공격 차단율 (' + m.containPct + '% · 지연 ' + m.latMs + 'ms)', 10, 15);
+
+        // --- RIGHT: OT Switch / SFP+ Temp vs Ambient Temp (20..50°C) ---
+        var pR = { l: midX + 34, r: 12, t: 28, b: 30 };
+        var rw = w - pR.l - pR.r, rh = lh;
+        var xT = function (t) { return pR.l + ((t - 20) / 30) * rw; };
+        var yS = function (s) { return pR.t + (1 - Math.max(0, Math.min(100, s)) / 100) * rh; };
+
+        // 45~48°C Australia Highlight Band
+        ctx.fillStyle = 'rgba(251, 191, 36, 0.20)';
+        ctx.fillRect(xT(45), pR.t, xT(48) - xT(45), rh);
+
+        // 85°C Industrial Max Rating Line
+        ctx.save(); ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 1.4; ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(pR.l, yS(85)); ctx.lineTo(w - pR.r, yS(85)); ctx.stroke(); ctx.restore();
+        ctx.fillStyle = '#fca5a5'; ctx.font = '800 6.4px monospace'; ctx.textAlign = 'right';
+        ctx.fillText('산업용 한계 85°C', w - pR.r - 2, yS(85) - 3);
+
+        ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 2.4; ctx.beginPath();
+        for (var t = 20; t <= 50; t += 2) {
+          var st = t + (100 - state.coolEff) * 0.34 + 12.5 + (state.gooseLoad * 0.04);
+          if (t === 20) ctx.moveTo(xT(t), yS(st)); else ctx.lineTo(xT(t), yS(st));
+        }
+        ctx.stroke();
+
+        ctx.fillStyle = m.sfpMarginC >= 10 ? '#10b981' : '#ef4444';
+        ctx.beginPath(); ctx.arc(xT(state.ambTemp), yS(m.sfpTempC), 5.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.2px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('SFP+ 온도 (' + m.sfpTempC + '°C · ' + m.berStr + ')', pR.l - 10, 15);
+      }
+
+      /* ---------------------------------------------------------------
+       * Tab 2 Canvas 3: 60fps Animated PRP Dual-LAN & HSR Ring Topology
+       * --------------------------------------------------------------- */
+      function renderPrpHsrTopology() {
+        var m = calcAll();
+        var p = prepareCanvas($('cyber1PrpHsrTopologyCanvas'), 350);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var yA = 88, yB = 220, padX = 36, bw = w - padX * 2;
+        var pulse = 0.55 + 0.45 * Math.sin(state.simTime * 12);
+
+        // LAN A (Cyan) & LAN B (Emerald) Bus Lines
+        ctx.strokeStyle = state.lanACut ? '#ef4444' : '#06b6d4'; ctx.lineWidth = 3.2;
+        ctx.beginPath(); ctx.moveTo(padX, yA); ctx.lineTo(w - padX, yA); ctx.stroke();
+
+        ctx.strokeStyle = state.prpOn ? '#10b981' : '#334155'; ctx.lineWidth = 3.2;
+        ctx.beginPath(); ctx.moveTo(padX, yB); ctx.lineTo(w - padX, yB); ctx.stroke();
+
+        ctx.fillStyle = '#67e8f9'; ctx.font = '900 7.2px monospace'; ctx.textAlign = 'left';
+        ctx.fillText('LAN A (Primary · IEC 62439-3 PRP)', padX, yA - 12);
+        ctx.fillStyle = '#6ee7b7';
+        ctx.fillText('LAN B (Redundant · 0ms Failover)', padX, yB + 22);
+
+        // Red X on LAN A when Cut!
+        if (state.lanACut) {
+          var cxCut = w * 0.50;
+          ctx.strokeStyle = 'rgba(239,68,68,' + (0.65 + 0.35 * pulse).toFixed(2) + ')'; ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(cxCut - 14, yA - 14); ctx.lineTo(cxCut + 14, yA + 14);
+          ctx.moveTo(cxCut + 14, yA - 14); ctx.lineTo(cxCut - 14, yA + 14);
+          ctx.stroke();
+          ctx.fillStyle = '#fca5a5'; ctx.font = '900 7.2px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText('✂️ LAN A 단선!', cxCut, yA - 20);
+        }
+
+        // Animated Packets on LAN A (if not cut) & LAN B (if PRP ON)
+        var u = (state.simTime * 0.85) % 1;
+        if (!state.lanACut) {
+          ctx.fillStyle = '#38bdf8';
+          ctx.beginPath(); ctx.arc(padX + u * bw, yA, 4.5, 0, Math.PI * 2); ctx.fill();
+        }
+        if (state.prpOn) {
+          ctx.fillStyle = '#10b981';
+          ctx.beginPath(); ctx.arc(padX + u * bw, yB, 4.5, 0, Math.PI * 2); ctx.fill();
+        }
+
+        // DANP Nodes: PTP Grandmaster, RedBox (HSR Ring), IED 87T/50/51, PPC/BESS
+        var nodes = [
+          { x: padX + bw * 0.14, l: '⏱️ PTP GM',    s: m.effPtpUs + ' μs', c: m.ptpOk ? '#fbbf24' : '#ef4444' },
+          { x: padX + bw * 0.38, l: '📦 RedBox',    s: state.hsrOn ? 'HSR Ring OK' : 'OFF', c: state.hsrOn ? '#a78bfa' : '#64748b' },
+          { x: padX + bw * 0.62, l: '⚡ IED (87T)', s: 'DANP Node', c: '#38bdf8' },
+          { x: padX + bw * 0.86, l: '🔋 PPC/BESS',  s: 'GOOSE ' + (m.gooseOk ? 'OK' : '🚨'), c: m.gooseOk ? '#10b981' : '#ef4444' }
+        ];
+        var yMid = (yA + yB) / 2;
+        nodes.forEach(function (n) {
+          ctx.strokeStyle = '#475569'; ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.moveTo(n.x, yA); ctx.lineTo(n.x, yB); ctx.stroke();
+          ctx.fillStyle = '#050811'; ctx.strokeStyle = n.c; ctx.lineWidth = 2;
+          ctx.fillRect(n.x - 42, yMid - 24, 84, 48); ctx.strokeRect(n.x - 42, yMid - 24, 84, 48);
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 6.6px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(n.l, n.x, yMid - 4);
+          ctx.fillStyle = n.c; ctx.font = '800 6.2px monospace';
+          ctx.fillText(n.s, n.x, yMid + 11);
+        });
+
+        ctx.fillStyle = '#cbd5e1'; ctx.font = '800 7.2px ui-monospace, monospace'; ctx.textAlign = 'center';
+        ctx.fillText('절체시간 ' + m.failoverMs.toFixed(1) + 'ms | 패킷 생존율 ' + m.survPct.toFixed(1) + '% | 광감쇠 ' + state.optAttDb + ' dB', w / 2, h - 14);
+      }
+
+      /* ---------------------------------------------------------------
+       * Tab 2 Canvas 4: Failover Time Bars (Left) + AESCSF 5-Domain (Right)
+       * --------------------------------------------------------------- */
+      function renderRedundancyAuditChart() {
+        var m = calcAll();
+        var p = prepareCanvas($('cyber1RedundancyAuditChartCanvas'), 350);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var midX = w * 0.48;
+
+        ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(midX, 12); ctx.lineTo(midX, h - 12); ctx.stroke();
+
+        // --- LEFT: Failover Recovery Time Comparison (PRP 0ms, HSR 0ms, RSTP 180ms vs GOOSE 3ms) ---
+        var pL = { l: 38, r: 10, t: 30, b: 36 };
+        var lw = midX - pL.l - pL.r, lh = h - pL.t - pL.b, y0 = h - pL.b;
+        var bars = [
+          { l: 'PRP',  v: 0.0,   c: '#10b981' },
+          { l: 'HSR',  v: 0.0,   c: '#06b6d4' },
+          { l: 'GOOSE',v: 3.0,   c: '#fbbf24' },
+          { l: 'RSTP', v: 180.0, c: '#ef4444' }
+        ];
+        var bw = Math.min(32, (lw / 4) * 0.62);
+        bars.forEach(function (b, i) {
+          var cx = pL.l + (lw / 4) * (i + 0.5);
+          var bh = b.v === 0 ? 5 : Math.max(8, (Math.log10(b.v + 1) / 2.4) * lh);
+          ctx.fillStyle = b.c; ctx.fillRect(cx - bw / 2, y0 - bh, bw, bh);
+          ctx.fillStyle = '#ffffff'; ctx.font = '800 6.4px monospace'; ctx.textAlign = 'center';
+          ctx.fillText(b.v + 'ms', cx, y0 - bh - 4);
+          ctx.fillStyle = '#cbd5e1'; ctx.fillText(b.l, cx, h - 10);
+        });
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.2px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('절체시간 비교 (GOOSE 3ms 한계)', 10, 16);
+
+        // --- RIGHT: AESCSF / IEC 62443 5-Domain Maturity Bars ---
+        var domains = [
+          { l: '자산관리', v: Math.min(100, 65 + state.aescsfMil * 11), c: '#38bdf8' },
+          { l: '접근통제', v: state.usbLockOn ? 94 : 52, c: '#10b981' },
+          { l: '망분리',   v: m.isoPct, c: '#06b6d4' },
+          { l: '위협탐지', v: Math.max(35, 100 - state.mttdMin * 0.5), c: '#fbbf24' },
+          { l: '사고대응', v: state.sociAutoOn ? 96 : 48, c: '#a78bfa' }
+        ];
+        var lx = midX + 66, rw = w - lx - 14, rh = (h - 52) / 5;
+        domains.forEach(function (d, i) {
+          var cy = 32 + i * rh + rh / 2;
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '800 6.6px sans-serif'; ctx.textAlign = 'right';
+          ctx.fillText(d.l, lx - 6, cy + 3);
+          ctx.fillStyle = '#0b1120'; ctx.fillRect(lx, cy - 8, rw, 16);
+          ctx.fillStyle = d.v < 65 ? '#ef4444' : d.c; ctx.fillRect(lx, cy - 8, (d.v / 100) * rw, 16);
+          ctx.fillStyle = '#ffffff'; ctx.font = '800 6.4px monospace'; ctx.textAlign = 'left';
+          ctx.fillText(Math.round(d.v) + '%', lx + 4, cy + 3);
+        });
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.2px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('AESCSF / IEC 62443 5영역 성숙도', midX + 12, 16);
+      }
+
+      /* ---------------------------------------------------------------
+       * Tab 3 Drills & 60fps 4-Arc Telemetry
+       * --------------------------------------------------------------- */
+      function renderDrills() {
+        var passCnt = state.drillResults.filter(function (v) { return v === true; }).length;
+        $('t3Score').textContent = String(passCnt);
+        $('t3DrillTabs').innerHTML = DRILLS.map(function (d, i) {
+          var res = state.drillResults[i];
+          var cls = 'drill-tab' + (i === state.drillIdx ? ' active' : '') + (res === true ? ' state-pass' : '');
+          var st = res === true ? '✅ PASS' : (res === false ? '❌ FAIL' : '⏳ READY');
+          return '<button type="button" class="' + cls + '" data-di="' + i + '">' +
+            '<span class="drill-num">' + d.tag + '</span>' +
+            '<span class="drill-name">' + d.title + '</span>' +
+            '<span class="drill-live" style="color:' + (res === true ? '#6ee7b7' : (res === false ? '#fca5a5' : '#fcd34d')) + ';">' + st + '</span>' +
+            '</button>';
+        }).join('');
+        $('t3DrillTabs').querySelectorAll('button').forEach(function (b) {
+          b.addEventListener('click', function () { state.drillIdx = Number(b.dataset.di); state.drillRemain = 60.0; renderDrills(); });
+        });
+
+        var cur = DRILLS[state.drillIdx];
+        $('t3DrillQuote').textContent = cur.quote;
+        $('t3DrillChoices').innerHTML = cur.choices.map(function (ch, ci) {
+          return '<button type="button" class="drill-choice" data-ci="' + ci + '">' + ch.txt + '</button>';
+        }).join('');
+
+        $('t3DrillChoices').querySelectorAll('button').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            var ch = cur.choices[Number(btn.dataset.ci)];
+            state.drillResults[state.drillIdx] = ch.ok;
+            state.drillRunning = false;
+            btn.classList.add(ch.ok ? 'pass' : 'fail');
+            var fb = $('t3DrillFb');
+            fb.textContent = ch.fb;
+            fb.className = 'drill-fb ' + (ch.ok ? 'pass' : 'fail');
+            $('t3DashTag').textContent = ch.ok ? '✅ 드릴 통과 (PASS)' : '❌ 재시도 필요';
+            $('t3DashTag').className = 'badge mono ' + (ch.ok ? 'badge-ok' : 'badge-err');
+            pushLog('DRILL', cur.tag + ' → ' + (ch.ok ? 'PASS' : 'FAIL'), 'Score ' + state.drillResults.filter(Boolean).length + '/4');
+            renderDrills();
+          });
+        });
+
+        if (state.drillResults[state.drillIdx] === null) {
+          $('t3DrillFb').textContent = '💡 [▶ 60초 드릴 시작]을 누르거나 위 대응 조치 중 하나를 선택해 즉시 판정을 받아 보세요.';
+          $('t3DrillFb').className = 'drill-fb';
+        }
+      }
+
+      function renderDrillArcs(dt) {
+        var m = calcAll();
+        if (dt > 0) {
+          if (state.drillRunning) state.drillRemain = Math.max(0, state.drillRemain - dt);
+          $('t3Timer').textContent = state.drillRemain.toFixed(1).padStart(4, '0');
+          $('t3BarFill').style.width = ((state.drillRemain / 60) * 100) + '%';
+          var k = Math.min(1, dt * 6);
+          state.visArcs.sec  += (m.isoPct - state.visArcs.sec) * k;
+          state.visArcs.red  += (Math.round(m.survPct) - state.visArcs.red) * k;
+          state.visArcs.th   += (Math.max(15, Math.min(100, Math.round(m.sfpMarginC * 4.2))) - state.visArcs.th) * k;
+          state.visArcs.safe += (m.safeIdx - state.visArcs.safe) * k;
+        }
+        var p = prepareCanvas($('cyber1DrillTelemetryCanvas'), 290);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var gauges = [
+          { lbl: '보안 무결성',   v: state.visArcs.sec,  col: '#06b6d4', x: w * 0.25, y: h * 0.30 },
+          { lbl: '이중화 건전도', v: state.visArcs.red,  col: '#a78bfa', x: w * 0.75, y: h * 0.30 },
+          { lbl: 'SFP+ 열마진',   v: state.visArcs.th,   col: '#f59e0b', x: w * 0.25, y: h * 0.76 },
+          { lbl: '3단 병행안전',  v: state.visArcs.safe, col: '#10b981', x: w * 0.75, y: h * 0.76 }
+        ];
+        var R = Math.min(w * 0.14, h * 0.18);
+        gauges.forEach(function (g) {
+          ctx.strokeStyle = '#1f2937'; ctx.lineWidth = 10;
+          ctx.beginPath(); ctx.arc(g.x, g.y, R, Math.PI * 0.75, Math.PI * 2.25); ctx.stroke();
+          ctx.strokeStyle = g.v < 60 ? '#ef4444' : g.col; ctx.lineWidth = 10;
+          ctx.beginPath(); ctx.arc(g.x, g.y, R, Math.PI * 0.75, Math.PI * 0.75 + (Math.max(2, g.v) / 100) * Math.PI * 1.5); ctx.stroke();
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 13px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText(Math.round(g.v) + '%', g.x, g.y + 5);
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '800 8.6px sans-serif';
+          ctx.fillText(g.lbl, g.x, g.y + R + 16);
+        });
+      }
+
+      /* ---------------------------------------------------------------
+       * Tab 4 Checklist, Radio Quiz & CSV Export
+       * --------------------------------------------------------------- */
+      function renderChecklist() {
+        $('t4ChkGrid').innerHTML = CHK_ITEMS.map(function (t, i) {
+          var on = state.chk[i];
+          return '<label class="chk-item ' + (on ? 'done' : '') + '"><input type="checkbox" data-chk="' + i + '"' + (on ? ' checked' : '') + ' /><span>' + t + '</span></label>';
+        }).join('');
+        $('t4ChkGrid').querySelectorAll('input').forEach(function (cb) {
+          cb.addEventListener('change', function () { state.chk[Number(cb.dataset.chk)] = cb.checked; saveChecklist(state.chk); renderChecklist(); });
+        });
+        var done = state.chk.filter(Boolean).length, pct = Math.round((done / CHK_ITEMS.length) * 100);
+        $('t4ChkBadge').textContent = '완료: ' + done + ' / ' + CHK_ITEMS.length + ' (' + pct + '%)';
+        $('t4ChkBar').style.width = pct + '%';
+      }
+
+      function renderQuiz() {
+        $('t4QuizGrid').innerHTML = QUIZ_DATA.map(function (item, qi) {
+          var sel = state.quizSel[qi];
+          var isOk = state.quizGraded && sel === item.ans;
+          var opts = item.opts.map(function (txt, oi) {
+            var cls = 'quiz-radio-lbl';
+            if (state.quizGraded) {
+              if (oi === item.ans) cls += ' correct';
+              else if (oi === sel) cls += ' wrong';
+            }
+            return '<label class="' + cls + '"><input type="radio" name="cyber1q' + qi + '" value="' + oi + '"' + (sel === oi ? ' checked' : '') + (state.quizGraded ? ' disabled' : '') + ' /><span>' + txt + '</span></label>';
+          }).join('');
+          return '<div class="quiz-card ' + (qi === 4 ? 'span-2' : '') + '"><div class="quiz-q">' + item.q + '</div><div class="quiz-opts">' + opts + '</div><div class="quiz-fb ' + (state.quizGraded ? (isOk ? 'show ok' : 'show no') : '') + '">' + (state.quizGraded ? (isOk ? item.ok : item.no) : '') + '</div></div>';
+        }).join('');
+
+        $('t4QuizGrid').querySelectorAll('input[type="radio"]').forEach(function (r) {
+          r.addEventListener('change', function () {
+            var qi = Number(r.name.replace('cyber1q', ''));
+            state.quizSel[qi] = Number(r.value);
+          });
+        });
+
+        if (state.quizGraded) {
+          var score = state.quizSel.reduce(function (a, v, i) { return a + (v === QUIZ_DATA[i].ans ? 1 : 0); }, 0);
+          $('t4QuizScore').textContent = score === 5
+            ? '🏆 5 / 5점 만점! [S등급] BESS OT 사이버보안 & PRP/HSR 이중화 마스터! 🎉'
+            : '🥇 최종 점수: ' + score + ' / 5점! 해설을 보며 복습해 보세요.';
+        } else {
+          $('t4QuizScore').textContent = '📝 5문제를 모두 선택한 뒤 [✅ 채점하기] 버튼을 눌러 주세요!';
+        }
+      }
+
+      function exportCsv() {
+        try {
+          var esc = function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; };
+          var rows = [['Timestamp (1ms)', 'Category', 'Event Message', 'Status']];
+          state.logs.forEach(function (r) { rows.push([r.ts, r.cat, r.msg, r.stat]); });
+          var csv = '\uFEFF' + rows.map(function (r) { return r.map(esc).join(','); }).join('\r\n');
+          var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement('a');
+          a.href = url; a.download = 'bess_cyber_01_ot_network_iec62443_soci_prp_hsr_log.csv';
+          document.body.appendChild(a); a.click(); document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast('📥 BESS OT 보안·PRP/HSR 1ms 감사 로그 CSV 파일(bess_cyber_01_ot_network_iec62443_soci_prp_hsr_log.csv)을 다운로드했습니다.');
+          pushLog('NET', '1ms 감사 로그 CSV 내보내기 완료', 'UTF-8 BOM');
+        } catch (err) { console.error(err); }
+      }
+
+      function syncInputsFromState() {
+        document.querySelectorAll('[data-arch]').forEach(function (b) { b.classList.toggle('active-blue', b.dataset.arch === state.arch); });
+        $('t1SlAmb').value = state.ambTemp; $('t1SlFw').value = state.fwStrength;
+        $('t1SlAtk').value = state.atkTraffic; $('t1SlPatch').value = state.patchLvl;
+        $('t1SlCool').value = state.coolEff; $('t1SlVpn').value = state.vpnExp;
+
+        $('t1TogSl3').textContent   = '🔒 1) IEC 62443-3-3 SL-3 Conduit 잠금: ' + (state.sl3LockOn ? 'ON' : '🚨 OFF');
+        $('t1TogSl3').className     = 'btn-pill ' + (state.sl3LockOn ? 'active-ok' : 'active-rose');
+        $('t1TogDiode').textContent = '➡️ 2) Level 3.5 단방향 Data Diode: ' + (state.dataDiodeOn ? 'ON' : '⚠️ OFF');
+        $('t1TogDiode').className   = 'btn-pill ' + (state.dataDiodeOn ? 'active-ok' : 'active-amber');
+        $('t1TogUsb').textContent   = '🔌 3) 현장 USB/콘솔 물리 포트 잠금: ' + (state.usbLockOn ? 'ON' : '🚨 OFF');
+        $('t1TogUsb').className     = 'btn-pill ' + (state.usbLockOn ? 'active-ok' : 'active-rose');
+        $('t1TogEsd').textContent   = '🛡️ 4) 3단 병행안전 Hardwired ESD 독립: ' + (state.hardEsdOn ? 'ON' : '🚨 OFF');
+        $('t1TogEsd').className     = 'btn-pill ' + (state.hardEsdOn ? 'active-gold' : 'active-rose');
+        $('t1TogFlt').textContent   = '🚨 5) 결함 주입: 평면망 + 원격 VPN 침투: ' + (state.breachFlt ? '🚨 ON' : 'OFF');
+        $('t1TogFlt').className     = 'btn-pill ' + (state.breachFlt ? 'active-rose' : '');
+
+        $('t2SlAtt').value = state.optAttDb; $('t2SlLoad').value = state.gooseLoad;
+        $('t2SlPtp').value = Math.round(state.ptpOffsetUs * 10); $('t2SlMil').value = state.aescsfMil;
+        $('t2SlMttd').value = state.mttdMin;
+
+        $('t2TogPrp').textContent  = '🔄 1) PRP (IEC 62439-3 Cl.4) 0ms 이중망: ' + (state.prpOn ? 'ON' : '🚨 OFF');
+        $('t2TogPrp').className    = 'btn-pill ' + (state.prpOn ? 'active-ok' : 'active-rose');
+        $('t2TogHsr').textContent  = '⭕ 2) HSR 링(Cl.5) + RedBox 이중화: ' + (state.hsrOn ? 'ON' : 'OFF');
+        $('t2TogHsr').className    = 'btn-pill ' + (state.hsrOn ? 'active-ok' : '');
+        $('t2TogPtp').textContent  = '⏱️ 3) IEEE 1588v2 PTP Power Profile + Holdover: ' + (state.ptpHoldOn ? 'ON' : '⚠️ OFF');
+        $('t2TogPtp').className    = 'btn-pill ' + (state.ptpHoldOn ? 'active-ok' : 'active-amber');
+        $('t2TogSoci').textContent = '🇦🇺 4) SOCI Act CIRMP 12h/72h 자동보고 & 병행안전 격리: ' + (state.sociAutoOn ? 'ON' : '🚨 OFF');
+        $('t2TogSoci').className   = 'btn-pill ' + (state.sociAutoOn ? 'active-gold' : 'active-rose');
+      }
+
+      function renderActiveTab() {
+        updateAllUI();
+        if (state.activeTab === 'tab1') { renderPurdueNetwork(0); renderThermalAttackTrend(); }
+        else if (state.activeTab === 'tab2') { renderPrpHsrTopology(); renderRedundancyAuditChart(); }
+        else if (state.activeTab === 'tab3') { renderDrills(); renderDrillArcs(0); }
+      }
+
+      function mainLoop(ts) {
+        try {
+          if (!state.lastTs) state.lastTs = ts;
+          var dt = Math.min((ts - state.lastTs) / 1000, 0.05);
+          state.lastTs = ts; state.simTime += dt;
+          if (state.activeTab === 'tab1') { renderPurdueNetwork(dt); renderThermalAttackTrend(); }
+          else if (state.activeTab === 'tab2') renderPrpHsrTopology();
+          else if (state.activeTab === 'tab3') renderDrillArcs(dt);
+        } catch (err) { console.error(err); }
+        requestAnimationFrame(mainLoop);
+      }
+
+      function resetAll() {
+        state.country = 'au'; state.arch = 'diode'; state.ambTemp = 46; state.fwStrength = 92; state.atkTraffic = 180; state.patchLvl = 90; state.coolEff = 85; state.vpnExp = 15;
+        state.sl3LockOn = true; state.dataDiodeOn = true; state.usbLockOn = true; state.hardEsdOn = true; state.breachFlt = false;
+        state.optAttDb = 4; state.gooseLoad = 35; state.ptpOffsetUs = 0.4; state.aescsfMil = 3; state.mttdMin = 8;
+        state.prpOn = true; state.hsrOn = true; state.ptpHoldOn = true; state.sociAutoOn = true; state.lanACut = false;
+        $('t2VerdictBox').className = 'warn-alert';
+        syncInputsFromState(); pushLog('NET', '전 탭 OT 보안·PRP/HSR 파라미터 초기화', 'NORMAL');
+        requestAnimationFrame(renderActiveTab);
+      }
+
+      // Event Bindings
+      $('btnExportCsv').addEventListener('click', exportCsv);
+      $('t3BtnCsv').addEventListener('click', exportCsv);
+      $('btnCloseToast').addEventListener('click', function () { $('toastBar').classList.remove('show'); });
+      $('btnResetAll').addEventListener('click', resetAll);
+      $('t1BtnNorm').addEventListener('click', resetAll);
+
+      document.querySelectorAll('[data-g-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var p = btn.dataset.gPre; state.country = p; state.ambTemp = COUNTRY_META[p].amb;
+          document.querySelectorAll('[data-g-pre]').forEach(function (b) {
+            b.classList.remove('active-blue', 'active-gold');
+            if (b === btn) b.classList.add(p === 'au' ? 'active-gold' : 'active-blue');
+          });
+          syncInputsFromState(); renderActiveTab();
+          pushLog('PRESET', '글로벌 OT 보안 프리셋 적용: ' + COUNTRY_META[p].lbl, COUNTRY_META[p].kv);
+        });
+      });
+
+      document.querySelectorAll('.tab-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var target = btn.dataset.tab; state.activeTab = target;
+          document.querySelectorAll('.tab-btn').forEach(function (b) {
+            var on = b.dataset.tab === target; b.classList.toggle('active', on); b.setAttribute('aria-selected', String(on));
+          });
+          document.querySelectorAll('.tab-panel').forEach(function (p) { p.classList.toggle('active', p.id === target); });
+          requestAnimationFrame(renderActiveTab);
+        });
+      });
+
+      // Tab 1
+      document.querySelectorAll('[data-arch]').forEach(function (b) {
+        b.addEventListener('click', function () { state.arch = b.dataset.arch; syncInputsFromState(); renderActiveTab(); pushLog('SEC', 'OT 아키텍처 변경 → ' + state.arch.toUpperCase(), calcAll().slLabel); });
+      });
+      $('t1SlAmb').addEventListener('input', function () { state.ambTemp = Number(this.value); renderActiveTab(); });
+      $('t1SlFw').addEventListener('input', function () { state.fwStrength = Number(this.value); renderActiveTab(); });
+      $('t1SlAtk').addEventListener('input', function () { state.atkTraffic = Number(this.value); renderActiveTab(); });
+      $('t1SlPatch').addEventListener('input', function () { state.patchLvl = Number(this.value); renderActiveTab(); });
+      $('t1SlCool').addEventListener('input', function () { state.coolEff = Number(this.value); renderActiveTab(); });
+      $('t1SlVpn').addEventListener('input', function () { state.vpnExp = Number(this.value); renderActiveTab(); });
+
+      $('t1TogSl3').addEventListener('click', function () { state.sl3LockOn = !state.sl3LockOn; syncInputsFromState(); renderActiveTab(); });
+      $('t1TogDiode').addEventListener('click', function () { state.dataDiodeOn = !state.dataDiodeOn; syncInputsFromState(); renderActiveTab(); });
+      $('t1TogUsb').addEventListener('click', function () { state.usbLockOn = !state.usbLockOn; syncInputsFromState(); renderActiveTab(); });
+      $('t1TogEsd').addEventListener('click', function () { state.hardEsdOn = !state.hardEsdOn; syncInputsFromState(); renderActiveTab(); pushLog('SAFETY', 'Hardwired ESD 독립=' + state.hardEsdOn, state.hardEsdOn ? 'SAFE' : 'CRIT'); });
+      $('t1TogFlt').addEventListener('click', function () { state.breachFlt = !state.breachFlt; if (state.breachFlt) state.arch = 'flat'; syncInputsFromState(); renderActiveTab(); pushLog('SEC', '평면망 + 원격 VPN 침투 결함=' + state.breachFlt, 'ALERT'); });
+
+      $('t1BtnRansom').addEventListener('click', function () {
+        state.atkTraffic = 880; syncInputsFromState(); renderActiveTab();
+        pushLog('SEC', '🦠 IT→OT 랜섬웨어 확산 테스트 (880 pkt/s)', '차단 ' + calcAll().containPct + '%');
+      });
+      $('t1BtnSfp48').addEventListener('click', function () {
+        state.ambTemp = 48; state.coolEff = 45; syncInputsFromState(); renderActiveTab();
+        pushLog('NET', '🔥 48°C 변전소 SFP+ 광모듈 과열 주입', calcAll().sfpTempC + '°C');
+      });
+
+      // Tab 2
+      document.querySelectorAll('[data-t2-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var p = btn.dataset.t2Pre;
+          document.querySelectorAll('[data-t2-pre]').forEach(function (b) { b.classList.toggle('active-blue', b === btn); });
+          state.lanACut = false;
+          if (p === 'prp_ok') { state.prpOn = true; state.hsrOn = true; state.ptpOffsetUs = 0.4; }
+          else if (p === 'lan_cut') { state.prpOn = true; state.lanACut = true; }
+          else if (p === 'rstp_lag') { state.prpOn = false; state.hsrOn = false; state.lanACut = true; }
+          else if (p === 'ptp_spoof') { state.ptpOffsetUs = 42.0; state.ptpHoldOn = false; }
+          else { state.country = 'au'; state.sociAutoOn = true; state.mttdMin = 6; }
+          syncInputsFromState(); renderActiveTab();
+          pushLog('NET', '시나리오: ' + btn.textContent.trim(), calcAll().failoverMs + 'ms');
+        });
+      });
+
+      $('t2SlAtt').addEventListener('input', function () { state.optAttDb = Number(this.value); renderActiveTab(); });
+      $('t2SlLoad').addEventListener('input', function () { state.gooseLoad = Number(this.value); renderActiveTab(); });
+      $('t2SlPtp').addEventListener('input', function () { state.ptpOffsetUs = Number(this.value) / 10; renderActiveTab(); });
+      $('t2SlMil').addEventListener('input', function () { state.aescsfMil = Number(this.value); renderActiveTab(); });
+      $('t2SlMttd').addEventListener('input', function () { state.mttdMin = Number(this.value); renderActiveTab(); });
+
+      $('t2TogPrp').addEventListener('click', function () { state.prpOn = !state.prpOn; syncInputsFromState(); renderActiveTab(); });
+      $('t2TogHsr').addEventListener('click', function () { state.hsrOn = !state.hsrOn; syncInputsFromState(); renderActiveTab(); });
+      $('t2TogPtp').addEventListener('click', function () { state.ptpHoldOn = !state.ptpHoldOn; syncInputsFromState(); renderActiveTab(); });
+      $('t2TogSoci').addEventListener('click', function () { state.sociAutoOn = !state.sociAutoOn; syncInputsFromState(); renderActiveTab(); });
+
+      $('t2BtnCutA').addEventListener('click', function () {
+        state.lanACut = !state.lanACut; renderActiveTab();
+        var m = calcAll();
+        pushLog('NET', '✂️ LAN A 강제 단선=' + state.lanACut + ' (절체 ' + m.failoverMs + 'ms · 생존 ' + m.survPct + '%)', m.failoverMs === 0 ? '0ms PASS' : 'DROP');
+      });
+      $('t2BtnAudit').addEventListener('click', function () {
+        var m = calcAll();
+        var vb = $('t2VerdictBox');
+        if (m.safeIdx >= 85 && m.gooseOk && state.sociAutoOn) {
+          vb.innerHTML = '✅ <strong>[AESCSF / SOCI Act 적합성 평가: PASS (SP2/SP3 충족)]</strong> — IEC 62443 ' + m.slLabel + ', PRP/HSR 0ms 이중화, PTP ' + m.effPtpUs + 'μs 및 Hardwired ESD 병행안전 완벽 준수!';
+          vb.className = 'warn-alert show ok';
+          pushLog('SAFETY', 'AESCSF / SOCI Act 적합성 평가 PASS', m.slLabel);
+        } else {
+          vb.innerHTML = '🚨 <strong>[AESCSF / SOCI Act 적합성 평가: 보완 필요 (NON-COMPLIANT)]</strong> — 3단 병행안전(' + m.safeIdx + '%), PRP 0ms 이중화 또는 SOCI 자동보고 설정을 보완하세요.';
+          vb.className = 'warn-alert show crit';
+          pushLog('SEC', 'AESCSF / SOCI Act 적합성 평가 보완 필요', 'Safe ' + m.safeIdx + '%');
+        }
+      });
+
+      // Tab 3
+      $('t3BtnStart').addEventListener('click', function () {
+        state.drillRemain = 60.0; state.drillRunning = true;
+        $('t3DashTag').textContent = '⏱️ 60초 드릴 진행 중!'; $('t3DashTag').className = 'badge badge-warn mono';
+        pushLog('DRILL', DRILLS[state.drillIdx].tag + ' 60초 타이머 시작', '60s');
+      });
+      $('t3BtnReset').addEventListener('click', function () {
+        state.drillRemain = 60.0; state.drillRunning = false; state.drillResults = [null, null, null, null]; shuffleDrillChoices(DRILLS);
+        $('t3DashTag').textContent = '정상 대기'; $('t3DashTag').className = 'badge badge-ok mono';
+        renderDrills(); pushLog('DRILL', '60초 위기 드릴 초기화', '0/4');
+      });
+
+      $('t3LogSearch').addEventListener('input', function () { state.logQuery = this.value; renderLogTable(); });
+      $('t3LogCat').addEventListener('change', function () { state.logCatFilter = this.value; renderLogTable(); });
+      $('t3BtnClearLog').addEventListener('click', function () { state.logs = []; renderLogTable(); pushLog('NET', '1ms 감사 로그 초기화 완료', '-'); });
+
+      // Tab 4
+      $('t4BtnChkReset').addEventListener('click', function () { state.chk = [false, false, false, false, false, false, false, false]; saveChecklist(state.chk); renderChecklist(); });
+      $('t4BtnQuizGrade').addEventListener('click', function () {
+        state.quizGraded = true; renderQuiz();
+        var score = state.quizSel.reduce(function (a, v, i) { return a + (v === QUIZ_DATA[i].ans ? 1 : 0); }, 0);
+        pushLog('DRILL', '퀴즈 5문항 최종 채점 완료', score + '/5점');
+      });
+      $('t4BtnQuizReset').addEventListener('click', function () {
+        shuffleQuizOptions(QUIZ_DATA); state.quizSel = [null, null, null, null, null]; state.quizGraded = false; renderQuiz();
+      });
+
+      if (typeof ResizeObserver !== 'undefined') {
+        var ro = new ResizeObserver(function () { requestAnimationFrame(renderActiveTab); });
+        document.querySelectorAll('.canvas-wrap').forEach(function (w) { ro.observe(w); });
+      }
+      window.addEventListener('resize', function () { requestAnimationFrame(renderActiveTab); });
+
+      pushLog('SAFETY', '[3-CYB-01] BESS OT 네트워크 아키텍처 · IEC 62443 · SOCI/AESCSF & PRP/HSR 체험실 가동', 'AU 33kV NEM 46°C');
+      renderChecklist(); renderQuiz(); syncInputsFromState();
+      requestAnimationFrame(renderActiveTab);
+      requestAnimationFrame(mainLoop);
+    });
+  </script>
+<!-- <labs-guide:next> -->
+<div class="lg-next" role="navigation" aria-label="다음 학습 안내"><p><b>선수 과목</b> · <a href="ot-network-architecture-historian-sizing-bandwidth-hsr-prp.html">2-OT-03 OT 망·데이터 사이징</a></p><p><b>다음 추천</b> · <a href="cyber-protocol-security-modbus-tls-dnp3-sa-iec62351-goose-replay-mitm.html">3-CYB-02 프로토콜 보안</a> · <a href="cyber-remote-maintenance-pam-jump-host-mfa-usb-kiosk-signed-firmware.html">3-CYB-03 원격 유지보수 보안</a></p><p>짝 체험실: <a href="ot-network-architecture-historian-sizing-bandwidth-hsr-prp.html" style="color:#fbbf24;font-weight:800;text-decoration:none">2-OT-03 OT 망·데이터 사이징</a> — 이 체험실은 2편(심화) · Purdue 보안 구역·PTP 스푸핑·SOCI 까지 쪽</p><p>짝 체험실: <a href="ems-cybersecurity-iec62443-soci-nerc-cip-dmz-data-diode-ids-local-failsafe.html" style="color:#fbbf24;font-weight:800;text-decoration:none">3-계통-07 BESS 사이버보안</a> — 이 체험실은 나란한 짝 · 네트워크 관점 — PRP/HSR·PTP·SFP+ 열관리 쪽</p><p>짝 체험실: <a href="cyber-protocol-security-modbus-tls-dnp3-sa-iec62351-goose-replay-mitm.html" style="color:#fbbf24;font-weight:800;text-decoration:none">3-CYB-02 프로토콜 보안</a> — 이 체험실은 나란한 짝 · 망 구조(Purdue·이중화) 쪽</p><p><a href="curriculum-roadmap-hub.html">← 전체 코스 허브에서 내 진도·직무 경로 보기</a></p></div>
+<!-- </labs-guide:next> -->
+</body>
+</html>

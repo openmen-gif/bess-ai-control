@@ -1,0 +1,1862 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+<!-- <labs-guide:head> -->
+<style id="labs-guide-style">.lg-bar{display:flex;align-items:center;gap:8px;margin:0;padding:6px 14px;box-sizing:border-box;width:100%;overflow:hidden;white-space:nowrap;font:600 12.5px/1.45 Pretendard,"Malgun Gothic",system-ui,sans-serif;background:#0f172a;color:#cbd5e1;border-bottom:1px solid #1e293b}.lg-bar a{color:#7dd3fc;text-decoration:none;font-weight:800}.lg-bar a:focus-visible,.lg-next a:focus-visible{outline:2px solid #fbbf24;outline-offset:2px}.lg-num{font-family:ui-monospace,Consolas,monospace;color:#e2e8f0;font-weight:800}.lg-dot{color:#475569}.lg-next{margin:24px auto 18px;padding:14px 16px;box-sizing:border-box;max-width:1100px;width:calc(100% - 24px);border-radius:12px;font:500 13.5px/1.6 Pretendard,"Malgun Gothic",system-ui,sans-serif;background:#0f172a;color:#cbd5e1;border:1px solid #334155;text-align:left}.lg-next p{margin:4px 0;padding:0}.lg-next b{color:#e2e8f0}.lg-next a{color:#7dd3fc;text-decoration:none;font-weight:700}.lg-next a:hover{text-decoration:underline}@media (max-width:640px){.lg-bar{position:fixed;left:0;right:0;bottom:0;z-index:2147483000;border-bottom:0;border-top:1px solid #334155;padding:7px 12px calc(7px + env(safe-area-inset-bottom))}.lg-next{margin-bottom:56px}}</style>
+<script id="labs-guide-pause">(function () {
+  var w = window, raf = w.requestAnimationFrame, caf = w.cancelAnimationFrame;
+  if (!raf || raf.labsGuide) return;
+  var held = {}, n = 0;
+  var guarded = function (cb) {
+    if (!document.hidden) return raf.call(w, cb);
+    n += 1; held[-n] = cb; return -n;
+  };
+  guarded.labsGuide = true;
+  w.requestAnimationFrame = guarded;
+  w.cancelAnimationFrame = function (id) { if (id < 0) delete held[id]; else caf.call(w, id); };
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) return;
+    var list = Object.keys(held).map(function (k) { return held[k]; });
+    held = {};
+    list.forEach(function (cb) { raf.call(w, cb); });
+  });
+})();</script>
+<!-- </labs-guide:head> -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>[3-COMM-04] 📈 BESS AEMO R2 현장 계통연계 시험(GPS Hold Point 2/3) · PPC/EMS 스텝 응답(V/Q/P/F 드룹) · PSS®E/PSCAD 모델 정합성 검증(Model Validation) &amp; 호주 33kV NEM 체험실</title>
+  <style>
+    /* =====================================================================
+     * 1. 다크 네이비 인더스트리얼 제어실 디자인 토큰 & 제로-오버플로우 리셋
+     * ===================================================================== */
+    :root {
+      --bg-page: #0b1120;
+      --bg-card: #111827;
+      --bg-panel: #1e293b;
+      --bg-deep: #060a14;
+
+      --cyan: #38bdf8;
+      --blue: #3b82f6;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --gold: #f59e0b;
+      --crimson: #ef4444;
+      --violet: #a855f7;
+
+      --border: #1e293b;
+      --border-hi: #334155;
+      --text-main: #f8fafc;
+      --text-sub: #cbd5e1;
+      --text-muted: #94a3b8;
+
+      --radius-lg: 16px;
+      --radius-md: 12px;
+      --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.46);
+      --shadow-md: 0 12px 30px rgba(0, 0, 0, 0.66);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%; max-width: 100%; overflow-x: hidden;
+      background-color: var(--bg-page); color: var(--text-main);
+      font-family: 'Pretendard', 'Noto Sans KR', 'Inter', 'Malgun Gothic', system-ui, -apple-system, sans-serif;
+      line-height: 1.55; min-height: 100vh;
+    }
+
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #060a14; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+    .mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .container { max-width: 1380px; width: 100%; margin: 0 auto; padding: 16px; overflow-x: hidden; }
+    .container > *, .hero-header > *, .kpi-5-strip > *, .tab-bar > *, .card > *,
+    .split-layout > *, .grid-2 > *, .ctrl-grid-5 > *, .ctrl-grid-2 > *,
+    .drill-4-grid > *, .safety-3-grid > *, .chk-grid > *, .quiz-grid > * { min-width: 0; max-width: 100%; }
+
+    /* =====================================================================
+     * 2. 상단 스티키 히어로 헤더 & 토스트 바
+     * ===================================================================== */
+    .hero-header {
+      position: sticky; top: 8px; z-index: 40; width: 100%;
+      background: linear-gradient(135deg, rgba(11, 17, 32, 0.97) 0%, rgba(17, 24, 39, 0.96) 52%, rgba(54, 36, 11, 0.95) 100%);
+      backdrop-filter: blur(8px); border: 1.5px solid rgba(245, 158, 11, 0.68);
+      color: #ffffff; border-radius: var(--radius-lg); padding: 14px 18px;
+      box-shadow: var(--shadow-md); display: flex; flex-wrap: wrap;
+      align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px;
+    }
+    .hero-left { display: flex; align-items: flex-start; gap: 12px; flex: 1 1 320px; min-width: 0; }
+    .hero-icon {
+      width: 46px; height: 46px; border-radius: 13px;
+      background: linear-gradient(135deg, #38bdf8, #f59e0b);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 24px; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45); flex-shrink: 0;
+    }
+    .hero-text { min-width: 0; flex: 1; }
+    .hero-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 5px; }
+    .pill-mod {
+      display: inline-flex; align-items: center; font-size: 0.72rem; font-weight: 800;
+      padding: 3px 10px; border-radius: 999px; background: rgba(56, 189, 248, 0.22);
+      border: 1px solid rgba(125, 211, 252, 0.72); color: #e0f2fe;
+    }
+    .pill-chip {
+      display: inline-flex; align-items: center; gap: 4px; font-size: 0.71rem; font-weight: 800;
+      padding: 3px 10px; border-radius: 999px; background: rgba(16, 185, 129, 0.22);
+      border: 1px solid rgba(52, 211, 153, 0.6); color: #d1fae5;
+    }
+    .pill-chip.gold { background: rgba(245, 158, 11, 0.25); border-color: var(--gold); color: #fef3c7; box-shadow: 0 0 12px rgba(245, 158, 11, 0.45); }
+    .pill-chip.rose { background: rgba(239, 68, 68, 0.26); border-color: #fca5a5; color: #fee2e2; }
+    .hero-title { font-size: clamp(0.92rem, 1.72vw, 1.15rem); font-weight: 900; letter-spacing: -0.02em; line-height: 1.3; word-break: keep-all; }
+    .hero-sub { font-size: 0.76rem; color: #cbd5e1; margin-top: 2px; word-break: keep-all; }
+    .hdr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex-shrink: 0; }
+    .util-btn {
+      appearance: none; border: 1.5px solid rgba(255, 255, 255, 0.32); background: rgba(255, 255, 255, 0.10);
+      color: #ffffff; font-family: inherit; font-size: 0.78rem; font-weight: 800;
+      padding: 8px 12px; border-radius: 10px; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px; transition: all 0.15s ease;
+    }
+    .util-btn:hover { background: rgba(255, 255, 255, 0.22); border-color: #ffffff; }
+    .util-btn.btn-csv { background: rgba(16, 185, 129, 0.26); border-color: rgba(52, 211, 153, 0.72); }
+
+    .toast-bar {
+      display: none; width: 100%; margin-bottom: 12px; padding: 10px 14px; border-radius: 12px;
+      background: rgba(6, 78, 59, 0.92); color: #d1fae5; border: 1.5px solid var(--emerald);
+      font-size: 0.81rem; font-weight: 800; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .toast-bar.show { display: flex; }
+
+    /* =====================================================================
+     * 3. 5-KPI 텔레메트리 스트립 & 4-Tab 네비게이션
+     * ===================================================================== */
+    .kpi-5-strip { width: 100%; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .kpi-card {
+      width: 100%; background: var(--bg-card); border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-md); padding: 11px 13px; display: flex; flex-direction: column; gap: 3px; box-shadow: var(--shadow-sm);
+    }
+    .kpi-lbl { font-size: 0.69rem; font-weight: 800; color: var(--text-muted); }
+    .kpi-val { font-size: 0.90rem; font-weight: 900; color: #ffffff; }
+    .kpi-sub { font-size: 0.68rem; font-weight: 700; color: var(--text-sub); line-height: 1.36; }
+
+    .tab-bar { width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+    .tab-btn {
+      appearance: none; width: 100%; background: var(--bg-card); border: 1.8px solid var(--border-hi);
+      border-radius: 14px; padding: 12px 10px; font-family: inherit; font-size: 0.82rem; font-weight: 800;
+      color: var(--text-sub); cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 3px; text-align: center; box-shadow: var(--shadow-sm); transition: all 0.15s ease;
+    }
+    .tab-btn:hover { border-color: var(--cyan); color: #ffffff; transform: translateY(-1px); }
+    .tab-btn .tab-sub { font-size: 0.69rem; font-weight: 700; color: var(--text-muted); }
+    .tab-btn.active { background: linear-gradient(135deg, #172554, #0284c7); border-color: var(--cyan); color: #ffffff; }
+    .tab-btn.active .tab-sub { color: #bae6fd; }
+    .tab-panel { display: none; width: 100%; }
+    .tab-panel.active { display: block; }
+
+    /* =====================================================================
+     * 4. 공통 카드, 경고 배너, 컨트롤, 버튼, 배지 & 슬라이더
+     * ===================================================================== */
+    .card {
+      width: 100%; background: var(--bg-card); border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-lg); padding: 18px; box-shadow: var(--shadow-sm); margin-bottom: 16px;
+    }
+    .card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+    .card-title { font-size: 1.02rem; font-weight: 900; color: #f8fafc; display: flex; align-items: center; gap: 8px; word-break: keep-all; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px; font-size: 0.74rem; font-weight: 800;
+      padding: 4px 11px; border-radius: 999px; background: rgba(56, 189, 248, 0.16);
+      color: #7dd3fc; border: 1.5px solid rgba(56, 189, 248, 0.55); max-width: 100%;
+    }
+    .badge-ok   { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border-color: rgba(52, 211, 153, 0.6); }
+    .badge-warn { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border-color: rgba(251, 191, 36, 0.6); }
+    .badge-err  { background: rgba(239, 68, 68, 0.20);  color: #fca5a5; border-color: rgba(248, 113, 113, 0.65); }
+
+    .warn-alert {
+      display: none; width: 100%; padding: 10px 14px; border-radius: 10px;
+      background: rgba(245, 158, 11, 0.16); border: 1.5px solid var(--amber); color: #fde68a;
+      font-size: 0.79rem; font-weight: 800; margin-bottom: 12px; line-height: 1.5;
+    }
+    .warn-alert.show { display: block; }
+    .warn-alert.crit { background: rgba(239, 68, 68, 0.18); border-color: var(--crimson); color: #fee2e2; }
+    .warn-alert.ok   { background: rgba(6, 78, 59, 0.45); border-color: var(--emerald); color: #d1fae5; }
+
+    .ctrl-bar {
+      width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; padding: 11px 13px; background: var(--bg-panel); border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-md); margin-bottom: 12px;
+    }
+    .ctrl-group { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+    .ctrl-label { font-size: 0.76rem; font-weight: 900; color: var(--text-muted); margin-right: 2px; }
+    .btn-pill {
+      appearance: none; border: 1.5px solid #475569; background: #0b1120; color: var(--text-sub);
+      font-family: inherit; font-size: 0.77rem; font-weight: 800; padding: 7px 10px; border-radius: 10px;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px; transition: all 0.14s ease;
+    }
+    .btn-pill:hover { border-color: var(--cyan); color: #ffffff; }
+    .btn-pill.active-blue  { background: var(--blue); border-color: #60a5fa; color: #ffffff; }
+    .btn-pill.active-ok    { background: #059669; border-color: #34d399; color: #ffffff; }
+    .btn-pill.active-gold  { background: linear-gradient(135deg, #b45309, #d97706); border-color: var(--gold); color: #ffffff; box-shadow: 0 0 14px rgba(245, 158, 11, 0.50); }
+    .btn-pill.active-amber { background: #b45309; border-color: var(--amber); color: #ffffff; }
+    .btn-pill.active-rose  { background: #dc2626; border-color: var(--crimson); color: #ffffff; }
+
+    .split-layout { display: grid; grid-template-columns: 385px minmax(0, 1fr); gap: 14px; align-items: start; }
+    .side-col { display: flex; flex-direction: column; gap: 9px; }
+    .ctrl-grid-5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .ctrl-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+    .grid-2      { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+
+    .ctrl-box {
+      width: 100%; background: var(--bg-panel); border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-md); padding: 9px 11px; display: flex; flex-direction: column; gap: 5px;
+    }
+    .ctrl-head { display: flex; justify-content: space-between; align-items: center; font-size: 0.72rem; font-weight: 800; color: var(--text-sub); gap: 6px; }
+    .ctrl-head strong { color: var(--cyan); font-size: 0.80rem; white-space: nowrap; }
+    .ctrl-box input[type="range"] { width: 100%; height: 7px; cursor: pointer; accent-color: var(--cyan); }
+    .search-input {
+      background: #0b1120; color: #f8fafc; border: 1.5px solid #475569;
+      border-radius: 8px; padding: 5px 10px; font-family: inherit; font-size: 0.74rem; width: 170px;
+    }
+    .search-input:focus { outline: none; border-color: var(--cyan); }
+
+    /* =====================================================================
+     * 5. 캔버스
+     * ===================================================================== */
+    .canvas-card {
+      width: 100%; background: var(--bg-panel); border: 1.5px solid var(--border-hi);
+      border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .canvas-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.83rem; font-weight: 900; color: #f8fafc; }
+    .canvas-wrap {
+      width: 100%; max-width: 100%; height: 330px; background: var(--bg-deep);
+      border-radius: 11px; overflow: hidden; border: 1.5px solid var(--border-hi); position: relative;
+    }
+    .canvas-wrap.h-280 { height: 280px; }
+    .canvas-wrap.h-310 { height: 310px; }
+    .canvas-wrap canvas { width: 100% !important; max-width: 100% !important; height: 100% !important; display: block; }
+
+    /* =====================================================================
+     * 6. TAB 3: 실전 드릴, 카운트다운 바, 3단 병행안전 & 1ms 감사 로그
+     * ===================================================================== */
+    .drill-4-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; margin-bottom: 12px; }
+    .drill-tab {
+      appearance: none; width: 100%; text-align: left; cursor: pointer; background: var(--bg-panel);
+      border: 1.8px solid var(--border-hi); border-radius: 12px; padding: 10px 12px; font-family: inherit;
+      display: flex; flex-direction: column; gap: 4px; transition: all 0.14s ease;
+    }
+    .drill-tab:hover { border-color: var(--cyan); }
+    .drill-tab.active     { background: rgba(59, 130, 246, 0.25); border-color: var(--cyan); }
+    .drill-tab.state-pass { border-color: var(--emerald); }
+    .drill-num  { font-size: 0.69rem; font-weight: 900; color: #fcd34d; }
+    .drill-name { font-size: 0.79rem; font-weight: 900; color: #ffffff; line-height: 1.35; }
+    .drill-live { font-size: 0.68rem; font-weight: 800; color: var(--text-muted); }
+    .drill-stage {
+      width: 100%; background: var(--bg-deep); border: 1.5px solid var(--border-hi);
+      border-radius: 14px; padding: 15px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .drill-bar-track { width: 100%; height: 8px; border-radius: 999px; background: #1e293b; overflow: hidden; }
+    .drill-bar-fill  { height: 100%; width: 100%; background: linear-gradient(90deg, #10b981, #f59e0b); transition: width 0.1s linear; }
+    .drill-quote {
+      font-size: 0.85rem; font-weight: 800; color: #f8fafc; background: rgba(30, 41, 59, 0.94);
+      border-left: 4px solid var(--crimson); padding: 10px 13px; border-radius: 8px;
+    }
+    .drill-choices { display: flex; flex-direction: column; gap: 7px; }
+    .drill-choice {
+      appearance: none; width: 100%; text-align: left; padding: 9px 12px; border-radius: 10px;
+      border: 1.5px solid #475569; background: #0b1120; color: var(--text-sub);
+      font-family: inherit; font-size: 0.80rem; font-weight: 700; cursor: pointer; transition: all 0.14s ease;
+    }
+    .drill-choice:hover { border-color: var(--cyan); color: #ffffff; background: #172554; }
+    .drill-choice.pass { background: rgba(6, 78, 59, 0.65); border-color: var(--emerald); color: #d1fae5; }
+    .drill-choice.fail { background: rgba(153, 27, 27, 0.65); border-color: var(--crimson); color: #fee2e2; }
+    .drill-fb {
+      padding: 10px 13px; border-radius: 10px; font-size: 0.80rem; line-height: 1.55;
+      background: rgba(30, 41, 59, 0.75); border: 1.5px solid var(--border-hi); color: var(--text-sub);
+    }
+    .drill-fb.pass { background: rgba(6, 78, 59, 0.50); border-color: var(--emerald); color: #d1fae5; }
+    .drill-fb.fail { background: rgba(153, 27, 27, 0.50); border-color: var(--crimson); color: #fee2e2; }
+
+    .safety-card {
+      width: 100%; background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(56, 189, 248, 0.14));
+      border: 1.8px solid rgba(52, 211, 153, 0.65); border-radius: 14px; padding: 15px 16px; margin-top: 14px;
+    }
+    .safety-card h4 { font-size: 0.94rem; font-weight: 900; color: #6ee7b7; margin-bottom: 10px; }
+    .safety-3-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; font-size: 0.79rem; color: var(--text-sub); }
+    .safety-sub { background: rgba(6, 10, 20, 0.88); border: 1px solid var(--border-hi); border-radius: 10px; padding: 11px 13px; }
+    .safety-sub strong { color: #ffffff; display: block; margin-bottom: 4px; }
+
+    .soe-card { width: 100%; background: var(--bg-deep); color: #e2e8f0; border: 1.5px solid var(--border-hi); border-radius: 14px; overflow: hidden; margin-top: 14px; }
+    .soe-head {
+      padding: 10px 14px; background: var(--bg-panel); border-bottom: 1px solid var(--border-hi);
+      font-size: 0.82rem; font-weight: 900; color: var(--cyan);
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; border-radius: var(--radius-md); border: 1.5px solid var(--border-hi); margin-bottom: 14px; }
+    .soe-wrap { width: 100%; max-height: 240px; overflow: auto; -webkit-overflow-scrolling: touch; }
+    .soe-table { width: 100%; border-collapse: collapse; min-width: 760px; font-size: 0.74rem; }
+    .soe-table th, .soe-table td { padding: 7px 11px; border-bottom: 1px solid rgba(51, 65, 85, 0.75); text-align: left; }
+    .soe-table th { background: #0f172a; color: #94a3b8; position: sticky; top: 0; font-weight: 800; }
+    .sev-pill { display: inline-block; padding: 2px 7px; border-radius: 6px; font-weight: 900; font-size: 0.67rem; color: #fff; }
+    .cat-STEP   { background: #0284c7; }
+    .cat-MODEL  { background: #7c3aed; }
+    .cat-DRILL  { background: #dc2626; }
+    .cat-SAFETY { background: #059669; }
+    .cat-PRESET { background: #475569; }
+
+    /* =====================================================================
+     * 7. TAB 4: 마스터 표, 체크리스트 & 5문항 라디오 퀴즈
+     * ===================================================================== */
+    .comp-table { width: 100%; border-collapse: collapse; min-width: 820px; font-size: 0.80rem; }
+    .comp-table th, .comp-table td { padding: 9px 11px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; color: var(--text-sub); }
+    .comp-table th { background: var(--bg-panel); color: #f8fafc; font-weight: 900; }
+    .comp-table tr:nth-child(even) td { background: rgba(30, 41, 59, 0.45); }
+    .comp-table td strong { color: #ffffff; }
+    .comp-table tr:last-child td { border-bottom: none; }
+    .row-active td { background: rgba(56, 189, 248, 0.14) !important; border-top: 1px solid var(--cyan); border-bottom: 1px solid var(--cyan); }
+
+    .prog-track { width: 100%; height: 13px; border-radius: 999px; background: var(--bg-panel); overflow: hidden; margin-bottom: 12px; }
+    .prog-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #38bdf8, #10b981); transition: width 0.25s ease; }
+    .chk-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+    .chk-item {
+      width: 100%; display: flex; align-items: flex-start; gap: 9px; padding: 10px 12px;
+      border-radius: 11px; background: var(--bg-panel); border: 1.5px solid var(--border-hi);
+      font-size: 0.81rem; color: var(--text-sub); cursor: pointer;
+    }
+    .chk-item input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--emerald); flex-shrink: 0; }
+    .chk-item.done { background: rgba(6, 78, 59, 0.45); border-color: var(--emerald); color: #d1fae5; font-weight: 700; }
+
+    .quiz-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .quiz-card {
+      width: 100%; background: var(--bg-panel); border: 1.5px solid var(--border-hi);
+      border-radius: 14px; padding: 15px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+    }
+    .quiz-card.span-2 { grid-column: span 2; }
+    .quiz-q { font-size: 0.9rem; font-weight: 800; color: #ffffff; line-height: 1.48; }
+    .quiz-opts { display: flex; flex-direction: column; gap: 7px; }
+    .quiz-radio-lbl {
+      display: flex; align-items: flex-start; gap: 8px; padding: 8px 11px; border-radius: 10px;
+      border: 1.5px solid #475569; background: #0b1120; color: var(--text-sub);
+      font-size: 0.81rem; font-weight: 700; cursor: pointer; transition: all 0.14s ease;
+    }
+    .quiz-radio-lbl:hover { border-color: var(--cyan); color: #ffffff; }
+    .quiz-radio-lbl input { margin-top: 3px; accent-color: var(--cyan); flex-shrink: 0; }
+    .quiz-radio-lbl.correct { background: rgba(6, 78, 59, 0.65); border-color: var(--emerald); color: #d1fae5; }
+    .quiz-radio-lbl.wrong   { background: rgba(153, 27, 27, 0.65); border-color: var(--crimson); color: #fee2e2; }
+    .quiz-fb { display: none; font-size: 0.79rem; font-weight: 700; padding: 9px 12px; border-radius: 10px; }
+    .quiz-fb.show { display: block; }
+    .quiz-fb.ok { background: rgba(6, 78, 59, 0.55); color: #d1fae5; border: 1.5px solid var(--emerald); }
+    .quiz-fb.no { background: rgba(153, 27, 27, 0.55); color: #fee2e2; border: 1.5px solid var(--crimson); }
+    .quiz-footer {
+      width: 100%; margin-top: 14px; padding: 14px 16px; border-radius: 14px;
+      background: var(--bg-deep); border: 1.5px solid var(--border-hi); color: #fde047;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      font-size: 0.92rem; font-weight: 900;
+    }
+
+    @media (max-width: 960px) {
+      .hero-header { position: relative; top: 0; }
+      .kpi-5-strip, .tab-bar, .split-layout, .grid-2, .ctrl-grid-5,
+      .drill-4-grid, .safety-3-grid, .chk-grid, .quiz-grid { grid-template-columns: 1fr; }
+      .quiz-card.span-2 { grid-column: span 1; }
+      .hdr-actions { width: 100%; }
+      .hdr-actions .util-btn { flex: 1 1 auto; }
+      .card { padding: 14px; }
+      .canvas-wrap { height: 280px; }
+    }
+      /* 공통 모바일 방어 블록 (2026-12-10 항목 256 편입 시 추가) */
+    svg, canvas { max-width: 100%; }
+    @media (max-width: 640px) {
+      .container { padding: 12px; }
+      .hero-header { padding: 14px; }
+    }
+    @media (max-width: 480px) {
+      .container { padding: 8px; }
+      .canvas-card, .canvas-wrap { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+<!-- <labs-guide:top> -->
+<div class="lg-bar" role="navigation" aria-label="체험실 안내"><a href="curriculum-roadmap-hub.html">← 전체 코스 허브</a><span class="lg-dot">·</span><span class="lg-num">3-COMM-04</span><span class="lg-dot">·</span><span>예상 25분</span></div><div class="lg-pair" role="note" aria-label="짝 체험실" style="margin:0;padding:6px 14px;box-sizing:border-box;width:100%;font:600 12.5px/1.5 Pretendard,'Malgun Gothic',system-ui,sans-serif;background:#13233a;color:#e2e8f0;border-bottom:1px solid #1e293b;overflow-wrap:anywhere">짝 체험실: <a href="grid-aemo-gps-r1-r2-pscad-psse-benchmarking-hold-point-compliance.html" style="color:#fbbf24;font-weight:800;text-decoration:none">4-GRID-01 GPS R1/R2 등록</a> — 이 체험실은 1편(기초) · R2 현장 스텝 시험·Overlay 판정 쪽<br>짝 체험실: <a href="prot-voltage-frequency-27-59-81-rocof-vector-shift-anti-islanding-25.html" style="color:#fbbf24;font-weight:800;text-decoration:none">3-PROT-04 전압·주파수 계전</a> — 이 체험실은 나란한 짝 · PPC 드룹·Vref 스텝 시험 쪽</div>
+<!-- </labs-guide:top> -->
+  <div class="container">
+    <!-- 상단 스티키 히어로 헤더 -->
+    <header class="hero-header">
+      <div class="hero-left">
+        <div class="hero-icon" aria-hidden="true">📈</div>
+        <div class="hero-text">
+          <div class="hero-badges">
+            <span class="pill-mod">[3-COMM-04] 시험·시운전 분야 (4/6) | AEMO R2 GPS Step Test &amp; Model Validation Lab</span>
+            <span id="hdrCountryChip" class="pill-chip gold mono">🇦🇺 호주 NEM · 33kV · AEMO R2 GPS S5.2.5.11/13 · Hold Point 2/3 · AS 2067 · 46°C · 50Hz</span>
+            <span id="hdrSafeChip" class="pill-chip mono">🛡️ 3단 병행안전: PASS</span>
+          </div>
+          <h1 class="hero-title">[3-COMM-04] 📈 BESS AEMO R2 현장 계통연계 시험(GPS Hold Point 2/3) · PPC/EMS 스텝 응답(V/Q/P/F 드룹) · PSS®E/PSCAD 모델 정합성 검증(Model Validation) &amp; 호주 33kV NEM 체험실</h1>
+          <p class="hero-sub">PPC/EMS 스텝 응답(Vref · PFR · Pref · Q-Priority) · R1 PSS®E/PSCAD vs R2 현장 Overlay 정합성 · 45~48°C 열디레이팅 &amp; 3단 병행안전</p>
+        </div>
+      </div>
+      <div class="hdr-actions">
+        <button id="btnExportCsv" type="button" class="util-btn btn-csv">📥 1ms 감사 로그 CSV</button>
+        <button id="btnResetAll" type="button" class="util-btn">🔄 초기화</button>
+      </div>
+    </header>
+
+    <!-- 글로벌 5개국 R2/계통시험 표준 프리셋 바 (호주 NEM 기본 활성 · 골드 강조) -->
+    <div class="ctrl-bar" style="margin-bottom:12px;">
+      <div class="ctrl-group">
+        <span class="ctrl-label">글로벌 5개국 R2/계통연계 시험 프리셋:</span>
+        <button type="button" class="btn-pill active-gold" data-g-pre="au">1) 🇦🇺 호주 NEM (33kV · AEMO R2 GPS S5.2.5.11/13 · Hold Point 2/3 · AS 2067 · AS/NZS 5139 · 45~48°C 혹서기 · 50Hz)</button>
+        <button type="button" class="btn-pill" data-g-pre="kr">2) 🇰🇷 한국 (22.9kV/154kV · KPX 중앙급전/계통안정화 · KEPCO 분산형전원 · 60Hz)</button>
+        <button type="button" class="btn-pill" data-g-pre="eu">3) 🇪🇺 유럽/영국 (33kV · ENA G99 / ESO ION·FON · ENTSO-E RfG · 50Hz)</button>
+        <button type="button" class="btn-pill" data-g-pre="us">4) 🇺🇸 미국 (34.5kV · IEEE 2800-2022 · NERC MOD-025/026/027 · 60Hz)</button>
+        <button type="button" class="btn-pill" data-g-pre="jp">5) 🇯🇵 일본 (66kV · OCCTO / JEAC 9701 계통연계 종합시험 · 50/60Hz)</button>
+      </div>
+    </div>
+
+    <!-- 인라인 토스트 -->
+    <div id="toastBar" class="toast-bar" role="status" aria-live="polite">
+      <span id="toastMsg">📥 BESS AEMO R2 GPS 스텝·모델 검증 1ms 감사 로그 CSV 파일(bess_comm_04_aemo_r2_gps_model_validation_log.csv)을 다운로드했습니다.</span>
+      <button id="btnCloseToast" type="button" class="btn-pill" style="padding:4px 10px; font-size:0.74rem;">닫기</button>
+    </div>
+
+    <!-- 상단 실시간 5-KPI 텔레메트리 스트립 -->
+    <div class="kpi-5-strip mono">
+      <div class="kpi-card">
+        <span class="kpi-lbl">1. Hold Point 상태 &amp; PPC 응답시간</span>
+        <span id="kpiHp" class="kpi-val" style="color:var(--emerald);">HP2 (80%) · Tr 0.62s / Ts 2.15s</span>
+        <span id="kpiHpSub" class="kpi-sub">AEMO 한계 Tr≤1.5s / Ts≤5.0s</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">2. PSS®E/PSCAD R1-R2 모델 정합성</span>
+        <span id="kpiR2" class="kpi-val" style="color:var(--cyan);">MAE 2.4 % · R2 PASS</span>
+        <span id="kpiR2Sub" class="kpi-sub">정상상태 ≤±5% · 과도 ≤±10%</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">3. V/Q 드룹 &amp; PFR(주파수) 추종 오차</span>
+        <span id="kpiDroop" class="kpi-val" style="color:var(--emerald);">오차 1.1 % · Droop 4.0%</span>
+        <span id="kpiDroopSub" class="kpi-sub">PFR 데드밴드 ±0.015Hz OK</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">4. 45~48°C 혹서기 열디레이팅 &amp; POC 마진</span>
+        <span id="kpiTh" class="kpi-val" style="color:var(--amber);">Ta 46°C · 91.6% · Q-Priority</span>
+        <span id="kpiThSub" class="kpi-sub">POC P 82MW / Q 39Mvar 확보</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">5. 3단 병행안전 지수 (장비+인명 병행)</span>
+        <span id="kpiSafe" class="kpi-val" style="color:var(--emerald);">98 / 100 · ✅ PASS</span>
+        <span id="kpiSafeSub" class="kpi-sub">장비 보호와 사람의 안전을 병행하여 보호</span>
+      </div>
+    </div>
+
+    <!-- 4-Tab 네비게이션 -->
+    <nav class="tab-bar" role="tablist" aria-label="3-COMM-04 AEMO R2 & 모델 검증 학습 탭">
+      <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="tab1">
+        <span>📈 1. PPC/EMS 스텝 응답 시험 (Vref · Qref · Pref · PFR) &amp; 45~48°C</span>
+        <span class="tab-sub">2D PPC 제어루프 · R1/R2 스텝 오실로 · 4모드표</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab2">
+        <span>🔬 2. PSS®E/PSCAD 모델 정합성 검증(Model Validation) · HP2/3 심사</span>
+        <span class="tab-sub">R1 vs R2 Overlay/잔차 · 5축 레이더 &amp; HP 게이트</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab3">
+        <span>🚨 3. 실시간 60초 R2 위기 드릴 · 3단 병행안전 원칙 · 1ms 로그</span>
+        <span class="tab-sub">4종 60초 드릴 · 4-Arc · 1ms CSV</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab4">
+        <span>🌍 4. 글로벌 5개국 R2/계통시험 기준표 · 8항목 체크리스트 &amp; 5퀴즈</span>
+        <span class="tab-sub">5개국 기준표 · 8항목 체크리스트 · 5퀴즈</span>
+      </button>
+    </nav>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 1] 📈 PPC/EMS 스텝 응답 시험 (Vref · Qref · Pref · PFR 드룹) & 45~48°C -->
+    <!-- ================================================================= -->
+    <section id="tab1" class="tab-panel active">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">📈 1. PPC/EMS 스텝 응답 시험 (Vref · Qref · Pref · PFR 드룹) &amp; 45~48°C 열디레이팅</h2>
+          <span id="t1TopBadge" class="badge badge-ok mono">✅ Vref ±5% 전압 스텝 (S5.2.5.13) · Tr 0.62s · Ts 2.15s</span>
+        </div>
+
+        <div id="t1WarnBox" class="warn-alert"></div>
+
+        <div class="split-layout">
+          <!-- Left Controls -->
+          <div class="side-col">
+            <div class="ctrl-box">
+              <span class="ctrl-label" style="margin-bottom:3px;">스텝 시험 모드 (4 Test Modes):</span>
+              <div class="ctrl-grid-2">
+                <button type="button" class="btn-pill active-blue" data-tmode="vref">1) Vref ±5% 전압 스텝 (S5.2.5.13)</button>
+                <button type="button" class="btn-pill" data-tmode="pfr">2) PFR 주파수 드룹 (±0.5Hz / S5.2.5.11)</button>
+                <button type="button" class="btn-pill" data-tmode="pref">3) Pref ±50% 유효전력 램프 &amp; AGC</button>
+                <button type="button" class="btn-pill" data-tmode="qref">4) Qref / PF 역률 제어 &amp; 48°C Q-우선</button>
+              </div>
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>🔌 POC 계통강도 SCR (1.5~10.0)</span><strong id="t1ValScr" class="mono">3.5</strong></div>
+              <input id="t1SlScr" type="range" min="15" max="100" step="1" value="35" />
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>📊 스텝 주입 크기 (1~10%)</span><strong id="t1ValStep" class="mono">5.0 %</strong></div>
+              <input id="t1SlStep" type="range" min="1" max="10" step="1" value="5" />
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>📉 드룹 설정 Droop (1.7~6.0%)</span><strong id="t1ValDroop" class="mono">4.0 %</strong></div>
+              <input id="t1SlDroop" type="range" min="17" max="60" step="1" value="40" />
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>🎛️ PPC 제어 이득 Kp (0.5~3.0)</span><strong id="t1ValKp" class="mono">1.20</strong></div>
+              <input id="t1SlKp" type="range" min="5" max="30" step="1" value="12" />
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>🌡️ 외기온도 Ta (20~50°C · AU 46°C)</span><strong id="t1ValAmb" class="mono">46 °C (🇦🇺)</strong></div>
+              <input id="t1SlAmb" type="range" min="20" max="50" step="1" value="46" />
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>⏱️ 통신/계측 지연 Latency (10~250ms)</span><strong id="t1ValLat" class="mono">45 ms</strong></div>
+              <input id="t1SlLat" type="range" min="10" max="250" step="5" value="45" />
+            </div>
+
+            <!-- 5 Toggles -->
+            <div class="ctrl-box" style="background:var(--bg-deep); gap:6px;">
+              <button id="t1TogPtp" type="button" class="btn-pill active-ok" style="width:100%; justify-content:flex-start;">⏱️ 1) 1ms PMU / PQ 계측기 시각동기(PTP/GPS): ON</button>
+              <button id="t1TogQpri" type="button" class="btn-pill active-ok" style="width:100%; justify-content:flex-start;">⚡ 2) Q-Priority (무효전력 우선 배분): ON</button>
+              <button id="t1TogDb" type="button" class="btn-pill active-ok" style="width:100%; justify-content:flex-start;">📉 3) AEMO Mandatory PFR 데드밴드 (±0.015Hz): ON</button>
+              <button id="t1TogSafe3" type="button" class="btn-pill active-gold" style="width:100%; justify-content:flex-start;">🛡️ 4) 3단 병행안전 인터록 (하드와이어드 Runback/ESD): ON</button>
+              <button id="t1TogOscFlt" type="button" class="btn-pill" style="width:100%; justify-content:flex-start;">🚨 5) [결함주입] 약계통(SCR&lt;2) + PPC 과다이득 발진 유도: OFF</button>
+            </div>
+
+            <!-- 3 Action Buttons -->
+            <div class="ctrl-box" style="background:var(--bg-deep); gap:6px;">
+              <button id="t1BtnInject" type="button" class="btn-pill active-blue" style="width:100%;">▶ 스텝 주입 실행 (Inject Step)</button>
+              <div class="ctrl-grid-2">
+                <button id="t1BtnHotPQ" type="button" class="btn-pill active-amber">🔥 48°C 풀출력 P+Q</button>
+                <button id="t1BtnNorm" type="button" class="btn-pill active-ok">🔄 정상 운전점 복귀</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Visuals -->
+          <div style="display:flex; flex-direction:column; gap:14px;">
+            <div class="canvas-card">
+              <div class="canvas-head">
+                <span>📡 Canvas 1: 2D AEMO/EMS → PPC → 33kV POC PMU → PCS/BESS 제어 루프 &amp; 독립 하드와이어드 안전 우회선 (60fps)</span>
+                <span id="t1LoopTag" class="badge badge-ok mono">PTP 1ms · Latency 45ms</span>
+              </div>
+              <div class="canvas-wrap">
+                <canvas id="comm4PpcControlLoopCanvas"></canvas>
+              </div>
+            </div>
+
+            <div class="canvas-card">
+              <div class="canvas-head">
+                <span>📈 Canvas 2: 60fps 스텝 응답 오실로스코프 (Target 점선 · R1 모델 파랑점선 · R2 현장 실측 녹/금 · ±10% 밴드 · Tr/Ts)</span>
+                <span id="t1WaveTag" class="badge badge-ok mono">Tr 0.62s · Ts 2.15s · OS 6.4%</span>
+              </div>
+              <div class="canvas-wrap h-280">
+                <canvas id="comm4StepResponseWaveCanvas"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Dynamic 4-Mode Comparison Table -->
+        <div style="margin-top:14px;">
+          <div class="card-head" style="margin-bottom:8px;">
+            <h3 class="card-title" style="font-size:0.93rem;">📋 실시간 4대 PPC/EMS 스텝 시험 모드 비교표 (현재 선택 강조)</h3>
+            <span class="badge mono">상승시간 Tr · 정착시간 Ts · 오버슈트 % · 46°C 열디레이팅 · GPS 적합성</span>
+          </div>
+          <div class="table-wrap" style="margin-bottom:0;">
+            <table class="comp-table">
+              <thead>
+                <tr><th>스텝 시험 모드</th><th>상승시간 Tr (s)</th><th>정착시간 Ts (s)</th><th>오버슈트 (%)</th><th>46°C 열디레이팅</th><th>AEMO GPS 판정</th></tr>
+              </thead>
+              <tbody id="t1ModeBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 2] 🔬 PSS®E/PSCAD 모델 정합성 검증(Model Validation) · Hold Point 2/3 심사 -->
+    <!-- ================================================================= -->
+    <section id="tab2" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🔬 2. PSS®E/PSCAD 모델 정합성 검증(Model Validation) · Hold Point 2/3 심사</h2>
+          <span id="t2TopBadge" class="badge badge-ok mono">✅ R1-R2 MAE 2.4% (≤5%) · RMSE 3.1% · HP2/HP3 PASS</span>
+        </div>
+
+        <div id="t2VerdictBox" class="warn-alert"></div>
+
+        <!-- 5 Real-World Scenarios -->
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <span class="ctrl-label">실전 R2 모델 검증·Hold Point 시나리오:</span>
+            <button type="button" class="btn-pill active-blue" data-t2-pre="s1">S1: 정상 R1-R2 정합성 통과 &amp; Hold Point 2(50%→80%) 해제</button>
+            <button type="button" class="btn-pill" data-t2-pre="s2">S2: 통신 지연/필터 시정수 누락으로 R1-R2 파형 괴리 (14% 오차)</button>
+            <button type="button" class="btn-pill" data-t2-pre="s3">S3: 약계통(SCR 1.8) 전압 스텝 시 1.8Hz 진동 발생 및 Kp 재튜닝</button>
+            <button type="button" class="btn-pill" data-t2-pre="s4">S4: 48°C 혹서기 PCS 전류제한으로 무효전력(Q) 출력 미달</button>
+            <button type="button" class="btn-pill" data-t2-pre="s5">S5: PFR 데드밴드 오설정 및 EMS 통신 단절 Runback 검증</button>
+          </div>
+        </div>
+
+        <!-- 5 Sliders -->
+        <div class="ctrl-grid-5">
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🔬 R1 모델 파라미터 편차 (0~20%)</span><strong id="t2ValDev" class="mono">3.0 %</strong></div>
+            <input id="t2SlDev" type="range" min="0" max="20" step="1" value="3" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>〰️ 현장 계측 노이즈/고조파 (0.2~5.0%)</span><strong id="t2ValNoise" class="mono">0.8 %</strong></div>
+            <input id="t2SlNoise" type="range" min="2" max="50" step="2" value="8" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>📐 계통 임피던스 X/R 비 (2~15)</span><strong id="t2ValXr" class="mono">7.0</strong></div>
+            <input id="t2SlXr" type="range" min="2" max="15" step="1" value="7" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>⚡ Hold Point 출력 상한 (10/50/80/100%)</span><strong id="t2ValHp" class="mono">80 % (HP2)</strong></div>
+            <input id="t2SlHp" type="range" min="1" max="4" step="1" value="3" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>⏱️ 계측 필터 시정수 Tf (5~150 ms)</span><strong id="t2ValTf" class="mono">25 ms</strong></div>
+            <input id="t2SlTf" type="range" min="5" max="150" step="5" value="25" />
+          </div>
+        </div>
+
+        <!-- 4 Governance/Safety Toggles + 2 Action Buttons -->
+        <div class="ctrl-bar" style="background:var(--bg-deep);">
+          <div class="ctrl-group">
+            <button id="t2TogDmat" type="button" class="btn-pill active-ok">📊 1) AEMO DMAT/R2 오차 자동 판정 (±5% 정상 / ±10% 과도): ON</button>
+            <button id="t2TogAlign" type="button" class="btn-pill active-ok">⏱️ 2) GPS 1ms 시각동기(PTP/IRIG-B) 파형 정렬: ON</button>
+            <button id="t2TogThMod" type="button" class="btn-pill active-gold">🇦🇺 3) 48°C 열디레이팅 모델 곡선 반영: ON</button>
+            <button id="t2TogSafe3" type="button" class="btn-pill active-ok">🛡️ 4) 3단 병행안전 (과전압 59 / 과전류 50 하드와이어드 백업): ON</button>
+          </div>
+          <div class="ctrl-group">
+            <button id="t2BtnOverlay" type="button" class="btn-pill active-blue">🔬 PSS®E/PSCAD Overlay 정합성 평가 실행</button>
+            <button id="t2BtnHpFinal" type="button" class="btn-pill active-ok">📋 AEMO R2 Hold Point 2/3 최종 판정</button>
+          </div>
+        </div>
+
+        <!-- Dual 60fps Canvases -->
+        <div class="grid-2">
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>🔬 Canvas 3: 60fps R1 Simulation vs R2 Field Measurement Overlay + 잔차 오차(Residual) &amp; MAE/RMSE 판정 스탬프</span>
+              <span id="t2OvTag" class="badge badge-ok mono">MAE 2.4% · R2 PASS</span>
+            </div>
+            <div class="canvas-wrap h-310">
+              <canvas id="comm4ModelValidationOverlayCanvas"></canvas>
+            </div>
+          </div>
+
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>🏛️ Canvas 4: 60fps 5축 AEMO R2 Readiness 레이더 + Hold Point 게이트 파이프라인 (HP0 → HP1 → HP2 → HP3 → COD)</span>
+              <span id="t2RadTag" class="badge badge-ok mono">HP2 PASS · 96/100</span>
+            </div>
+            <div class="canvas-wrap h-310">
+              <canvas id="comm4HoldPointRadarCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 3] 🚨 실시간 60초 R2 위기 드릴 · 3단 병행안전 원칙 · 1ms 감사 로그(CSV) -->
+    <!-- ================================================================= -->
+    <section id="tab3" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🚨 3. 실시간 60초 R2 계통연계 위기 드릴 (4종) · 3단 병행안전 원칙 &amp; 1ms 감사 로그</h2>
+          <div class="ctrl-group">
+            <span id="t3StatBadge" class="badge badge-ok mono">남은시간 <span id="t3Timer">60.0</span>s · 점수 <span id="t3Score">0</span>/4</span>
+            <button id="t3BtnStart" type="button" class="btn-pill active-rose">▶ 60초 드릴 시작</button>
+            <button id="t3BtnReset" type="button" class="btn-pill active-blue">🔄 드릴 리셋</button>
+          </div>
+        </div>
+
+        <div class="drill-4-grid" id="t3DrillTabs"></div>
+
+        <div class="grid-2">
+          <div class="drill-stage">
+            <div class="drill-bar-track"><div id="t3BarFill" class="drill-bar-fill"></div></div>
+            <div id="t3DrillQuote" class="drill-quote"></div>
+            <div id="t3DrillChoices" class="drill-choices"></div>
+            <div id="t3DrillFb" class="drill-fb"></div>
+          </div>
+
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>📊 Canvas: 60fps 4-Arc 텔레메트리 (제어 안정도 · 모델 정합성 · 48°C 열마진 · 3단 병행안전)</span>
+              <span id="t3DashTag" class="badge badge-ok mono">정상 대기</span>
+            </div>
+            <div class="canvas-wrap h-280">
+              <canvas id="comm4DrillTelemetryCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3-Tier Parallel Safety Principle Cards ("장비 보호와 사람의 안전을 병행하여 보호") -->
+        <div class="safety-card">
+          <h4>🛡️ BESS AEMO R2 현장 계통연계 시험의 절대 원칙: 장비 보호와 사람의 안전을 병행하여 보호</h4>
+          <div class="safety-3-grid">
+            <div class="safety-sub">
+              <strong>🛡️ Tier 1 [예방 · 설계] (Prevention &amp; Design)</strong>
+              <strong>R1 PSS®E/PSCAD 사전 안정도 해석, 약계통(SCR) Kp 이득 여유 설정 및 45~48°C Q-Priority 열설계</strong>로 현장 발진과 과전압을 사전 예방합니다.
+            </div>
+            <div class="safety-sub">
+              <strong>⚡ Tier 2 [자동 제어 · 하드와이어드 백업] (Active Control &amp; Hardwired Backup)</strong>
+              <strong>PPC 1ms PMU 피드백 제어와 독립된 과전압(59)·과전류(50) 하드와이어드 Runback/트립</strong>으로 발진·과출력 시 설비 손상을 즉각 차단합니다.
+            </div>
+            <div class="safety-sub">
+              <strong>🦺 Tier 3 [비상 정지 · 현장 인명 격리] (ESD &amp; Human Isolation)</strong>
+              <strong>스텝 시험 중 33kV 구역 인원 출입통제, 원격 SCADA 시험 수행 및 하드와이어드 ESD</strong>로 장비 보호와 사람의 안전을 병행하여 보호합니다.
+            </div>
+          </div>
+        </div>
+
+        <!-- 1ms Precision Audit Log Table -->
+        <div class="soe-card mono">
+          <div class="soe-head">
+            <span>📋 1ms AEMO R2 스텝 응답 · 모델 정합성 · Hold Point 감사 로그 (YYYY-MM-DD HH:MM:SS.mmm)</span>
+            <div class="ctrl-group">
+              <input id="t3LogSearch" type="text" class="search-input" placeholder="🔍 로그 검색 (예: Vref, MAE, HP2, SCR)..." />
+              <select id="t3LogCat" style="background:#0b1120; color:#f8fafc; border:1.5px solid #475569; border-radius:8px; padding:4px 8px; font-size:0.72rem; font-weight:800;">
+                <option value="ALL">전체 카테고리 (ALL)</option>
+                <option value="STEP">STEP</option>
+                <option value="MODEL">MODEL</option>
+                <option value="DRILL">DRILL</option>
+                <option value="SAFETY">SAFETY</option>
+                <option value="PRESET">PRESET</option>
+              </select>
+              <button id="t3BtnClearLog" type="button" class="btn-pill" style="padding:4px 10px; font-size:0.72rem;">🗑️ 초기화</button>
+              <button id="t3BtnCsv" type="button" class="btn-pill active-ok" style="padding:4px 10px; font-size:0.72rem;">📥 CSV (UTF-8 BOM)</button>
+            </div>
+          </div>
+          <div class="soe-wrap">
+            <table class="soe-table">
+              <thead>
+                <tr><th>Timestamp (1ms)</th><th>Category</th><th>Test/Element</th><th>Event Message</th></tr>
+              </thead>
+              <tbody id="t3LogBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 4] 🌍 글로벌 5개국 R2/계통시험 기준표 · 8항목 체크리스트 & 5문항 퀴즈 -->
+    <!-- ================================================================= -->
+    <section id="tab4" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🌍 4. 글로벌 5개국 계통연계 시험(R2) &amp; 모델 정합성 검증 기준 비교표</h2>
+          <span class="badge">AEMO R2 GPS · KPX/KEPCO · ENA G99 / ENTSO-E · IEEE 2800 / NERC MOD · OCCTO</span>
+        </div>
+
+        <div class="src-note" style="padding:10px 13px;border-radius:10px;background:rgba(6,182,212,0.12);border:1px solid rgba(6,182,212,0.45);color:#cffafe;font-size:0.78rem;line-height:1.6;margin:0 0 14px;">
+          📌 <strong>출처 확인(2026-12-10):</strong> NER S5.2.5.13(전압·무효전력 제어), AEMO 1차 주파수 응답 요건의 데드밴드 ±0.015 Hz·드룹 1.7~5% 는 원문과 같아요. R1/R2 정합 MAE 5%·Kp·지연 값은 교육용 대표값이에요(AEMO 모델 검증 기준은 별도 지침이 정해요).
+        </div>
+
+        <div class="table-wrap" style="margin-bottom:0;">
+          <table class="comp-table">
+            <thead>
+              <tr><th>국가 / 시장</th><th>계통연계 / 모델 검증 표준</th><th>Hold Point / 단계 승인</th><th>응답시간 / 모델 오차 기준</th><th>45~48°C / Q-Priority &amp; 안전</th></tr>
+            </thead>
+            <tbody>
+              <tr style="background:rgba(245,158,11,0.12);"><td><strong style="color:#fde047;">🇦🇺 호주 NEM</strong></td><td style="color:#f59e0b;"><strong>AEMO R2 GPS S5.2.5.11/13 · DMAT · AS 2067</strong></td><td class="mono" style="color:#6ee7b7;"><strong>HP0 → HP1(25%) → HP2(50/80%) → HP3(100%)</strong></td><td class="mono">Tr≤1.5s / Ts≤5.0s · MAE≤5%</td><td><strong>45~48°C Q-Priority · PFR ±0.015Hz</strong></td></tr>
+              <tr><td><strong>🇰🇷 한국</strong></td><td>KPX 전력시장운영규칙 · KEPCO 분산형전원</td><td class="mono">사용전검사 → 계통병입 → 중앙급전시험</td><td class="mono">AGC/주파수응동 검증 · 정합성 제출</td><td>35°C · P/Q 추종 및 단독운전 시험</td></tr>
+              <tr><td><strong>🇪🇺 유럽/영국</strong></td><td>ENA G99 · NGESO ION/FON · ENTSO-E RfG</td><td class="mono">EON → ION → FON (최종운전통지)</td><td class="mono">G99 Witness V/Q/PFR · 모델 검증</td><td>35°C · Dynamic Containment 응답</td></tr>
+              <tr><td><strong>🇺🇸 미국</strong></td><td style="color:#6ee7b7;"><strong>IEEE 2800-2022 · NERC MOD-025/026/027</strong></td><td class="mono">PTO → MOD-026/027 모델 검증</td><td class="mono">MOD-026(Q/V) · MOD-027(P/F)</td><td>40°C · NFPA 855 독립 Runback/ESD</td></tr>
+              <tr><td><strong>🇯🇵 일본</strong></td><td>OCCTO / JEAC 9701 계통연계 종합시험</td><td class="mono">사용전자기확인 → 계통종합시험</td><td class="mono">FRT / 유효·무효전력 스텝 검증</td><td>38°C · 내진·계통안정도 동시 확인</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 8-Item Persistent Commissioning Checklist -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🛠️ AEMO R2 현장 스텝 시험 &amp; 모델 정합성 검증 체크리스트 (8항목 · localStorage 자동 저장)</h2>
+          <div class="ctrl-group">
+            <span id="t4ChkBadge" class="badge badge-ok mono">완료: 0 / 8 (0%)</span>
+            <button id="t4BtnChkReset" type="button" class="btn-pill">🔄 체크 초기화</button>
+          </div>
+        </div>
+        <div class="prog-track"><div id="t4ChkBar" class="prog-fill"></div></div>
+        <div id="t4ChkGrid" class="chk-grid"></div>
+      </div>
+
+      <!-- 5-Question Multiple-Choice Radio Quiz -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🎯 [3-COMM-04] AEMO R2 스텝 응답 · 약계통 발진 · PSS®E/PSCAD 정합성 &amp; 48°C Q-Priority 5문항 퀴즈</h2>
+          <span class="badge">라디오 선택 → 채점하기</span>
+        </div>
+        <div id="t4QuizGrid" class="quiz-grid"></div>
+        <div class="quiz-footer">
+          <span id="t4QuizScore">📝 5문제를 모두 선택한 뒤 [✅ 채점하기] 버튼을 눌러 주세요!</span>
+          <div class="ctrl-group">
+            <button id="t4BtnQuizGrade" type="button" class="btn-pill active-ok">✅ 채점하기</button>
+            <button id="t4BtnQuizReset" type="button" class="btn-pill">🔄 다시 풀기</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      'use strict';
+
+      function $(id) { return document.getElementById(id); }
+
+      function prepareCanvas(canvas, fallbackH) {
+        if (!canvas || !canvas.parentElement) return null;
+        var ctx = canvas.getContext('2d');
+        if (!ctx) return null;
+        var wrap = canvas.parentElement;
+        var w = Math.max(260, Math.floor(wrap.clientWidth || 320));
+        var h = Math.max(200, Math.floor(wrap.clientHeight || fallbackH || 280));
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+        if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+          canvas.width = Math.round(w * dpr);
+          canvas.height = Math.round(h * dpr);
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+        return { ctx: ctx, w: w, h: h };
+      }
+
+      var CHK_KEY = 'bess_comm_04_aemo_r2_checklist_v1';
+
+      var COUNTRY_META = {
+        au: { hz: 50, kv: '33kV', amb: 46, trLim: 1.5, tsLim: 5.0, lbl: '🇦🇺 호주 NEM · 33kV · AEMO R2 GPS S5.2.5.11/13 · Hold Point 2/3 · AS 2067 · 46°C · 50Hz' },
+        kr: { hz: 60, kv: '22.9kV', amb: 35, trLim: 2.0, tsLim: 6.0, lbl: '🇰🇷 한국 · 22.9kV/154kV · KPX 중앙급전/계통안정화 · KEPCO 분산형전원 · 60Hz' },
+        eu: { hz: 50, kv: '33kV', amb: 35, trLim: 1.5, tsLim: 5.0, lbl: '🇪🇺 유럽/영국 · 33kV · ENA G99 / ESO ION·FON · ENTSO-E RfG · 50Hz' },
+        us: { hz: 60, kv: '34.5kV', amb: 40, trLim: 1.5, tsLim: 5.0, lbl: '🇺🇸 미국 · 34.5kV · IEEE 2800-2022 · NERC MOD-025/026/027 · 60Hz' },
+        jp: { hz: 50, kv: '66kV', amb: 38, trLim: 2.0, tsLim: 6.0, lbl: '🇯🇵 일본 · 66kV · OCCTO / JEAC 9701 계통연계 종합시험 · 50/60Hz' }
+      };
+
+      var HP_LABELS = { 1: '10 % (HP1)', 2: '50 % (HP2a)', 3: '80 % (HP2b)', 4: '100 % (HP3/COD)' };
+
+      var CHK_ITEMS = [
+        '33kV POC Vref ±5% 전압 스텝(S5.2.5.13)에서 상승시간 Tr ≤ 1.5s, 정착시간 Ts ≤ 5.0s 및 감쇠 안정도를 검증했다',
+        'AEMO Mandatory PFR (±0.015Hz 데드밴드, Droop 1.7~5.0%) 주파수 스텝 응답(S5.2.5.11) 추종 정확도를 확인했다',
+        '1ms PMU / PQ 계측기의 PTP/GPS 시각동기 정렬을 완료해 R1 모델과 R2 현장 파형의 시간축 오차를 제거했다',
+        'PSS®E/PSCAD R1 모델과 R2 현장 실측 Overlay 비교에서 정상상태 오차 ≤ ±5%, 과도 오차 ≤ ±10%를 충족했다',
+        '약계통(SCR < 2.0) 조건에서 PPC 제어 이득(Kp) 및 필터 시정수(Tf) 튜닝으로 1~2Hz 지속 발진이 없음을 확인했다',
+        '호주 45~48°C 혹서기 PCS 열디레이팅 조건에서도 Q-Priority(무효전력 우선)로 AEMO GPS Q 용량을 만족한다',
+        '🛡️ [설비 보호] 스텝 시험 중 과전압(59)·과전류(50) 하드와이어드 Runback/트립 백업이 독립 동작함을 확인했다',
+        '🦺 [사람 안전] 33kV 스위치야드 출입통제, 원격 SCADA 스텝 주입 및 하드와이어드 ESD로 장비와 사람을 병행 보호한다'
+      ];
+
+      var QUIZ_DATA = [
+        {
+          q: 'Q1. 호주 NEM AEMO GPS S5.2.5.13(전압/무효전력 제어) Vref ±5% 스텝 시험에서 약계통(SCR < 2.0) + PPC 과다이득(Kp) 설정 시 발생하는 대표 문제와 해결책은?',
+          opts: [
+            '① 약계통에서는 단위 무효전력 변화당 전압 민감도(ΔV/ΔQ)가 매우 크므로 과도한 Kp와 통신 지연이 결합하면 1~2 Hz 지속 발진이 발생하므로, Kp 이득을 낮추고 감쇠(Damping)를 재튜닝해야 한다',
+            '② 약계통일수록 전압 응답이 느려지므로 Kp 이득을 5.0 이상으로 크게 올려야 Vref 스텝에 빨리 따라가고, 발진은 이득이 부족해 응답이 늦을 때 생기는 현상이므로 이득을 더 높이면 멈춘다. 이득을 높이면 정착시간도 함께 짧아져 GPS 판정에 유리하다',
+            '③ 약계통에서는 무효전력 제어가 발진의 원인이 되므로 Q 제어를 완전히 끄고 유효전력 P 만 100% 출력하면, 전압 제어 요구사항 S5.2.5.13 은 면제 신청으로 대신할 수 있다',
+            '④ 통신 지연이 250 ms 처럼 길어지면 제어기가 변화를 늦게 보고 천천히 반응하므로 과도한 보정이 줄어들어, 결과적으로 제어 안정도가 높아지는 효과가 있다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 약계통(Low SCR)에서는 높은 계통 임피던스로 인해 ΔV/ΔQ가 크므로 적절한 Kp 하향 튜닝과 지연 최소화가 필수입니다.',
+          no: '❌ 오답입니다. 탭 1에서 [🚨 5) [결함주입] 약계통(SCR<2) + PPC 과다이득 발진 유도] 토글을 켜서 Canvas 2의 발진 파형을 확인해 보세요!'
+        },
+        {
+          q: 'Q2. PSS®E/PSCAD "R1 시뮬레이션 모델"과 "R2 현장 실측 파형"을 Overlay 검증할 때, 통신 지연(Latency)이나 계측 필터 시정수(Tf)가 R1 모델에서 누락되면 나타나는 현상은?',
+          opts: [
+            '① 현장 실측(R2) 파형이 R1 모델보다 위상 지연 및 오버슈트 증가를 보여 MAE/과도 오차가 ±10%를 초과(R2 FAIL)하므로, 실제 PPC 지연·필터 시정수를 R1 모델에 정확히 반영해야 한다',
+            '② 통신 지연은 현장에서만 생기는 요소라 모델에서 빼는 것이 표준이고, 지연을 빼면 R1 과 R2 파형이 100.0% 일치하므로 그것이 R2 통과의 가장 쉬운 방법이다. 이 방법이 R2 를 가장 빨리 통과하는 실무 요령으로 통한다',
+            '③ GPS 1 ms 시각동기 정렬을 끄면 두 파형의 시간 축이 자동으로 맞춰져 위상 차가 사라지므로, 오차가 0% 가 되어 별도 모델 수정이 필요 없다. 시각 정렬 차이는 모델 오차로 계산되지 않는다',
+            '④ AEMO R2 검증은 모델 비교가 아니라 설비 설치 상태 확인 절차이므로, 현장 사진과 시험 일지만 제출하면 통과되고 Overlay 오차는 참고 자료로만 쓰인다'
+          ],
+          ans: 0,
+          ok: '✅ 정확합니다! 실제 현장의 통신 지연, 계측 필터 시정수(Tf), VT/CT 스케일을 R1 모델에 정밀 반영해야 R2 정합성(≤±5%/±10%)을 통과합니다.',
+          no: '❌ 오답입니다. 탭 2의 [S2: 통신 지연/필터 시정수 누락으로 R1-R2 파형 괴리] 시나리오와 Canvas 3을 확인해 보세요!'
+        },
+        {
+          q: 'Q3. 호주 45~48°C 혹서기 Hold Point 2/3 풀출력 시험 중 PCS 전류 한계(열디레이팅)에 도달했을 때 "Q-Priority (무효전력 우선 배분)" 모드가 필수인 이유는?',
+          opts: [
+            '① PCS 피상전력 한계(S_max = √(P²+Q²)) 내에서 유효전력(P)을 소폭 줄이더라도 계통 전압 지지용 무효전력(Q)을 최우선으로 확보해 AEMO GPS S5.2.5.13 요구량을 충족하기 때문',
+            '② Q-Priority 모드를 켜면 PCS 열디레이팅 제한이 풀려 정격의 150% 과부하가 가능해지므로, P 와 Q 를 모두 정격 이상으로 내 GPS 요구량을 넉넉히 맞출 수 있다. 혹서기에는 S_max 제한이 자동으로 풀린다',
+            '③ 48°C 폭염에서는 PCS 보호를 위해 무효전력 Q 를 0 Mvar 로 고정하는 것이 AEMO 혹서기 운영 규정이므로, Q-Priority 는 오히려 규정 위반이 된다',
+            '④ Q-Priority 는 배터리 SOC 를 0% 까지 빠르게 방전시켜 DC 전압을 낮추고, 그 여유로 무효전력을 늘리는 방식이라 SOC 관리 기능에 가깝다'
+          ],
+          ans: 0,
+          ok: '✅ 완벽합니다! 45~48°C 열디레이팅 시에도 Q-Priority를 통해 GPS 필수 무효전력 용량을 사수하는 것이 호주 NEM 표준입니다.',
+          no: '❌ 오답입니다. 탭 1의 [⚡ 2) Q-Priority (무효전력 우선 배분)] 토글과 4번 KPI를 확인해 보세요!'
+        },
+        {
+          q: 'Q4. 호주 NEM "Mandatory PFR (Primary Frequency Response · S5.2.5.11)"의 표준 데드밴드(Deadband) 설정과 목적은?',
+          opts: [
+            '① ±0.015 Hz의 매우 좁은 데드밴드를 적용해 50.00 Hz 부근의 미세 주파수 이탈에도 BESS가 드룹(1.7~5.0%)에 따라 즉각 유효전력(P)으로 응답해 계통 주파수 안정도를 상시 유지한다',
+            '② ±2.0 Hz 처럼 넓은 데드밴드를 설정해 평상시에는 절대 응답하지 않고 대형 사고 때만 움직이게 하는 것이 Mandatory PFR 의 목적이며, 배터리 열화를 줄이기 위한 설계다. 그래서 PFR 은 대형 사고 대비 장치로 분류된다',
+            '③ 데드밴드는 무효전력 Q 제어에만 적용되는 개념이고 유효전력 P 의 주파수 응답과는 무관하므로, PFR 은 데드밴드 없이 항상 드룹 0% 로 응답한다',
+            '④ PFR 시험 중에는 1 ms PMU 기록이 제어 루프에 부하를 주므로 기록을 끄고, 응답 결과는 SCADA 5초 데이터로 판정하는 것이 표준 절차다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 호주 NEM은 ±0.015 Hz 좁은 데드밴드(Mandatory PFR)로 50 Hz 주파수 품질을 정밀 제어합니다.',
+          no: '❌ 오답입니다. 탭 1의 [2) PFR 주파수 드룹 (±0.5Hz / S5.2.5.11)] 모드와 [📉 3) AEMO Mandatory PFR 데드밴드] 토글을 확인해 보세요!'
+        },
+        {
+          q: 'Q5. AEMO R2 현장 스텝 시험 중 "장비 보호와 사람의 안전을 병행하여 보호"하는 3단 병행안전 체계로 올바른 것은?',
+          opts: [
+            '① 1단 예방(R1 사전 해석·적정 Kp·Q-Priority), 2단 자동/하드와이어드 백업(PPC 피드백 + 독립 과전압 59/과전류 50 Runback), 3단 비상정지·인명격리(33kV 출입통제·원격 SCADA 스텝·하드와이어드 ESD)를 통합 준수한다',
+            '② 스텝 응답 속도를 높여 Hold Point 를 빨리 통과하려면 과전압(59)·과전류(50) 하드와이어 백업이 응답을 방해하므로, 시험 기간에는 이를 영구 해제해 둔다. 시험 기간 한정이므로 위험은 짧은 시간에 그친다',
+            '③ 1.8 Hz 발진은 시험 신호 때문에 생긴 일시 현상이므로, Hold Point 2 통과를 위해 스텝 주입을 계속 강행하고 발진은 시험 종료 후 자연히 사라지게 둔다. 발진은 시험 종료 뒤 자연히 감쇠한다',
+            '④ 스위치야드 안 작업자가 차단기 상태를 눈으로 확인해야 하므로, 작업자를 세워 둔 채 Vref +10% 스텝을 주입하고 이상 시 무전으로 알리게 한다. 현장 육안 확인이 가장 확실한 감시 수단이다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 이로써 [3-COMM-04] AEMO R2 현장 계통연계 시험 · PPC/EMS 스텝 응답 & 모델 정합성 검증 과정을 완벽히 마스터하셨습니다! 🎉',
+          no: '❌ 오답입니다. 탭 3의 [🛡️ 3단 병행안전 원칙] 카드를 다시 확인해 보세요!'
+        }
+      ];
+      function shuffleQuizOptions(items) {
+        // 문항 순서와 보기 순서를 Fisher-Yates 로 섞는다(처음 열 때·다시 풀기마다). 배열을 그 자리에서 바꾸므로 채점(items[i].ans)·해설은 문항을 따라간다.
+        for (var qi = items.length - 1; qi > 0; qi--) {
+          var qj = Math.floor(Math.random() * (qi + 1));
+          var qt = items[qi]; items[qi] = items[qj]; items[qj] = qt;
+        }
+        items.forEach(function (item, pos) {
+          if (typeof item.q === 'string') item.q = item.q.replace(/^Q\d+\.\s*/, function () { return 'Q' + (pos + 1) + '. '; });
+          if (!Array.isArray(item.opts)) return;
+          var order = item.opts.map(function (text, index) {
+            return { text: text.replace(/^[①②③④⑤⑥⑦⑧⑨⑩]\s*/, ''), correct: index === item.ans };
+          });
+          for (var oi = order.length - 1; oi > 0; oi--) {
+            var oj = Math.floor(Math.random() * (oi + 1));
+            var ot = order[oi]; order[oi] = order[oj]; order[oj] = ot;
+          }
+          item.opts = order.map(function (entry, n) { return '①②③④⑤⑥⑦⑧⑨⑩'[n] + ' ' + entry.text; });
+          item.ans = order.findIndex(function (entry) { return entry.correct; });
+        });
+      }
+
+      shuffleQuizOptions(QUIZ_DATA);
+
+
+      var DRILLS = [
+        {
+          id: 0,
+          tag: 'D1 · 약계통(SCR 1.7) Vref +5% 스텝 중 1.8Hz 지속 발진 발생',
+          title: '스텝 주입 즉시 중단 + PPC Kp 이득 하향 튜닝 + 하드와이어드 59/50 백업 확인',
+          quote: '🌊 [약계통 SCR 1.7 · 1.8Hz 지속 발진 경보!]: "SCR 1.7 약계통에서 Vref +5% 스텝 주입 직후 33kV POC 전압과 무효전력이 1.8 Hz로 지속 발진하며 과전압(59) 트립 직전입니다! 최우선 대응은?"',
+          choices: [
+            { txt: '① 스텝 주입을 즉시 중단해 정상 운전점으로 복귀하고, PPC 제어 이득(Kp) 하향 및 필터 시정수(Tf) 재튜닝 후 하드와이어드 59/50 백업 정상 상태에서 재시험한다', ok: true, fb: '✅ 정답(PASS)! 즉각적인 스텝 중단과 Kp 하향 튜닝으로 약계통 발진과 59 과전압 트립을 완벽히 방어했습니다.' },
+            { txt: '② 발진은 응답이 늦어서 생긴 것이므로 PPC 이득(Kp)을 3.0 으로 최대한 높여 빠르게 눌러 잡고, 발진이 멈추면 그 이득으로 나머지 스텝 시험을 진행한다. 이득이 크면 발진 주기 안에 응답이 끝난다', ok: false, fb: '❌ 실패(FAIL)! 약계통에서 Kp 증가는 위상 여유를 악화시켜 발진을 폭발적으로 키웁니다.' },
+            { txt: '③ 과전압(59) 하드와이어 보호가 발진 중 트립될 수 있으므로 끄고, 발진이 스스로 멈출 때까지 기다린 뒤 보호를 다시 켜고 시험을 이어 간다', ok: false, fb: '❌ 실패(FAIL)! 33kV 피뢰기 및 변압기 절연 파괴 사고로 이어집니다.' }
+          ]
+        },
+        {
+          id: 1,
+          tag: 'D2 · 48°C 혹서기 HP2(80%) 시험 중 PCS 열디레이팅 및 Q 출력 미달',
+          title: 'Q-Priority(무효전력 우선) 활성화 + 48°C 열디레이팅 모델 반영 후 HP2 재검증',
+          quote: '🔥 [48°C 혹서기 HP2(80%) Q 출력 미달!]: "호주 48°C 폭염 중 HP2(80%) P+Q 동시 시험에서 PCS 전류제한(열디레이팅)이 걸려 GPS 필수 무효전력(Q) 출력이 미달했습니다! 올바른 대응은?"',
+          choices: [
+            { txt: '① Q-Priority(무효전력 우선 배분)를 활성화해 유효전력(P)을 소폭 양보하고 GPS 필수 Q 용량을 확보하며, 48°C 열디레이팅 곡선을 R1 모델에 반영해 AEMO R2 정합성을 입증한다', ok: true, fb: '✅ 정답(PASS)! Q-Priority 적용과 열디레이팅 모델 반영으로 GPS Q 요건과 설비 열보호를 동시 달성했습니다.' },
+            { txt: '② GPS 필수 Q 용량을 맞추기 위해 48°C PCS 열디레이팅 보호를 강제 해제하고, 115% 과전류 상태로 운전해 HP2 시험을 끝까지 마친다. GPS 필수 Q 를 맞추지 못하면 HP2 가 통과되지 않는다', ok: false, fb: '❌ 실패(FAIL)! IGBT 과열 소손 및 화재 위험을 초래합니다.' },
+            { txt: '③ P-Priority 로 고정해 유효전력을 지키고 무효전력 Q 는 0 Mvar 로 포기한 상태에서, HP2 통과를 요청하고 Q 미달은 사유서로 설명한다. 사유서로 Q 미달을 설명하면 조건부 통과가 가능하다', ok: false, fb: '❌ 실패(FAIL)! AEMO GPS S5.2.5.13 무효전력 요건 미달로 HP2가 즉각 보류됩니다.' }
+          ]
+        },
+        {
+          id: 2,
+          tag: 'D3 · PFR -0.5Hz 주입 시 지연으로 인한 과도 오버슈트 & 59 과전압 트립 임박',
+          title: '통신 지연(Latency) 단축 + 필터 Tf 최적화 + 하드와이어드 Runback/59 보호 유지',
+          quote: '⏱️ [PFR -0.5Hz 주입 시 통신 지연 210ms · 59 과전압 임박!]: "PFR -0.5Hz 스텝 주입 시 통신/계측 지연(210ms)으로 인해 유효전력 오버슈트가 28%로 치솟고 POC 과전압(59) 트립 직전입니다! 최적 대응은?"',
+          choices: [
+            { txt: '① 1ms PMU/PTP 시각동기 및 고속 통신경로로 Latency를 ≤50ms로 단축하고 Droop/Kp를 재조정하며, 하드와이어드 Runback/59 백업을 유지한 채 재시험한다', ok: true, fb: '✅ 정답(PASS)! 제어 루프 지연 단축과 이득 최적화로 오버슈트를 억제하고 과전압 트립을 예방했습니다.' },
+            { txt: '② 오버슈트를 막는 가장 빠른 방법은 PFR 이 덜 움직이게 하는 것이므로, AEMO Mandatory PFR 데드밴드를 ±1.0 Hz 로 넓혀 PFR 동작 자체를 줄인다', ok: false, fb: '❌ 실패(FAIL)! AEMO Mandatory PFR(±0.015Hz) 규정 위반입니다.' },
+            { txt: '③ 시험이 끊기지 않도록 하드와이어 Runback 과 59 과전압 계전기를 끄고 PFR 주입 시험을 강행한 뒤, 끝나면 보호를 다시 살린다. 보호가 꺼져 있는 시간은 몇 분에 불과하다', ok: false, fb: '❌ 실패(FAIL)! 3단 병행안전 원칙 위반으로 설비 파손 위험을 초래합니다.' }
+          ]
+        },
+        {
+          id: 3,
+          tag: 'D4 · R1-R2 파형 18% 괴리(VT/CT 스케일 오류) 발견 및 보류 판정',
+          title: 'Hold Point 2/3 즉시 보류(HOLD) + VT/CT 스케일 및 R1 모델 파라미터 교정 후 재검증',
+          quote: '🔬 [R1-R2 파형 18% 괴리 적발!]: "PSS®E/PSCAD R1 모델과 현장 R2 실측 Overlay 비교에서 정상상태 오차가 18%(±5% 한계 초과)로 VT/CT 스케일 오류가 의심됩니다! 올바른 조치는?"',
+          choices: [
+            { txt: '① AEMO Hold Point 2/3 승인을 즉시 보류(HOLD)하고, POC PMU의 VT/CT 변성비·위상 및 R1 모델 파라미터 편차를 교정한 뒤 MAE ≤ 5% 정합성을 재입증한다', ok: true, fb: '✅ 정답(PASS)! 계측 스케일과 모델 불일치를 정확히 보류·교정해 AEMO R2 최종 심사의 신뢰성을 확보했습니다.' },
+            { txt: '② 현장 R2 측정 데이터에 보정계수 0.82 를 곱하면 R1 곡선과 맞아떨어지므로, 그 보정 데이터를 제출해 Hold Point 2/3 를 통과시킨다. 보정계수는 계측 변성비 오차를 대신 보정한 것으로 설명할 수 있다', ok: false, fb: '❌ 실패(FAIL)! 시험 데이터 조작은 중대한 규제 위반 및 계통 안정도 위협입니다.' },
+            { txt: '③ 18% 괴리는 계측 오차 범위로 보고 무시한 채 100% COD 상업운전을 즉시 개시하고, 모델 보정은 운영 중 데이터로 천천히 진행한다. 모델 보정은 운영 중 데이터가 더 정확하다', ok: false, fb: '❌ 실패(FAIL)! AEMO NER 규정 위반 및 계통 외란 시 예측 불가 오동작을 초래합니다.' }
+          ]
+        }
+      ];
+      function shuffleDrillChoices(list) {
+        // 드릴 대응 보기 순서를 섞는다(처음 열 때·드릴 초기화마다) — 정답이 늘 ① 자리에 있지 않게(항목 256).
+        list.forEach(function (d) {
+          var arr = d.choices.map(function (c) { return { txt: c.txt.replace(/^[①②③④]\s*/, ''), ok: c.ok, fb: c.fb }; });
+          for (var i = arr.length - 1; i > 0; i--) {
+            var j = Math.floor(Math.random() * (i + 1));
+            var t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+          }
+          d.choices = arr.map(function (c, n) { return { txt: '①②③④'[n] + ' ' + c.txt, ok: c.ok, fb: c.fb }; });
+        });
+      }
+
+      shuffleDrillChoices(DRILLS);
+
+
+      function loadChecklist() {
+        try {
+          var raw = localStorage.getItem(CHK_KEY);
+          if (raw) {
+            var arr = JSON.parse(raw);
+            if (Array.isArray(arr) && arr.length === 8) return arr;
+          }
+        } catch (e) {}
+        return [false, false, false, false, false, false, false, false];
+      }
+      function saveChecklist(arr) {
+        try { localStorage.setItem(CHK_KEY, JSON.stringify(arr)); } catch (e) {}
+      }
+
+      var state = {
+        activeTab: 'tab1', lastTs: 0, simTime: 0,
+        country: 'au',
+
+        // Tab 1
+        tmode: 'vref',        // vref | pfr | pref | qref
+        scr: 3.5,             // 1.5..10.0
+        stepPct: 5,           // 1..10 %
+        droopPct: 4.0,        // 1.7..6.0 %
+        kp: 1.2,              // 0.5..3.0
+        ambTemp: 46,          // 20..50 C (AU default 46C)
+        latencyMs: 45,        // 10..250 ms
+        ptp1msOn: true,
+        qPriorityOn: true,
+        pfrDbOn: true,
+        safe3On: true,
+        oscFltInj: false,
+        stepAnim: 0,
+
+        // Tab 2
+        r1DevPct: 3,          // 0..20 %
+        noisePct: 0.8,        // 0.2..5.0 %
+        xrRatio: 7,           // 2..15
+        hpLvl: 3,             // 1:10%, 2:50%, 3:80%, 4:100%
+        filterTfMs: 25,       // 5..150 ms
+        dmatAutoOn: true,
+        gpsAlignOn: true,
+        thModelOn: true,
+        tab2Safe3On: true,
+
+        // Tab 3
+        drillIdx: 0, drillRemain: 60.0, drillRunning: false,
+        drillResults: [null, null, null, null],
+        visArcs: { stab: 96, mod: 95, th: 92, safe: 98 },
+        logs: [], logCatFilter: 'ALL', logQuery: '',
+
+        // Tab 4
+        chk: loadChecklist(),
+        quizSel: [null, null, null, null, null],
+        quizGraded: false
+      };
+
+      function formatTs1ms() {
+        var d = new Date();
+        var p2 = function (n) { return String(n).padStart(2, '0'); };
+        var p3 = function (n) { return String(n).padStart(3, '0'); };
+        return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' +
+               p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds()) + '.' + p3(d.getMilliseconds());
+      }
+
+      function renderLogTable() {
+        var tbody = $('t3LogBody');
+        if (!tbody) return;
+        var q = state.logQuery.trim().toLowerCase();
+        var rows = state.logs.filter(function (r) {
+          var catOk = (state.logCatFilter === 'ALL' || r.cat === state.logCatFilter);
+          var qOk = !q || r.msg.toLowerCase().indexOf(q) !== -1 || r.el.toLowerCase().indexOf(q) !== -1;
+          return catOk && qOk;
+        });
+        tbody.innerHTML = rows.map(function (r) {
+          return '<tr><td>' + r.ts + '</td><td><span class="sev-pill cat-' + r.cat + '">' + r.cat + '</span></td><td><strong>' + r.el + '</strong></td><td>' + r.msg + '</td></tr>';
+        }).join('');
+      }
+
+      function pushLog(cat, el, msg) {
+        state.logs.unshift({ ts: formatTs1ms(), cat: cat, el: el, msg: msg });
+        if (state.logs.length > 100) state.logs.pop();
+        renderLogTable();
+      }
+
+      function showToast(msg) {
+        $('toastMsg').textContent = msg;
+        $('toastBar').classList.add('show');
+      }
+
+      /* ---------------------------------------------------------------
+       * Core PPC Control Dynamics (Tr, Ts, Zeta, Overshoot), Model Validation & HP
+       * --------------------------------------------------------------- */
+      function calcDynamics(modeKey) {
+        var effScr = state.oscFltInj ? 1.6 : state.scr;
+        var effKp  = state.oscFltInj ? 2.8 : state.kp;
+        var effLat = state.latencyMs / 1000;
+
+        // Damping ratio zeta decreases with low SCR, high Kp, high Latency
+        var zeta = Math.max(0.06, Math.min(1.1, 0.85 - (effKp - 1.0) * 0.24 - Math.max(0, 3.0 - effScr) * 0.22 - effLat * 1.1));
+        var wn = Math.max(1.2, 2.2 * Math.sqrt(effKp) * (modeKey === 'pref' ? 0.85 : 1.05));
+
+        var tr = +Math.max(0.25, (1.8 / wn) + effLat).toFixed(2);
+        var ts = +Math.min(9.5, (3.2 / Math.max(0.08, zeta * wn)) + effLat * 2).toFixed(2);
+        var overshootPct = zeta < 0.95 ? +Math.min(65, Math.exp((-Math.PI * zeta) / Math.sqrt(Math.max(0.01, 1 - zeta * zeta))) * 100).toFixed(1) : 0.0;
+        var isOscillating = zeta < 0.22;
+
+        // 45~48°C PCS Thermal Derating
+        var derPct = state.ambTemp > 40 ? Math.max(78.0, +(100.0 - (state.ambTemp - 40) * 1.4).toFixed(1)) : 100.0;
+        var cm = COUNTRY_META[state.country];
+        var gpsPass = (tr <= cm.trLim) && (ts <= cm.tsLim) && !isOscillating && (overshootPct <= 22);
+
+        return {
+          effScr: effScr, effKp: effKp, zeta: zeta, wn: wn,
+          tr: tr, ts: ts, overshootPct: overshootPct, isOscillating: isOscillating,
+          derPct: derPct, gpsPass: gpsPass
+        };
+      }
+
+      function calcAll() {
+        var cm = COUNTRY_META[state.country];
+        var dyn = calcDynamics(state.tmode);
+
+        // POC P & Q margins at 45~48°C (100 MVA plant)
+        var sAvail = dyn.derPct;
+        var qAvail = state.qPriorityOn ? 39.0 : +(39.0 * (dyn.derPct / 100) * 0.78).toFixed(1);
+        var pAvail = +Math.sqrt(Math.max(0, sAvail * sAvail - qAvail * qAvail)).toFixed(1);
+        var qShortfall = qAvail < 36.0;
+
+        // R1 vs R2 Model Validation Metrics (MAE %, RMSE %)
+        var latMis = (state.latencyMs > 80 || state.filterTfMs > 60) ? ((state.latencyMs - 45) * 0.04 + (state.filterTfMs - 25) * 0.05) : 0;
+        var thMis = (state.ambTemp >= 45 && !state.thModelOn) ? 5.8 : 0;
+        var alignPen = state.gpsAlignOn ? 0 : 4.5;
+        var maePct = +Math.max(0.6, state.r1DevPct * 0.65 + state.noisePct * 0.5 + latMis + thMis + alignPen).toFixed(1);
+        var rmsePct = +(maePct * 1.28).toFixed(1);
+        var r2Pass = (maePct <= 5.0) && (rmsePct <= 10.0);
+
+        // V/Q Droop & PFR Tracking Error
+        var trackErrPct = +(0.6 + (state.noisePct * 0.4) + (state.pfrDbOn ? 0 : 2.8) + (dyn.isOscillating ? 8.5 : 0)).toFixed(1);
+
+        // 3-Tier Parallel Safety Index (0..100)
+        var safeIdx = 100;
+        if (!state.safe3On || !state.tab2Safe3On) safeIdx -= 34;
+        if (dyn.isOscillating) safeIdx -= 26;
+        if (qShortfall) safeIdx -= 14;
+        if (!r2Pass) safeIdx -= 14;
+        if (!state.ptp1msOn) safeIdx -= 10;
+        safeIdx = Math.max(8, safeIdx);
+
+        // 5-Axis AEMO R2 Readiness Radar
+        var radar = [
+          dyn.gpsPass ? 96 : 42,
+          state.pfrDbOn && trackErrPct < 3.0 ? 97 : 54,
+          r2Pass ? Math.min(99, Math.round(100 - maePct * 4)) : 38,
+          !qShortfall ? Math.round(dyn.derPct) : 52,
+          safeIdx
+        ];
+        var hpScore = Math.round((radar[0] + radar[1] + radar[2] + radar[3] + radar[4]) / 5);
+        var hpRelease = dyn.gpsPass && r2Pass && !qShortfall && safeIdx >= 85;
+
+        return {
+          cm: cm, dyn: dyn, pAvail: pAvail, qAvail: qAvail, qShortfall: qShortfall,
+          maePct: maePct, rmsePct: rmsePct, r2Pass: r2Pass, trackErrPct: trackErrPct,
+          safeIdx: safeIdx, radar: radar, hpScore: hpScore, hpRelease: hpRelease
+        };
+      }
+
+      function renderModeTable() {
+        var rows = [
+          { k: 'vref', n: '1) Vref ±5% 전압 스텝 (S5.2.5.13)' },
+          { k: 'pfr',  n: '2) PFR 주파수 드룹 (±0.5Hz / S5.2.5.11)' },
+          { k: 'pref', n: '3) Pref ±50% 유효전력 램프 & AGC' },
+          { k: 'qref', n: '4) Qref / PF 역률 제어 & 48°C Q-우선' }
+        ];
+        $('t1ModeBody').innerHTML = rows.map(function (r) {
+          var d = calcDynamics(r.k);
+          var cls = r.k === state.tmode ? ' class="row-active"' : '';
+          var st = d.gpsPass ? '<span class="badge badge-ok" style="padding:2px 7px; font-size:0.68rem;">✅ PASS</span>' : '<span class="badge badge-err" style="padding:2px 7px; font-size:0.68rem;">🚨 FAIL</span>';
+          return '<tr' + cls + '><td><strong>' + r.n + '</strong></td><td class="mono">' + d.tr.toFixed(2) + ' s</td><td class="mono">' + d.ts.toFixed(2) + ' s</td><td class="mono">' + d.overshootPct.toFixed(1) + ' %</td><td class="mono">' + d.derPct.toFixed(1) + ' %</td><td>' + st + '</td></tr>';
+        }).join('');
+      }
+
+      function updateAllUI() {
+        var m = calcAll();
+        var d = m.dyn;
+
+        // Top 5-KPI Strip
+        $('kpiHp').textContent    = 'HP' + (state.hpLvl === 4 ? '3' : '2') + ' (' + [10, 50, 80, 100][state.hpLvl - 1] + '%) · Tr ' + d.tr + 's / Ts ' + d.ts + 's';
+        $('kpiHp').style.color    = d.gpsPass ? 'var(--emerald)' : 'var(--crimson)';
+        $('kpiHpSub').textContent = '한계 Tr≤' + m.cm.trLim + 's / Ts≤' + m.cm.tsLim + 's';
+
+        $('kpiR2').textContent    = 'MAE ' + m.maePct.toFixed(1) + ' % · ' + (m.r2Pass ? 'R2 PASS' : '🚨 R2 FAIL');
+        $('kpiR2').style.color    = m.r2Pass ? 'var(--cyan)' : 'var(--crimson)';
+        $('kpiR2Sub').textContent = 'RMSE ' + m.rmsePct.toFixed(1) + '% (≤10%) · 정상 ≤5%';
+
+        $('kpiDroop').textContent    = '오차 ' + m.trackErrPct.toFixed(1) + ' % · Droop ' + state.droopPct.toFixed(1) + '%';
+        $('kpiDroop').style.color    = m.trackErrPct <= 3.0 ? 'var(--emerald)' : 'var(--crimson)';
+        $('kpiDroopSub').textContent = state.pfrDbOn ? 'PFR 데드밴드 ±0.015Hz OK' : '⚠️ 데드밴드 OFF';
+
+        $('kpiTh').textContent    = 'Ta ' + state.ambTemp + '°C · ' + d.derPct + '% · ' + (state.qPriorityOn ? 'Q-Priority' : 'P-Priority');
+        $('kpiTh').style.color    = m.qShortfall ? 'var(--crimson)' : 'var(--amber)';
+        $('kpiThSub').textContent = 'POC P ' + m.pAvail + 'MW / Q ' + m.qAvail + 'Mvar';
+
+        $('kpiSafe').textContent    = m.safeIdx + ' / 100 · ' + (m.safeIdx >= 85 ? '✅ PASS' : '🚨 ALERT');
+        $('kpiSafe').style.color    = m.safeIdx >= 85 ? 'var(--emerald)' : 'var(--crimson)';
+
+        // Tab 1 Readouts & Alerts
+        $('t1ValScr').textContent   = d.effScr.toFixed(1);
+        $('t1ValStep').textContent  = state.stepPct.toFixed(1) + ' %';
+        $('t1ValDroop').textContent = state.droopPct.toFixed(1) + ' %';
+        $('t1ValKp').textContent    = d.effKp.toFixed(2);
+        $('t1ValAmb').textContent   = state.ambTemp + ' °C' + (state.ambTemp >= 45 ? ' (🇦🇺)' : '');
+        $('t1ValLat').textContent   = state.latencyMs + ' ms';
+
+        var w1 = $('t1WarnBox'), w1Arr = [];
+        if (d.isOscillating) w1Arr.push('🌊 [약계통(SCR ' + d.effScr + ') + PPC 과다이득(Kp ' + d.effKp + ') 지속 발진 경보!] 감쇠비 ζ=' + d.zeta.toFixed(2) + ' — 즉시 Kp 하향 튜닝이 필요합니다!');
+        if (m.qShortfall) w1Arr.push('🔥 [45~48°C 혹서기 Q 출력 미달!] Q=' + m.qAvail + ' Mvar (<36 Mvar) — Q-Priority(무효전력 우선 배분)를 활성화하세요.');
+        if (!state.safe3On) w1Arr.push('🛡️ [3단 병행안전 인터록 OFF!] 과전압(59)/과전류(50) 하드와이어드 Runback/ESD를 켜세요.');
+        if (w1Arr.length > 0) { w1.innerHTML = w1Arr.join('<br/>'); w1.className = 'warn-alert show crit'; }
+        else { w1.className = 'warn-alert'; }
+
+        $('t1TopBadge').textContent = (d.gpsPass ? '✅ ' : '🚨 ') + state.tmode.toUpperCase() + ' · Tr ' + d.tr + 's · Ts ' + d.ts + 's';
+        $('t1TopBadge').className   = 'badge mono ' + (d.gpsPass ? 'badge-ok' : 'badge-err');
+        $('t1LoopTag').textContent  = (state.ptp1msOn ? 'PTP 1ms · ' : '⚠️ 비동기 · ') + 'Latency ' + state.latencyMs + 'ms';
+        $('t1WaveTag').textContent  = 'Tr ' + d.tr + 's · Ts ' + d.ts + 's · OS ' + d.overshootPct + '%';
+
+        // Tab 2 Readouts
+        $('t2ValDev').textContent   = state.r1DevPct.toFixed(1) + ' %';
+        $('t2ValNoise').textContent = state.noisePct.toFixed(1) + ' %';
+        $('t2ValXr').textContent    = state.xrRatio.toFixed(1);
+        $('t2ValHp').textContent    = HP_LABELS[state.hpLvl];
+        $('t2ValTf').textContent    = state.filterTfMs + ' ms';
+
+        $('t2TopBadge').textContent = (m.r2Pass ? '✅ ' : '🚨 ') + 'R1-R2 MAE ' + m.maePct + '% · RMSE ' + m.rmsePct + '% · ' + (m.hpRelease ? 'HP2/3 PASS' : 'HOLD');
+        $('t2OvTag').textContent    = 'MAE ' + m.maePct + '% · ' + (m.r2Pass ? 'R2 PASS' : '🚨 R2 FAIL');
+        $('t2RadTag').textContent   = (m.hpRelease ? 'HP2 PASS' : '🛑 HOLD') + ' · ' + m.hpScore + '/100';
+
+        // Header
+        $('hdrCountryChip').textContent = m.cm.lbl;
+        $('hdrSafeChip').textContent    = '🛡️ 3단 병행안전: ' + (m.safeIdx >= 85 ? 'PASS' : 'ALERT');
+        $('hdrSafeChip').className      = 'pill-chip mono ' + (m.safeIdx >= 85 ? '' : 'rose');
+
+        renderModeTable();
+      }
+
+      /* ---------------------------------------------------------------
+       * Canvas 1: 60fps 2D AEMO/EMS -> PPC -> 33kV POC PMU -> PCS/BESS Loop
+       * --------------------------------------------------------------- */
+      function renderPpcControlLoop(dt) {
+        if (dt > 0 && state.stepAnim > 0) state.stepAnim = Math.max(0, state.stepAnim - dt * 0.35);
+        var m = calcAll();
+        var p = prepareCanvas($('comm4PpcControlLoopCanvas'), 330);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var yMain = 104, yFb = 198, yEsd = h - 38, padX = 18, bw = w - padX * 2;
+        var xs = [padX + bw * 0.12, padX + bw * 0.37, padX + bw * 0.63, padX + bw * 0.88];
+
+        // Forward Command Path: AEMO/EMS -> PPC -> PCS/BESS -> 33kV POC PMU
+        ctx.strokeStyle = m.dyn.isOscillating ? '#ef4444' : '#38bdf8'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(xs[0], yMain); ctx.lineTo(xs[3], yMain); ctx.stroke();
+
+        // PMU 1ms Feedback Loop from POC back to PPC
+        ctx.strokeStyle = state.ptp1msOn ? '#10b981' : '#f59e0b'; ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.moveTo(xs[3], yMain + 28); ctx.lineTo(xs[3], yFb); ctx.lineTo(xs[1], yFb); ctx.lineTo(xs[1], yMain + 28); ctx.stroke();
+
+        // Animated Forward Command & Feedback Packets
+        var u = (state.simTime * (state.stepAnim > 0 ? 1.5 : 0.85)) % 1;
+        ctx.fillStyle = '#f59e0b';
+        ctx.beginPath(); ctx.arc(xs[0] + u * (xs[3] - xs[0]), yMain, 4.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#10b981';
+        ctx.beginPath(); ctx.arc(xs[3] - u * (xs[3] - xs[1]), yFb, 4.2, 0, Math.PI * 2); ctx.fill();
+
+        // Independent Hardwired Safety Bypass Line (59/50 Runback & ESD) at Bottom
+        ctx.strokeStyle = state.safe3On ? '#10b981' : '#ef4444'; ctx.lineWidth = 3.4;
+        ctx.beginPath(); ctx.moveTo(xs[0], yEsd); ctx.lineTo(xs[3], yEsd); ctx.stroke();
+        ctx.fillStyle = state.safe3On ? '#6ee7b7' : '#fca5a5'; ctx.font = '900 7px monospace'; ctx.textAlign = 'center';
+        ctx.fillText(state.safe3On ? '🛡️ INDEPENDENT HARDWIRED RUNBACK / 59·50 / ESD BYPASS (3단 병행안전)' : '🚨 HARDWIRED SAFETY BYPASS OFF!', w / 2, yEsd - 8);
+
+        var nw = Math.min(96, bw * 0.21);
+        var box = function (x, y, t, s, c) {
+          ctx.fillStyle = '#060a14'; ctx.strokeStyle = c; ctx.lineWidth = 2.2;
+          ctx.fillRect(x - nw / 2, y - 28, nw, 56); ctx.strokeRect(x - nw / 2, y - 28, nw, 56);
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 6.5px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(t, x, y - 6);
+          ctx.fillStyle = c; ctx.font = '800 6.1px monospace';
+          ctx.fillText(s, x, y + 10);
+        };
+
+        box(xs[0], yMain, 'AEMO / EMS', 'Step ' + state.stepPct + '%', '#38bdf8');
+        box(xs[1], yMain, 'PPC Controller', 'Kp ' + m.dyn.effKp + ' · ' + state.latencyMs + 'ms', m.dyn.isOscillating ? '#ef4444' : '#f59e0b');
+        box(xs[2], yMain, 'PCS / BESS', 'Ta ' + state.ambTemp + '°C (' + m.dyn.derPct + '%)', m.qShortfall ? '#ef4444' : '#10b981');
+        box(xs[3], yMain, m.cm.kv + ' POC PMU', 'SCR ' + m.dyn.effScr, '#a855f7');
+
+        ctx.fillStyle = '#6ee7b7'; ctx.font = '800 6.8px monospace'; ctx.textAlign = 'center';
+        ctx.fillText('1ms PMU Feedback (V/Q/P/f · ' + (state.ptp1msOn ? 'PTP Sync OK' : '⚠️ No PTP') + ')', (xs[1] + xs[3]) / 2, yFb - 6);
+      }
+
+      /* ---------------------------------------------------------------
+       * Canvas 2: 60fps Step Response Oscilloscope (Target, R1 Model, R2 Measured)
+       * --------------------------------------------------------------- */
+      function renderStepResponseWave() {
+        var m = calcAll();
+        var d = m.dyn;
+        var p = prepareCanvas($('comm4StepResponseWaveCanvas'), 280);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var pad = { l: 42, r: 16, t: 28, b: 30 };
+        var pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+
+        var maxT = 8.0; // 0..8 seconds
+        var xT = function (s) { return pad.l + (s / maxT) * pw; };
+        var yV = function (v) { return pad.t + (1 - Math.max(-0.2, Math.min(1.6, v + 0.2)) / 1.8) * ph; };
+
+        // AEMO ±10% Tolerance Band around Target 1.0 (0.90 .. 1.10)
+        ctx.fillStyle = 'rgba(16, 185, 129, 0.12)';
+        ctx.fillRect(xT(1.0), yV(1.10), xT(maxT) - xT(1.0), yV(0.90) - yV(1.10));
+
+        // 1) Target Reference Step at t = 1.0s (White Dotted)
+        ctx.save(); ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]);
+        ctx.beginPath(); ctx.moveTo(xT(0), yV(0)); ctx.lineTo(xT(1.0), yV(0)); ctx.lineTo(xT(1.0), yV(1.0)); ctx.lineTo(xT(maxT), yV(1.0)); ctx.stroke(); ctx.restore();
+
+        // Helper for 2nd-order underdamped step response
+        var evalStep = function (t, delay, wn, zeta, ssGain) {
+          var ts = t - 1.0 - delay;
+          if (ts <= 0) return 0;
+          if (zeta >= 0.99) return ssGain * (1 - Math.exp(-wn * ts) * (1 + wn * ts));
+          var wd = wn * Math.sqrt(1 - zeta * zeta);
+          var phi = Math.atan2(Math.sqrt(1 - zeta * zeta), zeta);
+          return ssGain * (1 - (Math.exp(-zeta * wn * ts) / Math.sqrt(1 - zeta * zeta)) * Math.sin(wd * ts + phi));
+        };
+
+        // 2) R1 PSS®E/PSCAD Model Response (Cyan Dashed)
+        ctx.save(); ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.0; ctx.setLineDash([5, 3]);
+        ctx.beginPath();
+        for (var i = 0; i <= 100; i++) {
+          var t = (i / 100) * maxT;
+          var r1 = evalStep(t, 0.04, d.wn, Math.max(0.45, d.zeta + 0.12), 1.0);
+          if (i === 0) ctx.moveTo(xT(t), yV(r1)); else ctx.lineTo(xT(t), yV(r1));
+        }
+        ctx.stroke(); ctx.restore();
+
+        // 3) R2 Field Measured Response (Gold/Emerald Solid, or Red if oscillating)
+        ctx.strokeStyle = d.isOscillating ? '#ef4444' : '#f59e0b'; ctx.lineWidth = 2.6; ctx.beginPath();
+        var r2Gain = m.qShortfall ? 0.84 : (1.0 - state.r1DevPct * 0.005);
+        for (var j = 0; j <= 100; j++) {
+          var t2 = (j / 100) * maxT;
+          var r2 = evalStep(t2, state.latencyMs / 1000, d.wn, d.zeta, r2Gain);
+          if (j === 0) ctx.moveTo(xT(t2), yV(r2)); else ctx.lineTo(xT(t2), yV(r2));
+        }
+        ctx.stroke();
+
+        // Tr & Ts Vertical Markers
+        var xTr = xT(1.0 + d.tr), xTs = xT(Math.min(maxT, 1.0 + d.ts));
+        ctx.fillStyle = '#6ee7b7'; ctx.font = '800 6.4px monospace'; ctx.textAlign = 'center';
+        ctx.fillText('Tr ' + d.tr + 's', xTr, pad.t + 12);
+        ctx.fillStyle = '#fde047';
+        ctx.fillText('Ts ' + d.ts + 's', Math.min(w - 28, xTs), pad.t + 24);
+
+        [0, 1, 2, 4, 6, 8].forEach(function (tv) {
+          ctx.fillStyle = '#94a3b8'; ctx.font = '800 6.8px monospace';
+          ctx.fillText(tv + 's', xT(tv), h - 9);
+        });
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.2px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('백점선:Target | 파랑점선:R1모델 | 금/빨강:R2실측 (OS ' + d.overshootPct + '%)', pad.l, 15);
+      }
+
+      /* ---------------------------------------------------------------
+       * Tab 2 Canvas 3: 60fps R1 vs R2 Overlay + Residual Error & PASS/FAIL Stamp
+       * --------------------------------------------------------------- */
+      function renderModelValidationOverlay() {
+        var m = calcAll();
+        var d = m.dyn;
+        var p = prepareCanvas($('comm4ModelValidationOverlayCanvas'), 310);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var pad = { l: 42, r: 16, t: 28, b: 34 };
+        var pw = w - pad.l - pad.r, topH = (h - pad.t - pad.b) * 0.62;
+        var yRes0 = pad.t + topH + 34, resH = (h - pad.t - pad.b) * 0.28;
+
+        var maxT = 8.0;
+        var xT = function (s) { return pad.l + (s / maxT) * pw; };
+        var yTop = function (v) { return pad.t + (1 - Math.max(-0.1, Math.min(1.4, v + 0.1)) / 1.5) * topH; };
+
+        var evalS = function (t, delay, wn, zeta, g) {
+          var ts = t - 1.0 - delay;
+          if (ts <= 0) return 0;
+          var wd = wn * Math.sqrt(Math.max(0.05, 1 - zeta * zeta));
+          return g * (1 - Math.exp(-zeta * wn * ts) * Math.cos(wd * ts));
+        };
+
+        var r1Arr = [], r2Arr = [];
+        for (var i = 0; i <= 80; i++) {
+          var t = (i / 80) * maxT;
+          var v1 = evalS(t, 0.04, d.wn, 0.55, 1.0);
+          var delay2 = (state.latencyMs + state.filterTfMs) / 1000 + (state.gpsAlignOn ? 0 : 0.25);
+          var noise = Math.sin(i * 1.9) * (state.noisePct * 0.012);
+          var v2 = evalS(t, delay2, d.wn, d.zeta, 1.0 - (m.maePct * 0.008)) + noise;
+          r1Arr.push(v1); r2Arr.push(v2);
+        }
+
+        // Top Plot: R1 (Cyan Dashed) vs R2 (Emerald/Amber Solid)
+        ctx.save(); ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.0; ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        r1Arr.forEach(function (v, i) { var x = xT((i / 80) * maxT); if (i === 0) ctx.moveTo(x, yTop(v)); else ctx.lineTo(x, yTop(v)); });
+        ctx.stroke(); ctx.restore();
+
+        ctx.strokeStyle = m.r2Pass ? '#10b981' : '#ef4444'; ctx.lineWidth = 2.4; ctx.beginPath();
+        r2Arr.forEach(function (v, i) { var x = xT((i / 80) * maxT); if (i === 0) ctx.moveTo(x, yTop(v)); else ctx.lineTo(x, yTop(v)); });
+        ctx.stroke();
+
+        // Bottom Plot: Residual Error (R2 - R1)
+        ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.moveTo(pad.l, yRes0); ctx.lineTo(w - pad.r, yRes0); ctx.stroke();
+        ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 1.8; ctx.beginPath();
+        r1Arr.forEach(function (v1, i) {
+          var err = r2Arr[i] - v1;
+          var x = xT((i / 80) * maxT), y = yRes0 - Math.max(-0.35, Math.min(0.35, err)) * (resH * 1.6);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+
+        // AEMO R2 PASS / FAIL Stamp Badge
+        ctx.fillStyle = m.r2Pass ? 'rgba(6, 78, 59, 0.85)' : 'rgba(153, 27, 27, 0.85)';
+        ctx.strokeStyle = m.r2Pass ? '#10b981' : '#ef4444'; ctx.lineWidth = 2;
+        ctx.fillRect(w - 134, 34, 114, 44); ctx.strokeRect(w - 134, 34, 114, 44);
+        ctx.fillStyle = '#ffffff'; ctx.font = '900 8px monospace'; ctx.textAlign = 'center';
+        ctx.fillText(m.r2Pass ? '✅ R2 PASS' : '🚨 R2 FAIL', w - 77, 52);
+        ctx.fillStyle = m.r2Pass ? '#6ee7b7' : '#fca5a5'; ctx.font = '800 6.4px monospace';
+        ctx.fillText('MAE ' + m.maePct + '% / RMSE ' + m.rmsePct + '%', w - 77, 68);
+
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.2px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('R1 PSS®E/PSCAD vs R2 실측 Overlay & 하단 잔차(Residual)', pad.l, 15);
+      }
+
+      /* ---------------------------------------------------------------
+       * Tab 2 Canvas 4: 5-Axis AEMO R2 Readiness Radar + HP0..COD Pipeline
+       * --------------------------------------------------------------- */
+      function renderHoldPointRadar() {
+        var m = calcAll();
+        var p = prepareCanvas($('comm4HoldPointRadarCanvas'), 310);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var cx = w * 0.36, cy = h * 0.44, R = Math.min(w * 0.24, h * 0.30);
+        var labels = ['V/Q스텝', 'PFR드룹', '모델정합', '48°C마진', '3단안전'];
+
+        [0.4, 0.7, 1.0].forEach(function (r) {
+          ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.2; ctx.beginPath();
+          for (var i = 0; i < 5; i++) {
+            var a = -Math.PI / 2 + (i * Math.PI * 2) / 5;
+            var x = cx + Math.cos(a) * R * r, y = cy + Math.sin(a) * R * r;
+            if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          }
+          ctx.closePath(); ctx.stroke();
+        });
+
+        ctx.fillStyle = m.hpRelease ? 'rgba(16, 185, 129, 0.28)' : 'rgba(239, 68, 68, 0.28)';
+        ctx.strokeStyle = m.hpRelease ? '#10b981' : '#ef4444'; ctx.lineWidth = 2.4; ctx.beginPath();
+        m.radar.forEach(function (v, i) {
+          var a = -Math.PI / 2 + (i * Math.PI * 2) / 5;
+          var x = cx + Math.cos(a) * R * (v / 100), y = cy + Math.sin(a) * R * (v / 100);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+
+        labels.forEach(function (lbl, i) {
+          var a = -Math.PI / 2 + (i * Math.PI * 2) / 5;
+          ctx.fillStyle = '#e2e8f0'; ctx.font = '800 6.6px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(lbl + '(' + m.radar[i] + ')', cx + Math.cos(a) * (R + 18), cy + Math.sin(a) * (R + 14));
+        });
+
+        // Right Top Score Card
+        var rx = w * 0.66, rw = w - rx - 14;
+        ctx.fillStyle = '#060a14'; ctx.strokeStyle = m.hpRelease ? '#10b981' : '#ef4444'; ctx.lineWidth = 2;
+        ctx.fillRect(rx, 46, rw, 108); ctx.strokeRect(rx, 46, rw, 108);
+        ctx.fillStyle = '#fef08a'; ctx.font = '900 7.2px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('AEMO R2 Readiness', rx + rw / 2, 72);
+        ctx.fillStyle = '#ffffff'; ctx.font = '900 18px monospace';
+        ctx.fillText(m.hpScore + ' / 100', rx + rw / 2, 106);
+        ctx.fillStyle = m.hpRelease ? '#6ee7b7' : '#fca5a5'; ctx.font = '900 7.2px monospace';
+        ctx.fillText(m.hpRelease ? '✅ RELEASED' : '🛑 HOLD', rx + rw / 2, 134);
+
+        // Bottom: Visual Hold Point Gate Pipeline (HP0 -> HP1 -> HP2 -> HP3 -> COD)
+        var yPipe = h - 42, padX = 24, pw = w - padX * 2;
+        var gates = ['HP0 (0%)', 'HP1 (25%)', 'HP2 (80%)', 'HP3 (100%)', 'COD'];
+        ctx.strokeStyle = '#334155'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(padX + 20, yPipe); ctx.lineTo(w - padX - 20, yPipe); ctx.stroke();
+
+        gates.forEach(function (g, idx) {
+          var gx = padX + (pw / (gates.length - 1)) * idx;
+          var passed = idx <= state.hpLvl && m.hpRelease;
+          var cur = idx === state.hpLvl;
+          ctx.fillStyle = passed ? '#10b981' : (cur ? '#f59e0b' : '#1e293b');
+          ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.arc(gx, yPipe, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '800 6.4px monospace'; ctx.textAlign = 'center';
+          ctx.fillText(g, gx, yPipe + 22);
+        });
+      }
+
+      /* ---------------------------------------------------------------
+       * Tab 3 Drills & 60fps 4-Arc Telemetry
+       * --------------------------------------------------------------- */
+      function renderDrills() {
+        var passCnt = state.drillResults.filter(function (v) { return v === true; }).length;
+        $('t3Score').textContent = String(passCnt);
+        $('t3DrillTabs').innerHTML = DRILLS.map(function (d, i) {
+          var res = state.drillResults[i];
+          var cls = 'drill-tab' + (i === state.drillIdx ? ' active' : '') + (res === true ? ' state-pass' : '');
+          var st = res === true ? '✅ PASS' : (res === false ? '❌ FAIL' : '⏳ READY');
+          return '<button type="button" class="' + cls + '" data-di="' + i + '">' +
+            '<span class="drill-num">' + d.tag + '</span>' +
+            '<span class="drill-name">' + d.title + '</span>' +
+            '<span class="drill-live" style="color:' + (res === true ? '#6ee7b7' : (res === false ? '#fca5a5' : '#fcd34d')) + ';">' + st + '</span>' +
+            '</button>';
+        }).join('');
+        $('t3DrillTabs').querySelectorAll('button').forEach(function (b) {
+          b.addEventListener('click', function () { state.drillIdx = Number(b.dataset.di); state.drillRemain = 60.0; renderDrills(); });
+        });
+
+        var cur = DRILLS[state.drillIdx];
+        $('t3DrillQuote').textContent = cur.quote;
+        $('t3DrillChoices').innerHTML = cur.choices.map(function (ch, ci) {
+          return '<button type="button" class="drill-choice" data-ci="' + ci + '">' + ch.txt + '</button>';
+        }).join('');
+
+        $('t3DrillChoices').querySelectorAll('button').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            var ch = cur.choices[Number(btn.dataset.ci)];
+            state.drillResults[state.drillIdx] = ch.ok;
+            state.drillRunning = false;
+            btn.classList.add(ch.ok ? 'pass' : 'fail');
+            var fb = $('t3DrillFb');
+            fb.textContent = ch.fb;
+            fb.className = 'drill-fb ' + (ch.ok ? 'pass' : 'fail');
+            $('t3DashTag').textContent = ch.ok ? '✅ 드릴 통과 (PASS)' : '❌ 재시도 필요';
+            $('t3DashTag').className = 'badge mono ' + (ch.ok ? 'badge-ok' : 'badge-err');
+            pushLog('DRILL', 'R2_DRILL', cur.tag + ' → ' + (ch.ok ? 'PASS' : 'FAIL'));
+            renderDrills();
+          });
+        });
+
+        if (state.drillResults[state.drillIdx] === null) {
+          $('t3DrillFb').textContent = '💡 [▶ 60초 드릴 시작]을 누르거나 위 대응 조치 중 하나를 선택해 즉시 판정을 받아 보세요.';
+          $('t3DrillFb').className = 'drill-fb';
+        }
+      }
+
+      function renderDrillArcs(dt) {
+        var m = calcAll();
+        if (dt > 0) {
+          if (state.drillRunning) state.drillRemain = Math.max(0, state.drillRemain - dt);
+          $('t3Timer').textContent = state.drillRemain.toFixed(1).padStart(4, '0');
+          $('t3BarFill').style.width = ((state.drillRemain / 60) * 100) + '%';
+          var k = Math.min(1, dt * 6);
+          state.visArcs.stab += (m.radar[0] - state.visArcs.stab) * k;
+          state.visArcs.mod  += (m.radar[2] - state.visArcs.mod) * k;
+          state.visArcs.th   += (m.radar[3] - state.visArcs.th) * k;
+          state.visArcs.safe += (m.safeIdx - state.visArcs.safe) * k;
+        }
+        var p = prepareCanvas($('comm4DrillTelemetryCanvas'), 280);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var gauges = [
+          { lbl: '제어 안정도',   v: state.visArcs.stab, col: '#38bdf8', x: w * 0.25, y: h * 0.30 },
+          { lbl: '모델 정합성',   v: state.visArcs.mod,  col: '#a855f7', x: w * 0.75, y: h * 0.30 },
+          { lbl: '48°C 열마진',   v: state.visArcs.th,   col: '#f59e0b', x: w * 0.25, y: h * 0.76 },
+          { lbl: '3단 병행안전',  v: state.visArcs.safe, col: '#10b981', x: w * 0.75, y: h * 0.76 }
+        ];
+        var R = Math.min(w * 0.14, h * 0.18);
+        gauges.forEach(function (g) {
+          ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 10;
+          ctx.beginPath(); ctx.arc(g.x, g.y, R, Math.PI * 0.75, Math.PI * 2.25); ctx.stroke();
+          ctx.strokeStyle = g.v < 60 ? '#ef4444' : g.col; ctx.lineWidth = 10;
+          ctx.beginPath(); ctx.arc(g.x, g.y, R, Math.PI * 0.75, Math.PI * 0.75 + (Math.max(2, g.v) / 100) * Math.PI * 1.5); ctx.stroke();
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 13px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText(Math.round(g.v) + '%', g.x, g.y + 5);
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '800 8.6px sans-serif';
+          ctx.fillText(g.lbl, g.x, g.y + R + 16);
+        });
+      }
+
+      /* ---------------------------------------------------------------
+       * Tab 4 Checklist, Radio Quiz & CSV Export
+       * --------------------------------------------------------------- */
+      function renderChecklist() {
+        $('t4ChkGrid').innerHTML = CHK_ITEMS.map(function (t, i) {
+          var on = state.chk[i];
+          return '<label class="chk-item ' + (on ? 'done' : '') + '"><input type="checkbox" data-chk="' + i + '"' + (on ? ' checked' : '') + ' /><span>' + t + '</span></label>';
+        }).join('');
+        $('t4ChkGrid').querySelectorAll('input').forEach(function (cb) {
+          cb.addEventListener('change', function () { state.chk[Number(cb.dataset.chk)] = cb.checked; saveChecklist(state.chk); renderChecklist(); });
+        });
+        var done = state.chk.filter(Boolean).length, pct = Math.round((done / CHK_ITEMS.length) * 100);
+        $('t4ChkBadge').textContent = '완료: ' + done + ' / ' + CHK_ITEMS.length + ' (' + pct + '%)';
+        $('t4ChkBar').style.width = pct + '%';
+      }
+
+      function renderQuiz() {
+        $('t4QuizGrid').innerHTML = QUIZ_DATA.map(function (item, qi) {
+          var sel = state.quizSel[qi];
+          var isOk = state.quizGraded && sel === item.ans;
+          var opts = item.opts.map(function (txt, oi) {
+            var cls = 'quiz-radio-lbl';
+            if (state.quizGraded) {
+              if (oi === item.ans) cls += ' correct';
+              else if (oi === sel) cls += ' wrong';
+            }
+            return '<label class="' + cls + '"><input type="radio" name="comm4q' + qi + '" value="' + oi + '"' + (sel === oi ? ' checked' : '') + (state.quizGraded ? ' disabled' : '') + ' /><span>' + txt + '</span></label>';
+          }).join('');
+          return '<div class="quiz-card ' + (qi === 4 ? 'span-2' : '') + '"><div class="quiz-q">' + item.q + '</div><div class="quiz-opts">' + opts + '</div><div class="quiz-fb ' + (state.quizGraded ? (isOk ? 'show ok' : 'show no') : '') + '">' + (state.quizGraded ? (isOk ? item.ok : item.no) : '') + '</div></div>';
+        }).join('');
+
+        $('t4QuizGrid').querySelectorAll('input[type="radio"]').forEach(function (r) {
+          r.addEventListener('change', function () {
+            var qi = Number(r.name.replace('comm4q', ''));
+            state.quizSel[qi] = Number(r.value);
+          });
+        });
+
+        if (state.quizGraded) {
+          var score = state.quizSel.reduce(function (a, v, i) { return a + (v === QUIZ_DATA[i].ans ? 1 : 0); }, 0);
+          $('t4QuizScore').textContent = score === 5
+            ? '🏆 5 / 5점 만점! [S등급] AEMO R2 GPS 스텝 시험 & 모델 검증 마스터! 🎉'
+            : '🥇 최종 점수: ' + score + ' / 5점! 해설을 보며 복습해 보세요.';
+        } else {
+          $('t4QuizScore').textContent = '📝 5문제를 모두 선택한 뒤 [✅ 채점하기] 버튼을 눌러 주세요!';
+        }
+      }
+
+      function exportCsv() {
+        try {
+          var esc = function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; };
+          var rows = [['Timestamp (1ms)', 'Category', 'Test/Element', 'Event Message']];
+          state.logs.forEach(function (r) { rows.push([r.ts, r.cat, r.el, r.msg]); });
+          var csv = '\uFEFF' + rows.map(function (r) { return r.map(esc).join(','); }).join('\r\n');
+          var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement('a');
+          a.href = url; a.download = 'bess_comm_04_aemo_r2_gps_model_validation_log.csv';
+          document.body.appendChild(a); a.click(); document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast('📥 BESS AEMO R2 GPS 스텝·모델 검증 1ms 감사 로그 CSV 파일(bess_comm_04_aemo_r2_gps_model_validation_log.csv)을 다운로드했습니다.');
+          pushLog('SAFETY', 'CSV', '1ms 감사 로그 CSV 내보내기 완료 (UTF-8 BOM)');
+        } catch (err) { console.error(err); }
+      }
+
+      function syncInputsFromState() {
+        document.querySelectorAll('[data-tmode]').forEach(function (b) { b.classList.toggle('active-blue', b.dataset.tmode === state.tmode); });
+        $('t1SlScr').value = Math.round(state.scr * 10); $('t1SlStep').value = state.stepPct;
+        $('t1SlDroop').value = Math.round(state.droopPct * 10); $('t1SlKp').value = Math.round(state.kp * 10);
+        $('t1SlAmb').value = state.ambTemp; $('t1SlLat').value = state.latencyMs;
+
+        $('t1TogPtp').textContent    = '⏱️ 1) 1ms PMU / PQ 계측기 시각동기(PTP/GPS): ' + (state.ptp1msOn ? 'ON' : '⚠️ OFF');
+        $('t1TogPtp').className      = 'btn-pill ' + (state.ptp1msOn ? 'active-ok' : 'active-amber');
+        $('t1TogQpri').textContent   = '⚡ 2) Q-Priority (무효전력 우선 배분): ' + (state.qPriorityOn ? 'ON' : '⚠️ OFF');
+        $('t1TogQpri').className     = 'btn-pill ' + (state.qPriorityOn ? 'active-ok' : 'active-amber');
+        $('t1TogDb').textContent     = '📉 3) AEMO Mandatory PFR 데드밴드 (±0.015Hz): ' + (state.pfrDbOn ? 'ON' : '⚠️ OFF');
+        $('t1TogDb').className       = 'btn-pill ' + (state.pfrDbOn ? 'active-ok' : 'active-amber');
+        $('t1TogSafe3').textContent  = '🛡️ 4) 3단 병행안전 인터록 (하드와이어드 Runback/ESD): ' + (state.safe3On ? 'ON' : '🚨 OFF');
+        $('t1TogSafe3').className    = 'btn-pill ' + (state.safe3On ? 'active-gold' : 'active-rose');
+        $('t1TogOscFlt').textContent = '🚨 5) [결함주입] 약계통(SCR<2) + PPC 과다이득 발진 유도: ' + (state.oscFltInj ? '🚨 ON' : 'OFF');
+        $('t1TogOscFlt').className   = 'btn-pill ' + (state.oscFltInj ? 'active-rose' : '');
+
+        $('t2SlDev').value = state.r1DevPct; $('t2SlNoise').value = Math.round(state.noisePct * 10);
+        $('t2SlXr').value = state.xrRatio; $('t2SlHp').value = state.hpLvl; $('t2SlTf').value = state.filterTfMs;
+
+        $('t2TogDmat').textContent  = '📊 1) AEMO DMAT/R2 오차 자동 판정 (±5% 정상 / ±10% 과도): ' + (state.dmatAutoOn ? 'ON' : 'OFF');
+        $('t2TogDmat').className    = 'btn-pill ' + (state.dmatAutoOn ? 'active-ok' : '');
+        $('t2TogAlign').textContent = '⏱️ 2) GPS 1ms 시각동기(PTP/IRIG-B) 파형 정렬: ' + (state.gpsAlignOn ? 'ON' : '⚠️ OFF');
+        $('t2TogAlign').className   = 'btn-pill ' + (state.gpsAlignOn ? 'active-ok' : 'active-amber');
+        $('t2TogThMod').textContent = '🇦🇺 3) 48°C 열디레이팅 모델 곡선 반영: ' + (state.thModelOn ? 'ON' : '⚠️ OFF');
+        $('t2TogThMod').className   = 'btn-pill ' + (state.thModelOn ? 'active-gold' : 'active-amber');
+        $('t2TogSafe3').textContent = '🛡️ 4) 3단 병행안전 (과전압 59 / 과전류 50 하드와이어드 백업): ' + (state.tab2Safe3On ? 'ON' : '🚨 OFF');
+        $('t2TogSafe3').className   = 'btn-pill ' + (state.tab2Safe3On ? 'active-ok' : 'active-rose');
+      }
+
+      function renderActiveTab() {
+        updateAllUI();
+        if (state.activeTab === 'tab1') { renderPpcControlLoop(0); renderStepResponseWave(); }
+        else if (state.activeTab === 'tab2') { renderModelValidationOverlay(); renderHoldPointRadar(); }
+        else if (state.activeTab === 'tab3') { renderDrills(); renderDrillArcs(0); }
+      }
+
+      function mainLoop(ts) {
+        try {
+          if (!state.lastTs) state.lastTs = ts;
+          var dt = Math.min((ts - state.lastTs) / 1000, 0.05);
+          state.lastTs = ts; state.simTime += dt;
+          if (state.activeTab === 'tab1') renderPpcControlLoop(dt);
+          else if (state.activeTab === 'tab3') renderDrillArcs(dt);
+        } catch (err) { console.error(err); }
+        requestAnimationFrame(mainLoop);
+      }
+
+      function resetAll() {
+        state.country = 'au'; state.tmode = 'vref'; state.scr = 3.5; state.stepPct = 5; state.droopPct = 4.0; state.kp = 1.2; state.ambTemp = 46; state.latencyMs = 45;
+        state.ptp1msOn = true; state.qPriorityOn = true; state.pfrDbOn = true; state.safe3On = true; state.oscFltInj = false; state.stepAnim = 0;
+        state.r1DevPct = 3; state.noisePct = 0.8; state.xrRatio = 7; state.hpLvl = 3; state.filterTfMs = 25;
+        state.dmatAutoOn = true; state.gpsAlignOn = true; state.thModelOn = true; state.tab2Safe3On = true;
+        $('t2VerdictBox').className = 'warn-alert';
+        syncInputsFromState(); pushLog('SAFETY', 'SYSTEM', '전 탭 AEMO R2 스텝·모델 검증 파라미터 초기화');
+        requestAnimationFrame(renderActiveTab);
+      }
+
+      // Event Bindings
+      $('btnExportCsv').addEventListener('click', exportCsv);
+      $('t3BtnCsv').addEventListener('click', exportCsv);
+      $('btnCloseToast').addEventListener('click', function () { $('toastBar').classList.remove('show'); });
+      $('btnResetAll').addEventListener('click', resetAll);
+      $('t1BtnNorm').addEventListener('click', resetAll);
+
+      document.querySelectorAll('[data-g-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var p = btn.dataset.gPre; state.country = p; state.ambTemp = COUNTRY_META[p].amb;
+          document.querySelectorAll('[data-g-pre]').forEach(function (b) {
+            b.classList.remove('active-blue', 'active-gold');
+            if (b === btn) b.classList.add(p === 'au' ? 'active-gold' : 'active-blue');
+          });
+          syncInputsFromState(); renderActiveTab();
+          pushLog('PRESET', 'COUNTRY', '글로벌 R2/계통시험 프리셋 적용: ' + COUNTRY_META[p].lbl);
+        });
+      });
+
+      document.querySelectorAll('.tab-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var target = btn.dataset.tab; state.activeTab = target;
+          document.querySelectorAll('.tab-btn').forEach(function (b) {
+            var on = b.dataset.tab === target; b.classList.toggle('active', on); b.setAttribute('aria-selected', String(on));
+          });
+          document.querySelectorAll('.tab-panel').forEach(function (p) { p.classList.toggle('active', p.id === target); });
+          requestAnimationFrame(renderActiveTab);
+        });
+      });
+
+      // Tab 1
+      document.querySelectorAll('[data-tmode]').forEach(function (b) {
+        b.addEventListener('click', function () { state.tmode = b.dataset.tmode; syncInputsFromState(); renderActiveTab(); pushLog('STEP', state.tmode.toUpperCase(), '스텝 시험 모드 변경 → ' + state.tmode.toUpperCase()); });
+      });
+      $('t1SlScr').addEventListener('input', function () { state.scr = Number(this.value) / 10; state.oscFltInj = false; renderActiveTab(); });
+      $('t1SlStep').addEventListener('input', function () { state.stepPct = Number(this.value); renderActiveTab(); });
+      $('t1SlDroop').addEventListener('input', function () { state.droopPct = Number(this.value) / 10; renderActiveTab(); });
+      $('t1SlKp').addEventListener('input', function () { state.kp = Number(this.value) / 10; state.oscFltInj = false; renderActiveTab(); });
+      $('t1SlAmb').addEventListener('input', function () { state.ambTemp = Number(this.value); renderActiveTab(); });
+      $('t1SlLat').addEventListener('input', function () { state.latencyMs = Number(this.value); renderActiveTab(); });
+
+      $('t1TogPtp').addEventListener('click', function () { state.ptp1msOn = !state.ptp1msOn; syncInputsFromState(); renderActiveTab(); });
+      $('t1TogQpri').addEventListener('click', function () { state.qPriorityOn = !state.qPriorityOn; syncInputsFromState(); renderActiveTab(); });
+      $('t1TogDb').addEventListener('click', function () { state.pfrDbOn = !state.pfrDbOn; syncInputsFromState(); renderActiveTab(); });
+      $('t1TogSafe3').addEventListener('click', function () { state.safe3On = !state.safe3On; syncInputsFromState(); renderActiveTab(); });
+      $('t1TogOscFlt').addEventListener('click', function () { state.oscFltInj = !state.oscFltInj; syncInputsFromState(); renderActiveTab(); pushLog('SAFETY', 'OSC_FLT', '약계통+과다이득 발진 결함=' + state.oscFltInj); });
+
+      $('t1BtnInject').addEventListener('click', function () {
+        state.stepAnim = 1.0; renderActiveTab();
+        var m = calcAll();
+        pushLog('STEP', state.tmode.toUpperCase(), '▶ 스텝 주입 실행 (' + state.stepPct + '% · Tr ' + m.dyn.tr + 's · Ts ' + m.dyn.ts + 's)');
+      });
+      $('t1BtnHotPQ').addEventListener('click', function () {
+        state.ambTemp = 48; state.tmode = 'qref'; syncInputsFromState(); renderActiveTab();
+        pushLog('STEP', 'HOT_48C', '🔥 48°C 혹서기 풀출력 P+Q 동시 시험 (P ' + calcAll().pAvail + 'MW / Q ' + calcAll().qAvail + 'Mvar)');
+      });
+
+      // Tab 2
+      document.querySelectorAll('[data-t2-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var p = btn.dataset.t2Pre;
+          document.querySelectorAll('[data-t2-pre]').forEach(function (b) { b.classList.toggle('active-blue', b === btn); });
+          state.oscFltInj = false;
+          if (p === 's1') { state.r1DevPct = 2; state.latencyMs = 40; state.filterTfMs = 25; state.hpLvl = 3; state.qPriorityOn = true; }
+          else if (p === 's2') { state.r1DevPct = 14; state.latencyMs = 160; state.filterTfMs = 110; }
+          else if (p === 's3') { state.scr = 1.8; state.kp = 2.6; state.oscFltInj = true; }
+          else if (p === 's4') { state.ambTemp = 48; state.qPriorityOn = false; state.thModelOn = false; }
+          else { state.pfrDbOn = false; state.latencyMs = 180; }
+          syncInputsFromState(); renderActiveTab();
+          pushLog('MODEL', 'SCENARIO', '시나리오: ' + btn.textContent.trim());
+        });
+      });
+
+      $('t2SlDev').addEventListener('input', function () { state.r1DevPct = Number(this.value); renderActiveTab(); });
+      $('t2SlNoise').addEventListener('input', function () { state.noisePct = Number(this.value) / 10; renderActiveTab(); });
+      $('t2SlXr').addEventListener('input', function () { state.xrRatio = Number(this.value); renderActiveTab(); });
+      $('t2SlHp').addEventListener('input', function () { state.hpLvl = Number(this.value); renderActiveTab(); });
+      $('t2SlTf').addEventListener('input', function () { state.filterTfMs = Number(this.value); renderActiveTab(); });
+
+      $('t2TogDmat').addEventListener('click', function () { state.dmatAutoOn = !state.dmatAutoOn; syncInputsFromState(); renderActiveTab(); });
+      $('t2TogAlign').addEventListener('click', function () { state.gpsAlignOn = !state.gpsAlignOn; syncInputsFromState(); renderActiveTab(); });
+      $('t2TogThMod').addEventListener('click', function () { state.thModelOn = !state.thModelOn; syncInputsFromState(); renderActiveTab(); });
+      $('t2TogSafe3').addEventListener('click', function () { state.tab2Safe3On = !state.tab2Safe3On; syncInputsFromState(); renderActiveTab(); });
+
+      $('t2BtnOverlay').addEventListener('click', function () {
+        var m = calcAll();
+        pushLog('MODEL', 'OVERLAY', '🔬 PSS®E/PSCAD Overlay 정합성 평가: MAE ' + m.maePct + '% · RMSE ' + m.rmsePct + '% (' + (m.r2Pass ? 'PASS' : 'FAIL') + ')');
+        showToast('🔬 Overlay 평가 완료: MAE ' + m.maePct + '% · RMSE ' + m.rmsePct + '% (' + (m.r2Pass ? 'R2 PASS' : '🚨 R2 FAIL') + ')');
+      });
+      $('t2BtnHpFinal').addEventListener('click', function () {
+        var m = calcAll();
+        var vb = $('t2VerdictBox');
+        if (m.hpRelease) {
+          vb.innerHTML = '✅ <strong>[AEMO R2 Hold Point 2/3 최종 판정: RELEASED (APPROVED · ' + m.hpScore + '/100)]</strong> — Tr ' + m.dyn.tr + 's, Ts ' + m.dyn.ts + 's, R1-R2 MAE ' + m.maePct + '% 및 3단 병행안전 완비!';
+          vb.className = 'warn-alert show ok';
+          pushLog('MODEL', 'HP_FINAL', '📋 AEMO R2 Hold Point 2/3 최종 해제 승인 (' + m.hpScore + '/100)');
+        } else {
+          vb.innerHTML = '🚨 <strong>[AEMO R2 Hold Point 2/3 판정: HOLD (보완 필요)]</strong> — 약계통 발진, R1-R2 모델 괴리(MAE ' + m.maePct + '%), 48°C Q 미달 또는 3단 병행안전 인터록을 보완하세요.';
+          vb.className = 'warn-alert show crit';
+          pushLog('MODEL', 'HP_FINAL', '🚨 AEMO R2 Hold Point 2/3 보류 (HOLD)');
+        }
+      });
+
+      // Tab 3
+      $('t3BtnStart').addEventListener('click', function () {
+        state.drillRemain = 60.0; state.drillRunning = true;
+        $('t3DashTag').textContent = '⏱️ 60초 드릴 진행 중!'; $('t3DashTag').className = 'badge badge-warn mono';
+        pushLog('DRILL', 'R2_DRILL', DRILLS[state.drillIdx].tag + ' 60초 타이머 시작');
+      });
+      $('t3BtnReset').addEventListener('click', function () {
+        state.drillRemain = 60.0; state.drillRunning = false; state.drillResults = [null, null, null, null]; shuffleDrillChoices(DRILLS);
+        $('t3DashTag').textContent = '정상 대기'; $('t3DashTag').className = 'badge badge-ok mono';
+        renderDrills(); pushLog('DRILL', 'R2_DRILL', '60초 위기 드릴 초기화');
+      });
+
+      $('t3LogSearch').addEventListener('input', function () { state.logQuery = this.value; renderLogTable(); });
+      $('t3LogCat').addEventListener('change', function () { state.logCatFilter = this.value; renderLogTable(); });
+      $('t3BtnClearLog').addEventListener('click', function () { state.logs = []; renderLogTable(); pushLog('SAFETY', 'SYSTEM', '1ms 감사 로그 초기화 완료'); });
+
+      // Tab 4
+      $('t4BtnChkReset').addEventListener('click', function () { state.chk = [false, false, false, false, false, false, false, false]; saveChecklist(state.chk); renderChecklist(); });
+      $('t4BtnQuizGrade').addEventListener('click', function () {
+        state.quizGraded = true; renderQuiz();
+        var score = state.quizSel.reduce(function (a, v, i) { return a + (v === QUIZ_DATA[i].ans ? 1 : 0); }, 0);
+        pushLog('DRILL', 'QUIZ', '퀴즈 5문항 최종 채점 완료 (' + score + '/5점)');
+      });
+      $('t4BtnQuizReset').addEventListener('click', function () {
+        shuffleQuizOptions(QUIZ_DATA); state.quizSel = [null, null, null, null, null]; state.quizGraded = false; renderQuiz();
+      });
+
+      if (typeof ResizeObserver !== 'undefined') {
+        var ro = new ResizeObserver(function () { requestAnimationFrame(renderActiveTab); });
+        document.querySelectorAll('.canvas-wrap').forEach(function (w) { ro.observe(w); });
+      }
+      window.addEventListener('resize', function () { requestAnimationFrame(renderActiveTab); });
+
+      pushLog('SAFETY', 'INIT', '[3-COMM-04] BESS AEMO R2 현장 계통연계 시험 · PPC/EMS 스텝 응답 & 모델 검증 체험실 가동');
+      renderChecklist(); renderQuiz(); syncInputsFromState();
+      requestAnimationFrame(renderActiveTab);
+      requestAnimationFrame(mainLoop);
+    });
+  </script>
+<!-- <labs-guide:next> -->
+<div class="lg-next" role="navigation" aria-label="다음 학습 안내"><p><b>선수 과목</b> · <a href="grid-code-aemo-gps-ieee2800-kepco-entsoe-jeac-lvrt-hvrt-dynamic-pq.html">2-GRID-01 LVRT·HVRT 응답</a></p><p><b>다음 추천</b> · <a href="grid-aemo-gps-r1-r2-pscad-psse-benchmarking-hold-point-compliance.html">4-GRID-01 GPS R1/R2 등록</a> · <a href="comm-capacity-rte-pat-aux-deduction-temperature-correction-72h-reliability-run.html">3-COMM-05 PAT 성능시험</a></p><p>짝 체험실: <a href="grid-aemo-gps-r1-r2-pscad-psse-benchmarking-hold-point-compliance.html" style="color:#fbbf24;font-weight:800;text-decoration:none">4-GRID-01 GPS R1/R2 등록</a> — 이 체험실은 1편(기초) · R2 현장 스텝 시험·Overlay 판정 쪽</p><p>짝 체험실: <a href="prot-voltage-frequency-27-59-81-rocof-vector-shift-anti-islanding-25.html" style="color:#fbbf24;font-weight:800;text-decoration:none">3-PROT-04 전압·주파수 계전</a> — 이 체험실은 나란한 짝 · PPC 드룹·Vref 스텝 시험 쪽</p><p><a href="curriculum-roadmap-hub.html">← 전체 코스 허브에서 내 진도·직무 경로 보기</a></p></div>
+<!-- </labs-guide:next> -->
+</body>
+</html>

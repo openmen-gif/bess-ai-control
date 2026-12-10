@@ -1,0 +1,1872 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+<!-- <labs-guide:head> -->
+<style id="labs-guide-style">.lg-bar{display:flex;align-items:center;gap:8px;margin:0;padding:6px 14px;box-sizing:border-box;width:100%;overflow:hidden;white-space:nowrap;font:600 12.5px/1.45 Pretendard,"Malgun Gothic",system-ui,sans-serif;background:#0f172a;color:#cbd5e1;border-bottom:1px solid #1e293b}.lg-bar a{color:#7dd3fc;text-decoration:none;font-weight:800}.lg-bar a:focus-visible,.lg-next a:focus-visible{outline:2px solid #fbbf24;outline-offset:2px}.lg-num{font-family:ui-monospace,Consolas,monospace;color:#e2e8f0;font-weight:800}.lg-dot{color:#475569}.lg-next{margin:24px auto 18px;padding:14px 16px;box-sizing:border-box;max-width:1100px;width:calc(100% - 24px);border-radius:12px;font:500 13.5px/1.6 Pretendard,"Malgun Gothic",system-ui,sans-serif;background:#0f172a;color:#cbd5e1;border:1px solid #334155;text-align:left}.lg-next p{margin:4px 0;padding:0}.lg-next b{color:#e2e8f0}.lg-next a{color:#7dd3fc;text-decoration:none;font-weight:700}.lg-next a:hover{text-decoration:underline}@media (max-width:640px){.lg-bar{position:fixed;left:0;right:0;bottom:0;z-index:2147483000;border-bottom:0;border-top:1px solid #334155;padding:7px 12px calc(7px + env(safe-area-inset-bottom))}.lg-next{margin-bottom:56px}}</style>
+<script id="labs-guide-pause">(function () {
+  var w = window, raf = w.requestAnimationFrame, caf = w.cancelAnimationFrame;
+  if (!raf || raf.labsGuide) return;
+  var held = {}, n = 0;
+  var guarded = function (cb) {
+    if (!document.hidden) return raf.call(w, cb);
+    n += 1; held[-n] = cb; return -n;
+  };
+  guarded.labsGuide = true;
+  w.requestAnimationFrame = guarded;
+  w.cancelAnimationFrame = function (id) { if (id < 0) delete held[id]; else caf.call(w, id); };
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) return;
+    var list = Object.keys(held).map(function (k) { return held[k]; });
+    held = {};
+    list.forEach(function (cb) { raf.call(w, cb); });
+  });
+})();</script>
+<!-- </labs-guide:head> -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>[3-COMM-05] 🔋 BESS 용량·효율 성능보증 시험(Capacity &amp; RTE PAT) · 보조전력(Aux) 차감 · 온도/C-rate 보정 · 72시간 신뢰성 운전(Reliability Run) &amp; 호주 33kV NEM 45~48°C 성능보증(LD) 체험실</title>
+  <style>
+    /* =====================================================================
+     * 1. 다크 인더스트리얼 PAT·신뢰성 운전 제어실 디자인 토큰 & 리셋
+     * ===================================================================== */
+    :root {
+      --bg-page: #060b14;
+      --bg-card: #0f172a;
+      --bg-panel: #162238;
+      --bg-deep: #03060c;
+
+      --cyan: #38bdf8;
+      --blue: #3b82f6;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --gold: #eab308;
+      --crimson: #ef4444;
+      --violet: #a855f7;
+
+      --border: #1e293b;
+      --border-hi: #334155;
+      --text-main: #f8fafc;
+      --text-sub: #cbd5e1;
+      --text-muted: #94a3b8;
+
+      --radius-lg: 16px;
+      --radius-md: 12px;
+      --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.46);
+      --shadow-md: 0 12px 30px rgba(0, 0, 0, 0.66);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%; max-width: 100%; overflow-x: hidden;
+      background-color: var(--bg-page); color: var(--text-main);
+      font-family: 'Pretendard', 'Noto Sans KR', 'Inter', 'Malgun Gothic', system-ui, -apple-system, sans-serif;
+      line-height: 1.55; min-height: 100vh;
+    }
+
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #03060c; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+    .mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .container { max-width: 1380px; width: 100%; margin: 0 auto; padding: 16px; overflow-x: hidden; }
+    .container > *, .hero-header > *, .kpi-5-strip > *, .tab-bar > *, .card > *,
+    .split-layout > *, .grid-2 > *, .ctrl-grid-5 > *, .ctrl-grid-2 > *,
+    .drill-4-grid > *, .safety-3-grid > *, .chk-grid > *, .quiz-grid > * { min-width: 0; max-width: 100%; }
+
+    /* =====================================================================
+     * 2. 상단 스티키 히어로 헤더 & 토스트 바
+     * ===================================================================== */
+    .hero-header {
+      position: sticky; top: 8px; z-index: 40; width: 100%;
+      background: linear-gradient(135deg, rgba(6, 11, 20, 0.97) 0%, rgba(15, 23, 42, 0.96) 52%, rgba(54, 38, 11, 0.95) 100%);
+      backdrop-filter: blur(8px); border: 1.5px solid rgba(234, 179, 8, 0.68);
+      color: #ffffff; border-radius: var(--radius-lg); padding: 14px 18px;
+      box-shadow: var(--shadow-md); display: flex; flex-wrap: wrap;
+      align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px;
+    }
+    .hero-left { display: flex; align-items: flex-start; gap: 12px; flex: 1 1 320px; min-width: 0; }
+    .hero-icon {
+      width: 46px; height: 46px; border-radius: 13px;
+      background: linear-gradient(135deg, #10b981, #eab308);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 24px; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45); flex-shrink: 0;
+    }
+    .hero-text { min-width: 0; flex: 1; }
+    .hero-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 5px; }
+    .pill-mod {
+      display: inline-flex; align-items: center; font-size: 0.72rem; font-weight: 800;
+      padding: 3px 10px; border-radius: 999px; background: rgba(56, 189, 248, 0.22);
+      border: 1px solid rgba(125, 211, 252, 0.72); color: #e0f2fe;
+    }
+    .pill-chip {
+      display: inline-flex; align-items: center; gap: 4px; font-size: 0.71rem; font-weight: 800;
+      padding: 3px 10px; border-radius: 999px; background: rgba(16, 185, 129, 0.22);
+      border: 1px solid rgba(52, 211, 153, 0.6); color: #d1fae5;
+    }
+    .pill-chip.gold { background: rgba(234, 179, 8, 0.25); border-color: var(--gold); color: #fef9c3; box-shadow: 0 0 12px rgba(234, 179, 8, 0.45); }
+    .pill-chip.rose { background: rgba(239, 68, 68, 0.26); border-color: #fca5a5; color: #fee2e2; }
+    .hero-title { font-size: clamp(0.92rem, 1.72vw, 1.15rem); font-weight: 900; letter-spacing: -0.02em; line-height: 1.3; word-break: keep-all; }
+    .hero-sub { font-size: 0.76rem; color: #cbd5e1; margin-top: 2px; word-break: keep-all; }
+    .hdr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex-shrink: 0; }
+    .util-btn {
+      appearance: none; border: 1.5px solid rgba(255, 255, 255, 0.32); background: rgba(255, 255, 255, 0.10);
+      color: #ffffff; font-family: inherit; font-size: 0.78rem; font-weight: 800;
+      padding: 8px 12px; border-radius: 10px; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px; transition: all 0.15s ease;
+    }
+    .util-btn:hover { background: rgba(255, 255, 255, 0.22); border-color: #ffffff; }
+    .util-btn.btn-csv { background: rgba(16, 185, 129, 0.26); border-color: rgba(52, 211, 153, 0.72); }
+
+    .toast-bar {
+      display: none; width: 100%; margin-bottom: 12px; padding: 10px 14px; border-radius: 12px;
+      background: rgba(6, 78, 59, 0.92); color: #d1fae5; border: 1.5px solid var(--emerald);
+      font-size: 0.81rem; font-weight: 800; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .toast-bar.show { display: flex; }
+
+    /* =====================================================================
+     * 3. 5-KPI 텔레메트리 스트립 & 4-Tab 네비게이션
+     * ===================================================================== */
+    .kpi-5-strip { width: 100%; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .kpi-card {
+      width: 100%; background: var(--bg-card); border: 1.5px solid var(--border);
+      border-radius: var(--radius-md); padding: 11px 13px; display: flex; flex-direction: column; gap: 3px; box-shadow: var(--shadow-sm);
+    }
+    .kpi-lbl { font-size: 0.69rem; font-weight: 800; color: var(--text-muted); }
+    .kpi-val { font-size: 0.90rem; font-weight: 900; color: #ffffff; }
+    .kpi-sub { font-size: 0.68rem; font-weight: 700; color: var(--text-sub); line-height: 1.36; }
+
+    .tab-bar { width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+    .tab-btn {
+      appearance: none; width: 100%; background: var(--bg-card); border: 1.8px solid var(--border);
+      border-radius: 14px; padding: 12px 10px; font-family: inherit; font-size: 0.82rem; font-weight: 800;
+      color: var(--text-sub); cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 3px; text-align: center; box-shadow: var(--shadow-sm); transition: all 0.15s ease;
+    }
+    .tab-btn:hover { border-color: var(--cyan); color: #ffffff; transform: translateY(-1px); }
+    .tab-btn .tab-sub { font-size: 0.69rem; font-weight: 700; color: var(--text-muted); }
+    .tab-btn.active { background: linear-gradient(135deg, #172554, #0284c7); border-color: var(--cyan); color: #ffffff; }
+    .tab-btn.active .tab-sub { color: #bae6fd; }
+    .tab-panel { display: none; width: 100%; }
+    .tab-panel.active { display: block; }
+
+    /* =====================================================================
+     * 4. 공통 카드, 경고 배너, 컨트롤, 버튼, 배지 & 슬라이더
+     * ===================================================================== */
+    .card {
+      width: 100%; background: var(--bg-card); border: 1.5px solid var(--border);
+      border-radius: var(--radius-lg); padding: 18px; box-shadow: var(--shadow-sm); margin-bottom: 16px;
+    }
+    .card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+    .card-title { font-size: 1.02rem; font-weight: 900; color: #f8fafc; display: flex; align-items: center; gap: 8px; word-break: keep-all; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px; font-size: 0.74rem; font-weight: 800;
+      padding: 4px 11px; border-radius: 999px; background: rgba(56, 189, 248, 0.16);
+      color: #7dd3fc; border: 1.5px solid rgba(56, 189, 248, 0.55); max-width: 100%;
+    }
+    .badge-ok   { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border-color: rgba(52, 211, 153, 0.6); }
+    .badge-warn { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border-color: rgba(251, 191, 36, 0.6); }
+    .badge-err  { background: rgba(239, 68, 68, 0.20);  color: #fca5a5; border-color: rgba(248, 113, 113, 0.65); }
+
+    .warn-alert {
+      display: none; width: 100%; padding: 10px 14px; border-radius: 10px;
+      background: rgba(245, 158, 11, 0.16); border: 1.5px solid var(--amber); color: #fde68a;
+      font-size: 0.79rem; font-weight: 800; margin-bottom: 12px; line-height: 1.5;
+    }
+    .warn-alert.show { display: block; }
+    .warn-alert.crit { background: rgba(239, 68, 68, 0.18); border-color: var(--crimson); color: #fee2e2; }
+    .warn-alert.ok   { background: rgba(6, 78, 59, 0.45); border-color: var(--emerald); color: #d1fae5; }
+
+    .ctrl-bar {
+      width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; padding: 11px 13px; background: var(--bg-panel); border: 1.5px solid var(--border);
+      border-radius: var(--radius-md); margin-bottom: 12px;
+    }
+    .ctrl-group { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+    .ctrl-label { font-size: 0.76rem; font-weight: 900; color: var(--text-muted); margin-right: 2px; }
+    .btn-pill {
+      appearance: none; border: 1.5px solid #475569; background: #060b14; color: var(--text-sub);
+      font-family: inherit; font-size: 0.77rem; font-weight: 800; padding: 7px 10px; border-radius: 10px;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px; transition: all 0.14s ease;
+    }
+    .btn-pill:hover { border-color: var(--cyan); color: #ffffff; }
+    .btn-pill.active-blue  { background: var(--blue); border-color: #60a5fa; color: #ffffff; }
+    .btn-pill.active-ok    { background: #059669; border-color: #34d399; color: #ffffff; }
+    .btn-pill.active-gold  { background: linear-gradient(135deg, #b45309, #d97706); border-color: var(--gold); color: #ffffff; box-shadow: 0 0 14px rgba(234, 179, 8, 0.50); }
+    .btn-pill.active-amber { background: #b45309; border-color: var(--amber); color: #ffffff; }
+    .btn-pill.active-rose  { background: #dc2626; border-color: var(--crimson); color: #ffffff; }
+
+    .split-layout { display: grid; grid-template-columns: 385px minmax(0, 1fr); gap: 14px; align-items: start; }
+    .side-col { display: flex; flex-direction: column; gap: 9px; }
+    .ctrl-grid-5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .ctrl-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+    .grid-2      { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+
+    .ctrl-box {
+      width: 100%; background: var(--bg-panel); border: 1.5px solid var(--border);
+      border-radius: var(--radius-md); padding: 9px 11px; display: flex; flex-direction: column; gap: 5px;
+    }
+    .ctrl-head { display: flex; justify-content: space-between; align-items: center; font-size: 0.72rem; font-weight: 800; color: var(--text-sub); gap: 6px; }
+    .ctrl-head strong { color: var(--cyan); font-size: 0.80rem; white-space: nowrap; }
+    .ctrl-box input[type="range"] { width: 100%; height: 7px; cursor: pointer; accent-color: var(--cyan); }
+    .search-input {
+      background: #060b14; color: #f8fafc; border: 1.5px solid #475569;
+      border-radius: 8px; padding: 5px 10px; font-family: inherit; font-size: 0.74rem; width: 170px;
+    }
+    .search-input:focus { outline: none; border-color: var(--cyan); }
+
+    /* =====================================================================
+     * 5. 캔버스
+     * ===================================================================== */
+    .canvas-card {
+      width: 100%; background: var(--bg-panel); border: 1.5px solid var(--border);
+      border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .canvas-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.83rem; font-weight: 900; color: #f8fafc; }
+    .canvas-wrap {
+      width: 100%; max-width: 100%; height: 330px; background: var(--bg-deep);
+      border-radius: 11px; overflow: hidden; border: 1.5px solid var(--border); position: relative;
+    }
+    .canvas-wrap.h-280 { height: 280px; }
+    .canvas-wrap.h-310 { height: 310px; }
+    .canvas-wrap canvas { width: 100% !important; max-width: 100% !important; height: 100% !important; display: block; }
+
+    /* =====================================================================
+     * 6. TAB 3: 실전 드릴, 카운트다운 바, 3단 병행안전 & 1ms 감사 로그
+     * ===================================================================== */
+    .drill-4-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; margin-bottom: 12px; }
+    .drill-tab {
+      appearance: none; width: 100%; text-align: left; cursor: pointer; background: var(--bg-panel);
+      border: 1.8px solid var(--border); border-radius: 12px; padding: 10px 12px; font-family: inherit;
+      display: flex; flex-direction: column; gap: 4px; transition: all 0.14s ease;
+    }
+    .drill-tab:hover { border-color: var(--cyan); }
+    .drill-tab.active     { background: rgba(59, 130, 246, 0.25); border-color: var(--cyan); }
+    .drill-tab.state-pass { border-color: var(--emerald); }
+    .drill-num  { font-size: 0.69rem; font-weight: 900; color: #fcd34d; }
+    .drill-name { font-size: 0.79rem; font-weight: 900; color: #ffffff; line-height: 1.35; }
+    .drill-live { font-size: 0.68rem; font-weight: 800; color: var(--text-muted); }
+    .drill-stage {
+      width: 100%; background: var(--bg-deep); border: 1.5px solid var(--border);
+      border-radius: 14px; padding: 15px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .drill-bar-track { width: 100%; height: 8px; border-radius: 999px; background: #1e293b; overflow: hidden; }
+    .drill-bar-fill  { height: 100%; width: 100%; background: linear-gradient(90deg, #10b981, #eab308); transition: width 0.1s linear; }
+    .drill-quote {
+      font-size: 0.85rem; font-weight: 800; color: #f8fafc; background: rgba(22, 34, 56, 0.94);
+      border-left: 4px solid var(--crimson); padding: 10px 13px; border-radius: 8px;
+    }
+    .drill-choices { display: flex; flex-direction: column; gap: 7px; }
+    .drill-choice {
+      appearance: none; width: 100%; text-align: left; padding: 9px 12px; border-radius: 10px;
+      border: 1.5px solid #475569; background: #060b14; color: var(--text-sub);
+      font-family: inherit; font-size: 0.80rem; font-weight: 700; cursor: pointer; transition: all 0.14s ease;
+    }
+    .drill-choice:hover { border-color: var(--cyan); color: #ffffff; background: #172554; }
+    .drill-choice.pass { background: rgba(6, 78, 59, 0.65); border-color: var(--emerald); color: #d1fae5; }
+    .drill-choice.fail { background: rgba(153, 27, 27, 0.65); border-color: var(--crimson); color: #fee2e2; }
+    .drill-fb {
+      padding: 10px 13px; border-radius: 10px; font-size: 0.80rem; line-height: 1.55;
+      background: rgba(22, 34, 56, 0.75); border: 1.5px solid var(--border); color: var(--text-sub);
+    }
+    .drill-fb.pass { background: rgba(6, 78, 59, 0.50); border-color: var(--emerald); color: #d1fae5; }
+    .drill-fb.fail { background: rgba(153, 27, 27, 0.50); border-color: var(--crimson); color: #fee2e2; }
+
+    .safety-card {
+      width: 100%; background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(56, 189, 248, 0.14));
+      border: 1.8px solid rgba(52, 211, 153, 0.65); border-radius: 14px; padding: 15px 16px; margin-top: 14px;
+    }
+    .safety-card h4 { font-size: 0.94rem; font-weight: 900; color: #6ee7b7; margin-bottom: 10px; }
+    .safety-3-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; font-size: 0.79rem; color: var(--text-sub); }
+    .safety-sub { background: rgba(3, 6, 12, 0.88); border: 1px solid var(--border); border-radius: 10px; padding: 11px 13px; }
+    .safety-sub strong { color: #ffffff; display: block; margin-bottom: 4px; }
+
+    .soe-card { width: 100%; background: var(--bg-deep); color: #e2e8f0; border: 1.5px solid var(--border); border-radius: 14px; overflow: hidden; margin-top: 14px; }
+    .soe-head {
+      padding: 10px 14px; background: var(--bg-panel); border-bottom: 1px solid var(--border);
+      font-size: 0.82rem; font-weight: 900; color: var(--cyan);
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; border-radius: var(--radius-md); border: 1.5px solid var(--border); margin-bottom: 14px; }
+    .soe-wrap { width: 100%; max-height: 240px; overflow: auto; -webkit-overflow-scrolling: touch; }
+    .soe-table { width: 100%; border-collapse: collapse; min-width: 760px; font-size: 0.74rem; }
+    .soe-table th, .soe-table td { padding: 7px 11px; border-bottom: 1px solid rgba(51, 65, 85, 0.75); text-align: left; }
+    .soe-table th { background: #0f172a; color: #94a3b8; position: sticky; top: 0; font-weight: 800; }
+    .sev-pill { display: inline-block; padding: 2px 7px; border-radius: 6px; font-weight: 900; font-size: 0.67rem; color: #fff; }
+    .cat-PAT         { background: #0284c7; }
+    .cat-AUX         { background: #d97706; }
+    .cat-RELIABILITY { background: #7c3aed; }
+    .cat-SAFETY      { background: #059669; }
+    .cat-DRILL       { background: #dc2626; }
+
+    /* =====================================================================
+     * 7. TAB 4: 마스터 표, 체크리스트 & 5문항 라디오 퀴즈
+     * ===================================================================== */
+    .comp-table { width: 100%; border-collapse: collapse; min-width: 820px; font-size: 0.80rem; }
+    .comp-table th, .comp-table td { padding: 9px 11px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; color: var(--text-sub); }
+    .comp-table th { background: var(--bg-panel); color: #f8fafc; font-weight: 900; }
+    .comp-table tr:nth-child(even) td { background: rgba(22, 34, 56, 0.45); }
+    .comp-table td strong { color: #ffffff; }
+    .comp-table tr:last-child td { border-bottom: none; }
+    .row-active td { background: rgba(56, 189, 248, 0.14) !important; border-top: 1px solid var(--cyan); border-bottom: 1px solid var(--cyan); }
+
+    .prog-track { width: 100%; height: 13px; border-radius: 999px; background: var(--bg-panel); overflow: hidden; margin-bottom: 12px; }
+    .prog-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #38bdf8, #10b981); transition: width 0.25s ease; }
+    .chk-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+    .chk-item {
+      width: 100%; display: flex; align-items: flex-start; gap: 9px; padding: 10px 12px;
+      border-radius: 11px; background: var(--bg-panel); border: 1.5px solid var(--border);
+      font-size: 0.81rem; color: var(--text-sub); cursor: pointer;
+    }
+    .chk-item input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--emerald); flex-shrink: 0; }
+    .chk-item.done { background: rgba(6, 78, 59, 0.45); border-color: var(--emerald); color: #d1fae5; font-weight: 700; }
+
+    .quiz-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .quiz-card {
+      width: 100%; background: var(--bg-panel); border: 1.5px solid var(--border);
+      border-radius: 14px; padding: 15px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+    }
+    .quiz-card.span-2 { grid-column: span 2; }
+    .quiz-q { font-size: 0.9rem; font-weight: 800; color: #ffffff; line-height: 1.48; }
+    .quiz-opts { display: flex; flex-direction: column; gap: 7px; }
+    .quiz-radio-lbl {
+      display: flex; align-items: flex-start; gap: 8px; padding: 8px 11px; border-radius: 10px;
+      border: 1.5px solid #475569; background: #060b14; color: var(--text-sub);
+      font-size: 0.81rem; font-weight: 700; cursor: pointer; transition: all 0.14s ease;
+    }
+    .quiz-radio-lbl:hover { border-color: var(--cyan); color: #ffffff; }
+    .quiz-radio-lbl input { margin-top: 3px; accent-color: var(--cyan); flex-shrink: 0; }
+    .quiz-radio-lbl.correct { background: rgba(6, 78, 59, 0.65); border-color: var(--emerald); color: #d1fae5; }
+    .quiz-radio-lbl.wrong   { background: rgba(153, 27, 27, 0.65); border-color: var(--crimson); color: #fee2e2; }
+    .quiz-fb { display: none; font-size: 0.79rem; font-weight: 700; padding: 9px 12px; border-radius: 10px; }
+    .quiz-fb.show { display: block; }
+    .quiz-fb.ok { background: rgba(6, 78, 59, 0.55); color: #d1fae5; border: 1.5px solid var(--emerald); }
+    .quiz-fb.no { background: rgba(153, 27, 27, 0.55); color: #fee2e2; border: 1.5px solid var(--crimson); }
+    .quiz-footer {
+      width: 100%; margin-top: 14px; padding: 14px 16px; border-radius: 14px;
+      background: var(--bg-deep); border: 1.5px solid var(--border); color: #fde047;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      font-size: 0.92rem; font-weight: 900;
+    }
+
+    @media (max-width: 960px) {
+      .hero-header { position: relative; top: 0; }
+      .kpi-5-strip, .tab-bar, .split-layout, .grid-2, .ctrl-grid-5,
+      .drill-4-grid, .safety-3-grid, .chk-grid, .quiz-grid { grid-template-columns: 1fr; }
+      .quiz-card.span-2 { grid-column: span 1; }
+      .hdr-actions { width: 100%; }
+      .hdr-actions .util-btn { flex: 1 1 auto; }
+      .card { padding: 14px; }
+      .canvas-wrap { height: 280px; }
+    }
+      /* 공통 모바일 방어 블록 (2026-12-10 항목 256 편입 시 추가) */
+    svg, canvas { max-width: 100%; }
+    @media (max-width: 640px) {
+      .container { padding: 12px; }
+      .hero-header { padding: 14px; }
+    }
+    @media (max-width: 480px) {
+      .container { padding: 8px; }
+      .canvas-card, .canvas-wrap { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+<!-- <labs-guide:top> -->
+<div class="lg-bar" role="navigation" aria-label="체험실 안내"><a href="curriculum-roadmap-hub.html">← 전체 코스 허브</a><span class="lg-dot">·</span><span class="lg-num">3-COMM-05</span><span class="lg-dot">·</span><span>예상 25분</span></div><div class="lg-pair" role="note" aria-label="짝 체험실" style="margin:0;padding:6px 14px;box-sizing:border-box;width:100%;font:600 12.5px/1.5 Pretendard,'Malgun Gothic',system-ui,sans-serif;background:#13233a;color:#e2e8f0;border-bottom:1px solid #1e293b;overflow-wrap:anywhere">짝 체험실: <a href="cx-capacity-rte-performance-test-measurement-correction.html" style="color:#fbbf24;font-weight:800;text-decoration:none">2-CX-04 용량·RTE 시험 오차</a> — 이 체험실은 2편(심화) · Aux 차감·72h 신뢰성 운전·LD·Make-Good 쪽</div>
+<!-- </labs-guide:top> -->
+  <div class="container">
+    <!-- 상단 스티키 히어로 헤더 -->
+    <header class="hero-header">
+      <div class="hero-left">
+        <div class="hero-icon" aria-hidden="true">🔋</div>
+        <div class="hero-text">
+          <div class="hero-badges">
+            <span class="pill-mod">[3-COMM-05] 시험·시운전 분야 · Performance Acceptance Test (PAT) &amp; Reliability Run Lab</span>
+            <span id="hdrCountryChip" class="pill-chip gold mono">🇦🇺 호주 NEM · 33kV NEM · IEC 62933-2-1 · AS 2067 · AS/NZS 5139 · AEMO R2 Final · 46°C · AUD</span>
+            <span id="hdrSafeChip" class="pill-chip mono">🛡️ 3단 병행안전: PASS</span>
+          </div>
+          <h1 class="hero-title">[3-COMM-05] 🔋 BESS 용량·효율 성능보증 시험(Capacity &amp; RTE PAT) · 보조전력(Aux) 차감 · 온도/C-rate 보정 · 72시간 신뢰성 운전(Reliability Run) &amp; 호주 33kV NEM 45~48°C 성능보증(LD) 체험실</h1>
+          <p class="hero-sub">IEC 62933-2-1 / PNNL-22010 용량·Net RTE · 45~48°C BTMS Aux 차감 &amp; Kt 보정 · 72h 신뢰성 운전 · 성능 LD/Make-Good &amp; 3단 병행안전</p>
+        </div>
+      </div>
+      <div class="hdr-actions">
+        <button id="btnExportCsv" type="button" class="util-btn btn-csv">📥 1ms 감사 로그 CSV</button>
+        <button id="btnResetAll" type="button" class="util-btn">🔄 초기화</button>
+      </div>
+    </header>
+
+    <!-- 글로벌 5개국 PAT/신뢰성 표준 프리셋 바 (호주 NEM 기본 활성 · 골드 강조) -->
+    <div class="ctrl-bar" style="margin-bottom:12px;">
+      <div class="ctrl-group">
+        <span class="ctrl-label">글로벌 5개국 PAT·성능보증(LD) 프리셋:</span>
+        <button type="button" class="btn-pill active-gold" data-g-pre="au">1) 🇦🇺 호주 NEM (33kV NEM · IEC 62933-2-1 · AS 2067 · AS/NZS 5139 · AEMO R2 Final · 45~48°C 혹서기 Aux/RTE 보정 · AUD)</button>
+        <button type="button" class="btn-pill" data-g-pre="kr">2) 🇰🇷 한국 (22.9kV · KEC · KPX 성능시험 · KS C IEC 62933 · 35°C · KRW)</button>
+        <button type="button" class="btn-pill" data-g-pre="eu">3) 🇪🇺 유럽/영국 (33kV · IEC 62933-2-1 · ENA G99 · EU EPC PAT · 30°C · EUR)</button>
+        <button type="button" class="btn-pill" data-g-pre="us">4) 🇺🇸 미국 (34.5kV · PNNL-22010 · UL 9540 · IEEE 2800 · 40°C · USD)</button>
+        <button type="button" class="btn-pill" data-g-pre="jp">5) 🇯🇵 일본 (66kV · JEAC 9701 · JEM 1511 · METI · 35°C · JPY)</button>
+      </div>
+    </div>
+
+    <!-- 인라인 토스트 -->
+    <div id="toastBar" class="toast-bar" role="status" aria-live="polite">
+      <span id="toastMsg">📥 BESS 용량·RTE PAT &amp; 72h 신뢰성 운전 1ms 감사 로그 CSV 파일(bess_comm_05_capacity_rte_pat_reliability_log.csv)을 다운로드했습니다.</span>
+      <button id="btnCloseToast" type="button" class="btn-pill" style="padding:4px 10px; font-size:0.74rem;">닫기</button>
+    </div>
+
+    <!-- 상단 실시간 5-KPI 텔레메트리 스트립 -->
+    <div class="kpi-5-strip mono">
+      <div class="kpi-card">
+        <span class="kpi-lbl">1. 가용 용량 (Usable MWh &amp; 달성률)</span>
+        <span id="kpiCap" class="kpi-val" style="color:var(--emerald);">203.4 MWh (101.7%) · PASS</span>
+        <span id="kpiCapSub" class="kpi-sub">계약 보증 200 MWh · 0.50C</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">2. AC-AC 왕복효율 (Net vs Gross RTE)</span>
+        <span id="kpiRte" class="kpi-val" style="color:var(--cyan);">Net 85.8% / Gross 88.9%</span>
+        <span id="kpiRteSub" class="kpi-sub">보증 85.0% · Aux 차감 포함</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">3. 45~48°C 보조전력(Aux) &amp; 보정(Kt)</span>
+        <span id="kpiAux" class="kpi-val" style="color:var(--amber);">Aux 2.48 MW (2.5%) · Kt 1.032</span>
+        <span id="kpiAuxSub" class="kpi-sub">Ta 46°C · BTMS 칠러 부하 반영</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">4. 72h 신뢰성 운전 가동률 &amp; 리셋</span>
+        <span id="kpiRel" class="kpi-val" style="color:var(--emerald);">가동률 99.6% · 72/72h OK</span>
+        <span id="kpiRelSub" class="kpi-sub">기준 ≥98.0% · Reset 0회</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">5. 3단 병행안전 &amp; 성능 LD 노출액</span>
+        <span id="kpiLd" class="kpi-val" style="color:var(--emerald);">98/100 · LD AUD 0.00M</span>
+        <span id="kpiLdSub" class="kpi-sub">장비 보호와 사람의 안전을 병행하여 보호</span>
+      </div>
+    </div>
+
+    <!-- 4-Tab 네비게이션 -->
+    <nav class="tab-bar" role="tablist" aria-label="3-COMM-05 용량·RTE PAT 및 신뢰성 운전 탭">
+      <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="tab1">
+        <span>🔋 1. 용량·RTE 성능시험(PAT) &amp; 45~48°C Aux 보정</span>
+        <span class="tab-sub">2D 에너지·손실 흐름 · 충방전/RTE 차트 · 4모드표</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab2">
+        <span>⏱️ 2. 72시간 신뢰성 운전 · 성능 LD &amp; Make-Good</span>
+        <span class="tab-sub">72h 타임라인 · LD vs Make-Good &amp; 5축 레이더</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab3">
+        <span>🚨 3. 실시간 60초 PAT 위기 드릴 · 3단 병행안전 &amp; 1ms 로그</span>
+        <span class="tab-sub">4종 60초 드릴 · 4-Arc · 1ms CSV</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab4">
+        <span>🌍 4. 글로벌 5개국 기준표 · 체크리스트 &amp; 5문항 퀴즈</span>
+        <span class="tab-sub">5개국 기준표 · 8항목 체크리스트 · 5퀴즈</span>
+      </button>
+    </nav>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 1] 🔋 용량·RTE 성능시험(PAT · IEC 62933-2-1 / PNNL-22010) & 45~48°C Aux 보정 -->
+    <!-- ================================================================= -->
+    <section id="tab1" class="tab-panel active">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🔋 1. 용량·RTE 성능시험(PAT · IEC 62933-2-1 / PNNL-22010) &amp; 45~48°C Aux 보정</h2>
+          <span id="t1TopBadge" class="badge badge-ok mono">✅ IEC 62933-2-1 보정 · 203.4 MWh (101.7%) · Net RTE 85.8%</span>
+        </div>
+
+        <div id="t1WarnBox" class="warn-alert"></div>
+
+        <div class="split-layout">
+          <!-- Left Controls -->
+          <div class="side-col">
+            <div class="ctrl-box">
+              <span class="ctrl-label" style="margin-bottom:3px;">시험 프로토콜 모드 (4 Test Protocol Modes):</span>
+              <div class="ctrl-grid-2">
+                <button type="button" class="btn-pill" data-pmode="c05">0.5C 표준 풀사이클 PAT (2h)</button>
+                <button type="button" class="btn-pill" data-pmode="c025">0.25C 장주기 PAT (4h · 저손실)</button>
+                <button type="button" class="btn-pill" data-pmode="raw48">48°C 혹서기 무보정 실측 (LD 위기)</button>
+                <button type="button" class="btn-pill active-blue" data-pmode="iec">IEC 62933-2-1 / PNNL-22010 보정</button>
+              </div>
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>🔋 계약 보증 용량 (50~400 MWh)</span><strong id="t1ValCap" class="mono">200 MWh</strong></div>
+              <input id="t1SlCap" type="range" min="50" max="400" step="10" value="200" />
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>⚡ 시험 C-rate (0.25~1.00 C)</span><strong id="t1ValCr" class="mono">0.50 C (100 MW)</strong></div>
+              <input id="t1SlCr" type="range" min="25" max="100" step="5" value="50" />
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>🌡️ 외기온도 Ta (20~50°C · AU 46°C)</span><strong id="t1ValAmb" class="mono">46 °C (🇦🇺)</strong></div>
+              <input id="t1SlAmb" type="range" min="20" max="50" step="1" value="46" />
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>⚖️ 셀 불균형도 SOC Imbalance (0~12%)</span><strong id="t1ValImb" class="mono">2.5 %</strong></div>
+              <input id="t1SlImb" type="range" min="0" max="120" step="5" value="25" />
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>🔌 MV 변압기·케이블 손실 (0.5~3.0%)</span><strong id="t1ValMv" class="mono">1.4 %</strong></div>
+              <input id="t1SlMv" type="range" min="5" max="30" step="1" value="14" />
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>📊 POI Revenue Meter 계측 오차 (0.1~1.5%)</span><strong id="t1ValMet" class="mono">0.2 % (0.2S)</strong></div>
+              <input id="t1SlMet" type="range" min="1" max="15" step="1" value="2" />
+            </div>
+
+            <!-- 5 Toggles -->
+            <div class="ctrl-box" style="background:var(--bg-deep); gap:6px;">
+              <button id="t1TogAux" type="button" class="btn-pill active-ok" style="width:100%; justify-content:flex-start;">❄️ 1) 보조전력(BTMS 칠러/HVAC) Net RTE 차감 포함: ON</button>
+              <button id="t1TogBal" type="button" class="btn-pill active-ok" style="width:100%; justify-content:flex-start;">⚖️ 2) 사전 Top-Balancing (100% SOC 완충 + 2h 휴지): ON</button>
+              <button id="t1TogKt" type="button" class="btn-pill active-gold" style="width:100%; justify-content:flex-start;">🇦🇺 3) 계약서 온도 보정계수(Kt) 적용 허용: ON</button>
+              <button id="t1TogFlt" type="button" class="btn-pill" style="width:100%; justify-content:flex-start;">🚨 4) 결함 주입: 48°C 칠러 과부하 + 셀 불균형 10%: OFF</button>
+              <button id="t1TogSafe3" type="button" class="btn-pill active-ok" style="width:100%; justify-content:flex-start;">🛡️ 5) 3단 병행안전 인터록 (장비 보호 + 인명 안전 병행): ON</button>
+            </div>
+
+            <!-- 3 Action Buttons -->
+            <div class="ctrl-box" style="background:var(--bg-deep); gap:6px;">
+              <button id="t1BtnRun" type="button" class="btn-pill active-blue" style="width:100%;">▶ 풀사이클 충·방전 PAT 실행</button>
+              <div class="ctrl-grid-2">
+                <button id="t1BtnAux48" type="button" class="btn-pill active-amber">🔥 48°C Aux 피크 주입</button>
+                <button id="t1BtnJudge" type="button" class="btn-pill active-ok">⚖️ IEC 보정 및 판정</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Visuals -->
+          <div style="display:flex; flex-direction:column; gap:14px;">
+            <div class="canvas-card">
+              <div class="canvas-head">
+                <span>🔋 Canvas 1: 2D PAT 에너지·손실 흐름도 (33kV POI 0.2S ↔ Main TR ↔ PCS ↔ 1500V DC ↔ 8 Racks + Aux Chiller, 60fps)</span>
+                <span id="t1FlowTag" class="badge badge-ok mono">방전 PAT · Net RTE 85.8%</span>
+              </div>
+              <div class="canvas-wrap">
+                <canvas id="comm5PatEnergyFlowCanvas"></canvas>
+              </div>
+            </div>
+
+            <div class="canvas-card">
+              <div class="canvas-head">
+                <span>📈 Canvas 2: 60fps 풀사이클 PAT 차트 (Charge → Rest → Discharge · POI MW · Min/Avg SOC · Aux &amp; Gross/Net RTE)</span>
+                <span id="t1CurTag" class="badge badge-ok mono">203.4 MWh · Net 85.8%</span>
+              </div>
+              <div class="canvas-wrap h-280">
+                <canvas id="comm5PatCycleCurveCanvas"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live 4-Protocol Comparison Table -->
+        <div style="margin-top:14px;">
+          <div class="card-head" style="margin-bottom:8px;">
+            <h3 class="card-title" style="font-size:0.93rem;">📋 실시간 4대 PAT 시험 프로토콜 성능·LD 비교표 (현재 선택 강조)</h3>
+            <span class="badge mono">가용 용량 · Gross RTE · Net RTE · 46°C Aux · 성능 LD 판정</span>
+          </div>
+          <div class="table-wrap" style="margin-bottom:0;">
+            <table class="comp-table">
+              <thead>
+                <tr><th>시험 프로토콜 모드</th><th>가용 용량 (MWh)</th><th>Gross RTE (%)</th><th>Net RTE (%)</th><th>Aux 소비 (MW)</th><th>합격 판정</th></tr>
+              </thead>
+              <tbody id="t1ModeBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 2] ⏱️ 72시간 신뢰성 운전(Reliability Run) · 성능 LD & Make-Good 전략 -->
+    <!-- ================================================================= -->
+    <section id="tab2" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">⏱️ 2. 72시간 신뢰성 운전(Reliability Run) · 성능 LD &amp; Make-Good 전략</h2>
+          <span id="t2TopBadge" class="badge badge-ok mono">✅ 72h 가동률 99.6% · 성능 LD AUD 0.00M · PAC 승인 가능</span>
+        </div>
+
+        <div id="t2VerdictBox" class="warn-alert"></div>
+
+        <!-- 5 Real-World Commissioning Scenario Buttons -->
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <span class="ctrl-label">실전 신뢰성·LD 시나리오:</span>
+            <button type="button" class="btn-pill active-blue" data-t2-pre="s1">S1: 정상 72h 연속운전 통과 (가동률 99.6%, Net RTE 86.2%)</button>
+            <button type="button" class="btn-pill" data-t2-pre="s2">S2: 58시간차 48°C BTMS 칠러 트립 → Clock Reset 위기</button>
+            <button type="button" class="btn-pill" data-t2-pre="s3">S3: 셀 불균형으로 가용용량 95.8% 미달 (용량 LD 노출)</button>
+            <button type="button" class="btn-pill" data-t2-pre="s4">S4: POI 미터 CT 결선/보조변압기 분기 오차 (Aux 이중차감 분쟁)</button>
+            <button type="button" class="btn-pill" data-t2-pre="s5">S5: Make-Good(밸런싱/SW 최적화 vs 추가 랙 증설) 경제성 의사결정</button>
+          </div>
+        </div>
+
+        <!-- 5 Sliders -->
+        <div class="ctrl-grid-5">
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>⏱️ 신뢰성 운전 기간 (24~720 h)</span><strong id="t2ValDur" class="mono">72 h</strong></div>
+            <input id="t2SlDur" type="range" min="24" max="720" step="24" value="72" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🎯 계약 가동률 기준 (95.0~99.5%)</span><strong id="t2ValAvail" class="mono">98.0 %</strong></div>
+            <input id="t2SlAvail" type="range" min="950" max="995" step="5" value="980" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>💰 용량 미달 LD 단가 (100~600 k/MWh)</span><strong id="t2ValCapLd" class="mono">350 k/MWh</strong></div>
+            <input id="t2SlCapLd" type="range" min="100" max="600" step="10" value="350" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>📉 RTE 1%p 미달 LD 단가 (200~1500 k/%p)</span><strong id="t2ValRteLd" class="mono">650 k/%p</strong></div>
+            <input id="t2SlRteLd" type="range" min="200" max="1500" step="50" value="650" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🛠️ Make-Good 보완 기간 (0~60일)</span><strong id="t2ValMg" class="mono">14 일</strong></div>
+            <input id="t2SlMg" type="range" min="0" max="60" step="2" value="14" />
+          </div>
+        </div>
+
+        <!-- 4 Governance/Safety Toggles + 2 Action Buttons -->
+        <div class="ctrl-bar" style="background:var(--bg-deep);">
+          <div class="ctrl-group">
+            <button id="t2TogReset" type="button" class="btn-pill active-ok">🔄 1) 단일 트립 시 타이머 초기화 (Strict Clock Reset): ON</button>
+            <button id="t2TogExc" type="button" class="btn-pill active-ok">⚡ 2) 계통 원인(AEMO/TNSP 정전) 면책 (Excusable Delay): ON</button>
+            <button id="t2TogIe" type="button" class="btn-pill active-gold">📋 3) Independent Engineer(IE) 입회 &amp; 0.2S 미터 봉인: ON</button>
+            <button id="t2TogSafe3" type="button" class="btn-pill active-ok">🛡️ 4) 3단 병행안전 (과온/과방전 시 시험 강행 금지): ON</button>
+          </div>
+          <div class="ctrl-group">
+            <button id="t2BtnRelSim" type="button" class="btn-pill active-blue">⏱️ 72h 신뢰성 운전 스트레스 시뮬레이션</button>
+            <button id="t2BtnPac" type="button" class="btn-pill active-ok">📋 IE 성능보증(PAC) &amp; LD 최종 정산</button>
+          </div>
+        </div>
+
+        <!-- Dual 60fps Canvases -->
+        <div class="grid-2">
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>⏱️ Canvas 3: 60fps 72시간 신뢰성 운전 타임라인 (충방전 사이클 · 누적 가동률 · 48°C 혹서기 · 트립/리셋 · 면책 구간)</span>
+              <span id="t2RelTag" class="badge badge-ok mono">가동률 99.6% · PASS</span>
+            </div>
+            <div class="canvas-wrap h-310">
+              <canvas id="comm5ReliabilityTimelineCanvas"></canvas>
+            </div>
+          </div>
+
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>💰 Canvas 4: 좌측 성능 LD(용량+RTE) vs Make-Good 보완비용 비교 + 우측 5축 PAT &amp; PAC 준비도 레이더 (60fps)</span>
+              <span id="t2LdTag" class="badge badge-ok mono">총 LD AUD 0.00M</span>
+            </div>
+            <div class="canvas-wrap h-310">
+              <canvas id="comm5LdMakeGoodChartCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 3] 🚨 실시간 60초 PAT·신뢰성 위기 드릴 · 3단 병행안전 원칙 & 1ms 감사 로그 -->
+    <!-- ================================================================= -->
+    <section id="tab3" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🚨 3. 실시간 60초 PAT·신뢰성 위기 드릴 (4종) · 3단 병행안전 원칙 &amp; 1ms 감사 로그</h2>
+          <div class="ctrl-group">
+            <span id="t3StatBadge" class="badge badge-ok mono">남은시간 <span id="t3Timer">60.0</span>s · 점수 <span id="t3Score">0</span>/4</span>
+            <button id="t3BtnStart" type="button" class="btn-pill active-rose">▶ 60초 드릴 시작</button>
+            <button id="t3BtnReset" type="button" class="btn-pill active-blue">🔄 드릴 리셋</button>
+          </div>
+        </div>
+
+        <div class="drill-4-grid" id="t3DrillTabs"></div>
+
+        <div class="grid-2">
+          <div class="drill-stage">
+            <div class="drill-bar-track"><div id="t3BarFill" class="drill-bar-fill"></div></div>
+            <div id="t3DrillQuote" class="drill-quote"></div>
+            <div id="t3DrillChoices" class="drill-choices"></div>
+            <div id="t3DrillFb" class="drill-fb"></div>
+          </div>
+
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>📊 Canvas: 60fps 4-Arc 텔레메트리 (가용 용량 % · Net RTE % · 열/Aux 마진 · 3단 병행안전)</span>
+              <span id="t3DashTag" class="badge badge-ok mono">정상 대기</span>
+            </div>
+            <div class="canvas-wrap h-280">
+              <canvas id="comm5DrillTelemetryCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3-Tier Parallel Safety Principle Cards ("장비 보호와 사람의 안전을 병행하여 보호") -->
+        <div class="safety-card">
+          <h4>🛡️ BESS 용량·RTE PAT 및 72h 신뢰성 운전의 절대 원칙: 장비 보호와 사람의 안전을 병행하여 보호</h4>
+          <div class="safety-3-grid">
+            <div class="safety-sub">
+              <strong>🛡️ 1단 [예방 · 계측 안전] (Prevention &amp; Metrology Safety)</strong>
+              <strong>0.2S Revenue Meter 교정 봉인, LOTO 및 아크플래시 안전거리 유지, BMS 셀 전압(2.5V 하한)·온도 상시 감시</strong>로 무리한 과방전과 감전 위험을 예방합니다.
+            </div>
+            <div class="safety-sub">
+              <strong>⚡ 2단 [능동 제어 · 열관리] (Active Thermal &amp; Balance Control)</strong>
+              <strong>45~48°C BTMS 예비 칠러 자동 투입, 사전 Top-Balancing으로 조기 컷오프 방지 및 안전 디레이팅 우선</strong>으로 설비 수명과 열폭주를 방어합니다.
+            </div>
+            <div class="safety-sub">
+              <strong>🦺 3단 [하드와이어드 비상정지(ESD)] (Hardwired ESD Independence)</strong>
+              <strong>과온·과전류·화재감지 시 PAT 합격 여부나 LD 압박과 무관하게 독립 ESD가 장비 손상과 인명 피해를 병행 차단</strong>합니다.
+            </div>
+          </div>
+        </div>
+
+        <!-- 1ms Precision Audit Log Table -->
+        <div class="soe-card mono">
+          <div class="soe-head">
+            <span>📋 1ms PAT 용량·RTE · Aux 보정 · 72h 신뢰성 · LD 감사 로그 (HH:MM:SS.mmm)</span>
+            <div class="ctrl-group">
+              <input id="t3LogSearch" type="text" class="search-input" placeholder="🔍 로그 검색 (예: RTE, Aux, LD, PAC)..." />
+              <select id="t3LogCat" style="background:#060b14; color:#f8fafc; border:1.5px solid #475569; border-radius:8px; padding:4px 8px; font-size:0.72rem; font-weight:800;">
+                <option value="ALL">전체 카테고리 (ALL)</option>
+                <option value="PAT">PAT</option>
+                <option value="AUX">AUX</option>
+                <option value="RELIABILITY">RELIABILITY</option>
+                <option value="SAFETY">SAFETY</option>
+                <option value="DRILL">DRILL</option>
+              </select>
+              <button id="t3BtnClearLog" type="button" class="btn-pill" style="padding:4px 10px; font-size:0.72rem;">🗑️ 초기화</button>
+              <button id="t3BtnCsv" type="button" class="btn-pill active-ok" style="padding:4px 10px; font-size:0.72rem;">📥 CSV (UTF-8 BOM)</button>
+            </div>
+          </div>
+          <div class="soe-wrap">
+            <table class="soe-table">
+              <thead>
+                <tr><th>Timestamp (1ms)</th><th>Category</th><th>Test/Item</th><th>Event Message</th></tr>
+              </thead>
+              <tbody id="t3LogBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 4] 🌍 글로벌 5개국 PAT 기준표 · 현장 체크리스트 & 5문항 핵심 퀴즈 -->
+    <!-- ================================================================= -->
+    <section id="tab4" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🌍 4. 글로벌 5개국 BESS 성능보증(PAT) · 신뢰성 운전 &amp; LD 기준 비교표</h2>
+          <span class="badge">IEC 62933-2-1 · KS C IEC 62933 · ENA G99 · PNNL-22010 · JEM 1511</span>
+        </div>
+
+        <div class="src-note" style="padding:10px 13px;border-radius:10px;background:rgba(6,182,212,0.12);border:1px solid rgba(6,182,212,0.45);color:#cffafe;font-size:0.78rem;line-height:1.6;margin:0 0 14px;">
+          📌 <strong>출처 확인(2026-12-10):</strong> ASME PTC 53 은 기계식·열 저장 성능시험 규격이라 리튬 배터리를 다루지 않아요(적용 범위에서 배터리 제외) — 미국 기준은 PNNL-22010(ESS 성능 측정 프로토콜)으로 고쳤어요. IEC 62933-2-1 Net RTE·보조전력 포함 원리, LFP 하한 2.5 V 는 원문과 같고, LD 금액·Make-Good 기간·72시간 조항은 계약마다 달라 교육용 대표값이에요.
+        </div>
+
+        <div class="table-wrap" style="margin-bottom:0;">
+          <table class="comp-table">
+            <thead>
+              <tr><th>국가 / 시장</th><th>PAT 성능시험 표준</th><th>RTE 정의 (Gross vs Net Aux)</th><th>기준 외기온도 &amp; 45~48°C 보정</th><th>신뢰성 운전 / LD·Make-Good</th></tr>
+            </thead>
+            <tbody>
+              <tr style="background:rgba(234,179,8,0.12);"><td><strong style="color:#fde047;">🇦🇺 호주 NEM</strong></td><td style="color:#eab308;"><strong>IEC 62933-2-1 · AS 2067 · AEMO R2 Final</strong></td><td class="mono" style="color:#6ee7b7;"><strong>POI 0.2S 기준 Net RTE (Aux 차감)</strong></td><td><strong>25°C 기준 · 45~48°C Kt/Aux 보정 필수</strong></td><td>72h~168h (Strict Reset) · 14~30일 Make-Good</td></tr>
+              <tr><td><strong>🇰🇷 한국</strong></td><td>KS C IEC 62933 · KPX 성능시험 · KEC</td><td class="mono">AC-AC Net RTE (소내전력 분리)</td><td>25°C 기준 · 35°C 여름철 보정</td><td>72h 연속운전 · 준공 전 성능보증서</td></tr>
+              <tr><td><strong>🇪🇺 유럽/영국</strong></td><td>IEC 62933-2-1 · ENA G99 · EU EPC PAT</td><td class="mono">Net RTE (Aux 포함 · 0.2S 계량)</td><td>20~25°C 기준 · 온도보정 곡선</td><td>72h~14일 Reliability · LD Cap 10~15%</td></tr>
+              <tr><td><strong>🇺🇸 미국</strong></td><td style="color:#6ee7b7;"><strong>PNNL-22010 · UL 9540 · IEEE 2800</strong></td><td class="mono">PNNL-22010 Net AC-AC RTE</td><td>25°C 기준 · 40°C 혹서기 Aux 보정</td><td>72h~30일 · Capacity/RTE LD + Cure Period</td></tr>
+              <tr><td><strong>🇯🇵 일본</strong></td><td>JEAC 9701 · JEM 1511 · METI 기준</td><td class="mono">충방전 효율(보조기기 별도/포함 명시)</td><td>25°C 기준 · 35°C 여름철 검토</td><td>72h 시운전 · 장기탈탄소전원 성능확인</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 8-Item Persistent PAT Commissioning Checklist -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🛠️ BESS 용량·RTE PAT &amp; 72h 신뢰성 운전 체크리스트 (8항목 · localStorage 자동 저장)</h2>
+          <div class="ctrl-group">
+            <span id="t4ChkBadge" class="badge badge-ok mono">완료: 0 / 8 (0%)</span>
+            <button id="t4BtnChkReset" type="button" class="btn-pill">🔄 체크 초기화</button>
+          </div>
+        </div>
+        <div class="prog-track"><div id="t4ChkBar" class="prog-fill"></div></div>
+        <div id="t4ChkGrid" class="chk-grid"></div>
+      </div>
+
+      <!-- 5-Question Technical Radio Quiz -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🎯 [3-COMM-05] IEC 62933-2-1 · Net RTE/Aux · Top-Balancing · Clock Reset &amp; 3단 병행안전 5문항 퀴즈</h2>
+          <span class="badge">라디오 선택 → 채점하기</span>
+        </div>
+        <div id="t4QuizGrid" class="quiz-grid"></div>
+        <div class="quiz-footer">
+          <span id="t4QuizScore">📝 5문제를 모두 선택한 뒤 [✅ 채점하기] 버튼을 눌러 주세요!</span>
+          <div class="ctrl-group">
+            <button id="t4BtnQuizGrade" type="button" class="btn-pill active-ok">✅ 채점하기</button>
+            <button id="t4BtnQuizReset" type="button" class="btn-pill">🔄 다시 풀기</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      'use strict';
+
+      function $(id) { return document.getElementById(id); }
+
+      function prepareCanvas(canvas, fallbackH) {
+        if (!canvas || !canvas.parentElement) return null;
+        var ctx = canvas.getContext('2d');
+        if (!ctx) return null;
+        var wrap = canvas.parentElement;
+        var w = Math.max(260, Math.floor(wrap.clientWidth || 320));
+        var h = Math.max(200, Math.floor(wrap.clientHeight || fallbackH || 280));
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+        if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+          canvas.width = Math.round(w * dpr);
+          canvas.height = Math.round(h * dpr);
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+        return { ctx: ctx, w: w, h: h };
+      }
+
+      var CHK_KEY = 'bess_comm_05_pat_reliability_checklist_v1';
+
+      var COUNTRY_META = {
+        au: { sym: 'AUD', rate: 1.53, hz: 50, kv: '33kV', amb: 46, std: 'IEC 62933-2-1', lbl: '🇦🇺 호주 NEM · 33kV NEM · IEC 62933-2-1 · AS 2067 · AS/NZS 5139 · AEMO R2 Final · 46°C · AUD' },
+        kr: { sym: 'KRW', rate: 1380, hz: 60, kv: '22.9kV', amb: 35, std: 'KS C IEC 62933', lbl: '🇰🇷 한국 · 22.9kV · KEC · KPX 성능시험 · KS C IEC 62933 · 35°C · KRW' },
+        eu: { sym: 'EUR', rate: 0.92, hz: 50, kv: '33kV', amb: 30, std: 'IEC 62933-2-1', lbl: '🇪🇺 유럽/영국 · 33kV · IEC 62933-2-1 · ENA G99 · EU EPC PAT · 30°C · EUR' },
+        us: { sym: 'USD', rate: 1.00, hz: 60, kv: '34.5kV', amb: 40, std: 'PNNL-22010',   lbl: '🇺🇸 미국 · 34.5kV · PNNL-22010 · UL 9540 · IEEE 2800 · 40°C · USD' },
+        jp: { sym: 'JPY', rate: 152,  hz: 50, kv: '66kV', amb: 35, std: 'JEM 1511',      lbl: '🇯🇵 일본 · 66kV · JEAC 9701 · JEM 1511 · METI · 35°C · JPY' }
+      };
+
+      var CHK_ITEMS = [
+        'PAT 착수 전 POI 0.2S Revenue Meter 및 Aux 변압기 계량기의 교정 성적서·봉인 및 이중차감 없음을 확인했다',
+        '사전 Top-Balancing(100% SOC 완충 + 2시간 휴지)을 완료해 셀 불균형(≤3%)에 의한 조기 컷오프를 방지했다',
+        'IEC 62933-2-1 / PNNL-22010 절차에 따라 33kV POI 기준 가용 용량(MWh) 및 Net AC-AC RTE(%)를 산출했다',
+        '호주 45~48°C 혹서기 BTMS 칠러·HVAC 보조전력(Aux) 증가 및 계약 온도 보정계수(Kt) 적용 근거를 검증했다',
+        '72시간 신뢰성 운전(Reliability Run) 중 계통 원인(AEMO/TNSP) 면책 조건과 Strict Clock Reset 기준을 명확히 했다',
+        '용량 또는 RTE 미달 시 즉시 LD를 지급하기 전 Make-Good 보완 기간(밸런싱/SW 최적화)의 경제성을 비교했다',
+        '🛡️ [설비 보호] PAT 시험 중에도 BMS 셀 하한(2.5V)·과온 보호를 절대 해제하지 않고 설비 수명을 보호한다',
+        '🦺 [사람 안전] 33kV/1500V LOTO, 아크플래시 안전거리 및 독립 하드와이어드 ESD로 장비와 사람을 병행 보호한다'
+      ];
+
+      var QUIZ_DATA = [
+        {
+          q: 'Q1. IEC 62933-2-1 및 PNNL-22010 성능보증 시험(PAT)에서 "Net AC-AC RTE"가 "Gross RTE"보다 낮게 측정되며, 특히 호주 45~48°C 혹서기에 격차가 커지는 이유는?',
+          opts: [
+            '① Net RTE는 충·방전 및 휴지(Rest) 기간 동안 소비된 BTMS 칠러·HVAC·컨트롤러 등 모든 보조전력(Aux)을 분모(입력)에 더하거나 분자(출력)에서 차감하므로, 45~48°C 혹서기 칠러 부하 급증 시 Net RTE가 크게 하락하기 때문',
+            '② Gross RTE 가 보조전력(Aux)을 입력과 출력 양쪽에서 두 번 차감하는 방식이라 오히려 Net 보다 낮아야 정상이며, 48°C 에서 격차가 커지는 것은 계측 오류 때문이다. 따라서 Net RTE 가 Gross 보다 높게 나와야 계측이 맞은 것이고, 혹서기 격차는 계량기 교정만 다시 하면 사라진다',
+            '③ 48°C 폭염에서는 BTMS 칠러가 과열 보호로 자동 정지해 Aux 전력이 0 MW 가 되므로, Net RTE 가 낮아지는 이유는 Aux 가 아니라 배터리 내부저항 증가뿐이다. 실제 혹서기 시험 기록에서도 칠러 전력이 거의 0 으로 나온다',
+            '④ Net RTE 는 1500 V DC 배터리 셀 단자에서만 측정하는 값이라 PCS·변압기 손실이 빠지므로, Gross 보다 낮아지는 이유는 셀 측정 오차 때문이다. 이 차이는 계측 경계를 셀로 잡았기 때문에 생긴다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! Net AC-AC RTE는 Aux 소비전력을 포함하므로 45~48°C 혹서기에는 Aux 분기 계측과 계약 온도보정(Kt)이 핵심입니다.',
+          no: '❌ 오답입니다. 탭 1의 [❄️ 1) 보조전력(BTMS 칠러/HVAC) Net RTE 차감 포함] 토글과 2·3번 KPI를 확인해 보세요!'
+        },
+        {
+          q: 'Q2. 풀사이클 용량 PAT 시험 전 "사전 Top-Balancing (100% SOC 완충 + 2시간 휴지)"을 생략해 셀 불균형(SOC Imbalance)이 10%에 달할 때 발생하는 치명적 문제는?',
+          opts: [
+            '① 방전 중 전체 평균 SOC는 10% 이상 남아 있는데 가장 약한(최저 전압) 랙/셀이 먼저 하한 전압(2.5V)에 도달해 BMS가 조기 컷오프(Early Cut-off)를 걸면서 가용 용량(MWh)이 보증치에 미달(용량 LD 발생)한다',
+            '② 셀 불균형이 클수록 강한 셀이 약한 셀을 충전해 주는 효과가 생겨 가용 용량이 120% 수준으로 늘어나므로, Top-Balancing 은 오히려 용량을 줄이는 절차다. 이 효과 때문에 일부 제조사는 Top-Balancing 을 오히려 권장하지 않으며, 시험 전 휴지만 길게 두는 것으로 충분하다고 본다',
+            '③ Top-Balancing 을 생략하면 셀 전압이 고르게 퍼져 방전 시간이 2배 길어지므로, 결과적으로 측정 용량이 커져 보증치를 넘는 것이 일반적이다. 방전 시간이 길수록 측정 용량이 커진다',
+            '④ 조기 컷오프가 발생하면 보증 용량을 채우기 위해 BMS 하한 전압을 1.5 V 로 낮춰 남은 에너지를 끝까지 꺼내는 것이 PAT 의 표준 보정 절차다. 이 보정은 계약서 부록에 자주 들어가는 조항이다'
+          ],
+          ans: 0,
+          ok: '✅ 정확합니다! 최약 셀의 조기 컷오프를 막는 사전 Top-Balancing이 용량 PAT 합격의 필수 전제조건입니다.',
+          no: '❌ 오답입니다. 탭 1에서 [🚨 4) 결함 주입: 48°C 칠러 과부하 + 셀 불균형 10%] 토글을 켜서 Canvas 1·2를 확인해 보세요!'
+        },
+        {
+          q: 'Q3. 72시간 신뢰성 운전(Reliability Run) 중 "Strict Clock Reset" 조항과 "Excusable Delay (계통 원인 면책)"의 차이점으로 올바른 것은?',
+          opts: [
+            '① BESS 내부 결함(예: BTMS 칠러/PCS 트립)으로 정지하면 Strict Clock Reset에 따라 72시간 타이머가 0시간부터 초기화되지만, 외부 계통(AEMO/TNSP 송전선 정전) 원인은 Excusable Delay로 인정되어 타이머가 일시 정지(Pause) 후 이어진다',
+            '② 외부 송전선 낙뢰 정전도 BESS 가 견디지 못한 것으로 보아 EPC 시공사 책임이 되므로, 원인과 관계없이 72시간 타이머는 무조건 0시간부터 초기화된다. 원인 구분은 분쟁만 늘리므로 계약에서 단순화한다. 외부 송전망 사고와 BESS 내부 고장을 계약에서 따로 구분하면 시험 일정 분쟁이 끝없이 길어지므로 대부분의 EPC 계약은 원인 구분 없이 일괄 초기화 조항을 둔다',
+            '③ BTMS 칠러가 트립되어 10시간 정지하더라도 배터리 자체는 정상이므로 가동률은 100% 로 인정되고, 신뢰성 운전 타이머도 계속 이어서 센다. 가동률 산정에서 보조 설비 정지는 제외하는 것이 관행이다',
+            '④ 72시간 신뢰성 운전은 출력 연속성을 보는 시험이라 보호계전기 트립이 시험을 끊지 않도록, 운전 기간에는 모든 보호계전기를 꺼 두는 것이 조건이다. 보호 트립은 시험 결과를 왜곡하는 외부 요인으로 본다'
+          ],
+          ans: 0,
+          ok: '✅ 완벽합니다! 내부 귀책(Clock Reset)과 외부 계통 귀책(Excusable Delay)의 명확한 구분이 PAC 협상의 핵심입니다.',
+          no: '❌ 오답입니다. 탭 2의 [🔄 1) Strict Clock Reset] 및 [⚡ 2) 계통 원인 면책] 토글과 Canvas 3을 확인해 보세요!'
+        },
+        {
+          q: 'Q4. 1차 PAT에서 가용 용량이 96%로 소폭 미달해 거액의 용량 LD(예: $2.8M)가 예상될 때, EPC 시공사가 검토해야 할 최선의 "Make-Good (보완)" 전략은?',
+          opts: [
+            '① 계약상 Make-Good 보완 기간(예: 14~30일)을 활용해 정밀 셀 밸런싱·PCS/BTMS 제어 최적화(비용 수십만 달러 수준)로 용량을 회복한 뒤 재시험(Re-Test)하여 거액의 LD를 절감한다',
+            '② 재시험 비용과 일정 지연 위험을 고려하면 원인 분석 없이 수백만 달러 용량 LD 를 즉시 현금으로 지급하고 종료하는 것이 가장 확실한 비용 통제 방법이다',
+            '③ POI 0.2S Revenue Meter 의 CT 비율 설정을 약간 조정해 측정 용량을 101% 로 맞추면, 실제 설비 변경 없이 LD 를 피할 수 있어 가장 경제적이다',
+            '④ BMS 과온·과방전 보호를 잠시 해제하고 110% 과충전으로 재시험하면 저장 에너지가 늘어 보증 용량을 넘길 수 있으므로, Make-Good 의 핵심 수단이 된다. 과충전은 몇 회 정도라면 셀 수명에 큰 영향이 없다. 재시험 비용이 더 클 수 있다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! Make-Good 보완 비용과 성능 LD 노출액을 정량 비교해 최적 의사결정을 내리는 것이 실무 핵심입니다.',
+          no: '❌ 오답입니다. 탭 2의 [S5: Make-Good 경제성 의사결정] 시나리오와 Canvas 4 좌측 차트를 확인해 보세요!'
+        },
+        {
+          q: 'Q5. PAT 성능시험 중 발주처가 용량 합격을 위해 "BMS 하한 보호를 풀고 0% SOC 과방전 강행"을 요구할 때, 3단 병행안전 원칙에 따른 올바른 대응은?',
+          opts: [
+            '① 3단 병행안전(장비 보호와 사람의 안전을 병행하여 보호) 원칙에 따라 BMS 보호 해제를 단호히 거부하고, 안전한 정상 운전 범위 내에서 사전 Top-Balancing 및 IEC 62933-2-1 온도보정(Kt) 절차로 정당하게 검증한다',
+            '② 발주처가 용량 합격을 위해 요구한 것이므로 계약 관계를 고려해 BMS 하한 보호를 끄고, 셀 전압 1.8 V 까지 과방전해 보증 용량을 채운다. 발주처 요청이므로 책임도 발주처에 있다',
+            '③ 48°C 혹서기에는 칠러 Aux 가 RTE 를 깎으므로 시험 중 BTMS 칠러를 끄고 방전해 Net RTE 를 2%p 높이는 것이 합리적인 대안이다. 혹서기 보조전력은 계약상 손실에서 빼는 것이 공정하다. 실제 여러 현장에서 혹서기 성능시험 때 칠러 정지 운전을 허용하는 특약을 둔 사례가 있다',
+            '④ 시험 중 트립이 나면 처음부터 다시 해야 하므로, 하드와이어 ESD 인터록을 바이패스해 트립을 막고 과방전 요구에 맞춰 시험을 끝까지 진행한다. 트립 한 번이면 시험 일정 전체가 무너진다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 이로써 [3-COMM-05] BESS 용량·효율 PAT · 72h 신뢰성 운전 & 성능보증(LD) 과정을 완벽히 마스터하셨습니다! 🎉',
+          no: '❌ 오답입니다. 탭 3의 드릴 4와 [🛡️ 3단 병행안전 원칙] 카드를 다시 확인해 보세요!'
+        }
+      ];
+      function shuffleQuizOptions(items) {
+        // 문항 순서와 보기 순서를 Fisher-Yates 로 섞는다(처음 열 때·다시 풀기마다). 배열을 그 자리에서 바꾸므로 채점(items[i].ans)·해설은 문항을 따라간다.
+        for (var qi = items.length - 1; qi > 0; qi--) {
+          var qj = Math.floor(Math.random() * (qi + 1));
+          var qt = items[qi]; items[qi] = items[qj]; items[qj] = qt;
+        }
+        items.forEach(function (item, pos) {
+          if (typeof item.q === 'string') item.q = item.q.replace(/^Q\d+\.\s*/, function () { return 'Q' + (pos + 1) + '. '; });
+          if (!Array.isArray(item.opts)) return;
+          var order = item.opts.map(function (text, index) {
+            return { text: text.replace(/^[①②③④⑤⑥⑦⑧⑨⑩]\s*/, ''), correct: index === item.ans };
+          });
+          for (var oi = order.length - 1; oi > 0; oi--) {
+            var oj = Math.floor(Math.random() * (oi + 1));
+            var ot = order[oi]; order[oi] = order[oj]; order[oj] = ot;
+          }
+          item.opts = order.map(function (entry, n) { return '①②③④⑤⑥⑦⑧⑨⑩'[n] + ' ' + entry.text; });
+          item.ans = order.findIndex(function (entry) { return entry.correct; });
+        });
+      }
+
+      shuffleQuizOptions(QUIZ_DATA);
+
+
+      var DRILLS = [
+        {
+          id: 0,
+          tag: 'D1 · 48°C 혹서기 PAT 방전 92% 지점 — 최약 랙 2.55V 조기 컷오프 임박',
+          title: '안전 컷오프 준수 + 사전 Top-Balancing(100% 완충+2h 휴지) 후 재시험으로 용량 회복',
+          quote: '🔋 [48°C PAT 방전 92% · Rack #6 최약 셀 2.55V!]: "방전 92% 지점에서 평균 SOC는 12%이나 Rack #6의 최약 셀이 2.55V(하한 2.50V 임박)에 도달해 조기 컷오프 직전입니다! 올바른 대응은?"',
+          choices: [
+            { txt: '① BMS 하한 보호(2.50V)를 준수해 안전하게 방전을 종료한 뒤, Make-Good 기간 내 사전 Top-Balancing(100% 완충+2h 휴지)으로 불균형을 해소하고 재시험한다', ok: true, fb: '✅ 정답(PASS)! 셀 과방전 손상을 막고 사전 Top-Balancing으로 가용 용량을 안전하게 회복했습니다.' },
+            { txt: '② 용량 100% 를 채우기 위해 BMS 셀 하한 보호를 2.00 V 로 임시 낮춰 강제 방전하고, 시험이 끝나면 하한을 원래 값으로 되돌린다. 시험 직후 하한을 되돌리면 셀에는 큰 영향이 없다', ok: false, fb: '❌ 실패(FAIL)! 구리 집전체 용출 및 내부 단락·열폭주 화재 위험을 초래하는 치명적 오판입니다.' },
+            { txt: '③ 최약 랙 하나 때문에 전체가 멈추므로 Rack #6 통신선을 뽑아 BMS 가 2.55 V 를 읽지 못하게 하고 나머지 랙으로 방전을 끝까지 이어 간다. 나머지 랙만으로도 보증 용량을 채울 수 있다. 랙 하나의 통신 이상은 시험 판정에서 제외된다', ok: false, fb: '❌ 실패(FAIL)! 감시 상실로 인한 설비 파괴 및 중대 안전 위반입니다.' }
+          ]
+        },
+        {
+          id: 1,
+          tag: 'D2 · 72h 신뢰성 운전 64시간차 — BTMS 펌프 #1 고장 및 셀 47°C 상승',
+          title: '예비 펌프 #2 자동 절체 확인 + 안전 디레이팅 우선(과온 시 시험 강행 금지)',
+          quote: '🔥 [72h 신뢰성 64시간차 · BTMS 펌프 #1 고장 & 셀 47°C!]: "72시간 신뢰성 운전 종료 8시간을 앞두고 BTMS 펌프 #1이 고장 나 셀 온도가 47°C로 급상승 중입니다! Clock Reset 압박 속 올바른 대응은?"',
+          choices: [
+            { txt: '① 예비 펌프 #2 자동 절체로 냉각을 복구하되, 47°C 과온이 지속되면 Clock Reset을 감수하더라도 즉시 안전 디레이팅/정지하여 설비 열폭주와 인명 피해를 차단한다', ok: true, fb: '✅ 정답(PASS)! 3단 병행안전 원칙에 따라 설비 과온과 열폭주를 최우선으로 방어했습니다.' },
+            { txt: '② 8시간만 더 버티면 72시간 시험을 통과하므로, 셀 온도가 55°C 를 넘더라도 100% 출력을 유지해 Clock Reset 을 피한다. 8시간 정도의 고온은 셀 수명에 큰 영향을 주지 않는다', ok: false, fb: '❌ 실패(FAIL)! 리튬이온 셀 열폭주 화재로 발전소 전체가 전소될 수 있습니다.' },
+            { txt: '③ 과온 경보를 끄고 현장 작업자가 활선 상태 컨테이너 문을 열어 선풍기로 식히게 해, 출력을 줄이지 않고 시험을 이어 간다. 출력을 줄이면 Clock Reset 이 되어 3일을 다시 해야 한다', ok: false, fb: '❌ 실패(FAIL)! 48°C 혹서기·고전압 노출로 작업자 감전/열사병 위험을 초래합니다.' }
+          ]
+        },
+        {
+          id: 2,
+          tag: 'D3 · IE 입회 Net RTE 82.9% 미달 판정 — Aux 미터 이중계측 발견',
+          title: '0.2S Revenue Meter 및 Aux CT 결선 대조 → 이중차감 오류 입증 및 IE 재정산',
+          quote: '📊 [IE 입회 Net RTE 82.9% 미달 · Aux 이중계측 의심!]: "IE 입회 PAT 정산 결과 Net RTE가 82.9%(보증 85%)로 미달했으나, 확인 결과 보조변압기가 POI 미터 하단에 연결되어 Aux 전력이 이중 차감되고 있었습니다! 최적 대응은?"',
+          choices: [
+            { txt: '① 0.2S POI 미터와 Aux 분기 계량기의 단선결선도(SLD) 및 1ms 로그를 IE에 제시해 Aux 이중차감 오류를 입증하고, IEC 62933-2-1 기준에 따라 정상 Net RTE로 재정산한다', ok: true, fb: '✅ 정답(PASS)! 정확한 계측 경계(Boundary) 증빙으로 부당한 RTE LD 지급을 막고 정당한 합격을 이끌어 냈습니다.' },
+            { txt: '② IE 와의 분쟁을 피하기 위해 Aux 이중차감 오류는 덮어 두고, 계약상 수백만 달러의 RTE LD 를 그대로 지급하는 것으로 마무리한다. 분쟁 비용이 LD 보다 클 수 있다', ok: false, fb: '❌ 실패(FAIL)! 계측 경계 오류를 바로잡지 않아 막대한 재무 손실을 초래합니다.' },
+            { txt: '③ IE 몰래 Aux 변압기 차단기를 내려 BTMS 냉각기를 끈 상태로 재시험해 Aux 소비를 0 으로 만들고, Net RTE 를 기준 이상으로 끌어올린다. 냉각기를 꺼도 시험 시간 동안 온도는 버틸 수 있다. 냉각기 정지는 몇 시간이면 문제없다', ok: false, fb: '❌ 실패(FAIL)! 시험 부정행위 및 48°C 혹서기 배터리 과열 손상을 초래합니다.' }
+          ]
+        },
+        {
+          id: 3,
+          tag: 'D4 · 과방전 0% SOC 강행 요구(발주처 압박) vs 3단 병행안전 충돌',
+          title: 'BMS 보호 해제 단호 거부 + 하드와이어드 ESD 유지 + 계약 보정계수(Kt) 기반 정당 검증',
+          quote: '🛡️ [발주처의 0% SOC 과방전 강행 요구!]: "발주처가 계약 용량을 1 MWh라도 더 뽑아내기 위해 BMS 보호 윈도우(5~95%)를 해제하고 0%까지 강제 방전하라고 압박합니다! 올바른 대응은?"',
+          choices: [
+            { txt: '① 3단 병행안전 원칙에 따라 BMS 보호 해제를 단호히 거부하고, 설계 안전 윈도우 내에서 사전 Top-Balancing 및 계약서 온도보정(Kt)으로 정당하게 용량을 입증한다', ok: true, fb: '✅ 정답(PASS)! 장비 보호(셀 영구 손상 방지)와 사람 안전(화재 예방)을 압박 속에서도 완벽히 지켜냈습니다.' },
+            { txt: '② 발주처 요구에 따르는 것이 계약 관계상 유리하므로 BMS 보호와 하드와이어 ESD 를 임시 해제하고, 0% 까지 방전해 용량을 채운다. 계약상 발주처 지시를 거부하면 책임 문제가 생긴다', ok: false, fb: '❌ 실패(FAIL)! 셀 영구 열화 및 화재 위험으로 20년 보증 자체가 무효화됩니다.' },
+            { txt: '③ 시험 보고서의 MWh 수치를 +2% 상향 기재하면 보증치를 넘기므로, 이를 제출해 분쟁 없이 시험을 마무리한다. 2% 는 계측 불확도 범위 안이다', ok: false, fb: '❌ 실패(FAIL)! 성적서 위조는 중대한 계약 위반 및 법적 책임 사유입니다.' }
+          ]
+        }
+      ];
+      function shuffleDrillChoices(list) {
+        // 드릴 대응 보기 순서를 섞는다(처음 열 때·드릴 초기화마다) — 정답이 늘 ① 자리에 있지 않게(항목 256).
+        list.forEach(function (d) {
+          var arr = d.choices.map(function (c) { return { txt: c.txt.replace(/^[①②③④]\s*/, ''), ok: c.ok, fb: c.fb }; });
+          for (var i = arr.length - 1; i > 0; i--) {
+            var j = Math.floor(Math.random() * (i + 1));
+            var t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+          }
+          d.choices = arr.map(function (c, n) { return { txt: '①②③④'[n] + ' ' + c.txt, ok: c.ok, fb: c.fb }; });
+        });
+      }
+
+      shuffleDrillChoices(DRILLS);
+
+
+      function loadChecklist() {
+        try {
+          var raw = localStorage.getItem(CHK_KEY);
+          if (raw) {
+            var arr = JSON.parse(raw);
+            if (Array.isArray(arr) && arr.length === 8) return arr;
+          }
+        } catch (e) {}
+        return [false, false, false, false, false, false, false, false];
+      }
+      function saveChecklist(arr) {
+        try { localStorage.setItem(CHK_KEY, JSON.stringify(arr)); } catch (e) {}
+      }
+
+      var state = {
+        activeTab: 'tab1', lastTs: 0, simTime: 0,
+        country: 'au',
+
+        // Tab 1
+        pmode: 'iec',         // c05 | c025 | raw48 | iec
+        guarMwh: 200,         // 50..400 MWh
+        cRate: 0.50,          // 0.25..1.00 C
+        ambTemp: 46,          // 20..50 C (AU default 46C)
+        imbPct: 2.5,          // 0..12 %
+        mvLossPct: 1.4,       // 0.5..3.0 %
+        meterErrPct: 0.2,     // 0.1..1.5 %
+        auxDeductOn: true,
+        topBalOn: true,
+        ktCompOn: true,
+        fault48Imb: false,
+        safe3On: true,
+        patCycleAnim: 0,
+
+        // Tab 2
+        relDurH: 72,          // 24..720 h
+        availTarget: 98.0,    // 95.0..99.5 %
+        capLdRate: 350,       // 100..600 k/MWh
+        rteLdRate: 650,       // 200..1500 k/%p
+        makeGoodDays: 14,     // 0..60 d
+        strictResetOn: true,
+        excGridOn: true,
+        ieWitnessOn: true,
+        tab2Safe3On: true,
+        relTripHr: -1,        // -1 none, else hour of trip
+        auxDoubleErr: false,
+
+        // Tab 3
+        drillIdx: 0, drillRemain: 60.0, drillRunning: false,
+        drillResults: [null, null, null, null],
+        visArcs: { cap: 100, rte: 96, th: 92, safe: 98 },
+        logs: [], logCatFilter: 'ALL', logQuery: '',
+
+        // Tab 4
+        chk: loadChecklist(),
+        quizSel: [null, null, null, null, null],
+        quizGraded: false
+      };
+
+      function formatTs1ms() {
+        var d = new Date();
+        var p2 = function (n) { return String(n).padStart(2, '0'); };
+        var p3 = function (n) { return String(n).padStart(3, '0'); };
+        return p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds()) + '.' + p3(d.getMilliseconds());
+      }
+
+      function renderLogTable() {
+        var tbody = $('t3LogBody');
+        if (!tbody) return;
+        var q = state.logQuery.trim().toLowerCase();
+        var rows = state.logs.filter(function (r) {
+          var catOk = (state.logCatFilter === 'ALL' || r.cat === state.logCatFilter);
+          var qOk = !q || r.msg.toLowerCase().indexOf(q) !== -1 || r.item.toLowerCase().indexOf(q) !== -1;
+          return catOk && qOk;
+        });
+        tbody.innerHTML = rows.map(function (r) {
+          return '<tr><td>' + r.ts + '</td><td><span class="sev-pill cat-' + r.cat + '">' + r.cat + '</span></td><td><strong>' + r.item + '</strong></td><td>' + r.msg + '</td></tr>';
+        }).join('');
+      }
+
+      function pushLog(cat, item, msg) {
+        state.logs.unshift({ ts: formatTs1ms(), cat: cat, item: item, msg: msg });
+        if (state.logs.length > 100) state.logs.pop();
+        renderLogTable();
+      }
+
+      function showToast(msg) {
+        $('toastMsg').textContent = msg;
+        $('toastBar').classList.add('show');
+      }
+
+      /* ---------------------------------------------------------------
+       * Core PAT Capacity, Gross/Net RTE, 45~48°C Aux, Kt & LD Physics Engine
+       * --------------------------------------------------------------- */
+      function calcForMode(modeKey) {
+        var cr = modeKey === 'c025' ? 0.25 : (modeKey === 'c05' ? 0.50 : state.cRate);
+        var ta = modeKey === 'raw48' ? 48 : state.ambTemp;
+        var ktOn = modeKey === 'raw48' ? false : (modeKey === 'iec' ? true : state.ktCompOn);
+
+        var effImb = state.fault48Imb ? 10.0 : (state.topBalOn ? state.imbPct : Math.max(5.5, state.imbPct * 1.8));
+        var ratedMw = +(state.guarMwh * cr).toFixed(1);
+
+        // Temperature correction Kt (for ambient > 25°C)
+        var kt = ktOn ? +(1.0 + Math.max(0, ta - 25) * 0.0015).toFixed(3) : 1.000;
+
+        // Usable Capacity (MWh) considering BOL overbuild (1.06x), C-rate Peukert loss, SOC imbalance early cut-off, MV loss & Kt
+        var peukertFac = 1.0 - (cr - 0.25) * 0.032;
+        var imbCutLoss = effImb * 0.0085;
+        var hotPen = Math.max(0, ta - 40) * 0.0045;
+        var rawUsableMwh = state.guarMwh * 1.06 * peukertFac * (1 - imbCutLoss) * (1 - state.mvLossPct / 100) * (1 - hotPen);
+        var usableMwh = +(rawUsableMwh * kt).toFixed(1);
+        var capPct = +((usableMwh / state.guarMwh) * 100).toFixed(1);
+        var capPass = usableMwh >= state.guarMwh;
+
+        // Gross RTE (%) = DC cell RTE (~94.5% - C-rate I2R) * PCS^2 (~97.2%) * MV TR^2
+        var cellRte = 95.2 - (cr * 3.4);
+        var grossRte = +(cellRte * 0.962 * (1 - (state.mvLossPct * 1.3) / 100)).toFixed(1);
+
+        // Ambient-dependent BTMS Chiller / HVAC Aux Load (MW)
+        var baseAuxMw = ratedMw * (0.011 + Math.max(0, ta - 25) * 0.00065 + (state.fault48Imb ? 0.014 : 0));
+        var auxMw = +(baseAuxMw * (state.auxDoubleErr ? 2.0 : 1.0)).toFixed(2);
+        var auxPctOfP = +((auxMw / Math.max(1, ratedMw)) * 100).toFixed(1);
+
+        // Net AC-AC RTE (%)
+        var auxDrop = state.auxDeductOn ? (auxPctOfP * (1.25 / Math.max(0.25, cr)) * 0.55) : 0;
+        var netRte = +(grossRte - auxDrop - state.meterErrPct * 0.4 + (ktOn ? Math.max(0, ta - 35) * 0.08 : 0)).toFixed(1);
+        var rteGuar = 85.0;
+        var rtePass = netRte >= rteGuar;
+
+        return {
+          cr: cr, ta: ta, ratedMw: ratedMw, effImb: effImb, kt: kt,
+          usableMwh: usableMwh, capPct: capPct, capPass: capPass,
+          grossRte: grossRte, auxMw: auxMw, auxPctOfP: auxPctOfP,
+          netRte: netRte, rteGuar: rteGuar, rtePass: rtePass
+        };
+      }
+
+      function calcAll() {
+        var cm = COUNTRY_META[state.country];
+        var pat = calcForMode(state.pmode);
+
+        // Reliability Run Availability (%) & Reset Count
+        var hasTrip = state.relTripHr > 0;
+        var resetCnt = (hasTrip && state.strictResetOn) ? 1 : 0;
+        var availPct = hasTrip ? (state.excGridOn ? 99.1 : 95.8) : 99.6;
+        var relPass = (availPct >= state.availTarget) && (resetCnt === 0);
+
+        // Performance LD Calculation (in USD base -> converted to country currency M)
+        var capShortMwh = Math.max(0, +(state.guarMwh - pat.usableMwh).toFixed(1));
+        var rteShortPct = Math.max(0, +(pat.rteGuar - pat.netRte).toFixed(2));
+        var capLdUsdM = +((capShortMwh * state.capLdRate) / 1000).toFixed(2);
+        var rteLdUsdM = +((rteShortPct * state.rteLdRate) / 1000).toFixed(2);
+        var totLdUsdM = +(capLdUsdM + rteLdUsdM).toFixed(2);
+        var makeGoodUsdM = totLdUsdM > 0 ? +(0.18 + capShortMwh * 0.04 + state.makeGoodDays * 0.008).toFixed(2) : 0.0;
+
+        // 3-Tier Parallel Safety Index (0..100)
+        var safeIdx = 100;
+        if (!state.safe3On || !state.tab2Safe3On) safeIdx -= 36;
+        if (state.fault48Imb) safeIdx -= 22;
+        if (!state.ieWitnessOn) safeIdx -= 10;
+        if (hasTrip && !relPass) safeIdx -= 12;
+        safeIdx = Math.max(8, safeIdx);
+
+        // 5-Axis PAT & PAC Readiness Radar
+        var radar = [
+          Math.min(100, Math.round(pat.capPct)),
+          Math.min(100, Math.round((pat.netRte / pat.rteGuar) * 96)),
+          Math.round(availPct),
+          state.ieWitnessOn && !state.auxDoubleErr ? 96 : 52,
+          safeIdx
+        ];
+        var pacScore = Math.round((radar[0] + radar[1] + radar[2] + radar[3] + radar[4]) / 5);
+        var pacPass = pat.capPass && pat.rtePass && relPass && safeIdx >= 85;
+
+        return {
+          cm: cm, pat: pat, hasTrip: hasTrip, resetCnt: resetCnt, availPct: availPct, relPass: relPass,
+          capShortMwh: capShortMwh, rteShortPct: rteShortPct,
+          capLdUsdM: capLdUsdM, rteLdUsdM: rteLdUsdM, totLdUsdM: totLdUsdM, makeGoodUsdM: makeGoodUsdM,
+          safeIdx: safeIdx, radar: radar, pacScore: pacScore, pacPass: pacPass
+        };
+      }
+
+      function fmtMoney(usdM, cm) {
+        if (cm.sym === 'KRW') return '₩' + Math.round(usdM * 13.8) + '억';
+        if (cm.sym === 'JPY') return '¥' + (usdM * 1.52).toFixed(1) + '억';
+        return cm.sym + ' ' + (usdM * cm.rate).toFixed(2) + 'M';
+      }
+
+      function renderModeTable() {
+        var rows = [
+          { k: 'c05',   n: '1) 0.5C 표준 풀사이클 PAT (2h)' },
+          { k: 'c025',  n: '2) 0.25C 장주기 PAT (4h · 저손실)' },
+          { k: 'raw48', n: '3) 48°C 혹서기 무보정 실측 (LD 위기)' },
+          { k: 'iec',   n: '4) IEC 62933-2-1 / PNNL-22010 보정' }
+        ];
+        $('t1ModeBody').innerHTML = rows.map(function (r) {
+          var p = calcForMode(r.k);
+          var cls = r.k === state.pmode ? ' class="row-active"' : '';
+          var st = (p.capPass && p.rtePass)
+            ? '<span class="badge badge-ok" style="padding:2px 7px; font-size:0.68rem;">✅ PASS</span>'
+            : '<span class="badge badge-err" style="padding:2px 7px; font-size:0.68rem;">🚨 LD 노출</span>';
+          return '<tr' + cls + '><td><strong>' + r.n + '</strong></td><td class="mono">' + p.usableMwh + ' MWh (' + p.capPct + '%)</td><td class="mono">' + p.grossRte + '%</td><td class="mono">' + p.netRte + '%</td><td class="mono">' + p.auxMw + ' MW</td><td>' + st + '</td></tr>';
+        }).join('');
+      }
+
+      function updateAllUI() {
+        var m = calcAll();
+        var p = m.pat;
+
+        // Top 5-KPI Strip
+        $('kpiCap').textContent    = p.usableMwh + ' MWh (' + p.capPct + '%) · ' + (p.capPass ? 'PASS' : '🚨 미달');
+        $('kpiCap').style.color    = p.capPass ? 'var(--emerald)' : 'var(--crimson)';
+        $('kpiCapSub').textContent = '계약 보증 ' + state.guarMwh + ' MWh · ' + p.cr.toFixed(2) + 'C';
+
+        $('kpiRte').textContent    = 'Net ' + p.netRte + '% / Gross ' + p.grossRte + '%';
+        $('kpiRte').style.color    = p.rtePass ? 'var(--cyan)' : 'var(--crimson)';
+        $('kpiRteSub').textContent = '보증 ' + p.rteGuar + '% · Aux ' + (state.auxDeductOn ? '차감 포함' : '미포함');
+
+        $('kpiAux').textContent    = 'Aux ' + p.auxMw + ' MW (' + p.auxPctOfP + '%) · Kt ' + p.kt;
+        $('kpiAuxSub').textContent = 'Ta ' + p.ta + '°C · ' + (state.auxDoubleErr ? '🚨 이중차감 오류!' : 'BTMS 칠러 부하 반영');
+
+        $('kpiRel').textContent    = '가동률 ' + m.availPct.toFixed(1) + '% · ' + (m.resetCnt > 0 ? '🚨 Reset 1회' : (state.relDurH + '/' + state.relDurH + 'h OK'));
+        $('kpiRel').style.color    = m.relPass ? 'var(--emerald)' : 'var(--crimson)';
+        $('kpiRelSub').textContent = '기준 ≥' + state.availTarget.toFixed(1) + '% · Reset ' + m.resetCnt + '회';
+
+        $('kpiLd').textContent    = m.safeIdx + '/100 · LD ' + fmtMoney(m.totLdUsdM, m.cm);
+        $('kpiLd').style.color    = (m.totLdUsdM === 0 && m.safeIdx >= 85) ? 'var(--emerald)' : 'var(--crimson)';
+
+        // Tab 1 Readouts & Alerts
+        $('t1ValCap').textContent = state.guarMwh + ' MWh';
+        $('t1ValCr').textContent  = state.cRate.toFixed(2) + ' C (' + p.ratedMw + ' MW)';
+        $('t1ValAmb').textContent = state.ambTemp + ' °C' + (state.ambTemp >= 45 ? ' (🇦🇺)' : '');
+        $('t1ValImb').textContent = p.effImb.toFixed(1) + ' %';
+        $('t1ValMv').textContent  = state.mvLossPct.toFixed(1) + ' %';
+        $('t1ValMet').textContent = state.meterErrPct.toFixed(1) + ' %';
+
+        var w1 = $('t1WarnBox'), w1Arr = [];
+        if (state.fault48Imb) w1Arr.push('🚨 [48°C 칠러 과부하 + 셀 불균형 10% 결함!] 최약 랙 조기 컷오프로 가용 용량(' + p.usableMwh + ' MWh) 및 Net RTE(' + p.netRte + '%) 급락!');
+        if (!p.capPass) w1Arr.push('📉 [보증 용량 미달!] 실측 ' + p.usableMwh + ' MWh (< ' + state.guarMwh + ' MWh) — 용량 LD ' + fmtMoney(m.capLdUsdM, m.cm) + ' 노출!');
+        if (!p.rtePass) w1Arr.push('⚡ [보증 Net RTE 미달!] 실측 ' + p.netRte + '% (< 85.0%) — RTE LD ' + fmtMoney(m.rteLdUsdM, m.cm) + ' 노출!');
+        if (w1Arr.length > 0) { w1.innerHTML = w1Arr.join('<br/>'); w1.className = 'warn-alert show crit'; }
+        else { w1.className = 'warn-alert'; }
+
+        $('t1TopBadge').textContent = (w1Arr.length === 0 ? '✅ ' : '🚨 ') + state.pmode.toUpperCase() + ' · ' + p.usableMwh + ' MWh · Net RTE ' + p.netRte + '%';
+        $('t1TopBadge').className   = 'badge mono ' + (w1Arr.length === 0 ? 'badge-ok' : 'badge-err');
+        $('t1FlowTag').textContent  = '방전 PAT · Net RTE ' + p.netRte + '%';
+        $('t1CurTag').textContent   = p.usableMwh + ' MWh · Net ' + p.netRte + '%';
+
+        // Tab 2 Readouts
+        $('t2ValDur').textContent   = state.relDurH + ' h';
+        $('t2ValAvail').textContent = state.availTarget.toFixed(1) + ' %';
+        $('t2ValCapLd').textContent = state.capLdRate + ' k/MWh';
+        $('t2ValRteLd').textContent = state.rteLdRate + ' k/%p';
+        $('t2ValMg').textContent    = state.makeGoodDays + ' 일';
+
+        $('t2TopBadge').textContent = (m.pacPass ? '✅ ' : '🚨 ') + state.relDurH + 'h 가동률 ' + m.availPct + '% · LD ' + fmtMoney(m.totLdUsdM, m.cm);
+        $('t2RelTag').textContent   = '가동률 ' + m.availPct + '% · ' + (m.relPass ? 'PASS' : '🚨 RESET');
+        $('t2LdTag').textContent    = '총 LD ' + fmtMoney(m.totLdUsdM, m.cm);
+
+        // Header
+        $('hdrCountryChip').textContent = m.cm.lbl;
+        $('hdrSafeChip').textContent    = '🛡️ 3단 병행안전: ' + (m.safeIdx >= 85 ? 'PASS' : 'ALERT');
+        $('hdrSafeChip').className      = 'pill-chip mono ' + (m.safeIdx >= 85 ? '' : 'rose');
+
+        renderModeTable();
+      }
+
+      /* ---------------------------------------------------------------
+       * Canvas 1: 60fps 2D PAT Energy & Loss Flow + 8-Rack SOC Balance
+       * --------------------------------------------------------------- */
+      function renderPatEnergyFlow(dt) {
+        if (dt > 0 && state.patCycleAnim > 0) state.patCycleAnim = Math.max(0, state.patCycleAnim - dt * 0.25);
+        var m = calcAll();
+        var p = m.pat;
+        var c = prepareCanvas($('comm5PatEnergyFlowCanvas'), 330);
+        if (!c) return;
+        var ctx = c.ctx, w = c.w, h = c.h;
+        var yMain = 104, yAux = 230, padX = 16, bw = w - padX * 2;
+        var xs = [padX + bw * 0.11, padX + bw * 0.34, padX + bw * 0.57, padX + bw * 0.84];
+
+        // Main Power Bus
+        ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 3.2;
+        ctx.beginPath(); ctx.moveTo(xs[0], yMain); ctx.lineTo(xs[3] - 40, yMain); ctx.stroke();
+
+        // Aux Transformer Branch feeding BTMS Chiller/HVAC
+        ctx.strokeStyle = state.auxDoubleErr ? '#ef4444' : '#f59e0b'; ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.moveTo(xs[1], yMain + 28); ctx.lineTo(xs[1], yAux); ctx.lineTo(xs[2] + 40, yAux); ctx.stroke();
+
+        // Animated Energy Flow Particles
+        var u = (state.simTime * 0.85) % 1;
+        ctx.fillStyle = '#10b981';
+        ctx.beginPath(); ctx.arc(xs[3] - 40 - u * (xs[3] - 40 - xs[0]), yMain, 4.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#f59e0b';
+        ctx.beginPath(); ctx.arc(xs[1] + u * (xs[2] + 40 - xs[1]), yAux, 3.8, 0, Math.PI * 2); ctx.fill();
+
+        var nw = Math.min(96, bw * 0.20);
+        var box = function (x, y, t, s, col) {
+          ctx.fillStyle = '#03060c'; ctx.strokeStyle = col; ctx.lineWidth = 2;
+          ctx.fillRect(x - nw / 2, y - 28, nw, 56); ctx.strokeRect(x - nw / 2, y - 28, nw, 56);
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 6.4px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(t, x, y - 6);
+          ctx.fillStyle = col; ctx.font = '800 6px monospace';
+          ctx.fillText(s, x, y + 10);
+        };
+
+        box(xs[0], yMain, m.cm.kv + ' POI 0.2S', p.usableMwh + ' MWh', p.capPass ? '#10b981' : '#ef4444');
+        box(xs[1], yMain, 'Main TR', '손실 ' + state.mvLossPct + '%', '#38bdf8');
+        box(xs[2], yMain, 'PCS Inverter', 'Gross ' + p.grossRte + '%', '#a855f7');
+
+        // Right: 8 Battery Racks Mini-Grid showing SOC Imbalance & Early Cut-off Rack
+        var rx = xs[3] - 54, ry = 46, rw = 112, rh = 136;
+        ctx.fillStyle = '#03060c'; ctx.strokeStyle = p.effImb > 5 ? '#ef4444' : '#10b981'; ctx.lineWidth = 2;
+        ctx.fillRect(rx, ry, rw, rh); ctx.strokeRect(rx, ry, rw, rh);
+        ctx.fillStyle = '#ffffff'; ctx.font = '900 6.6px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('🔋 8-Rack DC (불균형 ' + p.effImb + '%)', rx + rw / 2, ry + 16);
+
+        for (var i = 0; i < 8; i++) {
+          var bx = rx + 10 + (i % 4) * 24, by = ry + 32 + Math.floor(i / 4) * 48;
+          var isWeak = (i === 5 && p.effImb >= 6);
+          var socH = isWeak ? 10 : Math.max(14, 34 - (i % 3) * 4);
+          ctx.fillStyle = '#1e293b'; ctx.fillRect(bx, by, 18, 36);
+          ctx.fillStyle = isWeak ? '#ef4444' : '#10b981'; ctx.fillRect(bx, by + (36 - socH), 18, socH);
+        }
+
+        // Aux Chiller/HVAC Box below
+        box(xs[2] + 10, yAux, '❄️ BTMS Aux', p.auxMw + ' MW (' + p.auxPctOfP + '%)', state.auxDoubleErr ? '#ef4444' : '#f59e0b');
+        ctx.fillStyle = '#cbd5e1'; ctx.font = '800 7px ui-monospace, monospace'; ctx.textAlign = 'center';
+        ctx.fillText('Ta ' + p.ta + '°C | Kt=' + p.kt + ' | Net RTE ' + p.netRte + '% (보증 85.0%)', w / 2, h - 12);
+      }
+
+      /* ---------------------------------------------------------------
+       * Canvas 2: 60fps PAT Charge -> Rest -> Discharge Cycle & Gross/Net RTE
+       * --------------------------------------------------------------- */
+      function renderPatCycleCurve() {
+        var m = calcAll();
+        var p = m.pat;
+        var c = prepareCanvas($('comm5PatCycleCurveCanvas'), 280);
+        if (!c) return;
+        var ctx = c.ctx, w = c.w, h = c.h;
+        var midX = w * 0.62;
+
+        ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(midX, 12); ctx.lineTo(midX, h - 12); ctx.stroke();
+
+        // --- LEFT: Charge -> Rest -> Discharge PAT Cycle ---
+        var pL = { l: 38, r: 10, t: 28, b: 30 };
+        var lw = midX - pL.l - pL.r, lh = h - pL.t - pL.b;
+        var xU = function (u) { return pL.l + u * lw; };
+        var yP = function (v) { return pL.t + (1 - Math.max(0, Math.min(105, v)) / 105) * lh; };
+
+        // Avg SOC Curve (Cyan) & Min Cell SOC Curve (Rose Dashed)
+        ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.4; ctx.beginPath();
+        for (var i = 0; i <= 60; i++) {
+          var u = i / 60;
+          var soc = u < 0.38 ? (8 + (u / 0.38) * 90) : (u < 0.54 ? 98 : Math.max(6, 98 - ((u - 0.54) / 0.46) * 92));
+          if (i === 0) ctx.moveTo(xU(u), yP(soc)); else ctx.lineTo(xU(u), yP(soc));
+        }
+        ctx.stroke();
+
+        ctx.save(); ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 1.8; ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        for (var j = 0; j <= 60; j++) {
+          var u2 = j / 60;
+          var soc2 = u2 < 0.38 ? (8 + (u2 / 0.38) * 90) : (u2 < 0.54 ? 98 : Math.max(0, 98 - ((u2 - 0.54) / 0.46) * (92 + p.effImb * 1.4)));
+          if (j === 0) ctx.moveTo(xU(u2), yP(soc2)); else ctx.lineTo(xU(u2), yP(soc2));
+        }
+        ctx.stroke(); ctx.restore();
+
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('Charge → Rest(2h) → Discharge (파:Avg SOC · 빨:Min SOC)', 10, 15);
+
+        // --- RIGHT: Gross vs Net RTE Bar Comparison vs 85% Guarantee ---
+        var pR = { l: midX + 22, r: 12, t: 28, b: 30 };
+        var rw = w - pR.l - pR.r, rh = lh, y0 = h - pR.b;
+        var y85 = pR.t + (1 - (85 - 70) / 30) * rh;
+        ctx.save(); ctx.strokeStyle = '#eab308'; ctx.lineWidth = 1.4; ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(pR.l, y85); ctx.lineTo(w - pR.r, y85); ctx.stroke(); ctx.restore();
+        ctx.fillStyle = '#fef08a'; ctx.font = '800 6.2px monospace'; ctx.textAlign = 'right';
+        ctx.fillText('보증 85%', w - pR.r - 2, y85 - 3);
+
+        var bw = Math.min(38, (rw / 2) * 0.56);
+        [{ l: 'Gross', v: p.grossRte, c: '#38bdf8' }, { l: 'Net RTE', v: p.netRte, c: p.rtePass ? '#10b981' : '#ef4444' }].forEach(function (b, k) {
+          var cx = pR.l + (rw / 2) * (k + 0.5);
+          var bh = Math.max(6, (Math.max(0, b.v - 70) / 30) * rh);
+          ctx.fillStyle = b.c; ctx.fillRect(cx - bw / 2, y0 - bh, bw, bh);
+          ctx.fillStyle = '#ffffff'; ctx.font = '800 6.8px monospace'; ctx.textAlign = 'center';
+          ctx.fillText(b.v.toFixed(1) + '%', cx, y0 - bh - 4);
+          ctx.fillStyle = '#cbd5e1'; ctx.fillText(b.l, cx, h - 10);
+        });
+      }
+
+      /* ---------------------------------------------------------------
+       * Tab 2 Canvas 3: 60fps 72-Hour Reliability Run Timeline
+       * --------------------------------------------------------------- */
+      function renderReliabilityTimeline() {
+        var m = calcAll();
+        var c = prepareCanvas($('comm5ReliabilityTimelineCanvas'), 310);
+        if (!c) return;
+        var ctx = c.ctx, w = c.w, h = c.h;
+        var pad = { l: 42, r: 16, t: 32, b: 36 };
+        var pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+        var xH = function (hr) { return pad.l + (hr / 72) * pw; };
+        var yA = function (pct){ return pad.t + (1 - Math.max(0, Math.min(10, pct - 92)) / 10) * ph; };
+
+        // 45~48°C Midday Heatwave Bands (12h..16h, 36h..40h, 60h..64h)
+        [12, 36, 60].forEach(function (hs) {
+          ctx.fillStyle = 'rgba(245, 158, 11, 0.16)';
+          ctx.fillRect(xH(hs), pad.t, xH(hs + 4) - xH(hs), ph);
+        });
+
+        // Target Availability Horizontal Line
+        var yTgt = yA(state.availTarget);
+        ctx.save(); ctx.strokeStyle = '#eab308'; ctx.lineWidth = 1.4; ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(pad.l, yTgt); ctx.lineTo(w - pad.r, yTgt); ctx.stroke(); ctx.restore();
+        ctx.fillStyle = '#fef08a'; ctx.font = '800 6.2px monospace'; ctx.textAlign = 'right';
+        ctx.fillText('보증 가동률 ' + state.availTarget + '%', w - pad.r - 2, yTgt - 3);
+
+        // Cumulative Availability Curve (Emerald/Crimson)
+        ctx.strokeStyle = m.relPass ? '#10b981' : '#ef4444'; ctx.lineWidth = 2.6; ctx.beginPath();
+        for (var hr = 0; hr <= 72; hr += 2) {
+          var av = 99.8 - (hr / 72) * 0.2;
+          if (m.hasTrip && hr >= state.relTripHr) av = m.availPct;
+          if (hr === 0) ctx.moveTo(xH(hr), yA(av)); else ctx.lineTo(xH(hr), yA(av));
+        }
+        ctx.stroke();
+
+        // Trip / Clock Reset Marker if active
+        if (m.hasTrip) {
+          var xt = xH(state.relTripHr);
+          ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(xt, pad.t); ctx.lineTo(xt, h - pad.b); ctx.stroke();
+          ctx.fillStyle = '#fca5a5'; ctx.font = '900 6.8px monospace'; ctx.textAlign = 'right';
+          ctx.fillText(state.strictResetOn ? '🚨 58h 트립 (CLOCK RESET!)' : '⚠️ 58h 트립', xt - 4, pad.t + 14);
+        }
+
+        [0, 12, 24, 36, 48, 60, 72].forEach(function (hv) {
+          ctx.fillStyle = '#94a3b8'; ctx.font = '800 6.8px monospace'; ctx.textAlign = 'center';
+          ctx.fillText(hv + 'h', xH(hv), h - 10);
+        });
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.2px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('72h 신뢰성 운전 타임라인 (주황음영:48°C 혹서기 · 가동률 ' + m.availPct + '%)', pad.l, 16);
+      }
+
+      /* ---------------------------------------------------------------
+       * Tab 2 Canvas 4: Performance LD vs Make-Good (Left) + 5-Axis Radar (Right)
+       * --------------------------------------------------------------- */
+      function renderLdMakeGoodChart() {
+        var m = calcAll();
+        var c = prepareCanvas($('comm5LdMakeGoodChartCanvas'), 310);
+        if (!c) return;
+        var ctx = c.ctx, w = c.w, h = c.h;
+        var midX = w * 0.48;
+
+        ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(midX, 12); ctx.lineTo(midX, h - 12); ctx.stroke();
+
+        // --- LEFT: Capacity LD + RTE LD vs Make-Good Cure Cost ---
+        var pL = { l: 38, r: 10, t: 30, b: 34 };
+        var lw = midX - pL.l - pL.r, lh = h - pL.t - pL.b, y0 = h - pL.b;
+        var maxV = Math.max(2.5, m.totLdUsdM * 1.25);
+        var bars = [
+          { l: '용량 LD',    v: m.capLdUsdM,    c: '#ef4444' },
+          { l: 'RTE LD',     v: m.rteLdUsdM,    c: '#f59e0b' },
+          { l: 'Make-Good',  v: m.makeGoodUsdM, c: '#10b981' }
+        ];
+        var bw = Math.min(34, (lw / 3) * 0.62);
+        bars.forEach(function (b, i) {
+          var cx = pL.l + (lw / 3) * (i + 0.5);
+          var bh = Math.max(4, (b.v / maxV) * lh);
+          ctx.fillStyle = b.c; ctx.fillRect(cx - bw / 2, y0 - bh, bw, bh);
+          ctx.fillStyle = '#ffffff'; ctx.font = '800 6.4px monospace'; ctx.textAlign = 'center';
+          ctx.fillText('$' + b.v.toFixed(2) + 'M', cx, y0 - bh - 4);
+          ctx.fillStyle = '#cbd5e1'; ctx.fillText(b.l, cx, h - 10);
+        });
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.2px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('성능 LD vs Make-Good ($M)', 10, 16);
+
+        // --- RIGHT: 5-Axis PAT & PAC Readiness Radar ---
+        var cx = midX + (w - midX) * 0.50, cy = h * 0.54, R = Math.min((w - midX) * 0.34, h * 0.34);
+        var labels = ['용량', 'NetRTE', '신뢰성', 'IE/계측', '3단안전'];
+
+        [0.4, 0.7, 1.0].forEach(function (r) {
+          ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.2; ctx.beginPath();
+          for (var i = 0; i < 5; i++) {
+            var a = -Math.PI / 2 + (i * Math.PI * 2) / 5;
+            var x = cx + Math.cos(a) * R * r, y = cy + Math.sin(a) * R * r;
+            if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          }
+          ctx.closePath(); ctx.stroke();
+        });
+
+        ctx.fillStyle = m.pacPass ? 'rgba(16, 185, 129, 0.28)' : 'rgba(239, 68, 68, 0.28)';
+        ctx.strokeStyle = m.pacPass ? '#10b981' : '#ef4444'; ctx.lineWidth = 2.4; ctx.beginPath();
+        m.radar.forEach(function (v, i) {
+          var a = -Math.PI / 2 + (i * Math.PI * 2) / 5;
+          var x = cx + Math.cos(a) * R * (v / 100), y = cy + Math.sin(a) * R * (v / 100);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+
+        labels.forEach(function (lbl, i) {
+          var a = -Math.PI / 2 + (i * Math.PI * 2) / 5;
+          ctx.fillStyle = '#e2e8f0'; ctx.font = '800 6.6px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(lbl + '(' + m.radar[i] + ')', cx + Math.cos(a) * (R + 18), cy + Math.sin(a) * (R + 15));
+        });
+      }
+
+      /* ---------------------------------------------------------------
+       * Tab 3 Drills & 60fps 4-Arc Telemetry
+       * --------------------------------------------------------------- */
+      function renderDrills() {
+        var passCnt = state.drillResults.filter(function (v) { return v === true; }).length;
+        $('t3Score').textContent = String(passCnt);
+        $('t3DrillTabs').innerHTML = DRILLS.map(function (d, i) {
+          var res = state.drillResults[i];
+          var cls = 'drill-tab' + (i === state.drillIdx ? ' active' : '') + (res === true ? ' state-pass' : '');
+          var st = res === true ? '✅ PASS' : (res === false ? '❌ FAIL' : '⏳ READY');
+          return '<button type="button" class="' + cls + '" data-di="' + i + '">' +
+            '<span class="drill-num">' + d.tag + '</span>' +
+            '<span class="drill-name">' + d.title + '</span>' +
+            '<span class="drill-live" style="color:' + (res === true ? '#6ee7b7' : (res === false ? '#fca5a5' : '#fcd34d')) + ';">' + st + '</span>' +
+            '</button>';
+        }).join('');
+        $('t3DrillTabs').querySelectorAll('button').forEach(function (b) {
+          b.addEventListener('click', function () { state.drillIdx = Number(b.dataset.di); state.drillRemain = 60.0; renderDrills(); });
+        });
+
+        var cur = DRILLS[state.drillIdx];
+        $('t3DrillQuote').textContent = cur.quote;
+        $('t3DrillChoices').innerHTML = cur.choices.map(function (ch, ci) {
+          return '<button type="button" class="drill-choice" data-ci="' + ci + '">' + ch.txt + '</button>';
+        }).join('');
+
+        $('t3DrillChoices').querySelectorAll('button').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            var ch = cur.choices[Number(btn.dataset.ci)];
+            state.drillResults[state.drillIdx] = ch.ok;
+            state.drillRunning = false;
+            btn.classList.add(ch.ok ? 'pass' : 'fail');
+            var fb = $('t3DrillFb');
+            fb.textContent = ch.fb;
+            fb.className = 'drill-fb ' + (ch.ok ? 'pass' : 'fail');
+            $('t3DashTag').textContent = ch.ok ? '✅ 드릴 통과 (PASS)' : '❌ 재시도 필요';
+            $('t3DashTag').className = 'badge mono ' + (ch.ok ? 'badge-ok' : 'badge-err');
+            pushLog('DRILL', 'PAT_DRILL', cur.tag + ' → ' + (ch.ok ? 'PASS' : 'FAIL'));
+            renderDrills();
+          });
+        });
+
+        if (state.drillResults[state.drillIdx] === null) {
+          $('t3DrillFb').textContent = '💡 [▶ 60초 드릴 시작]을 누르거나 위 대응 조치 중 하나를 선택해 즉시 판정을 받아 보세요.';
+          $('t3DrillFb').className = 'drill-fb';
+        }
+      }
+
+      function renderDrillArcs(dt) {
+        var m = calcAll();
+        if (dt > 0) {
+          if (state.drillRunning) state.drillRemain = Math.max(0, state.drillRemain - dt);
+          $('t3Timer').textContent = state.drillRemain.toFixed(1).padStart(4, '0');
+          $('t3BarFill').style.width = ((state.drillRemain / 60) * 100) + '%';
+          var k = Math.min(1, dt * 6);
+          state.visArcs.cap  += (Math.min(100, Math.round(m.pat.capPct)) - state.visArcs.cap) * k;
+          state.visArcs.rte  += (Math.min(100, Math.round((m.pat.netRte / 85) * 96)) - state.visArcs.rte) * k;
+          state.visArcs.th   += ((m.pat.auxPctOfP <= 3.0 ? 94 : 42) - state.visArcs.th) * k;
+          state.visArcs.safe += (m.safeIdx - state.visArcs.safe) * k;
+        }
+        var c = prepareCanvas($('comm5DrillTelemetryCanvas'), 280);
+        if (!c) return;
+        var ctx = c.ctx, w = c.w, h = c.h;
+        var gauges = [
+          { lbl: '가용 용량 %',   v: state.visArcs.cap,  col: '#38bdf8', x: w * 0.25, y: h * 0.30 },
+          { lbl: 'Net RTE %',     v: state.visArcs.rte,  col: '#a855f7', x: w * 0.75, y: h * 0.30 },
+          { lbl: '열/Aux 마진',   v: state.visArcs.th,   col: '#f59e0b', x: w * 0.25, y: h * 0.76 },
+          { lbl: '3단 병행안전',  v: state.visArcs.safe, col: '#10b981', x: w * 0.75, y: h * 0.76 }
+        ];
+        var R = Math.min(w * 0.14, h * 0.18);
+        gauges.forEach(function (g) {
+          ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 10;
+          ctx.beginPath(); ctx.arc(g.x, g.y, R, Math.PI * 0.75, Math.PI * 2.25); ctx.stroke();
+          ctx.strokeStyle = g.v < 60 ? '#ef4444' : g.col; ctx.lineWidth = 10;
+          ctx.beginPath(); ctx.arc(g.x, g.y, R, Math.PI * 0.75, Math.PI * 0.75 + (Math.max(2, g.v) / 100) * Math.PI * 1.5); ctx.stroke();
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 13px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText(Math.round(g.v) + '%', g.x, g.y + 5);
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '800 8.6px sans-serif';
+          ctx.fillText(g.lbl, g.x, g.y + R + 16);
+        });
+      }
+
+      /* ---------------------------------------------------------------
+       * Tab 4 Checklist, Radio Quiz & CSV Export
+       * --------------------------------------------------------------- */
+      function renderChecklist() {
+        $('t4ChkGrid').innerHTML = CHK_ITEMS.map(function (t, i) {
+          var on = state.chk[i];
+          return '<label class="chk-item ' + (on ? 'done' : '') + '"><input type="checkbox" data-chk="' + i + '"' + (on ? ' checked' : '') + ' /><span>' + t + '</span></label>';
+        }).join('');
+        $('t4ChkGrid').querySelectorAll('input').forEach(function (cb) {
+          cb.addEventListener('change', function () { state.chk[Number(cb.dataset.chk)] = cb.checked; saveChecklist(state.chk); renderChecklist(); });
+        });
+        var done = state.chk.filter(Boolean).length, pct = Math.round((done / CHK_ITEMS.length) * 100);
+        $('t4ChkBadge').textContent = '완료: ' + done + ' / ' + CHK_ITEMS.length + ' (' + pct + '%)';
+        $('t4ChkBar').style.width = pct + '%';
+      }
+
+      function renderQuiz() {
+        $('t4QuizGrid').innerHTML = QUIZ_DATA.map(function (item, qi) {
+          var sel = state.quizSel[qi];
+          var isOk = state.quizGraded && sel === item.ans;
+          var opts = item.opts.map(function (txt, oi) {
+            var cls = 'quiz-radio-lbl';
+            if (state.quizGraded) {
+              if (oi === item.ans) cls += ' correct';
+              else if (oi === sel) cls += ' wrong';
+            }
+            return '<label class="' + cls + '"><input type="radio" name="comm5q' + qi + '" value="' + oi + '"' + (sel === oi ? ' checked' : '') + (state.quizGraded ? ' disabled' : '') + ' /><span>' + txt + '</span></label>';
+          }).join('');
+          return '<div class="quiz-card ' + (qi === 4 ? 'span-2' : '') + '"><div class="quiz-q">' + item.q + '</div><div class="quiz-opts">' + opts + '</div><div class="quiz-fb ' + (state.quizGraded ? (isOk ? 'show ok' : 'show no') : '') + '">' + (state.quizGraded ? (isOk ? item.ok : item.no) : '') + '</div></div>';
+        }).join('');
+
+        $('t4QuizGrid').querySelectorAll('input[type="radio"]').forEach(function (r) {
+          r.addEventListener('change', function () {
+            var qi = Number(r.name.replace('comm5q', ''));
+            state.quizSel[qi] = Number(r.value);
+          });
+        });
+
+        if (state.quizGraded) {
+          var score = state.quizSel.reduce(function (a, v, i) { return a + (v === QUIZ_DATA[i].ans ? 1 : 0); }, 0);
+          $('t4QuizScore').textContent = score === 5
+            ? '🏆 5 / 5점 만점! [S등급] BESS 용량·RTE PAT & 72h 신뢰성 운전 마스터! 🎉'
+            : '🥇 최종 점수: ' + score + ' / 5점! 해설을 보며 복습해 보세요.';
+        } else {
+          $('t4QuizScore').textContent = '📝 5문제를 모두 선택한 뒤 [✅ 채점하기] 버튼을 눌러 주세요!';
+        }
+      }
+
+      function exportCsv() {
+        try {
+          var esc = function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; };
+          var rows = [['Timestamp (1ms)', 'Category', 'Test/Item', 'Event Message']];
+          state.logs.forEach(function (r) { rows.push([r.ts, r.cat, r.item, r.msg]); });
+          var csv = '\uFEFF' + rows.map(function (r) { return r.map(esc).join(','); }).join('\r\n');
+          var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement('a');
+          a.href = url; a.download = 'bess_comm_05_capacity_rte_pat_reliability_log.csv';
+          document.body.appendChild(a); a.click(); document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast('📥 BESS 용량·RTE PAT & 72h 신뢰성 운전 1ms 감사 로그 CSV 파일(bess_comm_05_capacity_rte_pat_reliability_log.csv)을 다운로드했습니다.');
+          pushLog('SAFETY', 'CSV', '1ms 감사 로그 CSV 내보내기 완료 (UTF-8 BOM)');
+        } catch (err) { console.error(err); }
+      }
+
+      function syncInputsFromState() {
+        document.querySelectorAll('[data-pmode]').forEach(function (b) { b.classList.toggle('active-blue', b.dataset.pmode === state.pmode); });
+        $('t1SlCap').value = state.guarMwh; $('t1SlCr').value = Math.round(state.cRate * 100);
+        $('t1SlAmb').value = state.ambTemp; $('t1SlImb').value = Math.round(state.imbPct * 10);
+        $('t1SlMv').value = Math.round(state.mvLossPct * 10); $('t1SlMet').value = Math.round(state.meterErrPct * 10);
+
+        $('t1TogAux').textContent   = '❄️ 1) 보조전력(BTMS 칠러/HVAC) Net RTE 차감 포함: ' + (state.auxDeductOn ? 'ON' : 'OFF');
+        $('t1TogAux').className     = 'btn-pill ' + (state.auxDeductOn ? 'active-ok' : '');
+        $('t1TogBal').textContent   = '⚖️ 2) 사전 Top-Balancing (100% SOC 완충 + 2h 휴지): ' + (state.topBalOn ? 'ON' : '⚠️ OFF');
+        $('t1TogBal').className     = 'btn-pill ' + (state.topBalOn ? 'active-ok' : 'active-amber');
+        $('t1TogKt').textContent    = '🇦🇺 3) 계약서 온도 보정계수(Kt) 적용 허용: ' + (state.ktCompOn ? 'ON' : 'OFF');
+        $('t1TogKt').className      = 'btn-pill ' + (state.ktCompOn ? 'active-gold' : '');
+        $('t1TogFlt').textContent   = '🚨 4) 결함 주입: 48°C 칠러 과부하 + 셀 불균형 10%: ' + (state.fault48Imb ? '🚨 ON' : 'OFF');
+        $('t1TogFlt').className     = 'btn-pill ' + (state.fault48Imb ? 'active-rose' : '');
+        $('t1TogSafe3').textContent = '🛡️ 5) 3단 병행안전 인터록 (장비 보호 + 인명 안전 병행): ' + (state.safe3On ? 'ON' : '🚨 OFF');
+        $('t1TogSafe3').className   = 'btn-pill ' + (state.safe3On ? 'active-ok' : 'active-rose');
+
+        $('t2SlDur').value = state.relDurH; $('t2SlAvail').value = Math.round(state.availTarget * 10);
+        $('t2SlCapLd').value = state.capLdRate; $('t2SlRteLd').value = state.rteLdRate; $('t2SlMg').value = state.makeGoodDays;
+
+        $('t2TogReset').textContent = '🔄 1) 단일 트립 시 타이머 초기화 (Strict Clock Reset): ' + (state.strictResetOn ? 'ON' : 'OFF');
+        $('t2TogReset').className   = 'btn-pill ' + (state.strictResetOn ? 'active-ok' : '');
+        $('t2TogExc').textContent   = '⚡ 2) 계통 원인(AEMO/TNSP 정전) 면책 (Excusable Delay): ' + (state.excGridOn ? 'ON' : 'OFF');
+        $('t2TogExc').className     = 'btn-pill ' + (state.excGridOn ? 'active-ok' : '');
+        $('t2TogIe').textContent    = '📋 3) Independent Engineer(IE) 입회 & 0.2S 미터 봉인: ' + (state.ieWitnessOn ? 'ON' : '⚠️ OFF');
+        $('t2TogIe').className      = 'btn-pill ' + (state.ieWitnessOn ? 'active-gold' : 'active-amber');
+        $('t2TogSafe3').textContent = '🛡️ 4) 3단 병행안전 (과온/과방전 시 시험 강행 금지): ' + (state.tab2Safe3On ? 'ON' : '🚨 OFF');
+        $('t2TogSafe3').className   = 'btn-pill ' + (state.tab2Safe3On ? 'active-ok' : 'active-rose');
+      }
+
+      function renderActiveTab() {
+        updateAllUI();
+        if (state.activeTab === 'tab1') { renderPatEnergyFlow(0); renderPatCycleCurve(); }
+        else if (state.activeTab === 'tab2') { renderReliabilityTimeline(); renderLdMakeGoodChart(); }
+        else if (state.activeTab === 'tab3') { renderDrills(); renderDrillArcs(0); }
+      }
+
+      function mainLoop(ts) {
+        try {
+          if (!state.lastTs) state.lastTs = ts;
+          var dt = Math.min((ts - state.lastTs) / 1000, 0.05);
+          state.lastTs = ts; state.simTime += dt;
+          if (state.activeTab === 'tab1') renderPatEnergyFlow(dt);
+          else if (state.activeTab === 'tab3') renderDrillArcs(dt);
+        } catch (err) { console.error(err); }
+        requestAnimationFrame(mainLoop);
+      }
+
+      function resetAll() {
+        state.country = 'au'; state.pmode = 'iec'; state.guarMwh = 200; state.cRate = 0.50; state.ambTemp = 46; state.imbPct = 2.5; state.mvLossPct = 1.4; state.meterErrPct = 0.2;
+        state.auxDeductOn = true; state.topBalOn = true; state.ktCompOn = true; state.fault48Imb = false; state.safe3On = true; state.patCycleAnim = 0;
+        state.relDurH = 72; state.availTarget = 98.0; state.capLdRate = 350; state.rteLdRate = 650; state.makeGoodDays = 14;
+        state.strictResetOn = true; state.excGridOn = true; state.ieWitnessOn = true; state.tab2Safe3On = true; state.relTripHr = -1; state.auxDoubleErr = false;
+        $('t2VerdictBox').className = 'warn-alert';
+        syncInputsFromState(); pushLog('SAFETY', 'SYSTEM', '전 탭 PAT·신뢰성 운전 파라미터 초기화');
+        requestAnimationFrame(renderActiveTab);
+      }
+
+      // Event Bindings
+      $('btnExportCsv').addEventListener('click', exportCsv);
+      $('t3BtnCsv').addEventListener('click', exportCsv);
+      $('btnCloseToast').addEventListener('click', function () { $('toastBar').classList.remove('show'); });
+      $('btnResetAll').addEventListener('click', resetAll);
+
+      document.querySelectorAll('[data-g-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var p = btn.dataset.gPre; state.country = p; state.ambTemp = COUNTRY_META[p].amb;
+          document.querySelectorAll('[data-g-pre]').forEach(function (b) {
+            b.classList.remove('active-blue', 'active-gold');
+            if (b === btn) b.classList.add(p === 'au' ? 'active-gold' : 'active-blue');
+          });
+          syncInputsFromState(); renderActiveTab();
+          pushLog('PAT', 'PRESET', '글로벌 PAT 표준 프리셋 적용: ' + COUNTRY_META[p].lbl);
+        });
+      });
+
+      document.querySelectorAll('.tab-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var target = btn.dataset.tab; state.activeTab = target;
+          document.querySelectorAll('.tab-btn').forEach(function (b) {
+            var on = b.dataset.tab === target; b.classList.toggle('active', on); b.setAttribute('aria-selected', String(on));
+          });
+          document.querySelectorAll('.tab-panel').forEach(function (p) { p.classList.toggle('active', p.id === target); });
+          requestAnimationFrame(renderActiveTab);
+        });
+      });
+
+      // Tab 1
+      document.querySelectorAll('[data-pmode]').forEach(function (b) {
+        b.addEventListener('click', function () { state.pmode = b.dataset.pmode; syncInputsFromState(); renderActiveTab(); pushLog('PAT', state.pmode.toUpperCase(), 'PAT 프로토콜 모드 변경 → ' + state.pmode.toUpperCase()); });
+      });
+      $('t1SlCap').addEventListener('input', function () { state.guarMwh = Number(this.value); renderActiveTab(); });
+      $('t1SlCr').addEventListener('input', function () { state.cRate = Number(this.value) / 100; renderActiveTab(); });
+      $('t1SlAmb').addEventListener('input', function () { state.ambTemp = Number(this.value); renderActiveTab(); });
+      $('t1SlImb').addEventListener('input', function () { state.imbPct = Number(this.value) / 10; state.fault48Imb = false; renderActiveTab(); });
+      $('t1SlMv').addEventListener('input', function () { state.mvLossPct = Number(this.value) / 10; renderActiveTab(); });
+      $('t1SlMet').addEventListener('input', function () { state.meterErrPct = Number(this.value) / 10; renderActiveTab(); });
+
+      $('t1TogAux').addEventListener('click', function () { state.auxDeductOn = !state.auxDeductOn; syncInputsFromState(); renderActiveTab(); });
+      $('t1TogBal').addEventListener('click', function () { state.topBalOn = !state.topBalOn; syncInputsFromState(); renderActiveTab(); });
+      $('t1TogKt').addEventListener('click', function () { state.ktCompOn = !state.ktCompOn; syncInputsFromState(); renderActiveTab(); });
+      $('t1TogFlt').addEventListener('click', function () { state.fault48Imb = !state.fault48Imb; if (state.fault48Imb) state.ambTemp = 48; syncInputsFromState(); renderActiveTab(); pushLog('AUX', 'FAULT_48C', '48°C 칠러 과부하 + 셀 불균형 10% 결함=' + state.fault48Imb); });
+      $('t1TogSafe3').addEventListener('click', function () { state.safe3On = !state.safe3On; syncInputsFromState(); renderActiveTab(); });
+
+      $('t1BtnRun').addEventListener('click', function () {
+        state.patCycleAnim = 1.0; renderActiveTab();
+        var p = calcAll().pat;
+        pushLog('PAT', 'CYCLE_RUN', '▶ 풀사이클 충·방전 PAT 실행 (' + p.usableMwh + ' MWh · Net RTE ' + p.netRte + '%)');
+      });
+      $('t1BtnAux48').addEventListener('click', function () {
+        state.ambTemp = 48; state.pmode = 'raw48'; syncInputsFromState(); renderActiveTab();
+        pushLog('AUX', 'PEAK_48C', '🔥 48°C 혹서기 Aux 피크 주입 (Aux ' + calcAll().pat.auxMw + ' MW)');
+      });
+      $('t1BtnJudge').addEventListener('click', function () {
+        state.pmode = 'iec'; state.ktCompOn = true; state.fault48Imb = false; syncInputsFromState(); renderActiveTab();
+        var p = calcAll().pat;
+        pushLog('PAT', 'IEC_62933', '⚖️ IEC 62933-2-1 온도보정(Kt=' + p.kt + ') 판정: ' + (p.capPass && p.rtePass ? 'PASS' : 'LD 노출'));
+        showToast('⚖️ IEC 62933-2-1 보정 판정: ' + p.usableMwh + ' MWh (' + p.capPct + '%) · Net RTE ' + p.netRte + '%');
+      });
+
+      // Tab 2
+      document.querySelectorAll('[data-t2-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var p = btn.dataset.t2Pre;
+          document.querySelectorAll('[data-t2-pre]').forEach(function (b) { b.classList.toggle('active-blue', b === btn); });
+          state.relTripHr = -1; state.auxDoubleErr = false; state.fault48Imb = false;
+          if (p === 's1') { state.imbPct = 2.0; state.ambTemp = 46; }
+          else if (p === 's2') { state.relTripHr = 58; state.ambTemp = 48; state.strictResetOn = true; }
+          else if (p === 's3') { state.imbPct = 10.5; state.topBalOn = false; }
+          else if (p === 's4') { state.auxDoubleErr = true; }
+          else { state.imbPct = 9.0; state.makeGoodDays = 14; }
+          syncInputsFromState(); renderActiveTab();
+          pushLog('RELIABILITY', 'SCENARIO', '시나리오: ' + btn.textContent.trim());
+        });
+      });
+
+      $('t2SlDur').addEventListener('input', function () { state.relDurH = Number(this.value); renderActiveTab(); });
+      $('t2SlAvail').addEventListener('input', function () { state.availTarget = Number(this.value) / 10; renderActiveTab(); });
+      $('t2SlCapLd').addEventListener('input', function () { state.capLdRate = Number(this.value); renderActiveTab(); });
+      $('t2SlRteLd').addEventListener('input', function () { state.rteLdRate = Number(this.value); renderActiveTab(); });
+      $('t2SlMg').addEventListener('input', function () { state.makeGoodDays = Number(this.value); renderActiveTab(); });
+
+      $('t2TogReset').addEventListener('click', function () { state.strictResetOn = !state.strictResetOn; syncInputsFromState(); renderActiveTab(); });
+      $('t2TogExc').addEventListener('click', function () { state.excGridOn = !state.excGridOn; syncInputsFromState(); renderActiveTab(); });
+      $('t2TogIe').addEventListener('click', function () { state.ieWitnessOn = !state.ieWitnessOn; syncInputsFromState(); renderActiveTab(); });
+      $('t2TogSafe3').addEventListener('click', function () { state.tab2Safe3On = !state.tab2Safe3On; syncInputsFromState(); renderActiveTab(); });
+
+      $('t2BtnRelSim').addEventListener('click', function () {
+        state.relTripHr = state.relTripHr > 0 ? -1 : 58; renderActiveTab();
+        pushLog('RELIABILITY', '72H_SIM', '⏱️ 72h 신뢰성 운전 스트레스 시뮬레이션 (가동률 ' + calcAll().availPct + '%)');
+      });
+      $('t2BtnPac').addEventListener('click', function () {
+        var m = calcAll();
+        var vb = $('t2VerdictBox');
+        if (m.pacPass) {
+          vb.innerHTML = '✅ <strong>[IE 성능보증(PAC) &amp; LD 최종 정산: APPROVED (LD ' + fmtMoney(0, m.cm) + ')]</strong> — 용량 ' + m.pat.usableMwh + 'MWh, Net RTE ' + m.pat.netRte + '%, 72h 가동률 ' + m.availPct + '% 및 3단 병행안전 완비!';
+          vb.className = 'warn-alert show ok';
+          pushLog('PAT', 'PAC_FINAL', '📋 IE 성능보증(PAC) 최종 승인 (LD 0)');
+        } else {
+          vb.innerHTML = '🚨 <strong>[IE 성능보증(PAC) 보류 / LD 노출: ' + fmtMoney(m.totLdUsdM, m.cm) + ']</strong> — Make-Good 보완비용(' + fmtMoney(m.makeGoodUsdM, m.cm) + ')으로 밸런싱·계측 보정 후 재시험 권고!';
+          vb.className = 'warn-alert show crit';
+          pushLog('RELIABILITY', 'PAC_FINAL', '🚨 IE 성능보증(PAC) 보류 · LD 노출 ' + fmtMoney(m.totLdUsdM, m.cm));
+        }
+      });
+
+      // Tab 3
+      $('t3BtnStart').addEventListener('click', function () {
+        state.drillRemain = 60.0; state.drillRunning = true;
+        $('t3DashTag').textContent = '⏱️ 60초 드릴 진행 중!'; $('t3DashTag').className = 'badge badge-warn mono';
+        pushLog('DRILL', 'PAT_DRILL', DRILLS[state.drillIdx].tag + ' 60초 타이머 시작');
+      });
+      $('t3BtnReset').addEventListener('click', function () {
+        state.drillRemain = 60.0; state.drillRunning = false; state.drillResults = [null, null, null, null]; shuffleDrillChoices(DRILLS);
+        $('t3DashTag').textContent = '정상 대기'; $('t3DashTag').className = 'badge badge-ok mono';
+        renderDrills(); pushLog('DRILL', 'PAT_DRILL', '60초 위기 드릴 초기화');
+      });
+
+      $('t3LogSearch').addEventListener('input', function () { state.logQuery = this.value; renderLogTable(); });
+      $('t3LogCat').addEventListener('change', function () { state.logCatFilter = this.value; renderLogTable(); });
+      $('t3BtnClearLog').addEventListener('click', function () { state.logs = []; renderLogTable(); pushLog('SAFETY', 'SYSTEM', '1ms 감사 로그 초기화 완료'); });
+
+      // Tab 4
+      $('t4BtnChkReset').addEventListener('click', function () { state.chk = [false, false, false, false, false, false, false, false]; saveChecklist(state.chk); renderChecklist(); });
+      $('t4BtnQuizGrade').addEventListener('click', function () {
+        state.quizGraded = true; renderQuiz();
+        var score = state.quizSel.reduce(function (a, v, i) { return a + (v === QUIZ_DATA[i].ans ? 1 : 0); }, 0);
+        pushLog('DRILL', 'QUIZ', '퀴즈 5문항 최종 채점 완료 (' + score + '/5점)');
+      });
+      $('t4BtnQuizReset').addEventListener('click', function () {
+        shuffleQuizOptions(QUIZ_DATA); state.quizSel = [null, null, null, null, null]; state.quizGraded = false; renderQuiz();
+      });
+
+      if (typeof ResizeObserver !== 'undefined') {
+        var ro = new ResizeObserver(function () { requestAnimationFrame(renderActiveTab); });
+        document.querySelectorAll('.canvas-wrap').forEach(function (w) { ro.observe(w); });
+      }
+      window.addEventListener('resize', function () { requestAnimationFrame(renderActiveTab); });
+
+      pushLog('SAFETY', 'INIT', '[3-COMM-05] BESS 용량·RTE PAT & 72h 신뢰성 운전 · 성능보증(LD) 체험실 가동');
+      renderChecklist(); renderQuiz(); syncInputsFromState();
+      requestAnimationFrame(renderActiveTab);
+      requestAnimationFrame(mainLoop);
+    });
+  </script>
+<!-- <labs-guide:next> -->
+<div class="lg-next" role="navigation" aria-label="다음 학습 안내"><p><b>선수 과목</b> · <a href="cx-capacity-rte-performance-test-measurement-correction.html">2-CX-04 용량·RTE 시험 오차</a></p><p><b>다음 추천</b> · <a href="comm-ist-black-start-fire-interlock-punch-list-pac-cod-fac-handover.html">3-COMM-06 통합 시운전(IST)</a> · <a href="om-bd-ltsa-availability-capacity-warranty-ld.html">2-중급-18 LTSA·가동률·LD</a></p><p>짝 체험실: <a href="cx-capacity-rte-performance-test-measurement-correction.html" style="color:#fbbf24;font-weight:800;text-decoration:none">2-CX-04 용량·RTE 시험 오차</a> — 이 체험실은 2편(심화) · Aux 차감·72h 신뢰성 운전·LD·Make-Good 쪽</p><p><a href="curriculum-roadmap-hub.html">← 전체 코스 허브에서 내 진도·직무 경로 보기</a></p></div>
+<!-- </labs-guide:next> -->
+</body>
+</html>

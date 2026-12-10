@@ -1,0 +1,1876 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+<!-- <labs-guide:head> -->
+<style id="labs-guide-style">.lg-bar{display:flex;align-items:center;gap:8px;margin:0;padding:6px 14px;box-sizing:border-box;width:100%;overflow:hidden;white-space:nowrap;font:600 12.5px/1.45 Pretendard,"Malgun Gothic",system-ui,sans-serif;background:#0f172a;color:#cbd5e1;border-bottom:1px solid #1e293b}.lg-bar a{color:#7dd3fc;text-decoration:none;font-weight:800}.lg-bar a:focus-visible,.lg-next a:focus-visible{outline:2px solid #fbbf24;outline-offset:2px}.lg-num{font-family:ui-monospace,Consolas,monospace;color:#e2e8f0;font-weight:800}.lg-dot{color:#475569}.lg-next{margin:24px auto 18px;padding:14px 16px;box-sizing:border-box;max-width:1100px;width:calc(100% - 24px);border-radius:12px;font:500 13.5px/1.6 Pretendard,"Malgun Gothic",system-ui,sans-serif;background:#0f172a;color:#cbd5e1;border:1px solid #334155;text-align:left}.lg-next p{margin:4px 0;padding:0}.lg-next b{color:#e2e8f0}.lg-next a{color:#7dd3fc;text-decoration:none;font-weight:700}.lg-next a:hover{text-decoration:underline}@media (max-width:640px){.lg-bar{position:fixed;left:0;right:0;bottom:0;z-index:2147483000;border-bottom:0;border-top:1px solid #334155;padding:7px 12px calc(7px + env(safe-area-inset-bottom))}.lg-next{margin-bottom:56px}}</style>
+<script id="labs-guide-pause">(function () {
+  var w = window, raf = w.requestAnimationFrame, caf = w.cancelAnimationFrame;
+  if (!raf || raf.labsGuide) return;
+  var held = {}, n = 0;
+  var guarded = function (cb) {
+    if (!document.hidden) return raf.call(w, cb);
+    n += 1; held[-n] = cb; return -n;
+  };
+  guarded.labsGuide = true;
+  w.requestAnimationFrame = guarded;
+  w.cancelAnimationFrame = function (id) { if (id < 0) delete held[id]; else caf.call(w, id); };
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) return;
+    var list = Object.keys(held).map(function (k) { return held[k]; });
+    held = {};
+    list.forEach(function (cb) { raf.call(w, cb); });
+  });
+})();</script>
+<!-- </labs-guide:head> -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>[3-PROT-02] ⚡ BESS IBR 저단락전류 특성 · 보호협조(TCC · 51V · 67/67N/67Q · ZSI/50BF) &amp; 호주 33kV NEM 계통보호 체험실</title>
+  <style>
+    /* =====================================================================
+     * 1. 다크 인더스트리얼 계통보호·변전소 디자인 토큰 & 제로-오버플로우 리셋
+     * ===================================================================== */
+    :root {
+      --bg-page: #070b14;
+      --bg-card: #0f172a;
+      --bg-panel: #131c31;
+      --bg-deep: #04070d;
+
+      --cyan: #38bdf8;
+      --blue: #3b82f6;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --gold: #f59e0b;
+      --crimson: #f43f5e;
+      --violet: #a855f7;
+
+      --border: #1e293b;
+      --border-hi: #334155;
+      --text-main: #f8fafc;
+      --text-sub: #cbd5e1;
+      --text-muted: #94a3b8;
+
+      --radius-lg: 16px;
+      --radius-md: 12px;
+      --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.44);
+      --shadow-md: 0 12px 30px rgba(0, 0, 0, 0.64);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%; max-width: 100%; overflow-x: hidden;
+      background-color: var(--bg-page); color: var(--text-main);
+      font-family: 'Pretendard', 'Noto Sans KR', 'Inter', 'Malgun Gothic', system-ui, -apple-system, sans-serif;
+      line-height: 1.55; min-height: 100vh;
+    }
+
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #04070d; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+    .mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .container { max-width: 1380px; width: 100%; margin: 0 auto; padding: 16px; overflow-x: hidden; }
+    .container > *, .hero-header > *, .kpi-5-strip > *, .tab-bar > *, .card > *,
+    .split-layout > *, .grid-2 > *, .ctrl-grid-5 > *, .ctrl-grid-2 > *,
+    .drill-4-grid > *, .safety-3-grid > *, .chk-grid > *, .quiz-grid > * { min-width: 0; max-width: 100%; }
+
+    /* =====================================================================
+     * 2. 상단 스티키 히어로 헤더 & 토스트 바
+     * ===================================================================== */
+    .hero-header {
+      position: sticky; top: 8px; z-index: 40; width: 100%;
+      background: linear-gradient(135deg, rgba(7, 11, 20, 0.97) 0%, rgba(15, 23, 42, 0.96) 52%, rgba(54, 36, 11, 0.95) 100%);
+      backdrop-filter: blur(8px); border: 1.5px solid rgba(245, 158, 11, 0.65);
+      color: #ffffff; border-radius: var(--radius-lg); padding: 14px 18px;
+      box-shadow: var(--shadow-md); display: flex; flex-wrap: wrap;
+      align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px;
+    }
+    .hero-left { display: flex; align-items: flex-start; gap: 12px; flex: 1 1 320px; min-width: 0; }
+    .hero-icon {
+      width: 46px; height: 46px; border-radius: 13px;
+      background: linear-gradient(135deg, #38bdf8, #f59e0b);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 24px; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45); flex-shrink: 0;
+    }
+    .hero-text { min-width: 0; flex: 1; }
+    .hero-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 5px; }
+    .pill-mod {
+      display: inline-flex; align-items: center; font-size: 0.72rem; font-weight: 800;
+      padding: 3px 10px; border-radius: 999px; background: rgba(56, 189, 248, 0.22);
+      border: 1px solid rgba(125, 211, 252, 0.72); color: #e0f2fe;
+    }
+    .pill-chip {
+      display: inline-flex; align-items: center; gap: 4px; font-size: 0.71rem; font-weight: 800;
+      padding: 3px 10px; border-radius: 999px; background: rgba(16, 185, 129, 0.22);
+      border: 1px solid rgba(52, 211, 153, 0.6); color: #d1fae5;
+    }
+    .pill-chip.gold { background: rgba(245, 158, 11, 0.25); border-color: var(--gold); color: #fef3c7; box-shadow: 0 0 12px rgba(245, 158, 11, 0.35); }
+    .pill-chip.rose { background: rgba(244, 63, 94, 0.26); border-color: #fda4af; color: #ffe4e6; }
+    .hero-title { font-size: clamp(0.92rem, 1.72vw, 1.15rem); font-weight: 900; letter-spacing: -0.02em; line-height: 1.3; word-break: keep-all; }
+    .hero-sub { font-size: 0.76rem; color: #cbd5e1; margin-top: 2px; word-break: keep-all; }
+    .hdr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex-shrink: 0; }
+    .util-btn {
+      appearance: none; border: 1.5px solid rgba(255, 255, 255, 0.32); background: rgba(255, 255, 255, 0.10);
+      color: #ffffff; font-family: inherit; font-size: 0.78rem; font-weight: 800;
+      padding: 8px 12px; border-radius: 10px; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px; transition: all 0.15s ease;
+    }
+    .util-btn:hover { background: rgba(255, 255, 255, 0.22); border-color: #ffffff; }
+    .util-btn.btn-csv { background: rgba(16, 185, 129, 0.26); border-color: rgba(52, 211, 153, 0.72); }
+
+    .toast-bar {
+      display: none; width: 100%; margin-bottom: 12px; padding: 10px 14px; border-radius: 12px;
+      background: rgba(6, 78, 59, 0.92); color: #d1fae5; border: 1.5px solid var(--emerald);
+      font-size: 0.81rem; font-weight: 800; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .toast-bar.show { display: flex; }
+
+    /* =====================================================================
+     * 3. 5-KPI 텔레메트리 스트립 & 4-Tab 네비게이션
+     * ===================================================================== */
+    .kpi-5-strip { width: 100%; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .kpi-card {
+      width: 100%; background: var(--bg-card); border: 1.5px solid var(--border);
+      border-radius: var(--radius-md); padding: 11px 13px; display: flex; flex-direction: column; gap: 3px; box-shadow: var(--shadow-sm);
+    }
+    .kpi-lbl { font-size: 0.69rem; font-weight: 800; color: var(--text-muted); }
+    .kpi-val { font-size: 0.90rem; font-weight: 900; color: #ffffff; }
+    .kpi-sub { font-size: 0.68rem; font-weight: 700; color: var(--text-sub); line-height: 1.36; }
+
+    .tab-bar { width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+    .tab-btn {
+      appearance: none; width: 100%; background: var(--bg-card); border: 1.8px solid var(--border);
+      border-radius: 14px; padding: 12px 10px; font-family: inherit; font-size: 0.82rem; font-weight: 800;
+      color: var(--text-sub); cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 3px; text-align: center; box-shadow: var(--shadow-sm); transition: all 0.15s ease;
+    }
+    .tab-btn:hover { border-color: var(--cyan); color: #ffffff; transform: translateY(-1px); }
+    .tab-btn .tab-sub { font-size: 0.69rem; font-weight: 700; color: var(--text-muted); }
+    .tab-btn.active { background: linear-gradient(135deg, #172554, #0284c7); border-color: var(--cyan); color: #ffffff; }
+    .tab-btn.active .tab-sub { color: #bae6fd; }
+    .tab-panel { display: none; width: 100%; }
+    .tab-panel.active { display: block; }
+
+    /* =====================================================================
+     * 4. 공통 카드, 경고 배너, 컨트롤, 버튼, 배지 & 슬라이더
+     * ===================================================================== */
+    .card {
+      width: 100%; background: var(--bg-card); border: 1.5px solid var(--border);
+      border-radius: var(--radius-lg); padding: 18px; box-shadow: var(--shadow-sm); margin-bottom: 16px;
+    }
+    .card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+    .card-title { font-size: 1.02rem; font-weight: 900; color: #f8fafc; display: flex; align-items: center; gap: 8px; word-break: keep-all; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px; font-size: 0.74rem; font-weight: 800;
+      padding: 4px 11px; border-radius: 999px; background: rgba(56, 189, 248, 0.16);
+      color: #7dd3fc; border: 1.5px solid rgba(56, 189, 248, 0.55); max-width: 100%;
+    }
+    .badge-ok   { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border-color: rgba(52, 211, 153, 0.6); }
+    .badge-warn { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border-color: rgba(251, 191, 36, 0.6); }
+    .badge-err  { background: rgba(244, 63, 94, 0.20);  color: #fda4af; border-color: rgba(251, 113, 133, 0.65); }
+
+    .warn-alert {
+      display: none; width: 100%; padding: 10px 14px; border-radius: 10px;
+      background: rgba(245, 158, 11, 0.16); border: 1.5px solid var(--amber); color: #fde68a;
+      font-size: 0.79rem; font-weight: 800; margin-bottom: 12px; line-height: 1.5;
+    }
+    .warn-alert.show { display: block; }
+    .warn-alert.crit { background: rgba(244, 63, 94, 0.18); border-color: var(--crimson); color: #ffe4e6; }
+    .warn-alert.ok   { background: rgba(6, 78, 59, 0.45); border-color: var(--emerald); color: #d1fae5; }
+
+    .ctrl-bar {
+      width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; padding: 11px 13px; background: var(--bg-panel); border: 1.5px solid var(--border);
+      border-radius: var(--radius-md); margin-bottom: 12px;
+    }
+    .ctrl-group { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+    .ctrl-label { font-size: 0.76rem; font-weight: 900; color: var(--text-muted); margin-right: 2px; }
+    .btn-pill {
+      appearance: none; border: 1.5px solid #475569; background: #070b14; color: var(--text-sub);
+      font-family: inherit; font-size: 0.77rem; font-weight: 800; padding: 7px 10px; border-radius: 10px;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px; transition: all 0.14s ease;
+    }
+    .btn-pill:hover { border-color: var(--cyan); color: #ffffff; }
+    .btn-pill.active-blue  { background: var(--blue); border-color: #60a5fa; color: #ffffff; }
+    .btn-pill.active-ok    { background: #059669; border-color: #34d399; color: #ffffff; }
+    .btn-pill.active-gold  { background: linear-gradient(135deg, #b45309, #d97706); border-color: var(--gold); color: #ffffff; box-shadow: 0 0 14px rgba(245, 158, 11, 0.45); }
+    .btn-pill.active-amber { background: #b45309; border-color: var(--amber); color: #ffffff; }
+    .btn-pill.active-rose  { background: #e11d48; border-color: var(--crimson); color: #ffffff; }
+
+    .split-layout { display: grid; grid-template-columns: 385px minmax(0, 1fr); gap: 14px; align-items: start; }
+    .side-col { display: flex; flex-direction: column; gap: 9px; }
+    .ctrl-grid-5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .ctrl-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+    .grid-2      { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+
+    .ctrl-box {
+      width: 100%; background: var(--bg-panel); border: 1.5px solid var(--border);
+      border-radius: var(--radius-md); padding: 9px 11px; display: flex; flex-direction: column; gap: 5px;
+    }
+    .ctrl-head { display: flex; justify-content: space-between; align-items: center; font-size: 0.72rem; font-weight: 800; color: var(--text-sub); gap: 6px; }
+    .ctrl-head strong { color: var(--cyan); font-size: 0.80rem; white-space: nowrap; }
+    .ctrl-box input[type="range"] { width: 100%; height: 7px; cursor: pointer; accent-color: var(--cyan); }
+    .search-input {
+      background: #070b14; color: #f8fafc; border: 1.5px solid #475569;
+      border-radius: 8px; padding: 5px 10px; font-family: inherit; font-size: 0.74rem; width: 170px;
+    }
+    .search-input:focus { outline: none; border-color: var(--cyan); }
+
+    /* =====================================================================
+     * 5. 캔버스
+     * ===================================================================== */
+    .canvas-card {
+      width: 100%; background: var(--bg-panel); border: 1.5px solid var(--border);
+      border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .canvas-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.83rem; font-weight: 900; color: #f8fafc; }
+    .canvas-wrap {
+      width: 100%; max-width: 100%; height: 350px; background: var(--bg-deep);
+      border-radius: 11px; overflow: hidden; border: 1.5px solid var(--border); position: relative;
+    }
+    .canvas-wrap.h-280 { height: 280px; }
+    .canvas-wrap.h-290 { height: 290px; }
+    .canvas-wrap canvas { width: 100% !important; max-width: 100% !important; height: 100% !important; display: block; }
+
+    /* =====================================================================
+     * 6. TAB 3: 실전 드릴, 카운트다운 바, 3단 병행안전 & 1ms 감사 로그
+     * ===================================================================== */
+    .drill-4-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; margin-bottom: 12px; }
+    .drill-tab {
+      appearance: none; width: 100%; text-align: left; cursor: pointer; background: var(--bg-panel);
+      border: 1.8px solid var(--border); border-radius: 12px; padding: 10px 12px; font-family: inherit;
+      display: flex; flex-direction: column; gap: 4px; transition: all 0.14s ease;
+    }
+    .drill-tab:hover { border-color: var(--cyan); }
+    .drill-tab.active     { background: rgba(59, 130, 246, 0.25); border-color: var(--cyan); }
+    .drill-tab.state-pass { border-color: var(--emerald); }
+    .drill-num  { font-size: 0.69rem; font-weight: 900; color: #fcd34d; }
+    .drill-name { font-size: 0.79rem; font-weight: 900; color: #ffffff; line-height: 1.35; }
+    .drill-live { font-size: 0.68rem; font-weight: 800; color: var(--text-muted); }
+    .drill-stage {
+      width: 100%; background: var(--bg-deep); border: 1.5px solid var(--border);
+      border-radius: 14px; padding: 15px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .drill-bar-track { width: 100%; height: 8px; border-radius: 999px; background: #1e293b; overflow: hidden; }
+    .drill-bar-fill  { height: 100%; width: 100%; background: linear-gradient(90deg, #10b981, #f59e0b); transition: width 0.1s linear; }
+    .drill-quote {
+      font-size: 0.85rem; font-weight: 800; color: #f8fafc; background: rgba(19, 28, 49, 0.94);
+      border-left: 4px solid var(--crimson); padding: 10px 13px; border-radius: 8px;
+    }
+    .drill-choices { display: flex; flex-direction: column; gap: 7px; }
+    .drill-choice {
+      appearance: none; width: 100%; text-align: left; padding: 9px 12px; border-radius: 10px;
+      border: 1.5px solid #475569; background: #070b14; color: var(--text-sub);
+      font-family: inherit; font-size: 0.80rem; font-weight: 700; cursor: pointer; transition: all 0.14s ease;
+    }
+    .drill-choice:hover { border-color: var(--cyan); color: #ffffff; background: #172554; }
+    .drill-choice.pass { background: rgba(6, 78, 59, 0.65); border-color: var(--emerald); color: #d1fae5; }
+    .drill-choice.fail { background: rgba(153, 27, 27, 0.65); border-color: var(--crimson); color: #ffe4e6; }
+    .drill-fb {
+      padding: 10px 13px; border-radius: 10px; font-size: 0.80rem; line-height: 1.55;
+      background: rgba(19, 28, 49, 0.75); border: 1.5px solid var(--border); color: var(--text-sub);
+    }
+    .drill-fb.pass { background: rgba(6, 78, 59, 0.50); border-color: var(--emerald); color: #d1fae5; }
+    .drill-fb.fail { background: rgba(153, 27, 27, 0.50); border-color: var(--crimson); color: #ffe4e6; }
+
+    .safety-card {
+      width: 100%; background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(56, 189, 248, 0.14));
+      border: 1.8px solid rgba(52, 211, 153, 0.65); border-radius: 14px; padding: 15px 16px; margin-top: 14px;
+    }
+    .safety-card h4 { font-size: 0.94rem; font-weight: 900; color: #6ee7b7; margin-bottom: 10px; }
+    .safety-3-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; font-size: 0.79rem; color: var(--text-sub); }
+    .safety-sub { background: rgba(4, 7, 13, 0.88); border: 1px solid var(--border); border-radius: 10px; padding: 11px 13px; }
+    .safety-sub strong { color: #ffffff; display: block; margin-bottom: 4px; }
+
+    .soe-card { width: 100%; background: var(--bg-deep); color: #e2e8f0; border: 1.5px solid var(--border); border-radius: 14px; overflow: hidden; margin-top: 14px; }
+    .soe-head {
+      padding: 10px 14px; background: var(--bg-panel); border-bottom: 1px solid var(--border);
+      font-size: 0.82rem; font-weight: 900; color: var(--cyan);
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; border-radius: var(--radius-md); border: 1.5px solid var(--border); margin-bottom: 14px; }
+    .soe-wrap { width: 100%; max-height: 240px; overflow: auto; -webkit-overflow-scrolling: touch; }
+    .soe-table { width: 100%; border-collapse: collapse; min-width: 760px; font-size: 0.74rem; }
+    .soe-table th, .soe-table td { padding: 7px 11px; border-bottom: 1px solid rgba(51, 65, 85, 0.75); text-align: left; }
+    .soe-table th { background: #0f172a; color: #94a3b8; position: sticky; top: 0; font-weight: 800; }
+    .sev-pill { display: inline-block; padding: 2px 7px; border-radius: 6px; font-weight: 900; font-size: 0.67rem; color: #fff; }
+    .cat-PROT   { background: #0284c7; }
+    .cat-DIR    { background: #d97706; }
+    .cat-ZSI    { background: #7c3aed; }
+    .cat-SAFETY { background: #059669; }
+    .cat-DRILL  { background: #e11d48; }
+
+    /* =====================================================================
+     * 7. TAB 4: 마스터 표, 체크리스트 & 5문항 라디오 퀴즈
+     * ===================================================================== */
+    .comp-table { width: 100%; border-collapse: collapse; min-width: 820px; font-size: 0.80rem; }
+    .comp-table th, .comp-table td { padding: 9px 11px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; color: var(--text-sub); }
+    .comp-table th { background: var(--bg-panel); color: #f8fafc; font-weight: 900; }
+    .comp-table tr:nth-child(even) td { background: rgba(19, 28, 49, 0.45); }
+    .comp-table td strong { color: #ffffff; }
+    .comp-table tr:last-child td { border-bottom: none; }
+    .row-active td { background: rgba(56, 189, 248, 0.14) !important; border-top: 1px solid var(--cyan); border-bottom: 1px solid var(--cyan); }
+
+    .prog-track { width: 100%; height: 13px; border-radius: 999px; background: var(--bg-panel); overflow: hidden; margin-bottom: 12px; }
+    .prog-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #38bdf8, #10b981); transition: width 0.25s ease; }
+    .chk-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+    .chk-item {
+      width: 100%; display: flex; align-items: flex-start; gap: 9px; padding: 10px 12px;
+      border-radius: 11px; background: var(--bg-panel); border: 1.5px solid var(--border);
+      font-size: 0.81rem; color: var(--text-sub); cursor: pointer;
+    }
+    .chk-item input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--emerald); flex-shrink: 0; }
+    .chk-item.done { background: rgba(6, 78, 59, 0.45); border-color: var(--emerald); color: #d1fae5; font-weight: 700; }
+
+    .quiz-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .quiz-card {
+      width: 100%; background: var(--bg-panel); border: 1.5px solid var(--border);
+      border-radius: 14px; padding: 15px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+    }
+    .quiz-card.span-2 { grid-column: span 2; }
+    .quiz-q { font-size: 0.9rem; font-weight: 800; color: #ffffff; line-height: 1.48; }
+    .quiz-opts { display: flex; flex-direction: column; gap: 7px; }
+    .quiz-radio-lbl {
+      display: flex; align-items: flex-start; gap: 8px; padding: 8px 11px; border-radius: 10px;
+      border: 1.5px solid #475569; background: #070b14; color: var(--text-sub);
+      font-size: 0.81rem; font-weight: 700; cursor: pointer; transition: all 0.14s ease;
+    }
+    .quiz-radio-lbl:hover { border-color: var(--cyan); color: #ffffff; }
+    .quiz-radio-lbl input { margin-top: 3px; accent-color: var(--cyan); flex-shrink: 0; }
+    .quiz-radio-lbl.correct { background: rgba(6, 78, 59, 0.65); border-color: var(--emerald); color: #d1fae5; }
+    .quiz-radio-lbl.wrong   { background: rgba(153, 27, 27, 0.65); border-color: var(--crimson); color: #fee2e2; }
+    .quiz-fb { display: none; font-size: 0.79rem; font-weight: 700; padding: 9px 12px; border-radius: 10px; }
+    .quiz-fb.show { display: block; }
+    .quiz-fb.ok { background: rgba(6, 78, 59, 0.55); color: #d1fae5; border: 1.5px solid var(--emerald); }
+    .quiz-fb.no { background: rgba(153, 27, 27, 0.55); color: #fee2e2; border: 1.5px solid var(--crimson); }
+    .quiz-footer {
+      width: 100%; margin-top: 14px; padding: 14px 16px; border-radius: 14px;
+      background: var(--bg-deep); border: 1.5px solid var(--border); color: #fde047;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      font-size: 0.92rem; font-weight: 900;
+    }
+
+    @media (max-width: 960px) {
+      .hero-header { position: relative; top: 0; }
+      .kpi-5-strip, .tab-bar, .split-layout, .grid-2, .ctrl-grid-5,
+      .drill-4-grid, .safety-3-grid, .chk-grid, .quiz-grid { grid-template-columns: 1fr; }
+      .quiz-card.span-2 { grid-column: span 1; }
+      .hdr-actions { width: 100%; }
+      .hdr-actions .util-btn { flex: 1 1 auto; }
+      .card { padding: 14px; }
+      .canvas-wrap { height: 290px; }
+    }
+      /* 공통 모바일 방어 블록 (2026-12-10 항목 256 편입 시 추가) */
+    svg, canvas { max-width: 100%; }
+    @media (max-width: 640px) {
+      .container { padding: 12px; }
+      .hero-header { padding: 14px; }
+    }
+    @media (max-width: 480px) {
+      .container { padding: 8px; }
+      .canvas-card, .canvas-wrap { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+<!-- <labs-guide:top> -->
+<div class="lg-bar" role="navigation" aria-label="체험실 안내"><a href="curriculum-roadmap-hub.html">← 전체 코스 허브</a><span class="lg-dot">·</span><span class="lg-num">3-PROT-02</span><span class="lg-dot">·</span><span>예상 25분</span></div><div class="lg-pair" role="note" aria-label="짝 체험실" style="margin:0;padding:6px 14px;box-sizing:border-box;width:100%;font:600 12.5px/1.5 Pretendard,'Malgun Gothic',system-ui,sans-serif;background:#13233a;color:#e2e8f0;border-bottom:1px solid #1e293b;overflow-wrap:anywhere">짝 체험실: <a href="protection-coordination-tcc-ocr.html" style="color:#fbbf24;font-weight:800;text-decoration:none">3-보호-02 보호협조</a> — 이 체험실은 2편(심화) · IBR 저단락·51V·67Q·ZSI/50BF 쪽</div>
+<!-- </labs-guide:top> -->
+  <div class="container">
+    <!-- 상단 스티키 히어로 헤더 -->
+    <header class="hero-header">
+      <div class="hero-left">
+        <div class="hero-icon" aria-hidden="true">⚡</div>
+        <div class="hero-text">
+          <div class="hero-badges">
+            <span class="pill-mod">[3-PROT-02] 보호계전 분야 | IBR Low-Fault Current &amp; Protection Coordination Lab</span>
+            <span id="hdrCountryChip" class="pill-chip gold mono">🇦🇺 호주 NEM · 33kV · AEMO GPS S5.2.5.5 (120ms) · AS 2067 · IEC 60255 · 46°C</span>
+            <span id="hdrSafeChip" class="pill-chip mono">🛡️ 3단 병행안전: PASS</span>
+          </div>
+          <h1 class="hero-title">[3-PROT-02] ⚡ BESS IBR 저단락전류 특성 · 보호협조(TCC · 51V · 67/67N/67Q · ZSI/50BF) &amp; 호주 33kV NEM 계통보호 체험실</h1>
+          <p class="hero-sub">IBR 1.1~1.3pu 저단락전류 &amp; 45~48°C 디레이팅 · 51V 전압억제 TCC · 67/67N/67Q 역상분 방향성 · IEC 61850 GOOSE ZSI &amp; 50BF</p>
+        </div>
+      </div>
+      <div class="hdr-actions">
+        <button id="btnExportCsv" type="button" class="util-btn btn-csv">📥 1ms 감사 로그 CSV</button>
+        <button id="btnResetAll" type="button" class="util-btn">🔄 초기화</button>
+      </div>
+    </header>
+
+    <!-- 글로벌 5개국 계통보호 표준 프리셋 바 (호주 NEM 기본 활성 · 골드 강조) -->
+    <div class="ctrl-bar" style="margin-bottom:12px;">
+      <div class="ctrl-group">
+        <span class="ctrl-label">글로벌 5개국 BESS 계통보호 프리셋:</span>
+        <button type="button" class="btn-pill active-gold" data-g-pre="au">1. 🇦🇺 호주 NEM (33kV NEM · AEMO GPS S5.2.5.5 (120ms 고장제거) · AS 2067 · AS/NZS 5139 · AS/NZS 4836 · IEC 60255 · 45~48°C 혹서기 PCS 전류 디레이팅)</button>
+        <button type="button" class="btn-pill" data-g-pre="kr">2. 🇰🇷 한국 KEPCO/KPX (22.9kV · KEC · 한전 분산형전원 연계기술기준 · IEC 60255 · 35°C)</button>
+        <button type="button" class="btn-pill" data-g-pre="eu">3. 🇪🇺 유럽/영국 ENTSO-E (33kV · ENTSO-E RfG · ENA EREC G99 · IEC 60255 · 35°C)</button>
+        <button type="button" class="btn-pill" data-g-pre="us">4. 🇺🇸 미국 IEEE 2800 (34.5kV · IEEE 2800-2022 (67Q 역상분 방향성 의무) · IEEE C37.112 · NFPA 855 · 40°C)</button>
+        <button type="button" class="btn-pill" data-g-pre="jp">5. 🇯🇵 일본 JEAC 9701 (66kV/6.6kV · JEAC 9701 · 계통연계규정 · JEC-2500 · 35°C)</button>
+      </div>
+    </div>
+
+    <!-- 인라인 토스트 -->
+    <div id="toastBar" class="toast-bar" role="status" aria-live="polite">
+      <span id="toastMsg">📥 BESS IBR 보호협조·67Q·ZSI 1ms 감사 로그 CSV 파일(bess_prot_02_ibr_low_fault_tcc_coordination_log.csv)을 다운로드했습니다.</span>
+      <button id="btnCloseToast" type="button" class="btn-pill" style="padding:4px 10px; font-size:0.74rem;">닫기</button>
+    </div>
+
+    <!-- 상단 실시간 5-KPI 텔레메트리 스트립 -->
+    <div class="kpi-5-strip mono">
+      <div class="kpi-card">
+        <span class="kpi-lbl">1. IBR 단락전류 &amp; 고장점 기여</span>
+        <span id="kpiIbr" class="kpi-val" style="color:var(--cyan);">1.16 pu (2.03 kA) · Grid 14.2 kA</span>
+        <span id="kpiIbrSub" class="kpi-sub">100MW @ 33kV · I_Grid 87% / I_IBR 13%</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">2. 계전기 픽업 여유 &amp; 블라인드 판정</span>
+        <span id="kpiPick" class="kpi-val" style="color:var(--emerald);">여유 148 % · 정상 픽업</span>
+        <span id="kpiPickSub" class="kpi-sub">51V 전압억제 픽업 1.37 kA</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">3. CTI 보호협조 간격 &amp; ZSI</span>
+        <span id="kpiCti" class="kpi-val" style="color:var(--emerald);">CTI 45 ms (ZSI) · 50BF 150ms</span>
+        <span id="kpiCtiSub" class="kpi-sub">IEC 61850 GOOSE ZSI 고속차단</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">4. 45~48°C 혹서기 디레이팅 &amp; 고장제거</span>
+        <span id="kpiClr" class="kpi-val" style="color:var(--amber);">Ta 46°C · 1.16 kA · 68 ms</span>
+        <span id="kpiClrSub" class="kpi-sub">✅ AEMO GPS 120ms 이내 준수</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">5. 3단 병행안전 &amp; 계통보호 무결성</span>
+        <span id="kpiSafe" class="kpi-val" style="color:var(--emerald);">98 / 100 · ✅ PASS</span>
+        <span id="kpiSafeSub" class="kpi-sub">장비 보호와 사람의 안전을 병행하여 보호</span>
+      </div>
+    </div>
+
+    <!-- 4-Tab 네비게이션 -->
+    <nav class="tab-bar" role="tablist" aria-label="3-PROT-02 IBR 저단락전류·보호협조 학습 탭">
+      <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="tab1">
+        <span>⚡ 1. IBR 저단락전류(1.1~1.3pu) · TCC 곡선(51 vs 51V) &amp; 45~48°C</span>
+        <span class="tab-sub">2D 33kV SLD · Log-Log TCC 곡선 · 4모드 비교표</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab2">
+        <span>🧭 2. 방향성(67/67N/67Q) · ZSI 구역선택연동 · 50BF &amp; 오동작 방지</span>
+        <span class="tab-sub">67/67Q 페이저 · 50BF 시퀀스 타임라인</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab3">
+        <span>🚨 3. 실시간 60초 계통보호 위기 드릴 · 3단 병행안전 · 1ms 감사 로그</span>
+        <span class="tab-sub">4종 60초 드릴 · 4-Arc · 1ms CSV</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab4">
+        <span>📚 4. 글로벌 5개국 보호협조 기준표 · 실무 체크리스트 &amp; 5문항 퀴즈</span>
+        <span class="tab-sub">5개국 기준표 · 8항목 체크리스트 · 5퀴즈</span>
+      </button>
+    </nav>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 1] ⚡ IBR 저단락전류(1.1~1.3pu) · TCC 곡선(51 vs 51V) & 45~48°C 디레이팅 -->
+    <!-- ================================================================= -->
+    <section id="tab1" class="tab-panel active">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">⚡ 1. IBR 저단락전류(1.1~1.3pu) · TCC 곡선(51 vs 51V) &amp; 45~48°C 디레이팅</h2>
+          <span id="t1TopBadge" class="badge badge-ok mono">✅ 51V 전압억제 과전류 · 픽업 여유 148% · 68ms 제거</span>
+        </div>
+
+        <div id="t1WarnBox" class="warn-alert"></div>
+
+        <div class="split-layout">
+          <!-- Left Controls -->
+          <div class="side-col">
+            <div class="ctrl-box">
+              <span class="ctrl-label" style="margin-bottom:3px;">IBR 단락제어 &amp; 계전 모드 (4 Modes):</span>
+              <div class="ctrl-grid-2">
+                <button type="button" class="btn-pill" data-mode="gfl51">표준 GFL 전류제한 (1.15pu · 51 블라인드)</button>
+                <button type="button" class="btn-pill active-blue" data-mode="v51">51V 저전압억제 과전류 + IBR 1.25pu</button>
+                <button type="button" class="btn-pill" data-mode="q67">IEEE 2800 / AEMO 역상분(K2) + 67Q</button>
+                <button type="button" class="btn-pill" data-mode="gfm">Grid-Forming (GFM) 가상 임피던스 1.5pu</button>
+              </div>
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>🔋 BESS 단지 용량 (20~300 MW)</span><strong id="t1ValMw" class="mono">100 MW</strong></div>
+              <input id="t1SlMw" type="range" min="20" max="300" step="10" value="100" />
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>⚡ IBR 최대 단락전류 한계 (1.05~1.60 pu)</span><strong id="t1ValPu" class="mono">1.25 pu</strong></div>
+              <input id="t1SlPu" type="range" min="105" max="160" step="5" value="125" />
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>🌡️ 외기온도 Ta (20~50°C · AU 46°C)</span><strong id="t1ValAmb" class="mono">46 °C (🇦🇺)</strong></div>
+              <input id="t1SlAmb" type="range" min="20" max="50" step="1" value="46" />
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>🔌 계통 단락강도 SCR (1.5~10.0)</span><strong id="t1ValScr" class="mono">2.8</strong></div>
+              <input id="t1SlScr" type="range" min="15" max="100" step="5" value="28" />
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>🪨 고장점 저항 Rf (0~25 Ω)</span><strong id="t1ValRf" class="mono">2.0 Ω</strong></div>
+              <input id="t1SlRf" type="range" min="0" max="250" step="5" value="20" />
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>📐 51 계전기 픽업 배수 (1.10~2.00 ×In)</span><strong id="t1ValPick" class="mono">1.35 ×In</strong></div>
+              <input id="t1SlPick" type="range" min="110" max="200" step="5" value="135" />
+            </div>
+
+            <!-- 5 Toggles -->
+            <div class="ctrl-box" style="background:var(--bg-deep); gap:6px;">
+              <button id="t1TogDer" type="button" class="btn-pill active-gold" style="width:100%; justify-content:flex-start;">🇦🇺 1) 45~48°C 혹서기 PCS I_max 열디레이팅 반영: ON</button>
+              <button id="t1Tog51v" type="button" class="btn-pill active-ok" style="width:100%; justify-content:flex-start;">📉 2) 51V 저전압억제(Voltage-Restrained) 곡선 활성화: ON</button>
+              <button id="t1Tog67q" type="button" class="btn-pill active-ok" style="width:100%; justify-content:flex-start;">🧭 3) 역상분 전류주입(K2) &amp; 67Q 방향성 요소 연동: ON</button>
+              <button id="t1TogSafe3" type="button" class="btn-pill active-ok" style="width:100%; justify-content:flex-start;">🛡️ 4) 3단 병행안전: 86 Lockout 하드와이어드 &amp; LOTO: ON</button>
+              <button id="t1TogBlind" type="button" class="btn-pill" style="width:100%; justify-content:flex-start;">🚨 5) 결함 주입: 표준 51 고정 픽업(1.5×In) + 고저항 지락: OFF</button>
+            </div>
+
+            <!-- 3 Event Action Buttons -->
+            <div class="ctrl-box" style="background:var(--bg-deep); gap:6px;">
+              <button id="t1Btn3p" type="button" class="btn-pill active-rose" style="width:100%;">⚡ 33kV 피더 3상 단락(3Φ Fault)</button>
+              <div class="ctrl-grid-2">
+                <button id="t1BtnLl" type="button" class="btn-pill active-amber">🔀 비대칭 선간단락(L-L)</button>
+                <button id="t1BtnHif" type="button" class="btn-pill active-blue">🔥 48°C+고저항(HIF)</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Visuals -->
+          <div style="display:flex; flex-direction:column; gap:14px;">
+            <div class="canvas-card">
+              <div class="canvas-head">
+                <span>⚡ Canvas 1: 2D 33kV NEM 변전소 &amp; BESS 단선도 (I_grid vs I_IBR 고장전류 · 51/51V/67Q/86 동작 · 차단기 상태, 60fps)</span>
+                <span id="t1SldTag" class="badge badge-ok mono">CB CLOSED · 51V/67Q ARMED</span>
+              </div>
+              <div class="canvas-wrap">
+                <canvas id="prot2IbrFaultSldCanvas"></canvas>
+              </div>
+            </div>
+
+            <div class="canvas-card">
+              <div class="canvas-head">
+                <span>📈 Canvas 2: Log-Log 시간-전류 보호협조(TCC) 곡선 (51 vs 51V 하향곡선 · 상위 R2 · CTI 간격 · AEMO 120ms, 60fps)</span>
+                <span id="t1TccTag" class="badge badge-ok mono">t_clear 68ms (≤120ms PASS)</span>
+              </div>
+              <div class="canvas-wrap h-280">
+                <canvas id="prot2TccLogLogCurveCanvas"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live 4-Mode Engineering Comparison Table -->
+        <div style="margin-top:14px;">
+          <div class="card-head" style="margin-bottom:8px;">
+            <h3 class="card-title" style="font-size:0.93rem;">📋 실시간 4대 IBR 단락제어 &amp; 보호방식 비교표 (현재 선택 강조)</h3>
+            <span class="badge mono">I_IBR(kA) · 픽업 여유 · 고장제거시간 · 51 블라인드 여부 · AEMO GPS</span>
+          </div>
+          <div class="table-wrap" style="margin-bottom:0;">
+            <table class="comp-table">
+              <thead>
+                <tr><th>IBR 제어 &amp; 보호 방식</th><th>I_IBR 단락전류</th><th>픽업 여유 (%)</th><th>고장제거시간</th><th>51 블라인드 리스크</th><th>AEMO GPS (120ms)</th></tr>
+              </thead>
+              <tbody id="t1ModeBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 2] 🧭 방향성(67/67N/67Q) · ZSI 구역선택연동 · 50BF & 오동작 방지 -->
+    <!-- ================================================================= -->
+    <section id="tab2" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🧭 2. 방향성(67/67N/67Q) · ZSI 구역선택연동 · 50BF &amp; 오동작(Sympathetic Trip) 방지</h2>
+          <span id="t2TopBadge" class="badge badge-ok mono">✅ Forward 방향 정확 · GOOSE ZSI 45ms · 50BF 150ms ARMED</span>
+        </div>
+
+        <div id="t2WarnBox" class="warn-alert"></div>
+
+        <div id="t2VerdictBox" class="warn-alert"></div>
+
+        <!-- 5 Real-World Scenario Buttons -->
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <span class="ctrl-label">실전 방향성·ZSI·50BF 시나리오:</span>
+            <button type="button" class="btn-pill active-blue" data-t2-pre="symp">1) 인접 33kV 피더 고장 시 BESS 역방향 67 오동작(Sympathetic Trip)</button>
+            <button type="button" class="btn-pill" data-t2-pre="gnd67n">2) 유효접지 vs 고저항접지 33kV 계통 67N 지락 방향 판별</button>
+            <button type="button" class="btn-pill" data-t2-pre="zsi45">3) 33kV 모선 고장 시 IEC 61850 GOOSE ZSI(45ms) 고속 차단</button>
+            <button type="button" class="btn-pill" data-t2-pre="bf50">4) 차단기 트립 코일 단선/고착 시 50BF(150ms) 후비보호 트립</button>
+            <button type="button" class="btn-pill" data-t2-pre="ct_rev">5) CT 극성(P1/P2) 오결선으로 인한 67/67Q 방향 오판 및 부적합</button>
+          </div>
+        </div>
+
+        <!-- 5 Interactive Sliders -->
+        <div class="ctrl-grid-5">
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>📐 최대감도각 MTA (-45~+75°)</span><strong id="t2ValMta" class="mono">45 °</strong></div>
+            <input id="t2SlMta" type="range" min="-45" max="75" step="5" value="45" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>⚡ 편극전압 V_pol 잔류치 (0.5~30%)</span><strong id="t2ValVpol" class="mono">8.0 %</strong></div>
+            <input id="t2SlVpol" type="range" min="5" max="300" step="5" value="80" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>📡 GOOSE ZSI 블록 지연 (5~100ms)</span><strong id="t2ValZsi" class="mono">12 ms</strong></div>
+            <input id="t2SlZsi" type="range" min="5" max="100" step="5" value="12" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>⏱️ 50BF 후비 트립 타이머 (80~300ms)</span><strong id="t2ValBf" class="mono">150 ms</strong></div>
+            <input id="t2SlBf" type="range" min="80" max="300" step="10" value="150" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>〰️ CT 포화/위상오차 (0~25°)</span><strong id="t2ValCt" class="mono">3 °</strong></div>
+            <input id="t2SlCt" type="range" min="0" max="25" step="1" value="3" />
+          </div>
+        </div>
+
+        <!-- 4 Toggles + 2 Action Buttons -->
+        <div class="ctrl-bar" style="background:var(--bg-deep);">
+          <div class="ctrl-group">
+            <button id="t2TogMem" type="button" class="btn-pill active-ok">🧠 1) 메모리 편극(Memory Polarization) 3상 근접고장 사각지대 해소: ON</button>
+            <button id="t2TogZsi" type="button" class="btn-pill active-ok">📡 2) IEC 61850 GOOSE ZSI 고속 모선차단(45ms) 활성화: ON</button>
+            <button id="t2Tog50bf" type="button" class="btn-pill active-gold">🛡️ 3) 50BF 차단기 실패 이중화(86BF) &amp; LOTO 안전격리: ON</button>
+            <button id="t2TogCtRev" type="button" class="btn-pill" style="width:auto;">🚨 4) 결함 주입: CT 극성(P1/P2) 반전 오결선 시뮬레이션: OFF</button>
+          </div>
+          <div class="ctrl-group">
+            <button id="t2BtnDirTest" type="button" class="btn-pill active-blue">🧭 정방향(Forward) vs 역방향(Reverse) 고장 주입</button>
+            <button id="t2BtnAud" type="button" class="btn-pill active-ok">✅ 보호협조 CTI &amp; 50BF 타이밍 감사 판정</button>
+          </div>
+        </div>
+
+        <!-- Dual 60fps Canvases -->
+        <div class="grid-2">
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>🧭 Canvas 3: 방향성 계전기 극좌표 페이저 다이어그램 (Forward 동작영역 · Reverse 억제영역 · MTA · V_pol/I_fault, 60fps)</span>
+              <span id="t2PolTag" class="badge badge-ok mono">FORWARD TRIP ZONE</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="prot2DirectionalPolarZsiCanvas"></canvas>
+            </div>
+          </div>
+
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>⏱️ Canvas 4: 보호협조 &amp; 50BF 시퀀스 타이밍 차트 (기존 TCC 320ms vs GOOSE ZSI 45ms vs AEMO 120ms vs 50BF, 60fps)</span>
+              <span id="t2SeqTag" class="badge badge-ok mono">ZSI 45ms · 50BF 150ms</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="prot2BreakerFailureTimelineCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 3] 🚨 실시간 60초 계통보호 위기 드릴 · 3단 병행안전 원칙 · 1ms 감사 로그 -->
+    <!-- ================================================================= -->
+    <section id="tab3" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🚨 3. 실시간 60초 계통보호 위기 드릴 (4종) · 3단 병행안전 원칙 &amp; 1ms 감사 로그</h2>
+          <div class="ctrl-group">
+            <span id="t3StatBadge" class="badge badge-ok mono">남은시간 <span id="t3Timer">60.0</span>s · 점수 <span id="t3Score">0</span>/4</span>
+            <button id="t3BtnStart" type="button" class="btn-pill active-rose">▶ 60초 드릴 시작</button>
+            <button id="t3BtnReset" type="button" class="btn-pill active-blue">🔄 드릴 리셋</button>
+          </div>
+        </div>
+
+        <div class="drill-4-grid" id="t3DrillTabs"></div>
+
+        <div class="grid-2">
+          <div class="drill-stage">
+            <div class="drill-bar-track"><div id="t3BarFill" class="drill-bar-fill"></div></div>
+            <div id="t3DrillQuote" class="drill-quote"></div>
+            <div id="t3DrillChoices" class="drill-choices"></div>
+            <div id="t3DrillFb" class="drill-fb"></div>
+          </div>
+
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>📊 Canvas: 60fps 4-Arc 텔레메트리 (픽업 신뢰도 · CTI/120ms 속도 · 방향성 보안 · 3단 병행안전)</span>
+              <span id="t3DashTag" class="badge badge-ok mono">정상 대기</span>
+            </div>
+            <div class="canvas-wrap h-290">
+              <canvas id="prot2DrillTelemetryCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3-Tier Parallel Safety Principle Cards ("장비 보호와 사람의 안전을 병행하여 보호") -->
+        <div class="safety-card">
+          <h4>🛡️ BESS 계통보호 &amp; 보호협조의 절대 원칙: 장비 보호와 사람의 안전을 병행하여 보호</h4>
+          <div class="safety-3-grid">
+            <div class="safety-sub">
+              <strong>🦺 Tier 1 [사람의 안전 우선 확보] (Human Safety First)</strong>
+              <strong>고압 무전압 검전(Test-Before-Touch), 86 Lockout 기계적 쇄정, 원격 래킹 &amp; 아크 경계 준수</strong>로 현장 작업자의 감전·아크 사고를 원천 차단합니다.
+            </div>
+            <div class="safety-sub">
+              <strong>🛡️ Tier 2 [설비 보호 병행] (Equipment Protection)</strong>
+              <strong>IBR IGBT/SiC 과전류 소손 방지, 변압기 열적 한계(I²t) 내 고장 제거, 50BF 차단기 실패 후비보호</strong>로 핵심 전력설비 파손을 방지합니다.
+            </div>
+            <div class="safety-sub">
+              <strong>⚡ Tier 3 [병행 검증 &amp; 1ms 감사] (Parallel Verification &amp; Audit)</strong>
+              <strong>계통 안정도(AEMO GPS 120ms)와 현장 작업자 안전 인터록을 동시 만족하는 이중 확인 및 1ms SOE 기록</strong>으로 장비 보호와 사람의 안전을 병행하여 보호합니다.
+            </div>
+          </div>
+        </div>
+
+        <!-- 1ms Audit Log Table -->
+        <div class="soe-card mono">
+          <div class="soe-head">
+            <span>📋 1ms BESS 보호계전(51V · 67Q · ZSI · 50BF) · 계통보호 감사 로그 (YYYY-MM-DD HH:MM:SS.mmm)</span>
+            <div class="ctrl-group">
+              <input id="t3LogSearch" type="text" class="search-input" placeholder="🔍 로그 검색 (예: 51V, 67Q, ZSI, 50BF)..." />
+              <select id="t3LogSev" style="background:#070b14; color:#f8fafc; border:1.5px solid #475569; border-radius:8px; padding:4px 8px; font-size:0.72rem; font-weight:800;">
+                <option value="ALL">전체 등급 (ALL)</option>
+                <option value="INFO">INFO</option>
+                <option value="WARN">WARN</option>
+                <option value="CRIT">CRIT</option>
+              </select>
+              <button id="t3BtnClearLog" type="button" class="btn-pill" style="padding:4px 10px; font-size:0.72rem;">🗑️ 초기화</button>
+              <button id="t3BtnCsv" type="button" class="btn-pill active-ok" style="padding:4px 10px; font-size:0.72rem;">📥 CSV (UTF-8 BOM)</button>
+            </div>
+          </div>
+          <div class="soe-wrap">
+            <table class="soe-table">
+              <thead>
+                <tr><th>Timestamp (1ms)</th><th>Severity</th><th>Relay/Element</th><th>Event Message</th></tr>
+              </thead>
+              <tbody id="t3LogBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 4] 📚 글로벌 5개국 보호협조 기준표 · 실무 체크리스트 & 5문항 퀴즈 -->
+    <!-- ================================================================= -->
+    <section id="tab4" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">📚 4. 글로벌 5개국 IBR 계통보호 · 고장제거시간 &amp; 보호협조 기준 비교표</h2>
+          <span class="badge">AEMO GPS S5.2.5.5 · KEPCO/KEC · ENTSO-E RfG · IEEE 2800-2022 · JEAC 9701</span>
+        </div>
+
+        <div class="src-note" style="padding:10px 13px;border-radius:10px;background:rgba(6,182,212,0.12);border:1px solid rgba(6,182,212,0.45);color:#cffafe;font-size:0.78rem;line-height:1.6;margin:0 0 14px;">
+          📌 <strong>출처 확인(2026-12-10):</strong> 51V 전압억제·67Q 역상분 방향성·메모리 편극·ZSI·50BF 원리, IEEE 2800-2022 의 역상분 전류 요구는 원문과 같아요. 33 kV 케이블 무전압 검전의 근거로 적힌 AS/NZS 4836(저압 규격)은 지웠어요. 120 ms 고장제거 한계는 교육용 대표값이에요(NER 은 전압 등급별 한계를 따로 정해요).
+        </div>
+
+        <div class="table-wrap" style="margin-bottom:0;">
+          <table class="comp-table">
+            <thead>
+              <tr><th>국가 / 시장</th><th>계통 전압 / 표준</th><th>고장제거시간 (Clearing)</th><th>IBR 역상분(67Q) / 51V</th><th>ZSI / 50BF / CTI 기준</th><th>45~48°C / 안전 인터록</th></tr>
+            </thead>
+            <tbody>
+              <tr style="background:rgba(245,158,11,0.12);"><td><strong style="color:#fde047;">🇦🇺 호주 NEM</strong></td><td style="color:#f59e0b;"><strong>33kV · AEMO GPS S5.2.5.5 · IEC 60255</strong></td><td class="mono" style="color:#6ee7b7;"><strong>≤ 120 ms (33kV 주보호)</strong></td><td style="color:#6ee7b7;"><strong>51V + 역상분 K2/67Q 의무</strong></td><td>GOOSE ZSI (45ms) · 50BF 150ms</td><td><strong>45~48°C PCS 디레이팅 · 86 Lockout</strong></td></tr>
+              <tr><td><strong>🇰🇷 한국 KEC</strong></td><td>22.9kV · KEC · 한전 분산형전원 기준</td><td class="mono">≤ 150~200 ms</td><td>67/67N 방향성 · 27/59/81R</td><td>CTI 200~300ms · 50BF 이중화</td><td>35°C · KEC 단독운전방지 · LOTO</td></tr>
+              <tr><td><strong>🇪🇺 유럽/영국</strong></td><td>33kV · ENTSO-E RfG · ENA EREC G99</td><td class="mono">≤ 100~140 ms</td><td>Fast Fault Current (Iq/I2)</td><td>IEC 61850 GOOSE ZSI · 50BF</td><td>35°C · EN 50110-1 무전압·접지</td></tr>
+              <tr><td><strong>🇺🇸 미국 IEEE</strong></td><td>34.5kV · IEEE 2800-2022 · C37.112</td><td class="mono">≤ 83~120 ms (5~7 cyc)</td><td style="color:#6ee7b7;"><strong>IEEE 2800-2022 67Q 역상분 의무</strong></td><td>CTI 200ms · Breaker Failure</td><td>40°C · NFPA 855 / 70E 86 Lockout</td></tr>
+              <tr><td><strong>🇯🇵 일본 JEAC</strong></td><td>66kV/6.6kV · JEAC 9701 · JEC-2500</td><td class="mono">≤ 100~150 ms</td><td>방향단락(67)·지락방향(67G)</td><td>후비보호 협조 · 차단기 실패</td><td>35°C · 정전작업 5원칙 준수</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 8-Item Persistent Checklist -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🛠️ BESS IBR 저단락 보호협조 · 67Q/ZSI/50BF 체크리스트 (8항목 · localStorage 자동 저장)</h2>
+          <div class="ctrl-group">
+            <span id="t4ChkBadge" class="badge badge-ok mono">완료: 0 / 8 (0%)</span>
+            <button id="t4BtnChkReset" type="button" class="btn-pill">🔄 체크 초기화</button>
+          </div>
+        </div>
+        <div class="prog-track"><div id="t4ChkBar" class="prog-fill"></div></div>
+        <div id="t4ChkGrid" class="chk-grid"></div>
+      </div>
+
+      <!-- 5-Question Multiple-Choice Radio Quiz -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🎯 [3-PROT-02] IBR 저단락 블라인드 · 51V · 67Q · ZSI &amp; 50BF 5문항 퀴즈</h2>
+          <span class="badge">라디오 선택 → 채점하기</span>
+        </div>
+        <div id="t4QuizGrid" class="quiz-grid"></div>
+        <div class="quiz-footer">
+          <span id="t4QuizScore">📝 5문제를 모두 선택한 뒤 [✅ 채점하기] 버튼을 눌러 주세요!</span>
+          <div class="ctrl-group">
+            <button id="t4BtnQuizGrade" type="button" class="btn-pill active-ok">✅ 채점하기</button>
+            <button id="t4BtnQuizReset" type="button" class="btn-pill">🔄 다시 풀기</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      'use strict';
+
+      function $(id) { return document.getElementById(id); }
+
+      function prepareCanvas(canvas, fallbackH) {
+        if (!canvas || !canvas.parentElement) return null;
+        var ctx = canvas.getContext('2d');
+        if (!ctx) return null;
+        var wrap = canvas.parentElement;
+        var w = Math.max(260, Math.floor(wrap.clientWidth || 320));
+        var h = Math.max(200, Math.floor(wrap.clientHeight || fallbackH || 280));
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+        if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+          canvas.width = Math.round(w * dpr);
+          canvas.height = Math.round(h * dpr);
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+        return { ctx: ctx, w: w, h: h };
+      }
+
+      var CHK_KEY = 'bess_prot_02_ibr_tcc_checklist_v1';
+
+      var COUNTRY_META = {
+        au: { amb: 46, kv: 33.0, clearLim: 120, lbl: '🇦🇺 호주 NEM · 33kV · AEMO GPS S5.2.5.5 (120ms) · AS 2067 · IEC 60255 · 46°C' },
+        kr: { amb: 35, kv: 22.9, clearLim: 150, lbl: '🇰🇷 한국 KEPCO/KPX · 22.9kV · KEC · 한전 분산형전원 연계기술기준 · 35°C' },
+        eu: { amb: 35, kv: 33.0, clearLim: 120, lbl: '🇪🇺 유럽/영국 ENTSO-E · 33kV · ENTSO-E RfG · ENA EREC G99 · IEC 60255 · 35°C' },
+        us: { amb: 40, kv: 34.5, clearLim: 100, lbl: '🇺🇸 미국 IEEE 2800 · 34.5kV · IEEE 2800-2022 (67Q 의무) · IEEE C37.112 · 40°C' },
+        jp: { amb: 35, kv: 66.0, clearLim: 120, lbl: '🇯🇵 일본 JEAC 9701 · 66kV/6.6kV · JEAC 9701 · 계통연계규정 · JEC-2500 · 35°C' }
+      };
+
+      var CHK_ITEMS = [
+        'BESS PCS(IBR) 최대 단락전류 한계(1.1~1.3 pu) 및 45~48°C 혹서기 전류 디레이팅 조건에서 계전기 픽업 여유(≥120%)를 검증했다',
+        '표준 51 과전류 블라인드를 방지하기 위해 51V(저전압억제 과전류) 곡선을 적용하고 정격 부하 시 오동작 없음을 확인했다',
+        '비대칭 고장 식별을 위해 IEEE 2800 / AEMO GPS 기준 역상분 전류주입(K2) 및 67Q 방향성 요소를 정정했다',
+        '인접 33kV 피더 고장 시 BESS 역전류 오트립(Sympathetic Trip) 방지를 위해 67/67N 방향성 및 CT 극성(P1/P2)을 실측 검증했다',
+        '3상 근접고장(V_pol ≈ 0V) 사각지대 해소를 위해 메모리 편극(Memory Polarization) 2초 이상 유지를 확인했다',
+        '33kV 모선 고장 시 IEC 61850 GOOSE ZSI(≤45ms) 고속 차단과 50BF 차단기 실패 후비보호(150ms)를 검증했다',
+        '🛡️ [설비 보호] AEMO GPS S5.2.5.5 120ms 이내 고장제거로 IGBT 소손과 주변압기 열적 손상(I²t)을 차단한다',
+        '🦺 [사람 안전] 86 Lockout 하드와이어드 쇄정, 원격 래킹 및 고압 무전압 검전으로 장비와 사람을 병행 보호한다'
+      ];
+
+      var QUIZ_DATA = [
+        {
+          q: 'Q1. 동기발전기(5~8 pu)와 달리 BESS PCS(IBR)가 33kV 고장 시 단락전류를 "1.1~1.3 pu"로 제한하고 45~48°C 혹서기에는 더 낮아지면서 발생하는 "51 과전류 계전기 블라인드(Blindness)" 현상의 원인은?',
+          opts: [
+            '① 기존 51 계전기는 정격전류의 1.35~1.50배 이상에서 픽업하도록 설정되는데, IBR 고장전류(특히 48°C 디레이팅 시 ~1.05 pu)가 51 픽업치에 미달해 계전기가 고장을 아예 인식하지 못하기 때문',
+            '② IBR 은 단락 순간 DC-Link 커패시터 에너지로 20 pu 이상의 큰 전류를 내보내므로, 51 계전기 입력 CT 가 포화되어 계전기가 영구 정지하는 것이 블라인드의 원인이다. CT 포화 시 계전기는 보호를 위해 스스로 동작을 멈춘다',
+            '③ 48°C 폭염에서는 33 kV 선로 도체 저항이 거의 0 Ω 으로 떨어져 고장 전류가 모두 선로로 흘러가므로, 계전기 CT 위치에서는 전류가 측정되지 않는 것이 원인이다',
+            '④ 51 계전기는 원래 직류(DC) 전류만 측정하도록 설계되어 교류 고장 전류의 실효값을 읽지 못하므로, IBR 이든 동기발전기든 교류 계통에서는 블라인드가 생긴다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! IBR의 전류 제한과 혹서기 디레이팅이 결합되면 표준 51 고정 픽업은 블라인드에 빠지므로 51V·67Q가 필수입니다.',
+          no: '❌ 오답입니다. 탭 1에서 [🚨 5) 결함 주입: 표준 51 고정 픽업(1.5×In) + 고저항 지락] 토글을 켜서 블라인드 판정을 확인해 보세요!'
+        },
+        {
+          q: 'Q2. "51V (저전압억제 과전류 계전기 · Voltage-Restrained Overcurrent)"가 정상 부하 운전 중 오동작하지 않으면서 IBR 저단락전류를 정확히 픽업하는 원리는?',
+          opts: [
+            '① 평상시(전압 1.0 pu)에는 높은 픽업치(예: 1.4×In)를 유지해 과부하 오동작을 막고, 실제 고장으로 모선 전압이 강하(예: 0.4 pu)하면 픽업 기준을 전압에 비례해 자동으로 낮춰(예: 0.56×In) 저단락전류를 신속 픽업한다',
+            '② 전압이 1.0 pu 일 때 픽업치를 0.1×In 으로 낮춰 항상 트립 준비 상태로 두고, 정상 부하 전류는 한시 특성으로 늦게 동작하게 해 오동작을 막는 것이 51V 의 원리다. 정상 부하는 한시 특성 덕분에 픽업되어도 트립까지 가지 않으므로 낮은 픽업이 오히려 안전하다',
+            '③ 고장으로 전압이 0.2 pu 로 떨어지면 계측 오차가 커지므로 픽업치를 10×In 으로 높여 차단을 막고, 전압이 회복된 뒤에만 트립하게 하는 것이 51V 의 원리다. 전압 회복 뒤 트립해야 재폐로 협조가 맞는다',
+            '④ 51V 는 이름과 달리 전압 센서를 쓰지 않고 전류 파형의 고조파만으로 고장 여부를 판단하므로, VT 고장에도 영향을 받지 않는 것이 핵심이다. VT 고장에도 영향이 없는 것이 큰 장점이다'
+          ],
+          ans: 0,
+          ok: '✅ 정확합니다! 51V는 전압 강하와 전류를 결합해 정상 부하와 저단락 고장을 명확히 구분합니다.',
+          no: '❌ 오답입니다. 탭 1의 Canvas 2(Log-Log TCC 곡선에서 51V 하향 이동 곡선)를 확인해 보세요!'
+        },
+        {
+          q: 'Q3. IEEE 2800-2022 및 호주 AEMO GPS에서 BESS/IBR 보호에 "역상분 전류주입(K2) 및 67Q(역상분 방향성 계전기)"를 의무화하는 이유는?',
+          opts: [
+            '① L-G, L-L 등 비대칭 고장 시 IBR이 계통 전압 불평형에 비례해 역상분 전류(I2)를 주입하도록 제어하면, 정상 부하 전류(정상분 I1)와 무관하게 67Q가 고장 방향(Forward/Reverse)을 초고속으로 정밀 판별할 수 있기 때문',
+            '② 역상분 전류(I2)는 3상 평형 고장에서만 무한대로 생기므로, IBR 이 역상분을 주입하면 평형 고장 방향을 판별할 수 있고 비대칭 고장은 51 이 맡는다. 역상분 주입은 평형 고장 판별용으로 설계되었다',
+            '③ 67Q 는 CT 극성(P1/P2)이 뒤바뀌어도 역상분 위상을 이용해 방향을 자동으로 교정하므로, 시운전 때 CT 극성 확인을 생략할 수 있어 의무화된 것이다. 극성 오류가 흔한 현장에서 특히 유용하다',
+            '④ 역상분 전류주입은 배터리를 빠르게 충전해 고장 중 SOC 를 100% 로 회복시키는 기능이라, 고장 뒤 재기동 시간을 줄이기 위해 의무화되었다. 고장 뒤 빠른 재기동이 계통 안정에 중요하다'
+          ],
+          ans: 0,
+          ok: '✅ 완벽합니다! 67Q 역상분 방향성 보호는 저단락 IBR 환경에서 방향 판별 신뢰도를 획기적으로 높입니다.',
+          no: '❌ 오답입니다. 탭 1의 [🧭 3) 역상분 전류주입(K2) & 67Q 방향성 요소 연동] 토글과 탭 2 Canvas 3을 확인해 보세요!'
+        },
+        {
+          q: 'Q4. 33kV 변전소에서 차단기 바로 앞단 "3상 근접고장(Close-in 3Φ Fault)"이 발생해 편극전압(V_pol)이 0 V로 붕괴할 때, 67 방향성 계전기의 사각지대를 해소하는 기술은?',
+          opts: [
+            '① 고장 직전의 건전한 계통 전압 위상을 내부 디지털 필터에 약 2초간 저장해 기준 위상으로 사용하는 "메모리 편극(Memory Polarization)" 기능이다',
+            '② 편극전압이 0 V 가 되면 방향을 알 수 없으므로 모든 보호계전기를 10초간 차단해 오동작을 막고, 그 사이 후비 보호가 고장을 제거하는 것이 표준 해법이다',
+            '③ CT 극성(P1/P2)을 반전시켜 역방향 요소로 트립하게 하면 편극전압 없이도 근접 고장을 끊을 수 있으므로, 근접 고장용으로 극성을 바꿔 두는 것이 해법이다',
+            '④ GOOSE ZSI 블록 신호를 5초간 유지하면 상위 차단기가 기다리는 동안 전압이 회복되어 편극이 가능해지므로, ZSI 지연이 사각지대를 해소한다. ZSI 지연 시간이 전압 회복을 기다려 준다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 메모리 편극(Memory Polarization)은 3상 근접고장 시 방향성 계전기의 전압 사각지대를 완벽히 해소합니다.',
+          no: '❌ 오답입니다. 탭 2의 [🧠 1) 메모리 편극(Memory Polarization)] 토글과 탭 3 드릴 4를 확인해 보세요!'
+        },
+        {
+          q: 'Q5. IEC 61850 GOOSE 기반 "ZSI(구역선택연동)"와 "50BF(차단기 실패 보호)"가 "장비 보호와 사람의 안전을 병행하여 보호"하는 방식은?',
+          opts: [
+            '① 모선 고장 시 하위 피더 차단기가 ZSI 블록 신호를 보내지 않으면 상위 차단기가 CTI(300ms) 대기 없이 45ms 만에 고속 차단(설비 보호)하고, 차단기 고착 시 50BF(150ms)가 인접 차단기 및 86 Lockout을 개방해 아크·감전(사람 안전)을 병행 방어한다',
+            '② ZSI 가 동작하면 상위 차단기를 영구 잠금해 고장 전류를 10초간 유지시키고, 그동안 하위 차단기가 고장 위치를 찾아 끊도록 하는 것이 설비 보호 방식이다. 하위 차단기가 고장 위치를 찾을 시간을 버는 방식이다',
+            '③ 50BF 는 작업자 LOTO 상태와 관계없이 고착된 차단기를 자동으로 재투입해 정전 시간을 줄이므로, 설비 가동률과 작업자 안전을 함께 지킨다. 재투입이 빨라야 정전 시간이 줄어든다',
+            '④ AEMO GPS 120 ms 고장제거 기준은 송전 계통 차단기에만 적용되고 50BF 는 그 계산과 무관하므로, ZSI·50BF 는 사람 안전과만 관련이 있다. 50BF 는 사람 보호 장치로만 분류된다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 이로써 [3-PROT-02] BESS IBR 저단락전류 특성 · 보호협조(TCC · 51V · 67Q · ZSI/50BF) 과정을 완벽히 마스터하셨습니다! 🎉',
+          no: '❌ 오답입니다. 탭 2의 Canvas 4(보호협조 & 50BF 타이밍 차트)와 탭 3의 3단 병행안전 카드를 확인해 보세요!'
+        }
+      ];
+      function shuffleQuizOptions(items) {
+        // 문항 순서와 보기 순서를 Fisher-Yates 로 섞는다(처음 열 때·다시 풀기마다). 배열을 그 자리에서 바꾸므로 채점(items[i].ans)·해설은 문항을 따라간다.
+        for (var qi = items.length - 1; qi > 0; qi--) {
+          var qj = Math.floor(Math.random() * (qi + 1));
+          var qt = items[qi]; items[qi] = items[qj]; items[qj] = qt;
+        }
+        items.forEach(function (item, pos) {
+          if (typeof item.q === 'string') item.q = item.q.replace(/^Q\d+\.\s*/, function () { return 'Q' + (pos + 1) + '. '; });
+          if (!Array.isArray(item.opts)) return;
+          var order = item.opts.map(function (text, index) {
+            return { text: text.replace(/^[①②③④⑤⑥⑦⑧⑨⑩]\s*/, ''), correct: index === item.ans };
+          });
+          for (var oi = order.length - 1; oi > 0; oi--) {
+            var oj = Math.floor(Math.random() * (oi + 1));
+            var ot = order[oi]; order[oi] = order[oj]; order[oj] = ot;
+          }
+          item.opts = order.map(function (entry, n) { return '①②③④⑤⑥⑦⑧⑨⑩'[n] + ' ' + entry.text; });
+          item.ans = order.findIndex(function (entry) { return entry.correct; });
+        });
+      }
+
+      shuffleQuizOptions(QUIZ_DATA);
+
+
+      var DRILLS = [
+        {
+          id: 0,
+          tag: '드릴 1 · 48°C 혹서기 PCS 전류 디레이팅 → 51 블라인드 해소',
+          title: '호주 48°C 조건에서 51V 저전압억제 활성화로 픽업 여유 ≥ 120% & 120ms 이내 차단',
+          quote: '🔥 [48°C 혹서기 PCS 디레이팅 → 51 블라인드 발생!]: "호주 48°C 폭염으로 PCS 최대 전류가 디레이팅되면서 33kV 고장 시 표준 51 계전기가 픽업하지 못하는 블라인드 상태에 빠졌습니다! 최적 대응은?"',
+          choices: [
+            { txt: '① 51V 저전압억제 과전류 곡선과 67Q 역상분 방향성 요소를 활성화해 전압 강하 시 픽업 기준을 자동 하향하고, AEMO GPS 120ms 이내에 고장을 제거한다', ok: true, fb: '✅ 정답(PASS)! 51V 전압억제와 67Q 연동으로 48°C 디레이팅 저단락전류를 정확히 픽업하여 120ms 이내에 고장을 제거했습니다.' },
+            { txt: '② 오동작이 더 위험하므로 51 픽업 배수를 2.00 ×In 으로 더 높여 계전기가 절대 동작하지 않게 하고, 고장 제거는 상위 계통 보호에 맡긴다. 상위 계통 보호가 더 넉넉한 감도를 가진다', ok: false, fb: '❌ 실패(FAIL)! 고장 전류가 지속되어 케이블 소손 및 변압기 열폭주 사고로 이어집니다.' },
+            { txt: '③ 고장 전류를 키우면 51 이 다시 보이므로 48°C 열디레이팅 보호를 끄고 PCS IGBT 를 180% 과전류로 강제 운전해 픽업치를 넘긴다', ok: false, fb: '❌ 실패(FAIL)! PCS 전력반도체 소손 및 화재 폭발을 초래합니다.' }
+          ]
+        },
+        {
+          id: 1,
+          tag: '드릴 2 · 인접 33kV 피더 고장 시 BESS 역방향 67 오동작 방지',
+          title: '인접 피더 고장(Reverse Fault) 시 67/67Q 방향성 억제로 BESS 불필요 탈락 방지',
+          quote: '🧭 [인접 33kV 피더 고장 · BESS 역전류 유입!]: "인접한 다른 33kV 피더에서 지락 고장이 발생해 BESS에서 고장점으로 역방향 전류가 흐르며 BESS 차단기가 오트립(Sympathetic Trip)할 위기입니다! 최적 대응은?"',
+          choices: [
+            { txt: '① 67/67N/67Q 방향성 요소의 Forward/Reverse 판별과 CT 극성(P1/P2) 정합을 확인해 역방향 고장 시 BESS 트립을 억제하고 건전 계통 연계를 유지한다', ok: true, fb: '✅ 정답(PASS)! 67/67Q 방향성 억제로 인접 피더 고장 시 BESS의 불필요한 탈락(Sympathetic Trip)을 완벽히 막았습니다.' },
+            { txt: '② 방향 판별이 헷갈리면 BESS 를 빨리 빼는 편이 안전하므로 방향성 요소(67)를 끄고, 무방향 50 순시 계전기로 고장 때마다 BESS 를 즉시 탈락시킨다. 방향을 헷갈리느니 BESS 를 빼는 편이 계통에 안전하다', ok: false, fb: '❌ 실패(FAIL)! 건전한 BESS가 불필요하게 탈락해 계통 주파수/전압 안정을 악화시킵니다.' },
+            { txt: '③ 역방향 고장을 정방향으로 보이게 하면 보호가 확실히 동작하므로, CT 극성(P1/P2)을 의도적으로 반전시켜 역방향을 정방향으로 바꾼다', ok: false, fb: '❌ 실패(FAIL)! 보호협조 체계를 완전히 붕괴시키는 치명적 오결선입니다.' }
+          ]
+        },
+        {
+          id: 2,
+          tag: '드릴 3 · 33kV 모선 고장 + 차단기 고착 → ZSI & 50BF 후비보호 발동',
+          title: 'IEC 61850 GOOSE ZSI(45ms) 고속 차단 + 차단기 고착 시 50BF(150ms) 후비 트립',
+          quote: '📡 [33kV 모선 고장 + 피더 차단기 고착!]: "33kV 주 모선 단락 발생 후 차단기 트립 코일 고착이 감지되었습니다! 상위 CTI(320ms) 지연을 피하고 아크 폭발을 막는 최적 대응은?"',
+          choices: [
+            { txt: '① IEC 61850 GOOSE ZSI로 상위 인커머 45ms 고속 차단을 가동하고, 차단기 고착 감지 시 50BF(150ms) 후비보호 및 86 Lockout 하드와이어드 쇄정으로 인접 차단기를 개방한다', ok: true, fb: '✅ 정답(PASS)! GOOSE ZSI(45ms)와 50BF(150ms) 후비보호의 이중 협조로 설비 파괴와 아크 위험을 신속히 차단했습니다.' },
+            { txt: '② GOOSE ZSI 와 50BF 가 동시에 동작하면 협조가 꼬일 수 있으므로 둘 다 끄고, 상위 한시 계전기(500 ms 이상)가 동작할 때까지 기다린다. 두 보호가 겹치면 협조가 꼬일 수 있다', ok: false, fb: '❌ 실패(FAIL)! 500ms 이상 아크 지속으로 33kV 배전반 전소 및 대형 폭발이 발생합니다.' },
+            { txt: '③ 86 Lockout 이 걸리면 복구가 늦어지므로 쇄정 없이 원격으로 고착된 차단기에 재투입·트립 명령을 반복 전송해 기계적으로 풀리게 한다. 반복 명령이 기계적 고착을 푸는 데 효과가 있다', ok: false, fb: '❌ 실패(FAIL)! 2차 폭발 및 현장 점검 인력 감전/아크 사고 위험을 초래합니다.' }
+          ]
+        },
+        {
+          id: 3,
+          tag: '드릴 4 · 3상 근접고장(V_pol ≈ 0V) 사각지대 → 메모리 편극 & 67Q 복구',
+          title: '메모리 편극 활성화 + 67Q 보호 복구 + Test-Before-Touch 안전 점검',
+          quote: '🧠 [3상 근접고장 V_pol ≈ 0V 사각지대!]: "33kV 차단기 직후단 3상 볼트 단락으로 모선 잔류전압(V_pol)이 0.5%로 붕괴해 일반 방향성 계전기가 방향 판별 불능 상태입니다! 최적 대응은?"',
+          choices: [
+            { txt: '① 메모리 편극(Memory Polarization)으로 고장 직전 건전 전압 위상을 기준 삼아 방향을 확정하고, 차단 및 86 Lockout 후 고압 무전압 검전(Test-Before-Touch)으로 점검한다', ok: true, fb: '✅ 정답(PASS)! 메모리 편극으로 0V 사각지대를 극복하고, 고압 무전압 검전으로 현장 작업자 안전까지 완수했습니다.' },
+            { txt: '② 메모리 편극은 오래된 전압 정보를 써서 오히려 오판할 수 있으므로 끄고, 잔류전압 0.5% 상태에서 측정되는 값으로 방향을 추정한다. 오래된 전압 정보가 오히려 오판을 부를 수 있다', ok: false, fb: '❌ 실패(FAIL)! 위상 노이즈로 인한 오판으로 오동작 또는 미동작 사고가 발생합니다.' },
+            { txt: '③ 트립이 이미 끝났으므로 케이블에 전압이 없다고 보고, 무전압 검전 없이 33 kV 케이블 단말을 바로 손으로 접촉해 손상 부위를 확인한다. 트립이 끝났다면 케이블에는 전압이 남지 않는다', ok: false, fb: '❌ 실패(FAIL)! 고압 안전규정 중대 위반으로 치명적 감전 사고를 유발합니다.' }
+          ]
+        }
+      ];
+      function shuffleDrillChoices(list) {
+        // 드릴 대응 보기 순서를 섞는다(처음 열 때·드릴 초기화마다) — 정답이 늘 ① 자리에 있지 않게(항목 256).
+        list.forEach(function (d) {
+          var arr = d.choices.map(function (c) { return { txt: c.txt.replace(/^[①②③④]\s*/, ''), ok: c.ok, fb: c.fb }; });
+          for (var i = arr.length - 1; i > 0; i--) {
+            var j = Math.floor(Math.random() * (i + 1));
+            var t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+          }
+          d.choices = arr.map(function (c, n) { return { txt: '①②③④'[n] + ' ' + c.txt, ok: c.ok, fb: c.fb }; });
+        });
+      }
+
+      shuffleDrillChoices(DRILLS);
+
+
+      function loadChecklist() {
+        try {
+          var raw = localStorage.getItem(CHK_KEY);
+          if (raw) {
+            var arr = JSON.parse(raw);
+            if (Array.isArray(arr) && arr.length === 8) return arr;
+          }
+        } catch (e) {}
+        return [false, false, false, false, false, false, false, false];
+      }
+      function saveChecklist(arr) {
+        try { localStorage.setItem(CHK_KEY, JSON.stringify(arr)); } catch (e) {}
+      }
+
+      var state = {
+        activeTab: 'tab1', lastTs: 0, simTime: 0,
+        country: 'au',
+
+        // Tab 1
+        mode: 'v51',          // gfl51 | v51 | q67 | gfm
+        mwCap: 100,           // 20..300 MW
+        ibrPu: 1.25,          // 1.05..1.60 pu
+        ambTemp: 46,          // 20..50 C (AU default 46C)
+        scr: 2.8,             // 1.5..10.0
+        rfOhm: 2.0,           // 0..25 Ohm
+        pickMult: 1.35,       // 1.10..2.00 xIn
+        derateOn: true,
+        v51On: true,
+        q67On: true,
+        safe3On: true,
+        blindFltOn: false,
+        faultType: 'none',    // none | 3p | ll | hif
+        faultAnim: 0,
+
+        // Tab 2
+        mtaDeg: 45,           // -45..+75 deg
+        vpolPct: 8.0,         // 0.5..30 %
+        zsiDelayMs: 12,       // 5..100 ms
+        bf50Ms: 150,          // 80..300 ms
+        ctErrDeg: 3,          // 0..25 deg
+        memPolOn: true,
+        zsiOn: true,
+        bf50On: true,
+        ctRevFlt: false,
+        isReverseFault: false,
+        dirPulseAnim: 0,
+
+        // Tab 3
+        drillIdx: 0, drillRemain: 60.0, drillRunning: false,
+        drillResults: [null, null, null, null],
+        visArcs: { pick: 96, spd: 94, dir: 96, safe: 98 },
+        logs: [], logSevFilter: 'ALL', logQuery: '',
+
+        // Tab 4
+        chk: loadChecklist(),
+        quizSel: [null, null, null, null, null],
+        quizGraded: false
+      };
+
+      function formatTs1ms() {
+        var d = new Date();
+        var p2 = function (n) { return String(n).padStart(2, '0'); };
+        var p3 = function (n) { return String(n).padStart(3, '0'); };
+        return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' +
+               p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds()) + '.' + p3(d.getMilliseconds());
+      }
+
+      function renderLogTable() {
+        var tbody = $('t3LogBody');
+        if (!tbody) return;
+        var q = state.logQuery.trim().toLowerCase();
+        var rows = state.logs.filter(function (r) {
+          var sevOk = (state.logSevFilter === 'ALL' || r.sev === state.logSevFilter);
+          var qOk = !q || r.msg.toLowerCase().indexOf(q) !== -1 || r.rel.toLowerCase().indexOf(q) !== -1;
+          return sevOk && qOk;
+        });
+        tbody.innerHTML = rows.map(function (r) {
+          return '<tr><td>' + r.ts + '</td><td><span class="sev-pill sev-' + r.sev + '">' + r.sev + '</span></td><td><strong>' + r.rel + '</strong></td><td>' + r.msg + '</td></tr>';
+        }).join('');
+      }
+
+      function pushLog(sev, rel, msg) {
+        state.logs.unshift({ ts: formatTs1ms(), sev: sev, rel: rel, msg: msg });
+        if (state.logs.length > 100) state.logs.pop();
+        renderLogTable();
+      }
+
+      function showToast(msg) {
+        $('toastMsg').textContent = msg;
+        $('toastBar').classList.add('show');
+      }
+
+      /* ---------------------------------------------------------------
+       * Core IBR Low-Fault Current, 51 vs 51V Pickup, 67/67Q, ZSI & 50BF Engine
+       * --------------------------------------------------------------- */
+      function calcModeMetrics(modeKey) {
+        var cm = COUNTRY_META[state.country];
+        var vKv = cm.kv;
+        var iRatedKa = +(state.mwCap / (Math.sqrt(3) * vKv)).toFixed(2);
+
+        // Mode-specific IBR pu cap
+        var modePu = { gfl51: Math.min(state.ibrPu, 1.15), v51: state.ibrPu, q67: state.ibrPu, gfm: Math.max(state.ibrPu, 1.50) }[modeKey];
+        // 45~48°C Derating factor
+        var derFac = (state.derateOn && state.ambTemp > 40) ? Math.max(0.82, 1 - (state.ambTemp - 40) * 0.015) : 1.0;
+        var effPu = +(modePu * derFac).toFixed(2);
+
+        // Fault resistance Rf attenuation
+        var rfAtt = 1 / (1 + state.rfOhm * 0.025 + (state.blindFltOn ? 0.28 : 0));
+        var iIbrKa = +(iRatedKa * effPu * rfAtt).toFixed(2);
+        var iGridKa = +(iRatedKa * state.scr * 3.8 * rfAtt).toFixed(2);
+
+        // Relay Pickup Current (kA)
+        var baseMult = state.blindFltOn ? 1.50 : state.pickMult;
+        var iPick51Ka = +(iRatedKa * baseMult).toFixed(2);
+        var use51v = (modeKey === 'v51' || modeKey === 'q67' || modeKey === 'gfm') && state.v51On && !state.blindFltOn;
+        // During fault, bus voltage sags to ~0.35 pu -> 51V reduces pickup proportionally
+        var iPickEffKa = use51v ? +(iPick51Ka * 0.48).toFixed(2) : iPick51Ka;
+
+        var pickupMarginPct = Math.round((iIbrKa / Math.max(0.05, iPickEffKa)) * 100);
+        var isBlinded = pickupMarginPct < 105;
+
+        // Clearing Time (ms): IEC 60255 Inverse Time + ZSI speedup
+        var mRatio = Math.max(1.02, iIbrKa / Math.max(0.05, iPickEffKa));
+        var tClearMs = isBlinded ? 999 : Math.round((0.14 / (Math.pow(mRatio, 0.02) - 1)) * 160 + (state.zsiOn ? state.zsiDelayMs : 180));
+        tClearMs = Math.min(999, Math.max(38, tClearMs));
+        if ((modeKey === 'q67' || modeKey === 'gfm') && state.q67On && !isBlinded) tClearMs = Math.min(tClearMs, 64);
+
+        var gpsPass = !isBlinded && tClearMs <= cm.clearLim;
+
+        return {
+          cm: cm, iRatedKa: iRatedKa, effPu: effPu, iIbrKa: iIbrKa, iGridKa: iGridKa,
+          iPick51Ka: iPick51Ka, iPickEffKa: iPickEffKa, pickupMarginPct: pickupMarginPct,
+          isBlinded: isBlinded, tClearMs: tClearMs, gpsPass: gpsPass
+        };
+      }
+
+      function calcAll() {
+        var m1 = calcModeMetrics(state.mode);
+        var ctiMs = state.zsiOn ? (state.zsiDelayMs + 33) : 260;
+
+        // Directional Relay (67 / 67Q) Vector & Zone Check
+        var baseFaultAng = state.isReverseFault ? (state.mtaDeg + 180) : state.mtaDeg;
+        var measAng = (baseFaultAng + (state.ctRevFlt ? 180 : 0) + state.ctErrDeg + 360) % 360;
+        var diffFromMta = Math.abs(((measAng - state.mtaDeg + 540) % 360) - 180);
+        var dirForwardDetected = diffFromMta <= 85;
+        var vpolBlind = (state.vpolPct < 2.0) && !state.memPolOn;
+        var dirCorrect = !vpolBlind && (state.isReverseFault ? !dirForwardDetected : dirForwardDetected);
+
+        // 3-Tier Parallel Safety & Protection Integrity Score (0..100)
+        var safeIdx = 100;
+        if (m1.isBlinded) safeIdx -= 34;
+        if (!m1.gpsPass) safeIdx -= 18;
+        if (!state.safe3On) safeIdx -= 25;
+        if (!state.bf50On) safeIdx -= 14;
+        if (state.ctRevFlt || !dirCorrect) safeIdx -= 20;
+        safeIdx = Math.max(8, safeIdx);
+
+        return {
+          cm: m1.cm, iRatedKa: m1.iRatedKa, effPu: m1.effPu, iIbrKa: m1.iIbrKa, iGridKa: m1.iGridKa,
+          iPick51Ka: m1.iPick51Ka, iPickEffKa: m1.iPickEffKa, pickupMarginPct: m1.pickupMarginPct,
+          isBlinded: m1.isBlinded, tClearMs: m1.tClearMs, gpsPass: m1.gpsPass,
+          ctiMs: ctiMs, measAng: measAng, dirForwardDetected: dirForwardDetected,
+          vpolBlind: vpolBlind, dirCorrect: dirCorrect, safeIdx: safeIdx
+        };
+      }
+
+      function renderModeTable() {
+        var rows = [
+          { k: 'gfl51', n: '1) 표준 GFL 전류제한 (51 고정)' },
+          { k: 'v51',   n: '2) 51V 저전압억제 과전류 + IBR' },
+          { k: 'q67',   n: '3) IEEE 2800 역상분(K2) + 67Q' },
+          { k: 'gfm',   n: '4) Grid-Forming (GFM) 가상임피던스' }
+        ];
+        $('t1ModeBody').innerHTML = rows.map(function (r) {
+          var m = calcModeMetrics(r.k);
+          var cls = r.k === state.mode ? ' class="row-active"' : '';
+          var blTxt = m.isBlinded ? '<span class="badge badge-err" style="padding:2px 7px; font-size:0.68rem;">🚨 51 블라인드</span>' : '<span class="badge badge-ok" style="padding:2px 7px; font-size:0.68rem;">✅ 정상 픽업</span>';
+          var gpTxt = m.gpsPass ? '<span style="color:#6ee7b7; font-weight:800;">✅ PASS</span>' : '<span style="color:#fda4af; font-weight:800;">🚨 초과</span>';
+          return '<tr' + cls + '><td><strong>' + r.n + '</strong></td><td class="mono">' + m.effPu + ' pu (' + m.iIbrKa + ' kA)</td><td class="mono">' + m.pickupMarginPct + ' %</td><td class="mono">' + (m.isBlinded ? '∞ (미동작)' : m.tClearMs + ' ms') + '</td><td>' + blTxt + '</td><td>' + gpTxt + '</td></tr>';
+        }).join('');
+      }
+
+      function updateAllUI() {
+        var m = calcAll();
+
+        // Top 5-KPI Strip
+        $('kpiIbr').textContent    = m.effPu.toFixed(2) + ' pu (' + m.iIbrKa + ' kA) · Grid ' + m.iGridKa + ' kA';
+        var ibrShare = Math.round((m.iIbrKa / Math.max(0.1, m.iIbrKa + m.iGridKa)) * 100);
+        $('kpiIbrSub').textContent = state.mwCap + 'MW @ ' + m.cm.kv + 'kV · Grid ' + (100 - ibrShare) + '% / IBR ' + ibrShare + '%';
+
+        $('kpiPick').textContent    = m.isBlinded ? ('여유 ' + m.pickupMarginPct + '% · ⚠️ 51 블라인드 발생') : ('여유 ' + m.pickupMarginPct + ' % · 정상 픽업');
+        $('kpiPick').style.color    = m.isBlinded ? 'var(--crimson)' : 'var(--emerald)';
+        $('kpiPickSub').textContent = (state.v51On && !state.blindFltOn ? '51V 전압억제 픽업 ' : '고정 51 픽업 ') + m.iPickEffKa + ' kA';
+
+        $('kpiCti').textContent    = 'CTI ' + m.ctiMs + ' ms (' + (state.zsiOn ? 'ZSI' : 'TCC') + ') · 50BF ' + state.bf50Ms + 'ms';
+        $('kpiCti').style.color    = state.zsiOn ? 'var(--cyan)' : 'var(--amber)';
+        $('kpiCtiSub').textContent = state.zsiOn ? 'IEC 61850 GOOSE ZSI 고속차단' : '기존 한시 TCC 협조';
+
+        $('kpiClr').textContent    = 'Ta ' + state.ambTemp + '°C · ' + m.iIbrKa + ' kA · ' + (m.isBlinded ? '∞ ms' : m.tClearMs + ' ms');
+        $('kpiClr').style.color    = m.gpsPass ? 'var(--amber)' : 'var(--crimson)';
+        $('kpiClrSub').textContent = m.gpsPass ? ('✅ AEMO GPS ' + m.cm.clearLim + 'ms 이내 준수') : ('🚨 ' + m.cm.clearLim + 'ms 한계 초과!');
+
+        $('kpiSafe').textContent    = m.safeIdx + ' / 100 · ' + (m.safeIdx >= 85 ? '✅ PASS' : '🚨 ALERT');
+        $('kpiSafe').style.color    = m.safeIdx >= 85 ? 'var(--emerald)' : 'var(--crimson)';
+
+        // Tab 1 Readouts & Alerts
+        $('t1ValMw').textContent   = state.mwCap + ' MW';
+        $('t1ValPu').textContent   = state.ibrPu.toFixed(2) + ' pu (실효 ' + m.effPu.toFixed(2) + 'pu)';
+        $('t1ValAmb').textContent  = state.ambTemp + ' °C' + (state.ambTemp >= 45 ? ' (🇦🇺)' : '');
+        $('t1ValScr').textContent  = state.scr.toFixed(1);
+        $('t1ValRf').textContent   = state.rfOhm.toFixed(1) + ' Ω';
+        $('t1ValPick').textContent = state.pickMult.toFixed(2) + ' ×In';
+
+        var w1 = $('t1WarnBox'), w1Arr = [];
+        if (m.isBlinded) w1Arr.push('🚨 [51 과전류 계전기 블라인드(Blindness) 발생!] I_IBR(' + m.iIbrKa + 'kA) < 픽업 기준(' + m.iPickEffKa + 'kA) — 고장을 인식하지 못해 차단기가 미동작합니다! 51V 저전압억제 및 67Q를 활성화하세요.');
+        if (!m.isBlinded && !m.gpsPass) w1Arr.push('⏱️ [고장제거시간 ' + m.cm.clearLim + 'ms 초과!] 현재 ' + m.tClearMs + 'ms — GOOSE ZSI 또는 67Q/GFM 고속 차단을 활성화하세요.');
+        if (!state.safe3On) w1Arr.push('🔒 [3단 병행안전: 86 Lockout 하드와이어드 & LOTO OFF!] 작업자·설비 이중 안전잠금이 해제되었습니다.');
+        if (w1Arr.length > 0) { w1.innerHTML = w1Arr.join('<br/>'); w1.className = 'warn-alert show crit'; }
+        else { w1.className = 'warn-alert'; }
+
+        $('t1TopBadge').textContent = (m.gpsPass ? '✅ ' : '🚨 ') + state.mode.toUpperCase() + ' · 여유 ' + m.pickupMarginPct + '% · ' + (m.isBlinded ? '미동작' : m.tClearMs + 'ms');
+        $('t1TopBadge').className   = 'badge mono ' + (m.gpsPass ? 'badge-ok' : 'badge-err');
+        $('t1SldTag').textContent   = state.faultType !== 'none' ? ('⚡ ' + state.faultType.toUpperCase() + ' 고장 · ' + (m.isBlinded ? '🚨 미차단!' : 'CB TRIP')) : 'CB CLOSED · 51V/67Q ARMED';
+        $('t1TccTag').textContent   = m.isBlinded ? '🚨 51 블라인드 (미교차)' : ('t_clear ' + m.tClearMs + 'ms (≤' + m.cm.clearLim + 'ms)');
+
+        // Tab 2 Readouts & Alerts
+        $('t2ValMta').textContent  = (state.mtaDeg >= 0 ? '+' : '') + state.mtaDeg + ' °';
+        $('t2ValVpol').textContent = state.vpolPct.toFixed(1) + ' %';
+        $('t2ValZsi').textContent  = state.zsiDelayMs + ' ms';
+        $('t2ValBf').textContent   = state.bf50Ms + ' ms';
+        $('t2ValCt').textContent   = state.ctErrDeg + ' °';
+
+        var w2 = $('t2WarnBox'), w2Arr = [];
+        if (state.ctRevFlt) w2Arr.push('🚨 [CT 극성(P1/P2) 반전 오결선!] 전류 벡터가 180° 반전되어 정방향/역방향 판별이 정반대로 오동작합니다!');
+        if (m.vpolBlind) w2Arr.push('🧠 [3상 근접고장 V_pol 사각지대!] 편극전압 ' + state.vpolPct + '% (<2%) — 메모리 편극(Memory Polarization)을 켜세요.');
+        if (w2Arr.length > 0) { w2.innerHTML = w2Arr.join('<br/>'); w2.className = 'warn-alert show crit'; }
+        else { w2.className = 'warn-alert'; }
+
+        $('t2TopBadge').textContent = (m.dirCorrect ? '✅ ' : '🚨 ') + (m.dirForwardDetected ? 'FORWARD' : 'REVERSE') + ' · GOOSE ZSI ' + (state.zsiOn ? '45ms' : 'OFF') + ' · 50BF ' + state.bf50Ms + 'ms';
+        $('t2PolTag').textContent   = m.vpolBlind ? '🚨 V_pol 사각지대!' : (m.dirForwardDetected ? 'FORWARD TRIP ZONE' : 'REVERSE RESTRAINT');
+        $('t2SeqTag').textContent   = 'ZSI ' + (state.zsiOn ? '45ms' : 'OFF') + ' · 50BF ' + state.bf50Ms + 'ms';
+
+        // Header
+        $('hdrCountryChip').textContent = m.cm.lbl;
+        $('hdrSafeChip').textContent    = '🛡️ 3단 병행안전: ' + (m.safeIdx >= 85 ? 'PASS' : 'ALERT');
+        $('hdrSafeChip').className      = 'pill-chip mono ' + (m.safeIdx >= 85 ? '' : 'rose');
+
+        renderModeTable();
+      }
+
+      /* ---------------------------------------------------------------
+       * Canvas 1: 60fps 2D 33kV NEM Substation + BESS SLD & Fault Current Flow
+       * --------------------------------------------------------------- */
+      function renderIbrFaultSld(dt) {
+        if (dt > 0 && state.faultAnim > 0) state.faultAnim = Math.max(0, state.faultAnim - dt * 0.35);
+        var m = calcAll();
+        var p = prepareCanvas($('prot2IbrFaultSldCanvas'), 350);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var yMid = h * 0.46, padX = 20, bw = w - padX * 2;
+        var xGrid = padX + bw * 0.12, xTr = padX + bw * 0.36, xFault = padX + bw * 0.62, xBess = padX + bw * 0.88;
+        var pulse = 0.55 + 0.45 * Math.sin(state.simTime * 14);
+
+        // Main 33kV Bus Line
+        ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 3.2;
+        ctx.beginPath(); ctx.moveTo(xGrid, yMid); ctx.lineTo(xBess, yMid); ctx.stroke();
+
+        // Fault Point Branch at xFault
+        var hasFault = state.faultType !== 'none' || state.faultAnim > 0;
+        var cbOpen = hasFault && !m.isBlinded;
+
+        if (hasFault) {
+          ctx.strokeStyle = '#f43f5e'; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.moveTo(xFault, yMid); ctx.lineTo(xFault, yMid + 74); ctx.stroke();
+
+          // Fault Flash Lightning Circle
+          ctx.fillStyle = 'rgba(244, 63, 94, ' + (0.45 + 0.45 * pulse).toFixed(2) + ')';
+          ctx.beginPath(); ctx.arc(xFault, yMid + 78, 16, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 7px monospace'; ctx.textAlign = 'center';
+          ctx.fillText('⚡ ' + (state.faultType === 'none' ? '3Φ' : state.faultType.toUpperCase()), xFault, yMid + 106);
+
+          // Animated Fault Current Arrows: Heavy I_grid from Left, Capped Low I_IBR from Right
+          var u = (state.simTime * 1.1) % 1;
+          ctx.fillStyle = '#f43f5e';
+          ctx.beginPath(); ctx.arc(xTr + u * (xFault - xTr), yMid - 10, 6.5, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#f59e0b';
+          ctx.beginPath(); ctx.arc(xBess - u * (xBess - xFault), yMid - 10, 3.8, 0, Math.PI * 2); ctx.fill();
+        } else {
+          // Normal Power Flow Particles
+          var u2 = (state.simTime * 0.75) % 1;
+          ctx.fillStyle = '#10b981';
+          ctx.beginPath(); ctx.arc(xBess - u2 * (xBess - xGrid), yMid, 4.2, 0, Math.PI * 2); ctx.fill();
+        }
+
+        // BESS Feeder Breaker (CB) between xFault and xBess
+        var xCb = (xFault + xBess) / 2;
+        ctx.fillStyle = cbOpen ? '#10b981' : (hasFault && m.isBlinded ? '#f43f5e' : '#0f172a');
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.8;
+        ctx.fillRect(xCb - 18, yMid - 14, 36, 28); ctx.strokeRect(xCb - 18, yMid - 14, 36, 28);
+        ctx.fillStyle = '#ffffff'; ctx.font = '900 6.4px monospace'; ctx.textAlign = 'center';
+        ctx.fillText(cbOpen ? 'OPEN' : 'CB', xCb, yMid + 3);
+
+        // Relay Element Badges above CB (51, 51V, 67Q, 86)
+        var badges = [
+          { l: '51',  on: true },
+          { l: '51V', on: state.v51On && !state.blindFltOn },
+          { l: '67Q', on: state.q67On },
+          { l: '86',  on: state.safe3On }
+        ];
+        badges.forEach(function (bg, idx) {
+          var bx = xCb - 48 + idx * 32, by = yMid - 48;
+          ctx.fillStyle = bg.on ? 'rgba(16,185,129,0.28)' : 'rgba(148,163,184,0.16)';
+          ctx.strokeStyle = bg.on ? '#10b981' : '#475569'; ctx.lineWidth = 1.4;
+          ctx.fillRect(bx - 13, by - 10, 26, 20); ctx.strokeRect(bx - 13, by - 10, 26, 20);
+          ctx.fillStyle = bg.on ? '#6ee7b7' : '#94a3b8'; ctx.font = '900 6.4px monospace';
+          ctx.fillText(bg.l, bx, by + 3);
+        });
+
+        var box = function (x, y, t, s, c) {
+          ctx.fillStyle = '#04070d'; ctx.strokeStyle = c; ctx.lineWidth = 2.2;
+          ctx.fillRect(x - 44, y - 28, 88, 56); ctx.strokeRect(x - 44, y - 28, 88, 56);
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 6.8px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(t, x, y - 5);
+          ctx.fillStyle = c; ctx.font = '800 6.2px monospace';
+          ctx.fillText(s, x, y + 11);
+        };
+
+        box(xGrid, yMid, m.cm.kv + 'kV NEM', 'I_Grid ' + m.iGridKa + 'kA', '#a855f7');
+        box(xTr,   yMid, 'Main TR', 'SCR ' + state.scr.toFixed(1), '#38bdf8');
+        box(xBess, yMid, '🔋 BESS PCS', 'I_IBR ' + m.iIbrKa + 'kA', '#f59e0b');
+
+        ctx.fillStyle = '#cbd5e1'; ctx.font = '800 7.2px ui-monospace, monospace'; ctx.textAlign = 'center';
+        ctx.fillText('Rf ' + state.rfOhm + 'Ω | 픽업 ' + m.iPickEffKa + 'kA (여유 ' + m.pickupMarginPct + '%) | Ta ' + state.ambTemp + '°C', w / 2, h - 14);
+      }
+
+      /* ---------------------------------------------------------------
+       * Canvas 2: Authentic Log-Log Time-Current Characteristic (TCC) Curve
+       * --------------------------------------------------------------- */
+      function renderTccLogLogCurve() {
+        var m = calcAll();
+        var p = prepareCanvas($('prot2TccLogLogCurveCanvas'), 280);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var pad = { l: 44, r: 16, t: 28, b: 30 };
+        var pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+
+        // Log10 Current axis: 0.5 kA .. 30 kA
+        var logMin = Math.log10(0.5), logMax = Math.log10(30);
+        var xI = function (ka) {
+          var v = Math.max(0.5, Math.min(30, ka));
+          return pad.l + ((Math.log10(v) - logMin) / (logMax - logMin)) * pw;
+        };
+        // Log10 Time axis: 0.01 s .. 10 s
+        var tMin = Math.log10(0.01), tMax = Math.log10(10);
+        var yT = function (sec) {
+          var v = Math.max(0.01, Math.min(10, sec));
+          return pad.t + (1 - (Math.log10(v) - tMin) / (tMax - tMin)) * ph;
+        };
+
+        // Log Grid Lines
+        [0.5, 1, 2, 5, 10, 20, 30].forEach(function (kv) {
+          ctx.strokeStyle = 'rgba(51, 65, 85, 0.55)'; ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(xI(kv), pad.t); ctx.lineTo(xI(kv), h - pad.b); ctx.stroke();
+          ctx.fillStyle = '#94a3b8'; ctx.font = '800 6.4px monospace'; ctx.textAlign = 'center';
+          ctx.fillText(kv + 'kA', xI(kv), h - 9);
+        });
+
+        // AEMO GPS 120ms (0.12s) Horizontal Requirement Line
+        var y120 = yT(m.cm.clearLim / 1000);
+        ctx.save(); ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 1.4; ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(pad.l, y120); ctx.lineTo(w - pad.r, y120); ctx.stroke(); ctx.restore();
+        ctx.fillStyle = '#fde047'; ctx.font = '800 6.4px monospace'; ctx.textAlign = 'right';
+        ctx.fillText('AEMO ' + m.cm.clearLim + 'ms', w - pad.r - 2, y120 - 3);
+
+        // Plot IEC Standard Inverse Curve Helper
+        var drawIecCurve = function (iPick, tds, col, dash) {
+          ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = 2.4;
+          if (dash) ctx.setLineDash([4, 3]);
+          ctx.beginPath();
+          var first = true;
+          for (var ka = iPick * 1.03; ka <= 30; ka *= 1.08) {
+            var t = (0.14 * tds) / (Math.pow(ka / iPick, 0.02) - 1);
+            if (t <= 10) {
+              if (first) { ctx.moveTo(xI(ka), yT(t)); first = false; }
+              else ctx.lineTo(xI(ka), yT(t));
+            }
+          }
+          ctx.stroke(); ctx.restore();
+        };
+
+        // Upstream 33kV Incomer R2 (Violet)
+        drawIecCurve(m.iPick51Ka * 1.45, 0.35, '#a855f7', false);
+        // Standard 51 Curve (Rose Dashed)
+        drawIecCurve(m.iPick51Ka, 0.16, '#f43f5e', true);
+        // Active 51V Shifted Curve (Emerald Solid)
+        if (state.v51On && !state.blindFltOn) {
+          drawIecCurve(m.iPickEffKa, 0.08, '#10b981', false);
+        }
+
+        // Vertical Marker for Available I_IBR_derated (Cyan)
+        var xIbr = xI(m.iIbrKa);
+        ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.moveTo(xIbr, pad.t); ctx.lineTo(xIbr, h - pad.b); ctx.stroke();
+        ctx.fillStyle = '#7dd3fc'; ctx.font = '900 6.8px monospace'; ctx.textAlign = 'left';
+        ctx.fillText('I_IBR ' + m.iIbrKa + 'kA', Math.min(w - 68, xIbr + 3), pad.t + 12);
+
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.2px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('Log-Log TCC (빨점선:51 | 녹:51V | 보라:상위R2)', pad.l, 15);
+      }
+
+      /* ---------------------------------------------------------------
+       * Tab 2 Canvas 3: Directional Relay Polar Phasor Diagram & ZSI
+       * --------------------------------------------------------------- */
+      function renderDirectionalPolarZsi(dt) {
+        if (dt > 0 && state.dirPulseAnim > 0) state.dirPulseAnim = Math.max(0, state.dirPulseAnim - dt * 0.45);
+        var m = calcAll();
+        var p = prepareCanvas($('prot2DirectionalPolarZsiCanvas'), 350);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var cx = w * 0.46, cy = h * 0.52, R = Math.min(w * 0.32, h * 0.36);
+        var mtaRad = -(state.mtaDeg * Math.PI) / 180;
+
+        // Forward Operating Half-Plane (Emerald) & Reverse Restraint Half-Plane (Rose)
+        ctx.fillStyle = 'rgba(16, 185, 129, 0.16)';
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, R, mtaRad - Math.PI / 2, mtaRad + Math.PI / 2); ctx.closePath(); ctx.fill();
+
+        ctx.fillStyle = 'rgba(244, 63, 94, 0.14)';
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, R, mtaRad + Math.PI / 2, mtaRad + (Math.PI * 3) / 2); ctx.closePath(); ctx.fill();
+
+        ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
+
+        // MTA Axis Line (Gold Dashed)
+        ctx.save(); ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(mtaRad) * R, cy + Math.sin(mtaRad) * R); ctx.stroke(); ctx.restore();
+        ctx.fillStyle = '#fde047'; ctx.font = '800 6.6px monospace'; ctx.textAlign = 'left';
+        ctx.fillText('MTA ' + state.mtaDeg + '°', cx + Math.cos(mtaRad) * (R + 6), cy + Math.sin(mtaRad) * (R + 6));
+
+        // V_pol Reference Vector (Cyan)
+        ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.6;
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + R * 0.78, cy); ctx.stroke();
+        ctx.fillStyle = '#7dd3fc'; ctx.fillText('V_pol (' + state.vpolPct + '%)', cx + R * 0.55, cy - 6);
+
+        // Measured Fault Current Vector I_fault (Emerald if Forward, Rose if Reverse/Flipped)
+        var iRad = -(m.measAng * Math.PI) / 180;
+        ctx.strokeStyle = m.dirForwardDetected ? '#10b981' : '#f43f5e'; ctx.lineWidth = 3.2;
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(iRad) * R * 0.85, cy + Math.sin(iRad) * R * 0.85); ctx.stroke();
+        ctx.fillStyle = m.dirForwardDetected ? '#6ee7b7' : '#fda4af'; ctx.font = '900 7px monospace';
+        ctx.fillText('I_fault (' + m.measAng + '°)', cx + Math.cos(iRad) * (R * 0.88), cy + Math.sin(iRad) * (R * 0.88) - 6);
+
+        // GOOSE ZSI Status Pill on Right
+        var rx = w - 134;
+        ctx.fillStyle = '#04070d'; ctx.strokeStyle = state.zsiOn ? '#a855f7' : '#475569'; ctx.lineWidth = 1.8;
+        ctx.fillRect(rx, 36, 120, 62); ctx.strokeRect(rx, 36, 120, 62);
+        ctx.fillStyle = '#ffffff'; ctx.font = '900 6.8px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('📡 GOOSE ZSI', rx + 60, 58);
+        ctx.fillStyle = state.zsiOn ? '#d8b4fe' : '#94a3b8'; ctx.font = '800 6.4px monospace';
+        ctx.fillText(state.zsiOn ? ('블록 ' + state.zsiDelayMs + 'ms OK') : 'ZSI OFF', rx + 60, 78);
+
+        ctx.fillStyle = '#cbd5e1'; ctx.font = '800 7px ui-monospace, monospace'; ctx.textAlign = 'center';
+        ctx.fillText('CT 극성: ' + (state.ctRevFlt ? '🚨 P1/P2 반전!' : '정상') + ' | 메모리 편극: ' + (state.memPolOn ? 'ON' : 'OFF'), w / 2, h - 12);
+      }
+
+      /* ---------------------------------------------------------------
+       * Tab 2 Canvas 4: Protection & 50BF Sequence Timing Chart
+       * --------------------------------------------------------------- */
+      function renderBreakerFailureTimeline() {
+        var m = calcAll();
+        var p = prepareCanvas($('prot2BreakerFailureTimelineCanvas'), 350);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var pad = { l: 108, r: 24, t: 34, b: 36 };
+        var pw = w - pad.l - pad.r, maxMs = 400;
+        var xM = function (ms) { return pad.l + (Math.min(maxMs, ms) / maxMs) * pw; };
+
+        // AEMO GPS 120ms Vertical Threshold Line
+        var x120 = xM(m.cm.clearLim);
+        ctx.save(); ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 1.6; ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(x120, pad.t - 6); ctx.lineTo(x120, h - pad.b); ctx.stroke(); ctx.restore();
+        ctx.fillStyle = '#fde047'; ctx.font = '800 6.6px monospace'; ctx.textAlign = 'center';
+        ctx.fillText('AEMO ' + m.cm.clearLim + 'ms', x120, pad.t - 10);
+
+        var rows = [
+          { l: '1. 기존 한시 TCC', ms: 320, c: '#94a3b8', txt: '320 ms (CTI 지연)' },
+          { l: '2. GOOSE ZSI 차단', ms: state.zsiOn ? 45 : 280, c: '#10b981', txt: state.zsiOn ? '45 ms (고속 차단 PASS)' : '280 ms (ZSI OFF)' },
+          { l: '3. 현재 IBR 고장제거', ms: m.isBlinded ? 400 : m.tClearMs, c: m.gpsPass ? '#38bdf8' : '#f43f5e', txt: m.isBlinded ? '🚨 미동작 (51 블라인드)' : (m.tClearMs + ' ms') },
+          { l: '4. 50BF 후비보호', ms: state.bf50On ? (state.bf50Ms + 65) : 400, c: state.bf50On ? '#a855f7' : '#f43f5e', txt: state.bf50On ? ('0→' + state.bf50Ms + 'ms→' + (state.bf50Ms + 65) + 'ms (86BF)') : '🚨 50BF OFF' }
+        ];
+
+        var rh = (h - pad.t - pad.b) / rows.length;
+        rows.forEach(function (r, i) {
+          var cy = pad.t + i * rh + rh / 2;
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '800 6.8px sans-serif'; ctx.textAlign = 'right';
+          ctx.fillText(r.l, pad.l - 8, cy + 3);
+          ctx.fillStyle = r.c; ctx.fillRect(pad.l, cy - 11, Math.max(8, xM(r.ms) - pad.l), 22);
+          ctx.fillStyle = '#ffffff'; ctx.font = '800 6.4px monospace'; ctx.textAlign = 'left';
+          ctx.fillText(r.txt, Math.min(w - 115, xM(r.ms) + 5), cy + 3);
+        });
+
+        [0, 100, 200, 300, 400].forEach(function (mv) {
+          ctx.fillStyle = '#94a3b8'; ctx.font = '800 6.8px monospace'; ctx.textAlign = 'center';
+          ctx.fillText(mv + 'ms', xM(mv), h - 10);
+        });
+      }
+
+      /* ---------------------------------------------------------------
+       * Tab 3 Drills & 60fps 4-Arc Telemetry
+       * --------------------------------------------------------------- */
+      function renderDrills() {
+        var passCnt = state.drillResults.filter(function (v) { return v === true; }).length;
+        $('t3Score').textContent = String(passCnt);
+        $('t3DrillTabs').innerHTML = DRILLS.map(function (d, i) {
+          var res = state.drillResults[i];
+          var cls = 'drill-tab' + (i === state.drillIdx ? ' active' : '') + (res === true ? ' state-pass' : '');
+          var st = res === true ? '✅ PASS' : (res === false ? '❌ FAIL' : '⏳ READY');
+          return '<button type="button" class="' + cls + '" data-di="' + i + '">' +
+            '<span class="drill-num">' + d.tag + '</span>' +
+            '<span class="drill-name">' + d.title + '</span>' +
+            '<span class="drill-live" style="color:' + (res === true ? '#6ee7b7' : (res === false ? '#fda4af' : '#fcd34d')) + ';">' + st + '</span>' +
+            '</button>';
+        }).join('');
+        $('t3DrillTabs').querySelectorAll('button').forEach(function (b) {
+          b.addEventListener('click', function () { state.drillIdx = Number(b.dataset.di); state.drillRemain = 60.0; renderDrills(); });
+        });
+
+        var cur = DRILLS[state.drillIdx];
+        $('t3DrillQuote').textContent = cur.quote;
+        $('t3DrillChoices').innerHTML = cur.choices.map(function (ch, ci) {
+          return '<button type="button" class="drill-choice" data-ci="' + ci + '">' + ch.txt + '</button>';
+        }).join('');
+
+        $('t3DrillChoices').querySelectorAll('button').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            var ch = cur.choices[Number(btn.dataset.ci)];
+            state.drillResults[state.drillIdx] = ch.ok;
+            state.drillRunning = false;
+            btn.classList.add(ch.ok ? 'pass' : 'fail');
+            var fb = $('t3DrillFb');
+            fb.textContent = ch.fb;
+            fb.className = 'drill-fb ' + (ch.ok ? 'pass' : 'fail');
+            $('t3DashTag').textContent = ch.ok ? '✅ 드릴 통과 (PASS)' : '❌ 재시도 필요';
+            $('t3DashTag').className = 'badge mono ' + (ch.ok ? 'badge-ok' : 'badge-err');
+            pushLog(ch.ok ? 'INFO' : 'WARN', 'DRILL', cur.tag + ' → ' + (ch.ok ? 'PASS' : 'FAIL'));
+            renderDrills();
+          });
+        });
+
+        if (state.drillResults[state.drillIdx] === null) {
+          $('t3DrillFb').textContent = '💡 [▶ 60초 드릴 시작]을 누르거나 위 대응 조치 중 하나를 선택해 즉시 판정을 받아 보세요.';
+          $('t3DrillFb').className = 'drill-fb';
+        }
+      }
+
+      function renderDrillArcs(dt) {
+        var m = calcAll();
+        if (dt > 0) {
+          if (state.drillRunning) state.drillRemain = Math.max(0, state.drillRemain - dt);
+          $('t3Timer').textContent = state.drillRemain.toFixed(1).padStart(4, '0');
+          $('t3BarFill').style.width = ((state.drillRemain / 60) * 100) + '%';
+          var k = Math.min(1, dt * 6);
+          state.visArcs.pick += ((m.isBlinded ? 24 : Math.min(100, m.pickupMarginPct)) - state.visArcs.pick) * k;
+          state.visArcs.spd  += ((m.gpsPass ? 96 : 32) - state.visArcs.spd) * k;
+          state.visArcs.dir  += ((m.dirCorrect ? 98 : 22) - state.visArcs.dir) * k;
+          state.visArcs.safe += (m.safeIdx - state.visArcs.safe) * k;
+        }
+        var p = prepareCanvas($('prot2DrillTelemetryCanvas'), 290);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var gauges = [
+          { lbl: '픽업 신뢰도',   v: state.visArcs.pick, col: '#38bdf8', x: w * 0.25, y: h * 0.30 },
+          { lbl: 'CTI/120ms 속도',v: state.visArcs.spd,  col: '#a78bfa', x: w * 0.75, y: h * 0.30 },
+          { lbl: '방향성 보안',   v: state.visArcs.dir,  col: '#f59e0b', x: w * 0.25, y: h * 0.76 },
+          { lbl: '3단 병행안전',  v: state.visArcs.safe, col: '#10b981', x: w * 0.75, y: h * 0.76 }
+        ];
+        var R = Math.min(w * 0.14, h * 0.18);
+        gauges.forEach(function (g) {
+          ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 10;
+          ctx.beginPath(); ctx.arc(g.x, g.y, R, Math.PI * 0.75, Math.PI * 2.25); ctx.stroke();
+          ctx.strokeStyle = g.v < 60 ? '#f43f5e' : g.col; ctx.lineWidth = 10;
+          ctx.beginPath(); ctx.arc(g.x, g.y, R, Math.PI * 0.75, Math.PI * 0.75 + (Math.max(2, g.v) / 100) * Math.PI * 1.5); ctx.stroke();
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 13px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText(Math.round(g.v) + '%', g.x, g.y + 5);
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '800 8.6px sans-serif';
+          ctx.fillText(g.lbl, g.x, g.y + R + 16);
+        });
+      }
+
+      /* ---------------------------------------------------------------
+       * Tab 4 Checklist, Radio Quiz & CSV Export
+       * --------------------------------------------------------------- */
+      function renderChecklist() {
+        $('t4ChkGrid').innerHTML = CHK_ITEMS.map(function (t, i) {
+          var on = state.chk[i];
+          return '<label class="chk-item ' + (on ? 'done' : '') + '"><input type="checkbox" data-chk="' + i + '"' + (on ? ' checked' : '') + ' /><span>' + t + '</span></label>';
+        }).join('');
+        $('t4ChkGrid').querySelectorAll('input').forEach(function (cb) {
+          cb.addEventListener('change', function () { state.chk[Number(cb.dataset.chk)] = cb.checked; saveChecklist(state.chk); renderChecklist(); });
+        });
+        var done = state.chk.filter(Boolean).length, pct = Math.round((done / CHK_ITEMS.length) * 100);
+        $('t4ChkBadge').textContent = '완료: ' + done + ' / ' + CHK_ITEMS.length + ' (' + pct + '%)';
+        $('t4ChkBar').style.width = pct + '%';
+      }
+
+      function renderQuiz() {
+        $('t4QuizGrid').innerHTML = QUIZ_DATA.map(function (item, qi) {
+          var sel = state.quizSel[qi];
+          var isOk = state.quizGraded && sel === item.ans;
+          var opts = item.opts.map(function (txt, oi) {
+            var cls = 'quiz-radio-lbl';
+            if (state.quizGraded) {
+              if (oi === item.ans) cls += ' correct';
+              else if (oi === sel) cls += ' wrong';
+            }
+            return '<label class="' + cls + '"><input type="radio" name="prot2q' + qi + '" value="' + oi + '"' + (sel === oi ? ' checked' : '') + (state.quizGraded ? ' disabled' : '') + ' /><span>' + txt + '</span></label>';
+          }).join('');
+          return '<div class="quiz-card ' + (qi === 4 ? 'span-2' : '') + '"><div class="quiz-q">' + item.q + '</div><div class="quiz-opts">' + opts + '</div><div class="quiz-fb ' + (state.quizGraded ? (isOk ? 'show ok' : 'show no') : '') + '">' + (state.quizGraded ? (isOk ? item.ok : item.no) : '') + '</div></div>';
+        }).join('');
+
+        $('t4QuizGrid').querySelectorAll('input[type="radio"]').forEach(function (r) {
+          r.addEventListener('change', function () {
+            var qi = Number(r.name.replace('prot2q', ''));
+            state.quizSel[qi] = Number(r.value);
+          });
+        });
+
+        if (state.quizGraded) {
+          var score = state.quizSel.reduce(function (a, v, i) { return a + (v === QUIZ_DATA[i].ans ? 1 : 0); }, 0);
+          $('t4QuizScore').textContent = score === 5
+            ? '🏆 5 / 5점 만점! [S등급] BESS IBR 저단락전류 & 보호협조 마스터! 🎉'
+            : '🥇 최종 점수: ' + score + ' / 5점! 해설을 보며 복습해 보세요.';
+        } else {
+          $('t4QuizScore').textContent = '📝 5문제를 모두 선택한 뒤 [✅ 채점하기] 버튼을 눌러 주세요!';
+        }
+      }
+
+      function exportCsv() {
+        try {
+          var esc = function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; };
+          var rows = [['Timestamp (1ms)', 'Severity', 'Relay/Element', 'Event Message']];
+          state.logs.forEach(function (r) { rows.push([r.ts, r.sev, r.rel, r.msg]); });
+          var csv = '\uFEFF' + rows.map(function (r) { return r.map(esc).join(','); }).join('\r\n');
+          var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement('a');
+          a.href = url; a.download = 'bess_prot_02_ibr_low_fault_tcc_coordination_log.csv';
+          document.body.appendChild(a); a.click(); document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast('📥 BESS IBR 보호협조·67Q·ZSI 1ms 감사 로그 CSV 파일(bess_prot_02_ibr_low_fault_tcc_coordination_log.csv)을 다운로드했습니다.');
+          pushLog('INFO', 'CSV', '1ms 감사 로그 CSV 내보내기 완료 (UTF-8 BOM)');
+        } catch (err) { console.error(err); }
+      }
+
+      function syncInputsFromState() {
+        document.querySelectorAll('[data-mode]').forEach(function (b) { b.classList.toggle('active-blue', b.dataset.mode === state.mode); });
+        $('t1SlMw').value = state.mwCap; $('t1SlPu').value = Math.round(state.ibrPu * 100);
+        $('t1SlAmb').value = state.ambTemp; $('t1SlScr').value = Math.round(state.scr * 10);
+        $('t1SlRf').value = Math.round(state.rfOhm * 10); $('t1SlPick').value = Math.round(state.pickMult * 100);
+
+        $('t1TogDer').textContent   = '🇦🇺 1) 45~48°C 혹서기 PCS I_max 열디레이팅 반영: ' + (state.derateOn ? 'ON' : 'OFF');
+        $('t1TogDer').className     = 'btn-pill ' + (state.derateOn ? 'active-gold' : '');
+        $('t1Tog51v').textContent   = '📉 2) 51V 저전압억제(Voltage-Restrained) 곡선 활성화: ' + (state.v51On ? 'ON' : '🚨 OFF');
+        $('t1Tog51v').className     = 'btn-pill ' + (state.v51On ? 'active-ok' : 'active-rose');
+        $('t1Tog67q').textContent   = '🧭 3) 역상분 전류주입(K2) & 67Q 방향성 요소 연동: ' + (state.q67On ? 'ON' : '⚠️ OFF');
+        $('t1Tog67q').className     = 'btn-pill ' + (state.q67On ? 'active-ok' : 'active-amber');
+        $('t1TogSafe3').textContent = '🛡️ 4) 3단 병행안전: 86 Lockout 하드와이어드 & LOTO: ' + (state.safe3On ? 'ON' : '🚨 OFF');
+        $('t1TogSafe3').className   = 'btn-pill ' + (state.safe3On ? 'active-ok' : 'active-rose');
+        $('t1TogBlind').textContent = '🚨 5) 결함 주입: 표준 51 고정 픽업(1.5×In) + 고저항 지락: ' + (state.blindFltOn ? '🚨 ON' : 'OFF');
+        $('t1TogBlind').className   = 'btn-pill ' + (state.blindFltOn ? 'active-rose' : '');
+
+        $('t2SlMta').value = state.mtaDeg; $('t2SlVpol').value = Math.round(state.vpolPct * 10);
+        $('t2SlZsi').value = state.zsiDelayMs; $('t2SlBf').value = state.bf50Ms; $('t2SlCt').value = state.ctErrDeg;
+
+        $('t2TogMem').textContent   = '🧠 1) 메모리 편극(Memory Polarization) 3상 근접고장 사각지대 해소: ' + (state.memPolOn ? 'ON' : '⚠️ OFF');
+        $('t2TogMem').className     = 'btn-pill ' + (state.memPolOn ? 'active-ok' : 'active-amber');
+        $('t2TogZsi').textContent   = '📡 2) IEC 61850 GOOSE ZSI 고속 모선차단(45ms) 활성화: ' + (state.zsiOn ? 'ON' : 'OFF');
+        $('t2TogZsi').className     = 'btn-pill ' + (state.zsiOn ? 'active-ok' : '');
+        $('t2Tog50bf').textContent  = '🛡️ 3) 50BF 차단기 실패 이중화(86BF) & LOTO 안전격리: ' + (state.bf50On ? 'ON' : '🚨 OFF');
+        $('t2Tog50bf').className    = 'btn-pill ' + (state.bf50On ? 'active-gold' : 'active-rose');
+        $('t2TogCtRev').textContent = '🚨 4) 결함 주입: CT 극성(P1/P2) 반전 오결선 시뮬레이션: ' + (state.ctRevFlt ? '🚨 ON' : 'OFF');
+        $('t2TogCtRev').className   = 'btn-pill ' + (state.ctRevFlt ? 'active-rose' : '');
+      }
+
+      function renderActiveTab() {
+        updateAllUI();
+        if (state.activeTab === 'tab1') { renderIbrFaultSld(0); renderTccLogLogCurve(); }
+        else if (state.activeTab === 'tab2') { renderDirectionalPolarZsi(0); renderBreakerFailureTimeline(); }
+        else if (state.activeTab === 'tab3') { renderDrills(); renderDrillArcs(0); }
+      }
+
+      function mainLoop(ts) {
+        try {
+          if (!state.lastTs) state.lastTs = ts;
+          var dt = Math.min((ts - state.lastTs) / 1000, 0.05);
+          state.lastTs = ts; state.simTime += dt;
+          if (state.activeTab === 'tab1') renderIbrFaultSld(dt);
+          else if (state.activeTab === 'tab2') renderDirectionalPolarZsi(dt);
+          else if (state.activeTab === 'tab3') renderDrillArcs(dt);
+        } catch (err) { console.error(err); }
+        requestAnimationFrame(mainLoop);
+      }
+
+      function resetAll() {
+        state.country = 'au'; state.mode = 'v51'; state.mwCap = 100; state.ibrPu = 1.25; state.ambTemp = 46; state.scr = 2.8; state.rfOhm = 2.0; state.pickMult = 1.35;
+        state.derateOn = true; state.v51On = true; state.q67On = true; state.safe3On = true; state.blindFltOn = false; state.faultType = 'none'; state.faultAnim = 0;
+        state.mtaDeg = 45; state.vpolPct = 8.0; state.zsiDelayMs = 12; state.bf50Ms = 150; state.ctErrDeg = 3;
+        state.memPolOn = true; state.zsiOn = true; state.bf50On = true; state.ctRevFlt = false; state.isReverseFault = false;
+        $('t2VerdictBox').className = 'warn-alert';
+        syncInputsFromState(); pushLog('INFO', 'SYSTEM', '전 탭 IBR 보호협조·67Q·ZSI 파라미터 초기화');
+        requestAnimationFrame(renderActiveTab);
+      }
+
+      // Event Bindings
+      $('btnExportCsv').addEventListener('click', exportCsv);
+      $('t3BtnCsv').addEventListener('click', exportCsv);
+      $('btnCloseToast').addEventListener('click', function () { $('toastBar').classList.remove('show'); });
+      $('btnResetAll').addEventListener('click', resetAll);
+
+      document.querySelectorAll('[data-g-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var p = btn.dataset.gPre; state.country = p; state.ambTemp = COUNTRY_META[p].amb;
+          document.querySelectorAll('[data-g-pre]').forEach(function (b) {
+            b.classList.remove('active-blue', 'active-gold');
+            if (b === btn) b.classList.add(p === 'au' ? 'active-gold' : 'active-blue');
+          });
+          syncInputsFromState(); renderActiveTab();
+          pushLog('INFO', 'PRESET', '글로벌 계통보호 프리셋 적용: ' + COUNTRY_META[p].lbl);
+        });
+      });
+
+      document.querySelectorAll('.tab-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var target = btn.dataset.tab; state.activeTab = target;
+          document.querySelectorAll('.tab-btn').forEach(function (b) {
+            var on = b.dataset.tab === target; b.classList.toggle('active', on); b.setAttribute('aria-selected', String(on));
+          });
+          document.querySelectorAll('.tab-panel').forEach(function (p) { p.classList.toggle('active', p.id === target); });
+          requestAnimationFrame(renderActiveTab);
+        });
+      });
+
+      // Tab 1
+      document.querySelectorAll('[data-mode]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          state.mode = b.dataset.mode;
+          if (state.mode === 'gfl51') { state.v51On = false; state.ibrPu = 1.15; }
+          else { state.v51On = true; }
+          syncInputsFromState(); renderActiveTab();
+          pushLog('INFO', 'MODE', 'IBR 보호 모드 변경 → ' + state.mode.toUpperCase());
+        });
+      });
+      $('t1SlMw').addEventListener('input', function () { state.mwCap = Number(this.value); renderActiveTab(); });
+      $('t1SlPu').addEventListener('input', function () { state.ibrPu = Number(this.value) / 100; renderActiveTab(); });
+      $('t1SlAmb').addEventListener('input', function () { state.ambTemp = Number(this.value); renderActiveTab(); });
+      $('t1SlScr').addEventListener('input', function () { state.scr = Number(this.value) / 10; renderActiveTab(); });
+      $('t1SlRf').addEventListener('input', function () { state.rfOhm = Number(this.value) / 10; renderActiveTab(); });
+      $('t1SlPick').addEventListener('input', function () { state.pickMult = Number(this.value) / 100; renderActiveTab(); });
+
+      $('t1TogDer').addEventListener('click', function () { state.derateOn = !state.derateOn; syncInputsFromState(); renderActiveTab(); });
+      $('t1Tog51v').addEventListener('click', function () { state.v51On = !state.v51On; syncInputsFromState(); renderActiveTab(); pushLog('INFO', '51V', '51V 저전압억제 활성화=' + state.v51On); });
+      $('t1Tog67q').addEventListener('click', function () { state.q67On = !state.q67On; syncInputsFromState(); renderActiveTab(); pushLog('INFO', '67Q', '역상분 K2 & 67Q 연동=' + state.q67On); });
+      $('t1TogSafe3').addEventListener('click', function () { state.safe3On = !state.safe3On; syncInputsFromState(); renderActiveTab(); pushLog(state.safe3On ? 'INFO' : 'CRIT', '86_LOTO', '86 Lockout & LOTO=' + state.safe3On); });
+      $('t1TogBlind').addEventListener('click', function () { state.blindFltOn = !state.blindFltOn; if (state.blindFltOn) state.rfOhm = 16; syncInputsFromState(); renderActiveTab(); pushLog(state.blindFltOn ? 'CRIT' : 'INFO', '51_BLIND', '표준 51 고정 픽업 + 고저항 지락 결함=' + state.blindFltOn); });
+
+      $('t1Btn3p').addEventListener('click', function () {
+        state.faultType = '3p'; state.faultAnim = 1.0; state.rfOhm = 0.5; syncInputsFromState(); renderActiveTab();
+        pushLog('WARN', 'FAULT_3P', '⚡ 33kV 피더 3상 단락(3Φ Fault) 주입 → ' + (calcAll().isBlinded ? '🚨 51 블라인드!' : '✅ 차단 완료'));
+      });
+      $('t1BtnLl').addEventListener('click', function () {
+        state.faultType = 'll'; state.faultAnim = 1.0; state.q67On = true; syncInputsFromState(); renderActiveTab();
+        pushLog('INFO', 'FAULT_LL', '🔀 33kV 비대칭 선간단락(L-L) 주입 → 67Q 역상분 방향성 판별');
+      });
+      $('t1BtnHif').addEventListener('click', function () {
+        state.faultType = 'hif'; state.faultAnim = 1.0; state.ambTemp = 48; state.rfOhm = 18.0; syncInputsFromState(); renderActiveTab();
+        pushLog('CRIT', 'HIF_48C', '🔥 48°C 혹서기 + 고저항 지락(HIF 18Ω) 주입');
+      });
+
+      // Tab 2
+      document.querySelectorAll('[data-t2-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var p = btn.dataset.t2Pre;
+          document.querySelectorAll('[data-t2-pre]').forEach(function (b) { b.classList.toggle('active-blue', b === btn); });
+          state.ctRevFlt = false;
+          if (p === 'symp') { state.isReverseFault = true; state.q67On = true; }
+          else if (p === 'gnd67n') { state.isReverseFault = false; state.mtaDeg = 45; }
+          else if (p === 'zsi45') { state.zsiOn = true; state.zsiDelayMs = 12; }
+          else if (p === 'bf50') { state.bf50On = true; state.bf50Ms = 150; }
+          else { state.ctRevFlt = true; state.isReverseFault = false; }
+          syncInputsFromState(); renderActiveTab();
+          pushLog('INFO', 'SCENARIO', '시나리오: ' + btn.textContent.trim());
+        });
+      });
+
+      $('t2SlMta').addEventListener('input', function () { state.mtaDeg = Number(this.value); renderActiveTab(); });
+      $('t2SlVpol').addEventListener('input', function () { state.vpolPct = Number(this.value) / 10; renderActiveTab(); });
+      $('t2SlZsi').addEventListener('input', function () { state.zsiDelayMs = Number(this.value); renderActiveTab(); });
+      $('t2SlBf').addEventListener('input', function () { state.bf50Ms = Number(this.value); renderActiveTab(); });
+      $('t2SlCt').addEventListener('input', function () { state.ctErrDeg = Number(this.value); renderActiveTab(); });
+
+      $('t2TogMem').addEventListener('click', function () { state.memPolOn = !state.memPolOn; syncInputsFromState(); renderActiveTab(); });
+      $('t2TogZsi').addEventListener('click', function () { state.zsiOn = !state.zsiOn; syncInputsFromState(); renderActiveTab(); });
+      $('t2Tog50bf').addEventListener('click', function () { state.bf50On = !state.bf50On; syncInputsFromState(); renderActiveTab(); });
+      $('t2TogCtRev').addEventListener('click', function () { state.ctRevFlt = !state.ctRevFlt; syncInputsFromState(); renderActiveTab(); pushLog(state.ctRevFlt ? 'CRIT' : 'INFO', 'CT_POL', 'CT 극성(P1/P2) 반전 오결선=' + state.ctRevFlt); });
+
+      $('t2BtnDirTest').addEventListener('click', function () {
+        state.isReverseFault = !state.isReverseFault; state.dirPulseAnim = 1.0; renderActiveTab();
+        var dirStr = state.isReverseFault ? 'REVERSE (인접 피더 고장)' : 'FORWARD (자체 BESS 피더 고장)';
+        pushLog('INFO', 'DIR_67Q', '🧭 ' + dirStr + ' 주입 → 판별: ' + (calcAll().dirForwardDetected ? 'FORWARD TRIP' : 'REVERSE RESTRAINT'));
+      });
+      $('t2BtnAud').addEventListener('click', function () {
+        var m = calcAll();
+        var vb = $('t2VerdictBox');
+        if (m.gpsPass && m.dirCorrect && state.bf50On && state.safe3On) {
+          vb.innerHTML = '✅ <strong>[보호협조 CTI &amp; 50BF 타이밍 감사 판정: PASS]</strong> — 고장제거 ' + m.tClearMs + 'ms (≤' + m.cm.clearLim + 'ms), 방향성 판별 정확, 50BF 150ms &amp; 86 Lockout 병행안전 완비!';
+          vb.className = 'warn-alert show ok';
+          pushLog('INFO', 'AUDIT', '보호협조 CTI & 50BF 타이밍 감사 판정 PASS');
+        } else {
+          vb.innerHTML = '🚨 <strong>[보호협조 CTI &amp; 50BF 타이밍 감사 판정: 보완 필요]</strong> — 51 블라인드, CT 극성 반전, V_pol 사각지대 또는 50BF/86 Lockout 설정을 보완하세요.';
+          vb.className = 'warn-alert show crit';
+          pushLog('CRIT', 'AUDIT', '보호협조 CTI & 50BF 타이밍 감사 판정 FAIL');
+        }
+      });
+
+      // Tab 3
+      $('t3BtnStart').addEventListener('click', function () {
+        state.drillRemain = 60.0; state.drillRunning = true;
+        $('t3DashTag').textContent = '⏱️ 60초 드릴 진행 중!'; $('t3DashTag').className = 'badge badge-warn mono';
+        pushLog('INFO', 'DRILL', DRILLS[state.drillIdx].tag + ' 60초 타이머 시작');
+      });
+      $('t3BtnReset').addEventListener('click', function () {
+        state.drillRemain = 60.0; state.drillRunning = false; state.drillResults = [null, null, null, null]; shuffleDrillChoices(DRILLS);
+        $('t3DashTag').textContent = '정상 대기'; $('t3DashTag').className = 'badge badge-ok mono';
+        renderDrills(); pushLog('INFO', 'DRILL', '60초 위기 드릴 초기화');
+      });
+
+      $('t3LogSearch').addEventListener('input', function () { state.logQuery = this.value; renderLogTable(); });
+      $('t3LogSev').addEventListener('change', function () { state.logSevFilter = this.value; renderLogTable(); });
+      $('t3BtnClearLog').addEventListener('click', function () { state.logs = []; renderLogTable(); pushLog('INFO', 'SYSTEM', '1ms 감사 로그 초기화 완료'); });
+
+      // Tab 4
+      $('t4BtnChkReset').addEventListener('click', function () { state.chk = [false, false, false, false, false, false, false, false]; saveChecklist(state.chk); renderChecklist(); });
+      $('t4BtnQuizGrade').addEventListener('click', function () {
+        state.quizGraded = true; renderQuiz();
+        var score = state.quizSel.reduce(function (a, v, i) { return a + (v === QUIZ_DATA[i].ans ? 1 : 0); }, 0);
+        pushLog('INFO', 'QUIZ', '퀴즈 5문항 최종 채점 완료 (' + score + '/5점)');
+      });
+      $('t4BtnQuizReset').addEventListener('click', function () {
+        shuffleQuizOptions(QUIZ_DATA); state.quizSel = [null, null, null, null, null]; state.quizGraded = false; renderQuiz();
+      });
+
+      if (typeof ResizeObserver !== 'undefined') {
+        var ro = new ResizeObserver(function () { requestAnimationFrame(renderActiveTab); });
+        document.querySelectorAll('.canvas-wrap').forEach(function (w) { ro.observe(w); });
+      }
+      window.addEventListener('resize', function () { requestAnimationFrame(renderActiveTab); });
+
+      pushLog('INFO', 'INIT', '[3-PROT-02] BESS IBR 저단락전류 특성 · 보호협조(TCC · 51V · 67Q · ZSI/50BF) 체험실 가동');
+      renderChecklist(); renderQuiz(); syncInputsFromState();
+      requestAnimationFrame(renderActiveTab);
+      requestAnimationFrame(mainLoop);
+    });
+  </script>
+<!-- <labs-guide:next> -->
+<div class="lg-next" role="navigation" aria-label="다음 학습 안내"><p><b>선수 과목</b> · <a href="protection-coordination-tcc-ocr.html">3-보호-02 보호협조</a></p><p><b>다음 추천</b> · <a href="prot-differential-87t-87b-87n-ref-ct-saturation-inrush-harmonic.html">3-PROT-03 차동보호·CT 포화</a> · <a href="prot-voltage-frequency-27-59-81-rocof-vector-shift-anti-islanding-25.html">3-PROT-04 전압·주파수 계전</a></p><p>짝 체험실: <a href="protection-coordination-tcc-ocr.html" style="color:#fbbf24;font-weight:800;text-decoration:none">3-보호-02 보호협조</a> — 이 체험실은 2편(심화) · IBR 저단락·51V·67Q·ZSI/50BF 쪽</p><p><a href="curriculum-roadmap-hub.html">← 전체 코스 허브에서 내 진도·직무 경로 보기</a></p></div>
+<!-- </labs-guide:next> -->
+</body>
+</html>
