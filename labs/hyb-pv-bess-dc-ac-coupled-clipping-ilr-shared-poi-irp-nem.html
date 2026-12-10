@@ -1,0 +1,1783 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+<!-- <labs-guide:head> -->
+<style id="labs-guide-style">.lg-bar{display:flex;align-items:center;gap:8px;margin:0;padding:6px 14px;box-sizing:border-box;width:100%;overflow:hidden;white-space:nowrap;font:600 12.5px/1.45 Pretendard,"Malgun Gothic",system-ui,sans-serif;background:#0f172a;color:#cbd5e1;border-bottom:1px solid #1e293b}.lg-bar a{color:#7dd3fc;text-decoration:none;font-weight:800}.lg-bar a:focus-visible,.lg-next a:focus-visible{outline:2px solid #fbbf24;outline-offset:2px}.lg-num{font-family:ui-monospace,Consolas,monospace;color:#e2e8f0;font-weight:800}.lg-dot{color:#475569}.lg-next{margin:24px auto 18px;padding:14px 16px;box-sizing:border-box;max-width:1100px;width:calc(100% - 24px);border-radius:12px;font:500 13.5px/1.6 Pretendard,"Malgun Gothic",system-ui,sans-serif;background:#0f172a;color:#cbd5e1;border:1px solid #334155;text-align:left}.lg-next p{margin:4px 0;padding:0}.lg-next b{color:#e2e8f0}.lg-next a{color:#7dd3fc;text-decoration:none;font-weight:700}.lg-next a:hover{text-decoration:underline}@media (max-width:640px){.lg-bar{position:fixed;left:0;right:0;bottom:0;z-index:2147483000;border-bottom:0;border-top:1px solid #334155;padding:7px 12px calc(7px + env(safe-area-inset-bottom))}.lg-next{margin-bottom:56px}}</style>
+<script id="labs-guide-pause">(function () {
+  var w = window, raf = w.requestAnimationFrame, caf = w.cancelAnimationFrame;
+  if (!raf || raf.labsGuide) return;
+  var held = {}, n = 0;
+  var guarded = function (cb) {
+    if (!document.hidden) return raf.call(w, cb);
+    n += 1; held[-n] = cb; return -n;
+  };
+  guarded.labsGuide = true;
+  w.requestAnimationFrame = guarded;
+  w.cancelAnimationFrame = function (id) { if (id < 0) delete held[id]; else caf.call(w, id); };
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) return;
+    var list = Object.keys(held).map(function (k) { return held[k]; });
+    held = {};
+    list.forEach(function (cb) { raf.call(w, cb); });
+  });
+})();</script>
+<!-- </labs-guide:head> -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>[3-HYB-01] ☀️ 하이브리드 PV+BESS 아키텍처(DC-Coupled vs AC-Coupled) · 클리핑 회수(Clipping Recapture) · DC/AC 비율(ILR) · 공유 POI 출력제어 &amp; 호주 33kV NEM 하이브리드 연계 체험실</title>
+  <style>
+    /* =====================================================================
+     * 1. 다크 엔지니어링 대시보드 디자인 토큰 & 제로-오버플로우 리셋
+     * ===================================================================== */
+    :root {
+      --bg-page: #070d19;
+      --bg-card: #0f172a;
+      --bg-panel: #162235;
+      --bg-deep: #040812;
+
+      --cyan: #38bdf8;
+      --blue: #3b82f6;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --gold: #fbbf24;
+      --rose: #f43f5e;
+      --violet: #a78bfa;
+
+      --border: #1e293b;
+      --border-hi: #334155;
+      --text-main: #f8fafc;
+      --text-sub: #cbd5e1;
+      --text-muted: #94a3b8;
+
+      --radius-lg: 16px;
+      --radius-md: 12px;
+      --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.44);
+      --shadow-md: 0 12px 30px rgba(0, 0, 0, 0.64);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%; max-width: 100%; overflow-x: hidden;
+      background-color: var(--bg-page); color: var(--text-main);
+      font-family: 'Pretendard', 'Noto Sans KR', 'Inter', 'Malgun Gothic', system-ui, -apple-system, sans-serif;
+      line-height: 1.55; min-height: 100vh;
+    }
+
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #040812; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+    .mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .container { max-width: 1380px; width: 100%; margin: 0 auto; padding: 16px; overflow-x: hidden; }
+    .container > *, .hero-header > *, .kpi-5-strip > *, .tab-bar > *, .card > *,
+    .split-layout > *, .grid-2 > *, .ctrl-grid-5 > *, .ctrl-grid-3 > *, .ctrl-grid-2 > *,
+    .drill-4-grid > *, .safety-3-grid > *, .chk-grid > *, .quiz-grid > * { min-width: 0; max-width: 100%; }
+
+    /* =====================================================================
+     * 2. 상단 스티키 히어로 헤더 & 토스트 바
+     * ===================================================================== */
+    .hero-header {
+      position: sticky; top: 8px; z-index: 40; width: 100%;
+      background: linear-gradient(135deg, rgba(7, 13, 25, 0.97) 0%, rgba(15, 23, 42, 0.96) 52%, rgba(50, 36, 12, 0.95) 100%);
+      backdrop-filter: blur(8px); border: 1.5px solid rgba(251, 191, 36, 0.62);
+      color: #ffffff; border-radius: var(--radius-lg); padding: 14px 18px;
+      box-shadow: var(--shadow-md); display: flex; flex-wrap: wrap;
+      align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px;
+    }
+    .hero-left { display: flex; align-items: flex-start; gap: 12px; flex: 1 1 320px; min-width: 0; }
+    .hero-icon {
+      width: 46px; height: 46px; border-radius: 13px;
+      background: linear-gradient(135deg, #fbbf24, #38bdf8);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 24px; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45); flex-shrink: 0;
+    }
+    .hero-text { min-width: 0; flex: 1; }
+    .hero-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 5px; }
+    .pill-mod {
+      display: inline-flex; align-items: center; font-size: 0.72rem; font-weight: 800;
+      padding: 3px 10px; border-radius: 999px; background: rgba(56, 189, 248, 0.22);
+      border: 1px solid rgba(125, 211, 252, 0.72); color: #e0f2fe;
+    }
+    .pill-chip {
+      display: inline-flex; align-items: center; gap: 4px; font-size: 0.71rem; font-weight: 800;
+      padding: 3px 10px; border-radius: 999px; background: rgba(16, 185, 129, 0.22);
+      border: 1px solid rgba(52, 211, 153, 0.6); color: #d1fae5;
+    }
+    .pill-chip.gold { background: rgba(251, 191, 36, 0.25); border-color: var(--gold); color: #fef3c7; }
+    .pill-chip.rose { background: rgba(244, 63, 94, 0.26); border-color: #fda4af; color: #ffe4e6; }
+    .hero-title { font-size: clamp(0.92rem, 1.72vw, 1.15rem); font-weight: 900; letter-spacing: -0.02em; line-height: 1.3; word-break: keep-all; }
+    .hero-sub { font-size: 0.76rem; color: #cbd5e1; margin-top: 2px; word-break: keep-all; }
+    .hdr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex-shrink: 0; }
+    .util-btn {
+      appearance: none; border: 1.5px solid rgba(255, 255, 255, 0.32); background: rgba(255, 255, 255, 0.10);
+      color: #ffffff; font-family: inherit; font-size: 0.78rem; font-weight: 800;
+      padding: 8px 12px; border-radius: 10px; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px; transition: all 0.15s ease;
+    }
+    .util-btn:hover { background: rgba(255, 255, 255, 0.22); border-color: #ffffff; }
+    .util-btn.btn-csv { background: rgba(16, 185, 129, 0.26); border-color: rgba(52, 211, 153, 0.72); }
+
+    .toast-bar {
+      display: none; width: 100%; margin-bottom: 12px; padding: 10px 14px; border-radius: 12px;
+      background: rgba(6, 78, 59, 0.92); color: #d1fae5; border: 1.5px solid var(--emerald);
+      font-size: 0.81rem; font-weight: 800; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .toast-bar.show { display: flex; }
+
+    /* =====================================================================
+     * 3. 5-KPI 텔레메트리 스트립 & 4-Tab 네비게이션
+     * ===================================================================== */
+    .kpi-5-strip { width: 100%; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .kpi-card {
+      width: 100%; background: var(--bg-card); border: 1.5px solid var(--border);
+      border-radius: var(--radius-md); padding: 11px 13px; display: flex; flex-direction: column; gap: 3px; box-shadow: var(--shadow-sm);
+    }
+    .kpi-lbl { font-size: 0.69rem; font-weight: 800; color: var(--text-muted); }
+    .kpi-val { font-size: 0.90rem; font-weight: 900; color: #ffffff; }
+    .kpi-sub { font-size: 0.68rem; font-weight: 700; color: var(--text-sub); line-height: 1.36; }
+
+    .tab-bar { width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+    .tab-btn {
+      appearance: none; width: 100%; background: var(--bg-card); border: 1.8px solid var(--border);
+      border-radius: 14px; padding: 12px 10px; font-family: inherit; font-size: 0.82rem; font-weight: 800;
+      color: var(--text-sub); cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 3px; text-align: center; box-shadow: var(--shadow-sm); transition: all 0.15s ease;
+    }
+    .tab-btn:hover { border-color: var(--cyan); color: #ffffff; transform: translateY(-1px); }
+    .tab-btn .tab-sub { font-size: 0.69rem; font-weight: 700; color: var(--text-muted); }
+    .tab-btn.active { background: linear-gradient(135deg, #172554, #0284c7); border-color: var(--cyan); color: #ffffff; }
+    .tab-btn.active .tab-sub { color: #bae6fd; }
+    .tab-panel { display: none; width: 100%; }
+    .tab-panel.active { display: block; }
+
+    /* =====================================================================
+     * 4. 공통 카드, 경고 배너, 컨트롤, 버튼, 배지 & 슬라이더
+     * ===================================================================== */
+    .card {
+      width: 100%; background: var(--bg-card); border: 1.5px solid var(--border);
+      border-radius: var(--radius-lg); padding: 18px; box-shadow: var(--shadow-sm); margin-bottom: 16px;
+    }
+    .card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+    .card-title { font-size: 1.02rem; font-weight: 900; color: #f8fafc; display: flex; align-items: center; gap: 8px; word-break: keep-all; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px; font-size: 0.74rem; font-weight: 800;
+      padding: 4px 11px; border-radius: 999px; background: rgba(56, 189, 248, 0.16);
+      color: #7dd3fc; border: 1.5px solid rgba(56, 189, 248, 0.55); max-width: 100%;
+    }
+    .badge-ok   { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border-color: rgba(52, 211, 153, 0.6); }
+    .badge-warn { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border-color: rgba(251, 191, 36, 0.6); }
+    .badge-err  { background: rgba(244, 63, 94, 0.20);  color: #fda4af; border-color: rgba(251, 113, 133, 0.65); }
+
+    .warn-alert {
+      display: none; width: 100%; padding: 10px 14px; border-radius: 10px;
+      background: rgba(245, 158, 11, 0.16); border: 1.5px solid var(--amber); color: #fde68a;
+      font-size: 0.79rem; font-weight: 800; margin-bottom: 12px; line-height: 1.5;
+    }
+    .warn-alert.show { display: block; }
+    .warn-alert.crit { background: rgba(244, 63, 94, 0.18); border-color: var(--rose); color: #ffe4e6; }
+
+    .ctrl-bar {
+      width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; padding: 11px 13px; background: var(--bg-panel); border: 1.5px solid var(--border);
+      border-radius: var(--radius-md); margin-bottom: 12px;
+    }
+    .ctrl-group { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+    .ctrl-label { font-size: 0.76rem; font-weight: 900; color: var(--text-muted); margin-right: 2px; }
+    .btn-pill {
+      appearance: none; border: 1.5px solid #475569; background: #070d19; color: var(--text-sub);
+      font-family: inherit; font-size: 0.77rem; font-weight: 800; padding: 7px 10px; border-radius: 10px;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px; transition: all 0.14s ease;
+    }
+    .btn-pill:hover { border-color: var(--cyan); color: #ffffff; }
+    .btn-pill.active-blue  { background: var(--blue); border-color: #60a5fa; color: #ffffff; }
+    .btn-pill.active-ok    { background: #059669; border-color: #34d399; color: #ffffff; }
+    .btn-pill.active-gold  { background: linear-gradient(135deg, #b45309, #d97706); border-color: var(--gold); color: #ffffff; box-shadow: 0 0 14px rgba(251, 191, 36, 0.45); }
+    .btn-pill.active-amber { background: #b45309; border-color: var(--amber); color: #ffffff; }
+    .btn-pill.active-rose  { background: #e11d48; border-color: var(--rose); color: #ffffff; }
+
+    .split-layout { display: grid; grid-template-columns: 385px minmax(0, 1fr); gap: 14px; align-items: start; }
+    .side-col { display: flex; flex-direction: column; gap: 9px; }
+    .ctrl-grid-5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .ctrl-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+    .ctrl-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+    .grid-2      { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+
+    .ctrl-box {
+      width: 100%; background: var(--bg-panel); border: 1.5px solid var(--border);
+      border-radius: var(--radius-md); padding: 9px 11px; display: flex; flex-direction: column; gap: 5px;
+    }
+    .ctrl-head { display: flex; justify-content: space-between; align-items: center; font-size: 0.72rem; font-weight: 800; color: var(--text-sub); gap: 6px; }
+    .ctrl-head strong { color: var(--cyan); font-size: 0.80rem; white-space: nowrap; }
+    .ctrl-box input[type="range"] { width: 100%; height: 7px; cursor: pointer; accent-color: var(--cyan); }
+    .search-input {
+      background: #070d19; color: #f8fafc; border: 1.5px solid #475569;
+      border-radius: 8px; padding: 5px 10px; font-family: inherit; font-size: 0.74rem; width: 170px;
+    }
+    .search-input:focus { outline: none; border-color: var(--cyan); }
+
+    /* =====================================================================
+     * 5. 캔버스
+     * ===================================================================== */
+    .canvas-card {
+      width: 100%; background: var(--bg-panel); border: 1.5px solid var(--border);
+      border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .canvas-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.83rem; font-weight: 900; color: #f8fafc; }
+    .canvas-wrap {
+      width: 100%; max-width: 100%; height: 350px; background: var(--bg-deep);
+      border-radius: 11px; overflow: hidden; border: 1.5px solid var(--border); position: relative;
+    }
+    .canvas-wrap.h-280 { height: 280px; }
+    .canvas-wrap.h-290 { height: 290px; }
+    .canvas-wrap canvas { width: 100% !important; max-width: 100% !important; height: 100% !important; display: block; }
+
+    /* =====================================================================
+     * 6. TAB 3: 실전 드릴, 3단 병행안전 원칙 & 1ms 감사 로그
+     * ===================================================================== */
+    .drill-4-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; margin-bottom: 12px; }
+    .drill-tab {
+      appearance: none; width: 100%; text-align: left; cursor: pointer; background: var(--bg-panel);
+      border: 1.8px solid var(--border); border-radius: 12px; padding: 10px 12px; font-family: inherit;
+      display: flex; flex-direction: column; gap: 4px; transition: all 0.14s ease;
+    }
+    .drill-tab:hover { border-color: var(--cyan); }
+    .drill-tab.active     { background: rgba(59, 130, 246, 0.25); border-color: var(--cyan); }
+    .drill-tab.state-pass { border-color: var(--emerald); }
+    .drill-num  { font-size: 0.69rem; font-weight: 900; color: #fcd34d; }
+    .drill-name { font-size: 0.79rem; font-weight: 900; color: #ffffff; line-height: 1.35; }
+    .drill-live { font-size: 0.68rem; font-weight: 800; color: var(--text-muted); }
+    .drill-stage {
+      width: 100%; background: var(--bg-deep); border: 1.5px solid var(--border);
+      border-radius: 14px; padding: 15px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .drill-quote {
+      font-size: 0.85rem; font-weight: 800; color: #f8fafc; background: rgba(22, 34, 53, 0.94);
+      border-left: 4px solid var(--rose); padding: 10px 13px; border-radius: 8px;
+    }
+    .drill-choices { display: flex; flex-direction: column; gap: 7px; }
+    .drill-choice {
+      appearance: none; width: 100%; text-align: left; padding: 9px 12px; border-radius: 10px;
+      border: 1.5px solid #475569; background: #070d19; color: var(--text-sub);
+      font-family: inherit; font-size: 0.80rem; font-weight: 700; cursor: pointer; transition: all 0.14s ease;
+    }
+    .drill-choice:hover { border-color: var(--cyan); color: #ffffff; background: #172554; }
+    .drill-choice.pass { background: rgba(6, 78, 59, 0.65); border-color: var(--emerald); color: #d1fae5; }
+    .drill-choice.fail { background: rgba(153, 27, 27, 0.65); border-color: var(--rose); color: #ffe4e6; }
+    .drill-fb {
+      padding: 10px 13px; border-radius: 10px; font-size: 0.80rem; line-height: 1.55;
+      background: rgba(22, 34, 53, 0.75); border: 1.5px solid var(--border); color: var(--text-sub);
+    }
+    .drill-fb.pass { background: rgba(6, 78, 59, 0.50); border-color: var(--emerald); color: #d1fae5; }
+    .drill-fb.fail { background: rgba(153, 27, 27, 0.50); border-color: var(--rose); color: #ffe4e6; }
+
+    .safety-card {
+      width: 100%; background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(56, 189, 248, 0.14));
+      border: 1.8px solid rgba(52, 211, 153, 0.65); border-radius: 14px; padding: 15px 16px; margin-top: 14px;
+    }
+    .safety-card h4 { font-size: 0.94rem; font-weight: 900; color: #6ee7b7; margin-bottom: 10px; }
+    .safety-3-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; font-size: 0.79rem; color: var(--text-sub); }
+    .safety-sub { background: rgba(4, 8, 18, 0.88); border: 1px solid var(--border); border-radius: 10px; padding: 11px 13px; }
+    .safety-sub strong { color: #ffffff; display: block; margin-bottom: 4px; }
+
+    .soe-card { width: 100%; background: var(--bg-deep); color: #e2e8f0; border: 1.5px solid var(--border); border-radius: 14px; overflow: hidden; margin-top: 14px; }
+    .soe-head {
+      padding: 10px 14px; background: var(--bg-panel); border-bottom: 1px solid var(--border);
+      font-size: 0.82rem; font-weight: 900; color: var(--cyan);
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; border-radius: var(--radius-md); border: 1.5px solid var(--border); margin-bottom: 14px; }
+    .soe-wrap { width: 100%; max-height: 240px; overflow: auto; -webkit-overflow-scrolling: touch; }
+    .soe-table { width: 100%; border-collapse: collapse; min-width: 760px; font-size: 0.74rem; }
+    .soe-table th, .soe-table td { padding: 7px 11px; border-bottom: 1px solid rgba(51, 65, 85, 0.75); text-align: left; }
+    .soe-table th { background: #0f172a; color: #94a3b8; position: sticky; top: 0; font-weight: 800; }
+    .sev-pill { display: inline-block; padding: 2px 7px; border-radius: 6px; font-weight: 900; font-size: 0.67rem; color: #fff; }
+    .cat-CTRL  { background: #0284c7; }
+    .cat-SAFE  { background: #059669; }
+    .cat-GRID  { background: #b45309; }
+    .cat-DRILL { background: #7c3aed; }
+
+    /* =====================================================================
+     * 7. TAB 4: 마스터 표, 체크리스트 & 5문항 퀴즈
+     * ===================================================================== */
+    .comp-table { width: 100%; border-collapse: collapse; min-width: 820px; font-size: 0.80rem; }
+    .comp-table th, .comp-table td { padding: 9px 11px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; color: var(--text-sub); }
+    .comp-table th { background: var(--bg-panel); color: #f8fafc; font-weight: 900; }
+    .comp-table tr:nth-child(even) td { background: rgba(22, 34, 53, 0.45); }
+    .comp-table td strong { color: #ffffff; }
+    .comp-table tr:last-child td { border-bottom: none; }
+    .row-active td { background: rgba(56, 189, 248, 0.14) !important; border-top: 1px solid var(--cyan); border-bottom: 1px solid var(--cyan); }
+
+    .prog-track { width: 100%; height: 13px; border-radius: 999px; background: var(--bg-panel); overflow: hidden; margin-bottom: 12px; }
+    .prog-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #38bdf8, #10b981); transition: width 0.25s ease; }
+    .chk-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+    .chk-item {
+      width: 100%; display: flex; align-items: flex-start; gap: 9px; padding: 10px 12px;
+      border-radius: 11px; background: var(--bg-panel); border: 1.5px solid var(--border);
+      font-size: 0.81rem; color: var(--text-sub); cursor: pointer;
+    }
+    .chk-item input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--emerald); flex-shrink: 0; }
+    .chk-item.done { background: rgba(6, 78, 59, 0.45); border-color: var(--emerald); color: #d1fae5; font-weight: 700; }
+
+    .quiz-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .quiz-card {
+      width: 100%; background: var(--bg-panel); border: 1.5px solid var(--border);
+      border-radius: 14px; padding: 15px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+    }
+    .quiz-card.span-2 { grid-column: span 2; }
+    .quiz-q { font-size: 0.9rem; font-weight: 800; color: #ffffff; line-height: 1.48; }
+    .quiz-opts { display: flex; flex-direction: column; gap: 7px; }
+    .quiz-opt {
+      appearance: none; width: 100%; text-align: left; padding: 9px 12px; border-radius: 10px;
+      border: 1.5px solid #475569; background: #070d19; color: var(--text-sub);
+      font-family: inherit; font-size: 0.81rem; font-weight: 700; cursor: pointer; transition: all 0.14s ease;
+    }
+    .quiz-opt:hover:not(:disabled) { border-color: var(--cyan); color: #ffffff; background: #172554; }
+    .quiz-opt.correct { background: rgba(6, 78, 59, 0.65); border-color: var(--emerald); color: #d1fae5; }
+    .quiz-opt.wrong   { background: rgba(153, 27, 27, 0.65); border-color: var(--rose); color: #ffe4e6; }
+    .quiz-fb { display: none; font-size: 0.79rem; font-weight: 700; padding: 9px 12px; border-radius: 10px; }
+    .quiz-fb.show { display: block; }
+    .quiz-fb.ok { background: rgba(6, 78, 59, 0.55); color: #d1fae5; border: 1.5px solid var(--emerald); }
+    .quiz-fb.no { background: rgba(153, 27, 27, 0.55); color: #ffe4e6; border: 1.5px solid var(--rose); }
+    .quiz-footer {
+      width: 100%; margin-top: 14px; padding: 14px 16px; border-radius: 14px;
+      background: var(--bg-deep); border: 1.5px solid var(--border); color: #fde047;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      font-size: 0.92rem; font-weight: 900;
+    }
+
+    @media (max-width: 960px) {
+      .hero-header { position: relative; top: 0; }
+      .kpi-5-strip, .tab-bar, .split-layout, .grid-2, .ctrl-grid-5,
+      .drill-4-grid, .safety-3-grid, .chk-grid, .quiz-grid { grid-template-columns: 1fr; }
+      .quiz-card.span-2 { grid-column: span 1; }
+      .hdr-actions { width: 100%; }
+      .hdr-actions .util-btn { flex: 1 1 auto; }
+      .card { padding: 14px; }
+      .canvas-wrap { height: 290px; }
+    }
+      /* 공통 모바일 방어 블록 (2026-12-10 항목 255 편입 시 추가) */
+    svg, canvas { max-width: 100%; }
+    @media (max-width: 640px) {
+      .container { padding: 12px; }
+      .hero-header { padding: 14px; }
+    }
+    @media (max-width: 480px) {
+      .container { padding: 8px; }
+      .canvas-card, .canvas-wrap { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+<!-- <labs-guide:top> -->
+<div class="lg-bar" role="navigation" aria-label="체험실 안내"><a href="curriculum-roadmap-hub.html">← 전체 코스 허브</a><span class="lg-dot">·</span><span class="lg-num">3-HYB-01</span><span class="lg-dot">·</span><span>예상 25분</span></div><div class="lg-pair" role="note" aria-label="짝 체험실" style="margin:0;padding:6px 14px;box-sizing:border-box;width:100%;font:600 12.5px/1.5 Pretendard,'Malgun Gothic',system-ui,sans-serif;background:#13233a;color:#e2e8f0;border-bottom:1px solid #1e293b;overflow-wrap:anywhere">짝 체험실: <a href="pv-bess-hybrid-dc-ac-coupled-curtailment.html" style="color:#fbbf24;font-weight:800;text-decoration:none">2-고급-01 PV+BESS</a> — 이 체험실은 2편(심화) · ILR·공유 POI 제어·통합 입찰·20년 경제성 쪽<br>짝 체험실: <a href="pcs-pv-bess-hybrid-ac-dc-coupled-clipping-recovery-dcdc-poi.html" style="color:#fbbf24;font-weight:800;text-decoration:none">3-PCS-03 PV+BESS 연계</a> — 이 체험실은 나란한 짝 · 발전소 POI 제어·시장 입찰 쪽<br>짝 체험실: <a href="hyb-wind-bess-ramp-smoothing-cutout-lvrt-reactive-nem.html" style="color:#fbbf24;font-weight:800;text-decoration:none">3-HYB-02 풍력+BESS</a> — 이 체험실은 나란한 짝 · 태양광 클리핑·공유 POI 쪽</div>
+<!-- </labs-guide:top> -->
+  <div class="container">
+    <!-- 상단 스티키 히어로 헤더 -->
+    <header class="hero-header">
+      <div class="hero-left">
+        <div class="hero-icon" aria-hidden="true">☀️</div>
+        <div class="hero-text">
+          <div class="hero-badges">
+            <span class="pill-mod">[3-HYB-01 · 하이브리드 발전(HYB)]</span>
+            <span id="hdrCountryChip" class="pill-chip gold mono">🇦🇺 호주 NEM · 33kV · AEMO IRP · GPS S5.2.5 · AS/NZS 5033/5139 · 46°C</span>
+            <span id="hdrSafeChip" class="pill-chip mono">🛡️ 3단 병행안전: PASS</span>
+          </div>
+          <h1 class="hero-title">[3-HYB-01] ☀️ 하이브리드 PV+BESS 아키텍처(DC-Coupled vs AC-Coupled) · 클리핑 회수(Clipping Recapture) · DC/AC 비율(ILR) · 공유 POI 출력제어 &amp; 호주 33kV NEM 하이브리드 연계 체험실</h1>
+          <p class="hero-sub">DC-Coupled vs AC-Coupled · ILR 1.10~1.80 클리핑 회수 · 공유 33kV POI 램프 스무딩 · AEMO IRP 양방향 입찰 &amp; 1500V DC 이중 격리</p>
+        </div>
+      </div>
+      <div class="hdr-actions">
+        <button id="btnExportCsv" type="button" class="util-btn btn-csv">📥 1ms 감사 로그 CSV</button>
+        <button id="btnResetAll" type="button" class="util-btn">🔄 초기화</button>
+      </div>
+    </header>
+
+    <!-- 글로벌 5개국 하이브리드 표준 프리셋 바 (호주 NEM 기본 활성 · 골드 강조) -->
+    <div class="ctrl-bar" style="margin-bottom:12px;">
+      <div class="ctrl-group">
+        <span class="ctrl-label">글로벌 5개국 하이브리드 PV+BESS 프리셋:</span>
+        <button type="button" class="btn-pill active-gold" data-g-pre="au">1. 🇦🇺 호주 NEM (33kV NEM · AEMO IRP · GPS S5.2.5 · AS 2067 · AS/NZS 5139 · AS/NZS 5033 · 45~48°C 동시 열디레이팅)</button>
+        <button type="button" class="btn-pill" data-g-pre="kr">2. 🇰🇷 한국 (KEPCO/KPX · 22.9kV · KEC · 태양광 연계형 ESS · 출력제어 대응)</button>
+        <button type="button" class="btn-pill" data-g-pre="eu">3. 🇪🇺 유럽/영국 (IEC/ENTSO-E · 33kV · ENTSO-E RfG · IEC 62933 · Co-located Hybrid)</button>
+        <button type="button" class="btn-pill" data-g-pre="us">4. 🇺🇸 미국 (IEEE/FERC · 34.5kV · IEEE 2800-2022 · FERC 2222 · NFPA 855 · IRA ITC)</button>
+        <button type="button" class="btn-pill" data-g-pre="jp">5. 🇯🇵 일본 (OCCTO/JEAC · 22kV/66kV · JEAC 9701 · FIP 하이브리드 축전지)</button>
+      </div>
+    </div>
+
+    <!-- 인라인 토스트 -->
+    <div id="toastBar" class="toast-bar" role="status" aria-live="polite">
+      <span id="toastMsg">📥 하이브리드 PV+BESS 1ms 감사 로그 CSV 파일(bess_hyb_01_pv_bess_dc_ac_coupled_log.csv)을 다운로드했습니다.</span>
+      <button id="btnCloseToast" type="button" class="btn-pill" style="padding:4px 10px; font-size:0.74rem;">닫기</button>
+    </div>
+
+    <!-- 상단 실시간 5-KPI 텔레메트리 스트립 -->
+    <div class="kpi-5-strip mono">
+      <div class="kpi-card">
+        <span class="kpi-lbl">1. 공유 POI 출력 &amp; 이용률</span>
+        <span id="kpiPoi" class="kpi-val" style="color:var(--emerald);">91.6 MW · 이용률 91.6%</span>
+        <span id="kpiPoiSub" class="kpi-sub">POI 한계 100 MW · 클램핑 OK</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">2. 클리핑·억제 회수량</span>
+        <span id="kpiClip" class="kpi-val" style="color:var(--gold);">112.4 MWh/d · 94 %</span>
+        <span id="kpiClipSub" class="kpi-sub">ILR 1.45 · DC-Coupled 직결</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">3. 종합 RTE &amp; 45~48°C 열디레이팅</span>
+        <span id="kpiRte" class="kpi-val" style="color:var(--cyan);">RTE 91.4 % · 91.6 MW</span>
+        <span id="kpiRteSub" class="kpi-sub">Ta 46°C · 동시 열디레이팅 ON</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">4. 1500V DC 절연·역전류 안전마진</span>
+        <span id="kpiDc" class="kpi-val" style="color:var(--emerald);">1,340 V · 마진 96 %</span>
+        <span id="kpiDcSub" class="kpi-sub">아크/역전류 인터록 ARMED</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">5. 3단 병행안전 지수</span>
+        <span id="kpiSafe" class="kpi-val" style="color:var(--emerald);">98 % · ✅ PASS</span>
+        <span id="kpiSafeSub" class="kpi-sub">장비 보호와 사람의 안전을 병행하여 보호</span>
+      </div>
+    </div>
+
+    <!-- 4-Tab 네비게이션 -->
+    <nav class="tab-bar" role="tablist" aria-label="3-HYB-01 하이브리드 PV+BESS 학습 탭">
+      <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="tab1">
+        <span>☀️ 1. DC vs AC 결합 · 클리핑 회수 &amp; 45°C 열스트레스</span>
+        <span class="tab-sub">2D 단선결선도 · 24h 클리핑/SOC · 비교표</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab2">
+        <span>⚖️ 2. 공유 POI PPC 제어 · AEMO IRP 입찰 &amp; 경제성</span>
+        <span class="tab-sub">공유 POI PPC 루프 · 20년 LCOE/IRR 비교</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab3">
+        <span>🚨 3. 실시간 60초 드릴 · 3단 병행안전 &amp; 1ms 감사 로그</span>
+        <span class="tab-sub">4종 60초 드릴 · 4-Arc · 1ms CSV</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab4">
+        <span>🌍 4. 5개국 기준표 · 체크리스트 &amp; 5문항 퀴즈</span>
+        <span class="tab-sub">5개국 기준표 · 8항목 체크리스트 · 5퀴즈</span>
+      </button>
+    </nav>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 1] ☀️ DC vs AC 결합 · 클리핑 회수 & 45°C 열스트레스 -->
+    <!-- ================================================================= -->
+    <section id="tab1" class="tab-panel active">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">☀️ 1. DC-Coupled vs AC-Coupled · 클리핑 회수(Clipping Recapture) &amp; 45~48°C 열스트레스</h2>
+          <span id="t1TopBadge" class="badge badge-ok mono">✅ DC-Coupled · ILR 1.45 · 클리핑 회수 112.4 MWh/day</span>
+        </div>
+
+        <div id="t1WarnBox" class="warn-alert"></div>
+
+        <div class="split-layout">
+          <!-- Left Controls -->
+          <div class="side-col">
+            <div class="ctrl-box">
+              <span class="ctrl-label" style="margin-bottom:3px;">하이브리드 결합 아키텍처 (Architecture):</span>
+              <div class="ctrl-grid-3">
+                <button type="button" class="btn-pill active-blue" data-arch="dc">DC-Coupled</button>
+                <button type="button" class="btn-pill" data-arch="ac">AC-Coupled</button>
+                <button type="button" class="btn-pill" data-arch="dual">Hybrid Dual</button>
+              </div>
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>☀️ PV DC/AC 비율 (ILR: 1.10~1.80)</span><strong id="t1ValIlr" class="mono">1.45</strong></div>
+              <input id="t1SlIlr" type="range" min="110" max="180" step="5" value="145" />
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>🔌 공유 POI 용량 한계 (30~150 MW)</span><strong id="t1ValPoi" class="mono">100 MW</strong></div>
+              <input id="t1SlPoi" type="range" min="30" max="150" step="5" value="100" />
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>🔋 BESS 출력/용량 C-rate (0.25~1.00C)</span><strong id="t1ValCr" class="mono">0.50 C</strong></div>
+              <input id="t1SlCr" type="range" min="25" max="100" step="5" value="50" />
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>☁️ 구름 변동성 / 일사량 급변 (0~100%)</span><strong id="t1ValCloud" class="mono">25 %</strong></div>
+              <input id="t1SlCloud" type="range" min="0" max="100" step="5" value="25" />
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>🌡️ 외기온도 Ta (20~50°C · AU 45~48°C)</span><strong id="t1ValAmb" class="mono">46 °C (🇦🇺)</strong></div>
+              <input id="t1SlAmb" type="range" min="20" max="50" step="1" value="46" />
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>💸 정오 마이너스 가격/억제 강도 (0~100%)</span><strong id="t1ValCurt" class="mono">40 %</strong></div>
+              <input id="t1SlCurt" type="range" min="0" max="100" step="5" value="40" />
+            </div>
+
+            <!-- 5 Toggles -->
+            <div class="ctrl-box" style="background:var(--bg-deep); gap:6px;">
+              <button id="t1TogClip" type="button" class="btn-pill active-ok" style="width:100%; justify-content:flex-start;">☀️ 1) DC-DC 클리핑 에너지 자동 회수: ON</button>
+              <button id="t1TogDer" type="button" class="btn-pill active-gold" style="width:100%; justify-content:flex-start;">🇦🇺 2) 호주 45~48°C PV+BESS 동시 열디레이팅: ON</button>
+              <button id="t1TogClamp" type="button" class="btn-pill active-ok" style="width:100%; justify-content:flex-start;">🔌 3) 공유 POI 역조류·과출력 하드 클램핑: ON</button>
+              <button id="t1TogArc" type="button" class="btn-pill active-ok" style="width:100%; justify-content:flex-start;">🛡️ 4) 1500V DC 아크/역전류 차단 인터록: ON</button>
+              <button id="t1TogFlt" type="button" class="btn-pill" style="width:100%; justify-content:flex-start;">🚨 5) [결함 주입] DC-Bus 절연저하 + 마이너스 송전: OFF</button>
+            </div>
+
+            <!-- 3 Action Buttons -->
+            <div class="ctrl-box" style="background:var(--bg-deep); gap:6px;">
+              <button id="t1BtnCloud" type="button" class="btn-pill active-amber" style="width:100%;">☁️ 구름 급변(-70%/3s) 주입</button>
+              <div class="ctrl-grid-2">
+                <button id="t1BtnNeg" type="button" class="btn-pill active-blue">💸 정오 -$100 회피</button>
+                <button id="t1BtnNorm" type="button" class="btn-pill active-ok">✅ 정상 운전 복구</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Visuals -->
+          <div style="display:flex; flex-direction:column; gap:14px;">
+            <div class="canvas-card">
+              <div class="canvas-head">
+                <span>⚡ Canvas 1: 2D 하이브리드 PV+BESS 단선결선도 (PV → DC-DC/Inv → 1500V/33kV → BESS → 공유 POI, 60fps)</span>
+                <span id="t1SldTag" class="badge badge-ok mono">DC-Coupled · 91.6 MW</span>
+              </div>
+              <div class="canvas-wrap">
+                <canvas id="hyb1ArchitectureFlowCanvas"></canvas>
+              </div>
+            </div>
+
+            <div class="canvas-card">
+              <div class="canvas-head">
+                <span>📈 Canvas 2: 24시간 PV 발전 곡선 · POI 한계선 · 클리핑 회수 영역 · BESS 충방전 &amp; SOC 궤적 (60fps)</span>
+                <span id="t1CurTag" class="badge badge-ok mono">회수 112.4 MWh/d</span>
+              </div>
+              <div class="canvas-wrap h-280">
+                <canvas id="hyb1DailyClippingCurveCanvas"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Comparison Matrix Table -->
+        <div style="margin-top:14px;">
+          <div class="card-head" style="margin-bottom:8px;">
+            <h3 class="card-title" style="font-size:0.93rem;">📋 하이브리드 PV+BESS 아키텍처 실시간 비교표 (현재 선택 강조)</h3>
+            <span class="badge mono">CAPEX · RTE · 클리핑 회수 · 1500V 안전 · AEMO IRP</span>
+          </div>
+          <div class="table-wrap" style="margin-bottom:0;">
+            <table class="comp-table">
+              <thead>
+                <tr><th>아키텍처 (Architecture)</th><th>초기 CAPEX</th><th>종합 RTE</th><th>클리핑 회수</th><th>1500V DC 아크/LOTO 리스크</th><th>AEMO IRP 적합성</th><th>증설 유연성</th></tr>
+              </thead>
+              <tbody id="t1CompBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 2] ⚖️ 공유 POI PPC 제어 · AEMO IRP 입찰 & 경제성 -->
+    <!-- ================================================================= -->
+    <section id="tab2" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">⚖️ 2. 공유 POI PPC 제어 · AEMO IRP 통합 입찰 &amp; 20년 경제성 (LCOE · IRR)</h2>
+          <span id="t2TopBadge" class="badge badge-ok mono">✅ AEMO IRP 양방향 활성 · LCOE $62.4/MWh · IRR 12.8%</span>
+        </div>
+
+        <div id="t2WarnBox" class="warn-alert"></div>
+
+        <!-- 5 Practical Scenarios -->
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <span class="ctrl-label">실전 하이브리드 시나리오:</span>
+            <button type="button" class="btn-pill active-blue" data-t2-pre="neg100">1) 호주 정오 태양광 과잉 &amp; -$100/MWh 마이너스 가격 회피</button>
+            <button type="button" class="btn-pill" data-t2-pre="ilr165">2) ILR 1.65 초고비율 DC-Coupled 클리핑 회수 극대화</button>
+            <button type="button" class="btn-pill" data-t2-pre="ramp5">3) 구름 통과(Ramp Rate 5%/min 초과) BESS 스무딩</button>
+            <button type="button" class="btn-pill" data-t2-pre="heat48">4) 48°C 사막 폭염 PV 출력 저하 + BESS 피크 방전 경합</button>
+            <button type="button" class="btn-pill" data-t2-pre="dc_flt">5) DC-Coupled 1500V 지락/역전류 발생 시 이중 격리(3단 병행안전)</button>
+          </div>
+        </div>
+
+        <!-- 5 Sliders -->
+        <div class="ctrl-grid-5">
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>📈 POI 램프율 제한 (1~10 %/min)</span><strong id="t2ValRamp" class="mono">5.0 %/min</strong></div>
+            <input id="t2SlRamp" type="range" min="10" max="100" step="5" value="50" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>💰 정오/저녁 스프레드 ($50~400/MWh)</span><strong id="t2ValSpr" class="mono">$210 /MWh</strong></div>
+            <input id="t2SlSpr" type="range" min="50" max="400" step="10" value="210" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>⚡ DC-DC 옵티마이저 효율 (96~99.2%)</span><strong id="t2ValEff" class="mono">98.4 %</strong></div>
+            <input id="t2SlEff" type="range" min="960" max="992" step="2" value="984" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>☀️ PV 연간 열화율 (0.3~1.0%/yr)</span><strong id="t2ValDeg" class="mono">0.50 %/yr</strong></div>
+            <input id="t2SlDeg" type="range" min="30" max="100" step="5" value="50" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🔌 계통 충전(Grid Chg) 허용 (0~100%)</span><strong id="t2ValGrid" class="mono">50 %</strong></div>
+            <input id="t2SlGrid" type="range" min="0" max="100" step="5" value="50" />
+          </div>
+        </div>
+
+        <!-- 4 Governance/Safety Toggles + 2 Action Buttons -->
+        <div class="ctrl-bar" style="background:var(--bg-deep);">
+          <div class="ctrl-group">
+            <button id="t2TogIrp" type="button" class="btn-pill active-gold">🇦🇺 1) AEMO IRP 양방향 통합입찰: ON</button>
+            <button id="t2TogFcas" type="button" class="btn-pill active-ok">⚡ 2) 공유 POI BESS FCAS 우선 헤드룸: ON</button>
+            <button id="t2TogLoto2" type="button" class="btn-pill active-ok">🔒 3) DC 1500V LOTO 이중 분리(PV+BESS 동시 단로): ON</button>
+            <button id="t2TogLock3" type="button" class="btn-pill active-ok">🛡️ 4) 3단 병행안전 인터록 잠금: ON</button>
+          </div>
+          <div class="ctrl-group">
+            <button id="t2BtnAug" type="button" class="btn-pill active-blue">🔋 10년차 BESS 증설(Augmentation) 반영</button>
+            <button id="t2BtnDcTrip" type="button" class="btn-pill active-rose">🛑 DC-Bus 지락 · LOTO 비상 격리 시험</button>
+          </div>
+        </div>
+
+        <!-- Dual 60fps Canvases -->
+        <div class="grid-2">
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>⚖️ Canvas 3: 실시간 공유 POI PPC 제어 루프 (PV+BESS 합산 · Ramp 스무딩 · FCAS 헤드룸 · 33kV VCB, 60fps)</span>
+              <span id="t2PpcTag" class="badge badge-ok mono">PPC 정상 · 33kV CLOSED</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="hyb1SharedPoiPpcCanvas"></canvas>
+            </div>
+          </div>
+
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>💰 Canvas 4: 20년 누적 수익 · LCOE($/MWh) · IRR(%) &amp; 클리핑 회수 수익 (DC vs AC 비교, 60fps)</span>
+              <span id="t2EconTag" class="badge badge-ok mono">DC LCOE $62.4 · IRR 12.8%</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="hyb1HybridEconomicsChartCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 3] 🚨 실시간 60초 드릴 · 3단 병행안전 & 1ms 감사 로그 -->
+    <!-- ================================================================= -->
+    <section id="tab3" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🚨 3. 실시간 60초 하이브리드 위기 드릴 (4종) · 3단 병행안전 &amp; 1ms 감사 로그</h2>
+          <div class="ctrl-group">
+            <span id="t3StatBadge" class="badge badge-ok mono">남은시간 <span id="t3Timer">60.0</span>s · 점수 <span id="t3Score">0</span>/4</span>
+            <button id="t3BtnStart" type="button" class="btn-pill active-rose">▶ 60초 드릴 시작</button>
+            <button id="t3BtnReset" type="button" class="btn-pill active-blue">🔄 드릴 리셋</button>
+          </div>
+        </div>
+
+        <div class="drill-4-grid" id="t3DrillTabs"></div>
+
+        <div class="grid-2">
+          <div class="drill-stage">
+            <div id="t3DrillQuote" class="drill-quote"></div>
+            <div id="t3DrillChoices" class="drill-choices"></div>
+            <div id="t3DrillFb" class="drill-fb"></div>
+          </div>
+
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>📊 Canvas: 60fps 4-Arc 텔레메트리 (POI 준수율 · 클리핑 회수효율 · 1500V 안전마진 · 3단 병행안전)</span>
+              <span id="t3DashTag" class="badge badge-ok mono">정상 대기</span>
+            </div>
+            <div class="canvas-wrap h-290">
+              <canvas id="hyb1DrillTelemetryCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3-Tier Parallel Safety Principle Cards ("장비 보호와 사람의 안전을 병행하여 보호") -->
+        <div class="safety-card">
+          <h4>🛡️ 하이브리드 PV+BESS 연계의 절대 원칙: 장비 보호와 사람의 안전을 병행하여 보호</h4>
+          <div class="safety-3-grid">
+            <div class="safety-sub">
+              <strong>🔒 1단 [예방설계] (Prevention &amp; Design)</strong>
+              <strong>1500V DC 이중 단로(PV+BESS), AS/NZS 5033+5139 동시 준수 및 아크플래시 PPE 경계</strong>로 고전압 DC 혼용 위험을 설계 단계부터 원천 차단합니다.
+            </div>
+            <div class="safety-sub">
+              <strong>⚡ 2단 [능동제어] (Active Control)</strong>
+              <strong>공유 POI 하드 클램핑, PV-BESS 역전류 고속 차단 및 48°C 동시 열디레이팅</strong>으로 과출력·역전류 소손과 열폭주를 실시간 방어합니다.
+            </div>
+            <div class="safety-sub">
+              <strong>🦺 3단 [비상대응] (Emergency Response)</strong>
+              <strong>PV+BESS 동시 LOTO, 무전압 검전 및 잔류전하 방전 확인 후 정비 진입</strong>으로 장비 보호와 사람의 안전을 병행하여 보호합니다.
+            </div>
+          </div>
+        </div>
+
+        <!-- 1ms Precision Audit Log Panel -->
+        <div class="soe-card mono">
+          <div class="soe-head">
+            <span>📋 1ms 하이브리드 PV+BESS · 공유 POI · 클리핑 · LOTO 감사 로그 (HH:MM:SS.mmm)</span>
+            <div class="ctrl-group">
+              <input id="t3LogSearch" type="text" class="search-input" placeholder="🔍 로그 검색 (예: POI, 클리핑, LOTO)..." />
+              <div class="ctrl-group" id="t3CatBtns">
+                <button type="button" class="btn-pill active-blue" data-lcat="ALL" style="padding:4px 8px; font-size:0.70rem;">ALL</button>
+                <button type="button" class="btn-pill" data-lcat="CTRL" style="padding:4px 8px; font-size:0.70rem;">CTRL</button>
+                <button type="button" class="btn-pill" data-lcat="SAFE" style="padding:4px 8px; font-size:0.70rem;">SAFE</button>
+                <button type="button" class="btn-pill" data-lcat="GRID" style="padding:4px 8px; font-size:0.70rem;">GRID</button>
+                <button type="button" class="btn-pill" data-lcat="DRILL" style="padding:4px 8px; font-size:0.70rem;">DRILL</button>
+              </div>
+              <button id="t3BtnClearLog" type="button" class="btn-pill" style="padding:4px 10px; font-size:0.72rem;">🗑️ 초기화</button>
+              <button id="t3BtnCsv" type="button" class="btn-pill active-ok" style="padding:4px 10px; font-size:0.72rem;">📥 CSV (UTF-8 BOM)</button>
+            </div>
+          </div>
+          <div class="soe-wrap">
+            <table class="soe-table">
+              <thead>
+                <tr><th>Timestamp (1ms)</th><th>Category</th><th>Event Message</th></tr>
+              </thead>
+              <tbody id="t3LogBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 4] 🌍 5개국 기준표 · 체크리스트 & 5문항 퀴즈 -->
+    <!-- ================================================================= -->
+    <section id="tab4" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🌍 4. 글로벌 5개국 하이브리드 PV+BESS 계통연계 · 안전 &amp; 시장 기준 비교표</h2>
+          <span class="badge">AEMO IRP / GPS S5.2.5 · KEC · ENTSO-E RfG · IEEE 2800 / FERC 2222 · JEAC 9701</span>
+        </div>
+
+        <div class="src-note" style="padding:10px 13px;border-radius:10px;background:rgba(6,182,212,0.12);border:1px solid rgba(6,182,212,0.45);color:#cffafe;font-size:0.78rem;line-height:1.6;margin:0 0 14px;">
+          📌 <strong>출처 확인(2026-12-10):</strong> AEMO 통합 자원 제공자(IRP, 2024-06-03 시행)로 PV+BESS 를 한 DUID 로 등록해 발전·충전을 함께 입찰할 수 있다는 점과 AS/NZS 5033(PV 어레이)·AS/NZS 5139(BESS) 규격명은 원문과 같아요. ILR·클리핑 회수율·램프율 5%/min·DC-DC 효율·LCOE·IRR 수치는 교육용 대표값이에요(램프율 한도는 GPS 협상값이라 사업마다 달라요).
+        </div>
+
+        <div class="table-wrap" style="margin-bottom:0;">
+          <table class="comp-table">
+            <thead>
+              <tr><th>국가 / 시장</th><th>하이브리드 계통 규격</th><th>PV + BESS 전기안전 표준</th><th>공유 POI / 시장 입찰</th><th>45~48°C 고온 / 출력제어 특성</th></tr>
+            </thead>
+            <tbody>
+              <tr style="background:rgba(251,191,36,0.10);"><td><strong style="color:#fde047;">🇦🇺 호주 NEM</strong></td><td style="color:#fbbf24;"><strong>AEMO IRP · GPS S5.2.5 (33kV NEM)</strong></td><td style="color:#6ee7b7;"><strong>AS 2067 · AS/NZS 5033(PV) · AS/NZS 5139(BESS)</strong></td><td>단일 양방향 DUID 통합입찰 · 5MS</td><td><strong>45~48°C 동시 열디레이팅 · 정오 -$100 회피</strong></td></tr>
+              <tr><td><strong>🇰🇷 한국</strong></td><td>KEPCO/KPX · 22.9kV · 출력제어 대응</td><td>KEC 태양광·ESS 설치기준 · 사용전검사</td><td>태양광 연계형 ESS · 제주 실시간 입찰</td><td>봄/가을 출력제어 구간 BESS 충전 회수</td></tr>
+              <tr><td><strong>🇪🇺 유럽/영국</strong></td><td>ENTSO-E RfG · 33kV · Co-located Hybrid</td><td>IEC 62933 · EN 50110-1 · IEC 62548</td><td>공유 POI 용량 최적 · Dynamic Containment</td><td>32~35°C · 램프율 스무딩 및 계통충전 허용</td></tr>
+              <tr><td><strong>🇺🇸 미국</strong></td><td>IEEE 2800-2022 · FERC 2222 · 34.5kV</td><td>NFPA 855 · NEC 690/706 · UL 9540A</td><td>IRA ITC (계통충전 요건 완화) · ERCOT/CAISO</td><td>40°C · 초고ILR(1.5~1.7) DC-Coupled 확대</td></tr>
+              <tr><td><strong>🇯🇵 일본</strong></td><td>OCCTO · JEAC 9701 · 22kV/66kV</td><td>JIS C 8715-2 · 전기사업법 보안규정</td><td>FIP 하이브리드 축전지 · 출력억제 회수</td><td>36°C · 규슈/도호쿠 출력억제 시간대 충전</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 8-Item Persistent Checklist -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🛠️ 하이브리드 PV+BESS 설계 · 제어 &amp; 안전 체크리스트 (8항목 · localStorage 자동 저장)</h2>
+          <div class="ctrl-group">
+            <span id="t4ChkBadge" class="badge badge-ok mono">완료: 0 / 8 (0%)</span>
+            <button id="t4BtnChkReset" type="button" class="btn-pill">🔄 체크 초기화</button>
+          </div>
+        </div>
+        <div class="prog-track"><div id="t4ChkBar" class="prog-fill"></div></div>
+        <div id="t4ChkGrid" class="chk-grid"></div>
+      </div>
+
+      <!-- 5-Question Interactive Quiz -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🎯 [3-HYB-01] DC vs AC 결합 · 클리핑 회수 · 공유 POI &amp; 3단 병행안전 5문항 퀴즈</h2>
+          <span class="badge">즉시 채점 · 상세 해설</span>
+        </div>
+        <div id="t4QuizGrid" class="quiz-grid"></div>
+        <div class="quiz-footer">
+          <span id="t4QuizScore">📝 5문제를 모두 풀어 보세요! (0 / 5 완료)</span>
+          <button id="t4BtnQuizReset" type="button" class="btn-pill">🔄 퀴즈 다시 풀기</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      'use strict';
+
+      function $(id) { return document.getElementById(id); }
+
+      function prepareCanvas(canvas, fallbackH) {
+        if (!canvas || !canvas.parentElement) return null;
+        var ctx = canvas.getContext('2d');
+        if (!ctx) return null;
+        var wrap = canvas.parentElement;
+        var w = Math.max(260, Math.floor(wrap.clientWidth || 320));
+        var h = Math.max(200, Math.floor(wrap.clientHeight || fallbackH || 280));
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+        if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+          canvas.width = Math.round(w * dpr);
+          canvas.height = Math.round(h * dpr);
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+        return { ctx: ctx, w: w, h: h };
+      }
+
+      var CHK_KEY = 'bess_hyb_01_pv_bess_checklist_v1';
+
+      var COUNTRY_META = {
+        au: { lbl: '🇦🇺 호주 NEM · 33kV · AEMO IRP · GPS S5.2.5 · AS/NZS 5033/5139 · 46°C', amb: 46 },
+        kr: { lbl: '🇰🇷 한국 · 22.9kV · KEC · KEPCO/KPX · 태양광 연계형 ESS · 35°C', amb: 35 },
+        eu: { lbl: '🇪🇺 유럽/영국 · 33kV · ENTSO-E RfG · IEC 62933 · Co-located Hybrid · 30°C', amb: 30 },
+        us: { lbl: '🇺🇸 미국 · 34.5kV · IEEE 2800-2022 · FERC 2222 · NFPA 855 · IRA ITC · 40°C', amb: 40 },
+        jp: { lbl: '🇯🇵 일본 · 22/66kV · OCCTO · JEAC 9701 · FIP 하이브리드 축전지 · 35°C', amb: 35 }
+      };
+
+      var CHK_ITEMS = [
+        'PV DC/AC 비율(ILR 1.3~1.7)에 따른 클리핑 손실량을 산정하고 DC-Coupled vs AC-Coupled 경제성(LCOE/IRR)을 비교했다',
+        '공유 33kV POI 용량 한계 초과를 방지하는 PPC 하드 클램핑 및 램프율(%/min) 스무딩 제어를 검증했다',
+        '정오 마이너스 가격(-$100/MWh) 및 출력억제 구간에서 PV 발전량을 BESS로 자동 회수하는 로직을 적용했다',
+        '호주 AEMO IRP(Integrated Resource Provider) 단일 양방향 통합입찰 및 FCAS 우선 헤드룸을 반영했다',
+        '호주 45~48°C 혹서기 PV 인버터·BESS PCS 동시 열디레이팅 곡선을 공유 POI 출력 계획에 반영했다',
+        'DC-Coupled 1500V DC 버스 공유 시 역전류·아크 차단 인터록 및 절연감시장치(IMD) 연동을 검증했다',
+        '🛡️ [장비 보호] AS/NZS 5033(PV)과 AS/NZS 5139(BESS)를 동시 준수하고 10년차 BESS 증설 호환성을 확보했다',
+        '🦺 [사람 안전] 1500V DC 이중 LOTO(PV+BESS 동시 단로)·무전압 검전·방전 확인으로 장비와 사람을 병행 보호한다'
+      ];
+
+      var QUIZ_DATA = [
+        {
+          q: 'Q1. PV DC/AC 비율(ILR = 1.50~1.70)이 높은 하이브리드 발전소에서 "DC-Coupled 아키텍처"가 AC-Coupled 대비 클리핑 회수(Clipping Recapture)에 유리한 이유는?',
+          opts: [
+            '① 인버터 AC 정격(POI 한계)을 초과해 버려질 뻔한 DC 잉여 전력을 AC 변환 전 1500V DC-DC 컨버터로 직접 BESS에 저장하여 변환 손실을 줄이고 클리핑 에너지를 극대화하기 때문',
+            '② DC-Coupled 는 PV 와 BESS 가 각자 인버터를 따로 두므로 인버터 AC 정격을 넘는 정오 잉여 전력도 두 인버터로 나눠 계통에 그대로 내보낼 수 있어, 클리핑 자체가 생기지 않고 POI 한계도 함께 늘어나기 때문',
+            '③ AC-Coupled 는 BESS 충전 전력이 반드시 계통에서만 들어와야 하므로 PV 클리핑 에너지를 저장할 경로가 원천적으로 없고, ILR 이 1.3 을 넘으면 AC 결합 설비는 계통 연계 자체가 허용되지 않기 때문',
+            '④ ILR 이 높을수록 인버터 효율이 올라가 클리핑 손실이 줄어들므로, DC-Coupled 는 별도의 DC-DC 컨버터 없이 PV 모듈 전압을 그대로 배터리 단자에 연결해 변환 손실을 0% 로 만들 수 있기 때문'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! DC-Coupled는 인버터 전단(DC 측)에서 클리핑 에너지를 직접 회수해 종합 RTE와 수확량을 극대화합니다.',
+          no: '❌ 오답입니다. 탭 1에서 DC-Coupled와 AC-Coupled를 전환하며 Canvas 1·2의 클리핑 회수량 변화를 비교해 보세요!'
+        },
+        {
+          q: 'Q2. 호주 NEM의 "AEMO IRP(Integrated Resource Provider)" 제도가 하이브리드 PV+BESS 사업자에게 제공하는 핵심 이점은?',
+          opts: [
+            '① 발전(PV/방전)과 부하(계통 충전)를 별도 등록하지 않고 단일 양방향 DUID로 통합 입찰하여, 정오 마이너스 가격 회피·차익거래·FCAS를 유연하게 동시 수행할 수 있다',
+            '② IRP 는 발전과 부하를 서로 다른 두 DUID 로 반드시 나눠 등록하게 하는 제도라서, 충전 전력에는 소매 요금과 망 요금이 모두 붙고 정오 마이너스 가격 구간에는 입찰 자체가 금지된다',
+            '③ IRP 로 등록하면 AEMO 급전 지시를 받지 않는 비급전(Non-scheduled) 설비로 분류되어, 공유 POI 용량 한계와 GPS 성능 시험을 면제받고 원하는 시간에 자유롭게 송전할 수 있다',
+            '④ IRP 는 FCAS 시장 참여 전용 등록 유형이라 에너지 차익거래와 함께 쓸 수 없고, 하이브리드 단지는 PV 와 BESS 중 한쪽만 골라 입찰해야 하므로 수익 적층이 오히려 줄어든다'
+          ],
+          ans: 0,
+          ok: '✅ 정확합니다! AEMO IRP는 하이브리드 발전소의 양방향 통합 운영과 FCAS 시장 참여를 단순화·최적화합니다.',
+          no: '❌ 오답입니다. 탭 2의 [🇦🇺 1) AEMO IRP 양방향 통합입찰] 토글과 탭 4의 5개국 기준표를 확인해 보세요!'
+        },
+        {
+          q: 'Q3. 구름이 급격히 통과해 PV 출력이 3초 만에 -70% 급락할 때, 공유 POI PPC의 "BESS 램프율 스무딩(Ramp-Rate Smoothing)" 동작은?',
+          opts: [
+            '① PPC가 공유 POI 출력 변화율을 실시간 감시해 BESS가 즉시 보완 방전하도록 지령함으로써, 계통 연계점의 램프율이 제한치(예: 5%/min)를 초과하지 않도록 평활화한다',
+            '② PPC 가 PV 인버터 출력 지령을 순간 0 MW 로 떨어뜨린 뒤 구름이 지나가면 다시 100% 로 올려, 연계점 출력 변화를 계단 모양으로 만들어 램프율 계산 구간에서 빠지게 한다',
+            '③ BESS 가 구름 통과 직전부터 최대 출력으로 충전해 PV 급락과 같은 방향으로 출력을 더 낮춤으로써, 계통 주파수가 빨리 떨어져 다른 발전기의 1차 예비력이 먼저 동작하게 유도한다',
+            '④ 공유 POI 차단기의 과전류 계전기가 출력 변화율을 감시하다가 램프율 5%/min 을 넘으면 차단기를 트립하고 1분 뒤 자동 재투입하는 방식으로, 변화율 위반 구간을 잘라 낸다'
+          ],
+          ans: 0,
+          ok: '✅ 완벽합니다! BESS의 밀리초 단위 고속 응답으로 PV 구름 급변을 스무딩하여 계통 램프율 규정을 준수합니다.',
+          no: '❌ 오답입니다. 탭 1의 [☁️ 구름 급변(-70%/3s) 주입] 버튼과 탭 2 Canvas 3(PPC 스무딩 루프)을 확인해 보세요!'
+        },
+        {
+          q: 'Q4. DC-Coupled 하이브리드 시스템(1500V DC 버스 공유)에서 정비 작업 전 "PV+BESS 동시 이중 LOTO 단로"가 필수인 이유는?',
+          opts: [
+            '① BESS 랙만 차단하더라도 주간 일사량이 있으면 PV 어레이에서 1500V DC 전압이 계속 유입(역가압)되므로, PV와 BESS 양측을 모두 단로·잠금·검전해야 감전과 DC 아크 사고를 막을 수 있기 때문',
+            '② 1500 V 공통 DC 버스는 PCS 내부 절연변압기로 PV 와 완전히 분리되어 있으므로, BESS 랙 차단기와 PCS AC 차단기만 개방·잠금하면 주간에도 DC 버스 전압이 수 초 안에 0 V 로 떨어져 추가 단로가 필요 없기 때문',
+            '③ PV 어레이 전압은 일사량과 관계없이 야간에도 1500 V 로 유지되므로 정비는 반드시 주간에만 하고, BESS 쪽 LOTO 는 생략해도 되며 PV 접속반 퓨즈만 빼면 아크 위험이 사라지기 때문',
+            '④ DC 는 교류와 달리 영점이 없어 감전 위험이 낮으므로 LOTO 는 법적 서류 절차일 뿐이고, 실제 위험은 BESS 랙의 열폭주뿐이라 랙 소화 설비만 수동 모드로 바꿔 두면 충분하기 때문'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 주간 PV 어레이는 항상 활선 전원이므로 PV와 BESS 양측의 동시 LOTO 단로 및 무전압 검전이 생명줄입니다.',
+          no: '❌ 오답입니다. 탭 2의 [🔒 3) DC 1500V LOTO 이중 분리] 토글과 탭 3의 3단 병행안전 카드를 확인해 보세요!'
+        },
+        {
+          q: 'Q5. 호주 45~48°C 혹서기 하이브리드 PV+BESS 운영에서 "장비 보호와 사람의 안전을 병행하여 보호"하는 3단 병행안전 원칙으로 옳은 것은?',
+          opts: [
+            '① 1단 예방설계(1500V 이중 단로·AS/NZS 5033+5139), 2단 능동제어(POI 하드 클램핑·역전류 차단·48°C 열디레이팅), 3단 비상대응(PV+BESS 동시 LOTO·검전/방전 확인)을 통합 준수한다',
+            '② 1단 수익 우선(공유 POI 클램핑 해제·정오 최대 송전), 2단 능동제어(48°C 열디레이팅은 PCS 만 적용하고 배터리는 제외), 3단 비상대응(PV 는 켠 채 BESS 만 LOTO 후 정비 진입)으로 효율과 안전을 함께 맞춘다',
+            '③ 1500 V DC 절연저하(IMD) 경보는 정오 발전량이 많을 때 흔한 오경보이므로 일몰 뒤 일괄 점검으로 미루고, 열디레이팅은 48°C 를 넘을 때만 켜며 작업자 보호구 착용은 현장 판단에 맡긴다',
+            '④ 장비 보호 인터록(역전류 차단·POI 클램핑)이 자동으로 동작하므로 작업자 LOTO 와 아크플래시 PPE 는 생략할 수 있고, 3단 병행안전은 인터록 시험 기록만 남기면 충족되는 서류 요건이다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 이로써 [3-HYB-01] 하이브리드 PV+BESS 아키텍처 · 클리핑 회수 · 공유 POI 제어 과정을 완벽히 마스터하셨습니다! 🎉',
+          no: '❌ 오답입니다. 탭 3의 [🛡️ 3단 병행안전 원칙] 카드를 다시 확인해 보세요!'
+        }
+      ];
+      function shuffleQuizOptions(items) {
+        // 문항 순서와 보기 순서를 Fisher-Yates 로 섞는다(처음 열 때·다시 풀기마다). 배열을 그 자리에서 바꾸므로 채점(items[i].ans)·해설은 문항을 따라간다.
+        for (var qi = items.length - 1; qi > 0; qi--) {
+          var qj = Math.floor(Math.random() * (qi + 1));
+          var qt = items[qi]; items[qi] = items[qj]; items[qj] = qt;
+        }
+        items.forEach(function (item, pos) {
+          if (typeof item.q === 'string') item.q = item.q.replace(/^Q\d+\.\s*/, function () { return 'Q' + (pos + 1) + '. '; });
+          if (!Array.isArray(item.opts)) return;
+          var order = item.opts.map(function (text, index) {
+            return { text: text.replace(/^[①②③④⑤⑥⑦⑧⑨⑩]\s*/, ''), correct: index === item.ans };
+          });
+          for (var oi = order.length - 1; oi > 0; oi--) {
+            var oj = Math.floor(Math.random() * (oi + 1));
+            var ot = order[oi]; order[oi] = order[oj]; order[oj] = ot;
+          }
+          item.opts = order.map(function (entry, n) { return '①②③④⑤⑥⑦⑧⑨⑩'[n] + ' ' + entry.text; });
+          item.ans = order.findIndex(function (entry) { return entry.correct; });
+        });
+      }
+
+      shuffleQuizOptions(QUIZ_DATA);
+
+
+      var DRILLS = [
+        {
+          id: 0,
+          tag: '드릴 1 · 호주 33kV 공유 POI 과출력(105% 초과) & AEMO GPS 위반 방어',
+          title: '공유 POI 하드 클램핑 활성화 및 잉여 PV 출력 BESS 전환으로 POI 100% 이하 준수',
+          quote: '🚨 [공유 POI 105% 과출력 경보]: "ILR 1.65 조건에서 PV 발전과 BESS 방전이 겹쳐 공유 33kV POI 출력이 106%로 AEMO GPS 한계를 초과했습니다! 올바른 제어 대응을 선택하세요!"',
+          choices: [
+            { txt: '① 공유 POI 하드 클램핑을 즉시 활성화하고, 초과 PV 전력을 DC-DC/BESS 충전으로 전환해 POI 출력을 100% 이하로 유지한다', ok: true, fb: '✅ 정답(PASS)! 공유 POI 하드 클램핑과 BESS 흡수 전환으로 AEMO GPS 위반 및 33kV 과부하를 동시에 차단했습니다.' },
+            { txt: '② 수익이 크므로 POI 클램핑을 끄고 106% 과출력을 30분간 유지한다', ok: false, fb: '❌ 실패(FAIL)! AEMO GPS S5.2.5 중대 위반 및 33kV 변압기 과전류 트립으로 이어집니다.' },
+            { txt: '③ 33kV 주 차단기를 즉시 개방해 전체 발전소를 강제 정지시킨다', ok: false, fb: '❌ 실패(FAIL)! 불필요한 전 정지 대신 PPC 클램핑과 BESS 충전을 활용해야 합니다.' }
+          ]
+        },
+        {
+          id: 1,
+          tag: '드릴 2 · 48°C 혹서기 정오 -$120/MWh 마이너스 가격 & 클리핑 긴급 회수',
+          title: '48°C 동시 열디레이팅 유지 + 정오 마이너스 가격 송전 차단 및 BESS 회수 전환',
+          quote: '💸 [48°C 정오 -$120/MWh 마이너스 가격]: "호주 48°C 폭염 정오에 도매가격이 -$120/MWh로 폭락했으나 계통으로 강제 송전되어 손실이 누적되고 있습니다! 최적 대응을 선택하세요!"',
+          choices: [
+            { txt: '① 48°C PV+BESS 동시 열디레이팅을 유지한 채 계통 송전을 0 MW로 억제하고, 잉여 PV와 클리핑 에너지를 BESS로 회수해 저녁 피크에 방전한다', ok: true, fb: '✅ 정답(PASS)! 마이너스 가격 손실을 차단하고 저녁 피크 차익거래 수익으로 전환했으며, 48°C 열안전도 확보했습니다.' },
+            { txt: '② 48°C 열디레이팅을 해제하고 마이너스 가격에 100% 강제 송전한다', ok: false, fb: '❌ 실패(FAIL)! 막대한 정산 손실과 혹서기 설비 과열을 동시에 초래합니다.' },
+            { txt: '③ PV 어레이와 BESS를 모두 영구 차단하고 저녁 피크에도 방전하지 않는다', ok: false, fb: '❌ 실패(FAIL)! BESS 클리핑 회수 및 저녁 피크 수익 기회를 모두 상실합니다.' }
+          ]
+        },
+        {
+          id: 2,
+          tag: '드릴 3 · DC-Coupled 1500V 버스 절연저하/역전류 발생 시 장비+인명 동시 격리',
+          title: '1500V DC 역전류 고속 차단 + PV/BESS 동시 이중 LOTO 및 무전압 검전 수행',
+          quote: '⚡ [1500V DC 버스 절연저하 & 역전류]: "DC-Coupled 1500V 공통 버스에서 절연저하(IMD)와 PV→BESS 역전류 경보가 동시 발생했습니다! 3단 병행안전 대응을 선택하세요!"',
+          choices: [
+            { txt: '① 1500V DC 아크/역전류 차단 인터록으로 즉시 트립 후, PV와 BESS 양측을 동시 LOTO 단로하고 무전압 검전·방전 확인 후 정비 진입한다', ok: true, fb: '✅ 정답(PASS)! 고속 차단(장비 보호)과 PV+BESS 동시 LOTO·검전(사람 안전)으로 3단 병행안전을 완벽히 지켰습니다.' },
+            { txt: '② BESS 랙만 차단하고 PV 어레이가 연결된 상태에서 1500V 버스를 육안 점검한다', ok: false, fb: '❌ 실패(FAIL)! 주간 PV 어레이에서 1500V DC가 계속 유입되어 치명적 감전·아크 사고가 발생합니다.' },
+            { txt: '③ IMD 절연 경보를 무시하고 마이너스 가격 회피 충전을 계속 진행한다', ok: false, fb: '❌ 실패(FAIL)! 2차 지락 시 대형 DC 아크 폭발 및 화재로 이어집니다.' }
+          ]
+        },
+        {
+          id: 3,
+          tag: '드릴 4 · 구름 급변(-75% in 4s) 램프율 위반 방지 & BESS 스무딩 투입',
+          title: '공유 POI PPC 램프율 스무딩 + FCAS 헤드룸 유지로 계통 충격 차단',
+          quote: '☁️ [구름 급변 -75%/4s]: "대형 적란운이 PV 단지를 덮어 4초 만에 PV 출력이 -75% 급락해 공유 POI 램프율(5%/min) 위반 직전입니다! 올바른 PPC 대응을 선택하세요!"',
+          choices: [
+            { txt: '① 공유 POI PPC가 BESS 즉시 보완 방전(Ramp-Rate Smoothing)을 투입해 POI 출력 변화율을 5%/min 이내로 평활화하고 FCAS 헤드룸을 유지한다', ok: true, fb: '✅ 정답(PASS)! BESS 고속 스무딩으로 계통 램프율 규정을 준수하고 주파수 충격을 완벽히 완화했습니다.' },
+            { txt: '② BESS 스무딩을 끄고 PV 출력 급락을 그대로 33kV 계통에 노출한다', ok: false, fb: '❌ 실패(FAIL)! AEMO GPS 램프율 위반 및 계통 주파수 동요를 유발합니다.' },
+            { txt: '③ 구름 통과 시 BESS를 강제 충전 모드로 전환한다', ok: false, fb: '❌ 실패(FAIL)! 출력 급락을 가중시켜 계통 탈락 위험을 높입니다.' }
+          ]
+        }
+      ];
+      function shuffleDrillChoices(list) {
+        // 드릴 대응 보기 순서를 섞는다(처음 열 때·드릴 초기화마다) — 정답이 늘 ① 자리에 있지 않게(항목 255).
+        list.forEach(function (d) {
+          var arr = d.choices.map(function (c) { return { txt: c.txt.replace(/^[①②③④]\s*/, ''), ok: c.ok, fb: c.fb }; });
+          for (var i = arr.length - 1; i > 0; i--) {
+            var j = Math.floor(Math.random() * (i + 1));
+            var t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+          }
+          d.choices = arr.map(function (c, n) { return { txt: '①②③④'[n] + ' ' + c.txt, ok: c.ok, fb: c.fb }; });
+        });
+      }
+
+      shuffleDrillChoices(DRILLS);
+
+
+      function loadChecklist() {
+        try {
+          var raw = localStorage.getItem(CHK_KEY);
+          if (raw) {
+            var arr = JSON.parse(raw);
+            if (Array.isArray(arr) && arr.length === 8) return arr;
+          }
+        } catch (e) {}
+        return [false, false, false, false, false, false, false, false];
+      }
+      function saveChecklist(arr) {
+        try { localStorage.setItem(CHK_KEY, JSON.stringify(arr)); } catch (e) {}
+      }
+
+      var state = {
+        activeTab: 'tab1', lastTs: 0, simTime: 0,
+        country: 'au',
+
+        // Tab 1
+        arch: 'dc',           // dc | ac | dual
+        ilr: 1.45,            // 1.10..1.80
+        poiLimMw: 100,        // 30..150 MW
+        bessCrate: 0.50,      // 0.25..1.00 C
+        cloudVol: 25,         // 0..100 %
+        ambTemp: 46,          // 20..50 C (AU default 46C)
+        curtPct: 40,          // 0..100 %
+        clipRecOn: true,
+        heatDerOn: true,
+        poiClampOn: true,
+        dcArcIntOn: true,
+        dcFltInj: false,
+        cloudDipAnim: 0,
+
+        // Tab 2
+        rampLim: 5.0,         // 1..10 %/min
+        spreadUsd: 210,       // 50..400 $/MWh
+        dcdcEff: 98.4,        // 96.0..99.2 %
+        pvDegYr: 0.50,        // 0.3..1.0 %/yr
+        gridChgPct: 50,       // 0..100 %
+        irpBidOn: true,
+        fcasHeadOn: true,
+        dualLotoOn: true,
+        safeLock3On: true,
+        aug10Applied: false,
+        dcEmergencyIso: false,
+
+        // Tab 3
+        drillIdx: 0, drillRemain: 60.0, drillRunning: false,
+        drillResults: [null, null, null, null],
+        visArcs: { poi: 98, clip: 94, dc: 96, safe: 98 },
+        logs: [], logCatFilter: 'ALL', logQuery: '',
+
+        // Tab 4
+        chk: loadChecklist(),
+        quiz: [null, null, null, null, null]
+      };
+
+      function formatTs1ms() {
+        var d = new Date();
+        var p2 = function (n) { return String(n).padStart(2, '0'); };
+        var p3 = function (n) { return String(n).padStart(3, '0'); };
+        return p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds()) + '.' + p3(d.getMilliseconds());
+      }
+
+      function renderLogTable() {
+        var tbody = $('t3LogBody');
+        if (!tbody) return;
+        var q = state.logQuery.trim().toLowerCase();
+        var rows = state.logs.filter(function (r) {
+          var catOk = (state.logCatFilter === 'ALL' || r.cat === state.logCatFilter);
+          var qOk = !q || r.msg.toLowerCase().indexOf(q) !== -1 || r.cat.toLowerCase().indexOf(q) !== -1;
+          return catOk && qOk;
+        });
+        tbody.innerHTML = rows.map(function (r) {
+          return '<tr><td>' + r.ts + '</td><td><span class="sev-pill cat-' + r.cat + '">' + r.cat + '</span></td><td>' + r.msg + '</td></tr>';
+        }).join('');
+      }
+
+      function pushLog(cat, msg) {
+        state.logs.unshift({ ts: formatTs1ms(), cat: cat, msg: msg });
+        if (state.logs.length > 100) state.logs.pop();
+        renderLogTable();
+      }
+
+      function showToast(msg) {
+        $('toastMsg').textContent = msg;
+        $('toastBar').classList.add('show');
+      }
+
+      /* ---------------------------------------------------------------
+       * Core Hybrid PV+BESS Physics: Clipping, RTE, 45~48°C Derating & Economics
+       * --------------------------------------------------------------- */
+      function calcAll() {
+        var pvDcMw = +(state.poiLimMw * state.ilr).toFixed(1);
+        var derPct = (state.heatDerOn && state.ambTemp > 40) ? Math.max(78.0, +(100.0 - (state.ambTemp - 40) * 1.4).toFixed(1)) : 100.0;
+        var derPoiMw = +(state.poiLimMw * (derPct / 100)).toFixed(1);
+
+        // Current Live POI Output
+        var cloudFac = state.cloudDipAnim > 0 ? 0.30 : (1 - state.cloudVol * 0.002);
+        var rawOutMw = state.dcEmergencyIso ? 0.0 : +(derPoiMw * (state.poiClampOn ? 1.0 : 1.06) * cloudFac).toFixed(1);
+        var poiUtilPct = Math.round((rawOutMw / state.poiLimMw) * 100);
+
+        // Clipping Recapture (MWh/day & %)
+        var excessIlr = Math.max(0, state.ilr - 1.0);
+        var rawClipMwh = +(state.poiLimMw * excessIlr * 2.55 * (1 + state.curtPct / 220)).toFixed(1);
+        var archClipEff = state.arch === 'dc' ? 0.94 : (state.arch === 'dual' ? 0.86 : 0.42);
+        var clipRecPct = state.clipRecOn ? Math.round(archClipEff * 100 * Math.min(1.0, state.bessCrate * 1.9)) : 0;
+        var clipRecMwh = +(rawClipMwh * (clipRecPct / 100)).toFixed(1);
+
+        // Round-Trip Efficiency (%)
+        var rtePct = state.arch === 'dc'
+          ? +(state.dcdcEff * 0.929).toFixed(1)
+          : (state.arch === 'dual' ? 89.2 : 85.4);
+
+        // 1500V DC Bus Voltage & Safety Margin (%)
+        var dcVolt = state.dcEmergencyIso ? 0 : (state.dcFltInj ? 1485 : 1340);
+        var dcMarginPct = state.dcFltInj ? 32 : (state.dcArcIntOn && state.dualLotoOn ? 96 : 58);
+
+        // 3-Tier Parallel Safety Index (%)
+        var safeIdx = 100;
+        if (state.dcFltInj) safeIdx -= 38;
+        if (!state.dcArcIntOn) safeIdx -= 22;
+        if (!state.dualLotoOn) safeIdx -= 20;
+        if (!state.poiClampOn) safeIdx -= 14;
+        if (!state.safeLock3On) safeIdx -= 14;
+        if (state.ambTemp >= 45 && !state.heatDerOn) safeIdx -= 16;
+        safeIdx = Math.max(10, safeIdx);
+
+        // 20-Year Economics: DC-Coupled vs AC-Coupled LCOE ($/MWh) & IRR (%)
+        var dcLcoe = +(68.5 - (clipRecMwh / state.poiLimMw) * 4.2 + state.pvDegYr * 3.5 - (state.aug10Applied ? 1.8 : 0)).toFixed(1);
+        var acLcoe = +(dcLcoe + 4.8).toFixed(1);
+        var curLcoe = state.arch === 'dc' ? dcLcoe : (state.arch === 'dual' ? +(dcLcoe + 2.1).toFixed(1) : acLcoe);
+        var curIrr = +Math.max(4.5, Math.min(19.5, 10.2 + (state.spreadUsd - 140) * 0.018 + (clipRecPct / 100) * 2.1 + (state.irpBidOn ? 0.9 : 0) - (state.dcFltInj ? 2.5 : 0))).toFixed(1);
+
+        return {
+          pvDcMw: pvDcMw, derPct: derPct, derPoiMw: derPoiMw, rawOutMw: rawOutMw, poiUtilPct: poiUtilPct,
+          rawClipMwh: rawClipMwh, clipRecPct: clipRecPct, clipRecMwh: clipRecMwh,
+          rtePct: rtePct, dcVolt: dcVolt, dcMarginPct: dcMarginPct, safeIdx: safeIdx,
+          dcLcoe: dcLcoe, acLcoe: acLcoe, curLcoe: curLcoe, curIrr: curIrr
+        };
+      }
+
+      function renderComparisonTable() {
+        var rows = [
+          { k: 'dc',   n: 'DC-Coupled (1500V DC-DC 공유)', cap: '최적 (-10% 인버터 공유)', rte: '91.4% (단일변환)', clip: '최상 (94% 직접회수)', loto: '높음 (PV+BESS 동시 LOTO 필수)', irp: '최적 (단일 DUID)', aug: '중간 (DC-DC 매칭)' },
+          { k: 'ac',   n: 'AC-Coupled (독립 인버터 · 33kV)', cap: '표준 (인버터 이중)', rte: '85.4% (이중변환)', clip: '제한적 (AC 전단 클리핑)', loto: '낮음 (AC 모선 분리 용이)', irp: '우수 (유연한 제어)', aug: '최상 (독립 증설)' },
+          { k: 'dual', n: 'Hybrid Dual-Bus (혼합형)', cap: '중상', rte: '89.2%', clip: '우수 (86%)', loto: '중상 (이중 인터록)', irp: '최적', aug: '우수' }
+        ];
+        $('t1CompBody').innerHTML = rows.map(function (r) {
+          var cls = r.k === state.arch ? ' class="row-active"' : '';
+          return '<tr' + cls + '><td><strong>' + r.n + '</strong></td><td>' + r.cap + '</td><td class="mono">' + r.rte + '</td><td>' + r.clip + '</td><td>' + r.loto + '</td><td>' + r.irp + '</td><td>' + r.aug + '</td></tr>';
+        }).join('');
+      }
+
+      function updateAllUI() {
+        var m = calcAll();
+        var cm = COUNTRY_META[state.country];
+
+        // Top 5-KPI Strip
+        $('kpiPoi').textContent    = m.rawOutMw + ' MW · 이용률 ' + m.poiUtilPct + '%';
+        $('kpiPoi').style.color    = (m.poiUtilPct <= 100 && !state.dcEmergencyIso) ? 'var(--emerald)' : 'var(--rose)';
+        $('kpiPoiSub').textContent = 'POI 한계 ' + state.poiLimMw + ' MW · 클램핑 ' + (state.poiClampOn ? 'OK' : '🚨 OFF');
+
+        $('kpiClip').textContent    = m.clipRecMwh + ' MWh/d · ' + m.clipRecPct + ' %';
+        $('kpiClipSub').textContent = 'ILR ' + state.ilr.toFixed(2) + ' · ' + state.arch.toUpperCase();
+
+        $('kpiRte').textContent    = 'RTE ' + m.rtePct + ' % · ' + m.derPoiMw + ' MW';
+        $('kpiRteSub').textContent = 'Ta ' + state.ambTemp + '°C · 디레이팅 ' + (state.heatDerOn ? 'ON' : '🚨 OFF');
+
+        $('kpiDc').textContent    = m.dcVolt.toLocaleString() + ' V · 마진 ' + m.dcMarginPct + ' %';
+        $('kpiDc').style.color    = m.dcMarginPct >= 80 ? 'var(--emerald)' : 'var(--rose)';
+        $('kpiDcSub').textContent = state.dcEmergencyIso ? '🔒 비상 격리 (0V)' : (state.dcArcIntOn ? '아크/역전류 ARMED' : '🚨 인터록 OFF');
+
+        $('kpiSafe').textContent    = m.safeIdx + ' % · ' + (m.safeIdx >= 85 ? '✅ PASS' : '🚨 ALERT');
+        $('kpiSafe').style.color    = m.safeIdx >= 85 ? 'var(--emerald)' : 'var(--rose)';
+
+        // Tab 1 Readouts & Alerts
+        $('t1ValIlr').textContent   = state.ilr.toFixed(2) + ' (' + m.pvDcMw + ' MWdc)';
+        $('t1ValPoi').textContent   = state.poiLimMw + ' MW';
+        $('t1ValCr').textContent    = state.bessCrate.toFixed(2) + ' C';
+        $('t1ValCloud').textContent = state.cloudVol + ' %';
+        $('t1ValAmb').textContent   = state.ambTemp + ' °C' + (state.ambTemp >= 45 ? ' (🇦🇺)' : '');
+        $('t1ValCurt').textContent  = state.curtPct + ' %';
+
+        var w1 = $('t1WarnBox'), w1Arr = [];
+        if (state.dcFltInj) w1Arr.push('🚨 [DC-Bus 절연저하 + 마이너스 가격 강제 송전 결함!] 1500V 아크/감전 및 정산 손실 위험 — 즉시 정상 복구 및 인터록을 활성화하세요!');
+        if (m.poiUtilPct > 100) w1Arr.push('⚡ [공유 POI 과출력 위반!] ' + m.poiUtilPct + '% (>100%) — 공유 POI 하드 클램핑을 켜세요.');
+        if (state.ambTemp >= 45 && !state.heatDerOn) w1Arr.push('🔥 [45~48°C 혹서기 동시 열디레이팅 OFF!] PV 인버터 및 BESS PCS 과열 위험!');
+        if (w1Arr.length > 0) { w1.innerHTML = w1Arr.join('<br/>'); w1.className = 'warn-alert show crit'; }
+        else { w1.className = 'warn-alert'; }
+
+        $('t1TopBadge').textContent = (w1Arr.length === 0 ? '✅ ' : '🚨 ') + state.arch.toUpperCase() + ' · ILR ' + state.ilr.toFixed(2) + ' · 회수 ' + m.clipRecMwh + ' MWh/d';
+        $('t1TopBadge').className   = 'badge mono ' + (w1Arr.length === 0 ? 'badge-ok' : 'badge-err');
+        $('t1SldTag').textContent   = state.arch.toUpperCase() + ' · ' + m.rawOutMw + ' MW';
+        $('t1CurTag').textContent   = '회수 ' + m.clipRecMwh + ' MWh/d';
+
+        // Tab 2 Readouts & Alerts
+        $('t2ValRamp').textContent = state.rampLim.toFixed(1) + ' %/min';
+        $('t2ValSpr').textContent  = '$' + state.spreadUsd + ' /MWh';
+        $('t2ValEff').textContent  = state.dcdcEff.toFixed(1) + ' %';
+        $('t2ValDeg').textContent  = state.pvDegYr.toFixed(2) + ' %/yr';
+        $('t2ValGrid').textContent = state.gridChgPct + ' %';
+
+        var w2 = $('t2WarnBox'), w2Arr = [];
+        if (state.dcEmergencyIso) w2Arr.push('🛑 [DC-Bus 지락 · LOTO 비상 격리 활성] PV+BESS 양측 1500V DC 단로 및 33kV VCB 개방(0 MW) 상태입니다.');
+        if (!state.dualLotoOn || !state.safeLock3On) w2Arr.push('🔒 [1500V DC 이중 LOTO 또는 3단 병행안전 잠금 OFF!] 주간 PV 역가압 감전 위험!');
+        if (w2Arr.length > 0) { w2.innerHTML = w2Arr.join('<br/>'); w2.className = 'warn-alert show crit'; }
+        else { w2.className = 'warn-alert'; }
+
+        $('t2TopBadge').textContent = (state.irpBidOn ? '✅ AEMO IRP 활성 · ' : '⚖️ ') + 'LCOE $' + m.curLcoe + '/MWh · IRR ' + m.curIrr + '%';
+        $('t2PpcTag').textContent   = state.dcEmergencyIso ? '🛑 33kV VCB OPEN (0MW)' : 'PPC 정상 · 33kV CLOSED';
+        $('t2EconTag').textContent  = 'DC $' + m.dcLcoe + ' vs AC $' + m.acLcoe + ' · IRR ' + m.curIrr + '%';
+
+        // Header
+        $('hdrCountryChip').textContent = cm.lbl;
+        $('hdrSafeChip').textContent    = '🛡️ 3단 병행안전: ' + (m.safeIdx >= 85 ? 'PASS' : 'ALERT');
+        $('hdrSafeChip').className      = 'pill-chip mono ' + (m.safeIdx >= 85 ? '' : 'rose');
+
+        renderComparisonTable();
+      }
+
+      /* ---------------------------------------------------------------
+       * Canvas 1: 60fps 2D Single-Line Diagram (DC-Coupled vs AC-Coupled)
+       * --------------------------------------------------------------- */
+      function renderArchitectureFlow(dt) {
+        if (dt > 0 && state.cloudDipAnim > 0) state.cloudDipAnim = Math.max(0, state.cloudDipAnim - dt * 0.35);
+        var m = calcAll();
+        var p = prepareCanvas($('hyb1ArchitectureFlowCanvas'), 350);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var xPv = 70, xBus = w * 0.42, xTr = w * 0.72, xPoi = w - 64;
+        var yTop = 104, yBot = 236, yMid = 170;
+        var pulse = 0.55 + 0.45 * Math.sin(state.simTime * 12);
+
+        if (state.ambTemp >= 45) {
+          ctx.fillStyle = 'rgba(251, 191, 36, 0.11)'; ctx.fillRect(0, 0, w, h);
+        }
+
+        // Power Flow Lines
+        ctx.strokeStyle = state.dcFltInj ? '#f43f5e' : '#38bdf8'; ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(xPv + 42, yTop); ctx.lineTo(xBus, yTop); ctx.lineTo(xBus, yMid); ctx.lineTo(xPoi - 42, yMid);
+        ctx.moveTo(xPv + 42, yBot); ctx.lineTo(xBus, yBot); ctx.lineTo(xBus, yMid);
+        ctx.stroke();
+
+        // Live Animated Power Particles
+        if (!state.dcEmergencyIso) {
+          var u = (state.simTime * 0.85) % 1;
+          ctx.fillStyle = '#fbbf24'; // PV flow
+          ctx.beginPath(); ctx.arc(xPv + 42 + u * (xBus - xPv - 42), yTop, 4.2, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#10b981'; // Clipping Recapture to BESS
+          ctx.beginPath(); ctx.arc(xBus, yTop + u * (yBot - yTop), 4.2, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#38bdf8'; // Net to Shared POI
+          ctx.beginPath(); ctx.arc(xBus + u * (xPoi - 42 - xBus), yMid, 4.5, 0, Math.PI * 2); ctx.fill();
+        }
+
+        var box = function (x, y, nw, nh, t, s, c) {
+          ctx.fillStyle = '#040812'; ctx.strokeStyle = c; ctx.lineWidth = 2.2;
+          ctx.fillRect(x - nw / 2, y - nh / 2, nw, nh); ctx.strokeRect(x - nw / 2, y - nh / 2, nw, nh);
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 6.8px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(t, x, y - 5);
+          ctx.fillStyle = c; ctx.font = '800 6.3px monospace';
+          ctx.fillText(s, x, y + 11);
+        };
+
+        box(xPv, yTop, 94, 56, '☀️ PV Array', m.pvDcMw + ' MWdc', '#fbbf24');
+        box(xPv, yBot, 94, 56, '🔋 BESS Rack', state.bessCrate.toFixed(2) + 'C · LOTO', '#10b981');
+
+        if (state.arch === 'dc') {
+          box(xBus, yMid, 110, 62, '1500V DC Bus', 'DC-DC + 공유 PCS', state.dcFltInj ? '#f43f5e' : '#38bdf8');
+        } else if (state.arch === 'ac') {
+          box(xBus, yTop, 96, 44, 'PV Inverter', '33kV AC 결합', '#fbbf24');
+          box(xBus, yBot, 96, 44, 'BESS PCS', '독립 AC 결합', '#10b981');
+        } else {
+          box(xBus, yMid, 110, 62, 'Dual-Bus Hybrid', 'DC-DC + AC 병행', '#a78bfa');
+        }
+
+        box(xTr, yMid, 82, 56, '33kV TR', 'Ta ' + state.ambTemp + '°C', '#38bdf8');
+        box(xPoi, yMid, 88, 62, '⚡ 공유 POI', m.rawOutMw + ' MW', m.poiUtilPct > 100 ? '#f43f5e' : '#10b981');
+
+        if (state.dcFltInj) {
+          ctx.fillStyle = 'rgba(244, 63, 94, ' + (0.55 + 0.35 * pulse).toFixed(2) + ')';
+          ctx.fillRect(16, 12, w - 32, 24);
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 7.6px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText('🚨 1500V DC-Bus 절연저하 & 마이너스 가격 강제 송전 경보!', w / 2, 28);
+        }
+
+        ctx.fillStyle = '#cbd5e1'; ctx.font = '800 7.2px ui-monospace, monospace'; ctx.textAlign = 'center';
+        ctx.fillText('아크/역전류 인터록: ' + (state.dcArcIntOn ? 'ON' : '🚨 OFF') + ' | 클리핑 회수: ' + m.clipRecMwh + ' MWh/d', w / 2, h - 14);
+      }
+
+      /* ---------------------------------------------------------------
+       * Canvas 2: 24-Hour PV Bell Curve, POI Limit, Clipping & SOC
+       * --------------------------------------------------------------- */
+      function renderDailyClippingCurve() {
+        var m = calcAll();
+        var p = prepareCanvas($('hyb1DailyClippingCurveCanvas'), 280);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var pad = { l: 42, r: 16, t: 28, b: 30 };
+        var pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+        var maxMw = Math.max(160, m.pvDcMw * 1.1);
+        var xH = function (hr) { return pad.l + (hr / 23) * pw; };
+        var yM = function (mw) { return pad.t + (1 - Math.max(0, Math.min(maxMw, mw)) / maxMw) * ph; };
+
+        // 45~48°C Derated POI Ceiling Line (Amber Dashed)
+        var yPoi = yM(m.derPoiMw);
+        ctx.save(); ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.6; ctx.setLineDash([5, 3]);
+        ctx.beginPath(); ctx.moveTo(pad.l, yPoi); ctx.lineTo(w - pad.r, yPoi); ctx.stroke(); ctx.restore();
+        ctx.fillStyle = '#fde047'; ctx.font = '800 6.6px monospace'; ctx.textAlign = 'right';
+        ctx.fillText('공유 POI 한계 ' + m.derPoiMw + 'MW', w - pad.r - 2, yPoi - 3);
+
+        // PV Generation Bell Curve & Highlighted Clipping Recapture Region
+        ctx.fillStyle = 'rgba(16, 185, 129, 0.28)';
+        ctx.beginPath();
+        for (var hr = 0; hr < 24; hr++) {
+          var pv = (hr >= 6 && hr <= 18) ? m.pvDcMw * Math.sin(((hr - 6) / 12) * Math.PI) : 0;
+          var x = xH(hr), yv = yM(pv);
+          if (hr === 0) ctx.moveTo(x, yM(Math.min(pv, m.derPoiMw)));
+          ctx.lineTo(x, pv > m.derPoiMw && state.clipRecOn ? yv : yM(Math.min(pv, m.derPoiMw)));
+        }
+        ctx.lineTo(xH(23), yPoi); ctx.lineTo(xH(0), yPoi); ctx.closePath(); ctx.fill();
+
+        // PV Curve Stroke (Gold)
+        ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 2.4; ctx.beginPath();
+        for (var hr2 = 0; hr2 < 24; hr2++) {
+          var pv2 = (hr2 >= 6 && hr2 <= 18) ? m.pvDcMw * Math.sin(((hr2 - 6) / 12) * Math.PI) : 0;
+          if (hr2 === 0) ctx.moveTo(xH(hr2), yM(pv2)); else ctx.lineTo(xH(hr2), yM(pv2));
+        }
+        ctx.stroke();
+
+        // BESS Evening Peak Discharge Bars (Cyan)
+        [17, 18, 19, 20, 21].forEach(function (hr3) {
+          var bMw = m.derPoiMw * (hr3 === 18 || hr3 === 19 ? 0.85 : 0.55);
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.55)';
+          ctx.fillRect(xH(hr3) - 6, yM(bMw), 12, (h - pad.b) - yM(bMw));
+        });
+
+        // SOC Trajectory Line (Violet)
+        ctx.strokeStyle = '#a78bfa'; ctx.lineWidth = 2.0; ctx.beginPath();
+        for (var hr4 = 0; hr4 < 24; hr4++) {
+          var soc = hr4 < 10 ? 25 : (hr4 <= 15 ? 25 + ((hr4 - 10) / 5) * 65 : Math.max(20, 90 - ((hr4 - 15) / 6) * 70));
+          var ys = pad.t + (1 - soc / 100) * ph;
+          if (hr4 === 0) ctx.moveTo(xH(hr4), ys); else ctx.lineTo(xH(hr4), ys);
+        }
+        ctx.stroke();
+
+        [0, 6, 12, 18, 23].forEach(function (hv) {
+          ctx.fillStyle = '#94a3b8'; ctx.font = '800 7px monospace'; ctx.textAlign = 'center';
+          ctx.fillText(hv + 'h', xH(hv), h - 9);
+        });
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.2px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('노랑:PV | 녹색음영:클리핑 회수 | 파랑:저녁방전 | 보라:SOC', pad.l, 15);
+      }
+
+      /* ---------------------------------------------------------------
+       * Tab 2 Canvas 3: Real-time Shared POI PPC Control Loop
+       * --------------------------------------------------------------- */
+      function renderSharedPoiPpc() {
+        var m = calcAll();
+        var p = prepareCanvas($('hyb1SharedPoiPpcCanvas'), 350);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var xL = 72, xM = w * 0.48, xR = w - 72;
+        var yTop = 104, yBot = 236, yMid = 170;
+
+        ctx.strokeStyle = state.dcEmergencyIso ? '#f43f5e' : '#38bdf8'; ctx.lineWidth = 2.8;
+        ctx.beginPath();
+        ctx.moveTo(xL + 44, yTop); ctx.lineTo(xM - 56, yMid);
+        ctx.moveTo(xL + 44, yBot); ctx.lineTo(xM - 56, yMid);
+        ctx.moveTo(xM + 56, yMid); ctx.lineTo(xR - 44, yMid);
+        ctx.stroke();
+
+        if (!state.dcEmergencyIso) {
+          var u = (state.simTime * 0.9) % 1;
+          ctx.fillStyle = '#fde047';
+          ctx.beginPath(); ctx.arc(xM + 56 + u * (xR - 44 - xM - 56), yMid, 4.2, 0, Math.PI * 2); ctx.fill();
+        }
+
+        var box = function (x, y, nw, nh, t, s, c) {
+          ctx.fillStyle = '#040812'; ctx.strokeStyle = c; ctx.lineWidth = 2.2;
+          ctx.fillRect(x - nw / 2, y - nh / 2, nw, nh); ctx.strokeRect(x - nw / 2, y - nh / 2, nw, nh);
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 6.8px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(t, x, y - 5);
+          ctx.fillStyle = c; ctx.font = '800 6.3px monospace';
+          ctx.fillText(s, x, y + 11);
+        };
+
+        box(xL, yTop, 92, 54, 'PV Inverter', 'Ramp 스무딩 대상', '#fbbf24');
+        box(xL, yBot, 92, 54, 'BESS PCS', state.fcasHeadOn ? 'FCAS 헤드룸 ON' : '일반 운전', '#10b981');
+        box(xM, yMid, 114, 68, '공유 POI PPC', 'Ramp ≤' + state.rampLim + '%/m', '#38bdf8');
+        box(xR, yMid, 92, 68, '33kV VCB', state.dcEmergencyIso ? '🛑 OPEN (0MW)' : '✅ CLOSED', state.dcEmergencyIso ? '#f43f5e' : '#10b981');
+
+        ctx.fillStyle = '#cbd5e1'; ctx.font = '800 7.2px ui-monospace, monospace'; ctx.textAlign = 'center';
+        ctx.fillText('AEMO IRP: ' + (state.irpBidOn ? 'ON' : 'OFF') + ' | 1500V 이중 LOTO: ' + (state.dualLotoOn ? 'ON' : '🚨 OFF') + ' | 계통충전 ' + state.gridChgPct + '%', w / 2, h - 14);
+      }
+
+      /* ---------------------------------------------------------------
+       * Tab 2 Canvas 4: 20-Year LCOE, IRR & Cumulative Revenue (DC vs AC)
+       * --------------------------------------------------------------- */
+      function renderHybridEconomics() {
+        var m = calcAll();
+        var p = prepareCanvas($('hyb1HybridEconomicsChartCanvas'), 350);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var midX = w * 0.48;
+
+        ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(midX, 12); ctx.lineTo(midX, h - 12); ctx.stroke();
+
+        // --- LEFT: DC-Coupled vs AC-Coupled LCOE ($/MWh) ---
+        var pL = { l: 38, r: 10, t: 30, b: 34 };
+        var lw = midX - pL.l - pL.r, lh = h - pL.t - pL.b, y0 = h - pL.b;
+        var bw = Math.min(44, (lw / 2) * 0.56);
+        [{ l: 'DC-Coupled', v: m.dcLcoe, c: '#10b981' }, { l: 'AC-Coupled', v: m.acLcoe, c: '#38bdf8' }].forEach(function (b, i) {
+          var cx = pL.l + (lw / 2) * (i + 0.5);
+          var bh = (Math.min(100, b.v) / 100) * lh;
+          ctx.fillStyle = b.c; ctx.fillRect(cx - bw / 2, y0 - bh, bw, bh);
+          ctx.fillStyle = '#ffffff'; ctx.font = '800 7px monospace'; ctx.textAlign = 'center';
+          ctx.fillText('$' + b.v, cx, y0 - bh - 4);
+          ctx.fillStyle = '#cbd5e1'; ctx.fillText(b.l, cx, h - 10);
+        });
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.2px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('LCOE 비교 ($/MWh)', 10, 16);
+
+        // --- RIGHT: 20-Year Cumulative Revenue Curves (DC vs AC) ---
+        var pR = { l: midX + 34, r: 12, t: 30, b: 34 };
+        var rw = w - pR.l - pR.r, rh = lh;
+        var xY = function (yr) { return pR.l + (yr / 20) * rw; };
+        var yR = function (v)  { return pR.t + (1 - Math.min(350, v) / 350) * rh; };
+
+        var drawCurve = function (mult, col) {
+          ctx.strokeStyle = col; ctx.lineWidth = 2.4; ctx.beginPath();
+          for (var y = 0; y <= 20; y += 2) {
+            var rev = y * (state.poiLimMw * 0.12 * mult * (state.spreadUsd / 180)) + (y >= 10 && state.aug10Applied ? 18 : 0);
+            if (y === 0) ctx.moveTo(xY(y), yR(rev)); else ctx.lineTo(xY(y), yR(rev));
+          }
+          ctx.stroke();
+        };
+        drawCurve(1.14, '#10b981'); // DC-Coupled (higher clipping recapture)
+        drawCurve(1.00, '#38bdf8'); // AC-Coupled
+
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.2px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('20년 누적수익 (녹:DC | 파:AC · IRR ' + m.curIrr + '%)', pR.l - 10, 16);
+      }
+
+      /* ---------------------------------------------------------------
+       * Tab 3 Drills & 60fps 4-Arc Telemetry
+       * --------------------------------------------------------------- */
+      function renderDrills() {
+        var passCnt = state.drillResults.filter(function (v) { return v === true; }).length;
+        $('t3Score').textContent = String(passCnt);
+        $('t3DrillTabs').innerHTML = DRILLS.map(function (d, i) {
+          var res = state.drillResults[i];
+          var cls = 'drill-tab' + (i === state.drillIdx ? ' active' : '') + (res === true ? ' state-pass' : '');
+          var st = res === true ? '✅ PASS' : (res === false ? '❌ FAIL' : '⏳ READY');
+          return '<button type="button" class="' + cls + '" data-di="' + i + '">' +
+            '<span class="drill-num">' + d.tag + '</span>' +
+            '<span class="drill-name">' + d.title + '</span>' +
+            '<span class="drill-live" style="color:' + (res === true ? '#6ee7b7' : (res === false ? '#fda4af' : '#fcd34d')) + ';">' + st + '</span>' +
+            '</button>';
+        }).join('');
+        $('t3DrillTabs').querySelectorAll('button').forEach(function (b) {
+          b.addEventListener('click', function () { state.drillIdx = Number(b.dataset.di); state.drillRemain = 60.0; renderDrills(); });
+        });
+
+        var cur = DRILLS[state.drillIdx];
+        $('t3DrillQuote').textContent = cur.quote;
+        $('t3DrillChoices').innerHTML = cur.choices.map(function (ch, ci) {
+          return '<button type="button" class="drill-choice" data-ci="' + ci + '">' + ch.txt + '</button>';
+        }).join('');
+
+        $('t3DrillChoices').querySelectorAll('button').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            var ch = cur.choices[Number(btn.dataset.ci)];
+            state.drillResults[state.drillIdx] = ch.ok;
+            state.drillRunning = false;
+            btn.classList.add(ch.ok ? 'pass' : 'fail');
+            var fb = $('t3DrillFb');
+            fb.textContent = ch.fb;
+            fb.className = 'drill-fb ' + (ch.ok ? 'pass' : 'fail');
+            $('t3DashTag').textContent = ch.ok ? '✅ 드릴 통과 (PASS)' : '❌ 재시도 필요';
+            $('t3DashTag').className = 'badge mono ' + (ch.ok ? 'badge-ok' : 'badge-err');
+            pushLog('DRILL', cur.tag + ' → ' + (ch.ok ? 'PASS' : 'FAIL'));
+            renderDrills();
+          });
+        });
+
+        if (state.drillResults[state.drillIdx] === null) {
+          $('t3DrillFb').textContent = '💡 [▶ 60초 드릴 시작]을 누르거나 위 대응 조치 중 하나를 선택해 즉시 판정을 받아 보세요.';
+          $('t3DrillFb').className = 'drill-fb';
+        }
+      }
+
+      function renderDrillArcs(dt) {
+        var m = calcAll();
+        if (dt > 0) {
+          if (state.drillRunning) state.drillRemain = Math.max(0, state.drillRemain - dt);
+          $('t3Timer').textContent = state.drillRemain.toFixed(1).padStart(4, '0');
+          var k = Math.min(1, dt * 6);
+          state.visArcs.poi  += ((m.poiUtilPct <= 100 ? 98 : 30) - state.visArcs.poi) * k;
+          state.visArcs.clip += (m.clipRecPct - state.visArcs.clip) * k;
+          state.visArcs.dc   += (m.dcMarginPct - state.visArcs.dc) * k;
+          state.visArcs.safe += (m.safeIdx - state.visArcs.safe) * k;
+        }
+        var p = prepareCanvas($('hyb1DrillTelemetryCanvas'), 290);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var gauges = [
+          { lbl: 'POI 준수율',    v: state.visArcs.poi,  col: '#38bdf8', x: w * 0.25, y: h * 0.30 },
+          { lbl: '클리핑 회수효율',v: state.visArcs.clip, col: '#fbbf24', x: w * 0.75, y: h * 0.30 },
+          { lbl: '1500V 안전마진', v: state.visArcs.dc,   col: '#a78bfa', x: w * 0.25, y: h * 0.76 },
+          { lbl: '3단 병행안전',   v: state.visArcs.safe, col: '#10b981', x: w * 0.75, y: h * 0.76 }
+        ];
+        var R = Math.min(w * 0.14, h * 0.18);
+        gauges.forEach(function (g) {
+          ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 10;
+          ctx.beginPath(); ctx.arc(g.x, g.y, R, Math.PI * 0.75, Math.PI * 2.25); ctx.stroke();
+          ctx.strokeStyle = g.v < 60 ? '#f43f5e' : g.col; ctx.lineWidth = 10;
+          ctx.beginPath(); ctx.arc(g.x, g.y, R, Math.PI * 0.75, Math.PI * 0.75 + (Math.max(2, g.v) / 100) * Math.PI * 1.5); ctx.stroke();
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 13px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText(Math.round(g.v) + '%', g.x, g.y + 5);
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '800 8.6px sans-serif';
+          ctx.fillText(g.lbl, g.x, g.y + R + 16);
+        });
+      }
+
+      /* ---------------------------------------------------------------
+       * Tab 4 Checklist, Quiz & CSV Export
+       * --------------------------------------------------------------- */
+      function renderChecklist() {
+        $('t4ChkGrid').innerHTML = CHK_ITEMS.map(function (t, i) {
+          var on = state.chk[i];
+          return '<label class="chk-item ' + (on ? 'done' : '') + '"><input type="checkbox" data-chk="' + i + '"' + (on ? ' checked' : '') + ' /><span>' + t + '</span></label>';
+        }).join('');
+        $('t4ChkGrid').querySelectorAll('input').forEach(function (cb) {
+          cb.addEventListener('change', function () { state.chk[Number(cb.dataset.chk)] = cb.checked; saveChecklist(state.chk); renderChecklist(); });
+        });
+        var done = state.chk.filter(Boolean).length, pct = Math.round((done / CHK_ITEMS.length) * 100);
+        $('t4ChkBadge').textContent = '완료: ' + done + ' / ' + CHK_ITEMS.length + ' (' + pct + '%)';
+        $('t4ChkBar').style.width = pct + '%';
+      }
+
+      function renderQuiz() {
+        $('t4QuizGrid').innerHTML = QUIZ_DATA.map(function (item, qi) {
+          var picked = state.quiz[qi], done = picked !== null, isOk = picked === item.ans;
+          var opts = item.opts.map(function (txt, oi) {
+            var cls = 'quiz-opt';
+            if (done) { if (oi === item.ans) cls += ' correct'; else if (oi === picked) cls += ' wrong'; }
+            return '<button type="button" class="' + cls + '" data-q="' + qi + '" data-o="' + oi + '"' + (done ? ' disabled' : '') + '>' + txt + '</button>';
+          }).join('');
+          return '<div class="quiz-card ' + (qi === 4 ? 'span-2' : '') + '"><div class="quiz-q">' + item.q + '</div><div class="quiz-opts">' + opts + '</div><div class="quiz-fb ' + (done ? (isOk ? 'show ok' : 'show no') : '') + '">' + (done ? (isOk ? item.ok : item.no) : '') + '</div></div>';
+        }).join('');
+        $('t4QuizGrid').querySelectorAll('.quiz-opt').forEach(function (b) {
+          b.addEventListener('click', function () {
+            var qi = Number(b.dataset.q), oi = Number(b.dataset.o);
+            if (state.quiz[qi] !== null) return;
+            state.quiz[qi] = oi;
+            pushLog('DRILL', '퀴즈 Q' + (qi + 1) + (oi === QUIZ_DATA[qi].ans ? ' 정답' : ' 오답'));
+            renderQuiz();
+          });
+        });
+        var doneCnt = state.quiz.filter(function (v) { return v !== null; }).length;
+        var score = state.quiz.reduce(function (a, v, i) { return a + (v === QUIZ_DATA[i].ans ? 1 : 0); }, 0);
+        $('t4QuizScore').textContent = doneCnt < 5
+          ? '📝 5문제를 모두 풀어 보세요! (' + doneCnt + ' / 5 완료 · 현재 ' + score + '점)'
+          : (score === 5 ? '🏆 5 / 5점 만점! [S등급] 하이브리드 PV+BESS 아키텍처 & 공유 POI 마스터! 🎉' : '🥇 최종 점수: ' + score + ' / 5점! 해설을 보며 복습해 보세요.');
+      }
+
+      function exportCsv() {
+        try {
+          var esc = function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; };
+          var rows = [['Timestamp (1ms)', 'Category', 'Event Message']];
+          state.logs.forEach(function (r) { rows.push([r.ts, r.cat, r.msg]); });
+          var csv = '\uFEFF' + rows.map(function (r) { return r.map(esc).join(','); }).join('\r\n');
+          var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement('a');
+          a.href = url; a.download = 'bess_hyb_01_pv_bess_dc_ac_coupled_log.csv';
+          document.body.appendChild(a); a.click(); document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast('📥 하이브리드 PV+BESS 1ms 감사 로그 CSV 파일(bess_hyb_01_pv_bess_dc_ac_coupled_log.csv)을 다운로드했습니다.');
+          pushLog('CTRL', '1ms 감사 로그 CSV 내보내기 완료 (UTF-8 BOM)');
+        } catch (err) { console.error(err); }
+      }
+
+      function syncInputsFromState() {
+        document.querySelectorAll('[data-arch]').forEach(function (b) { b.classList.toggle('active-blue', b.dataset.arch === state.arch); });
+        $('t1SlIlr').value = Math.round(state.ilr * 100); $('t1SlPoi').value = state.poiLimMw;
+        $('t1SlCr').value = Math.round(state.bessCrate * 100); $('t1SlCloud').value = state.cloudVol;
+        $('t1SlAmb').value = state.ambTemp; $('t1SlCurt').value = state.curtPct;
+
+        $('t1TogClip').textContent  = '☀️ 1) DC-DC 클리핑 에너지 자동 회수: ' + (state.clipRecOn ? 'ON' : 'OFF');
+        $('t1TogClip').className    = 'btn-pill ' + (state.clipRecOn ? 'active-ok' : '');
+        $('t1TogDer').textContent   = '🇦🇺 2) 호주 45~48°C PV+BESS 동시 열디레이팅: ' + (state.heatDerOn ? 'ON' : '🚨 OFF');
+        $('t1TogDer').className     = 'btn-pill ' + (state.heatDerOn ? 'active-gold' : 'active-rose');
+        $('t1TogClamp').textContent = '🔌 3) 공유 POI 역조류·과출력 하드 클램핑: ' + (state.poiClampOn ? 'ON' : '🚨 OFF');
+        $('t1TogClamp').className   = 'btn-pill ' + (state.poiClampOn ? 'active-ok' : 'active-rose');
+        $('t1TogArc').textContent   = '🛡️ 4) 1500V DC 아크/역전류 차단 인터록: ' + (state.dcArcIntOn ? 'ON' : '🚨 OFF');
+        $('t1TogArc').className     = 'btn-pill ' + (state.dcArcIntOn ? 'active-ok' : 'active-rose');
+        $('t1TogFlt').textContent   = '🚨 5) [결함 주입] DC-Bus 절연저하 + 마이너스 송전: ' + (state.dcFltInj ? '🚨 ON' : 'OFF');
+        $('t1TogFlt').className     = 'btn-pill ' + (state.dcFltInj ? 'active-rose' : '');
+
+        $('t2SlRamp').value = Math.round(state.rampLim * 10); $('t2SlSpr').value = state.spreadUsd;
+        $('t2SlEff').value = Math.round(state.dcdcEff * 10); $('t2SlDeg').value = Math.round(state.pvDegYr * 100);
+        $('t2SlGrid').value = state.gridChgPct;
+
+        $('t2TogIrp').textContent   = '🇦🇺 1) AEMO IRP 양방향 통합입찰: ' + (state.irpBidOn ? 'ON' : 'OFF');
+        $('t2TogIrp').className     = 'btn-pill ' + (state.irpBidOn ? 'active-gold' : '');
+        $('t2TogFcas').textContent  = '⚡ 2) 공유 POI BESS FCAS 우선 헤드룸: ' + (state.fcasHeadOn ? 'ON' : 'OFF');
+        $('t2TogFcas').className    = 'btn-pill ' + (state.fcasHeadOn ? 'active-ok' : '');
+        $('t2TogLoto2').textContent = '🔒 3) DC 1500V LOTO 이중 분리(PV+BESS 동시 단로): ' + (state.dualLotoOn ? 'ON' : '🚨 OFF');
+        $('t2TogLoto2').className   = 'btn-pill ' + (state.dualLotoOn ? 'active-ok' : 'active-rose');
+        $('t2TogLock3').textContent = '🛡️ 4) 3단 병행안전 인터록 잠금: ' + (state.safeLock3On ? 'ON' : '🚨 OFF');
+        $('t2TogLock3').className   = 'btn-pill ' + (state.safeLock3On ? 'active-ok' : 'active-rose');
+      }
+
+      function renderActiveTab() {
+        updateAllUI();
+        if (state.activeTab === 'tab1') { renderArchitectureFlow(0); renderDailyClippingCurve(); }
+        else if (state.activeTab === 'tab2') { renderSharedPoiPpc(); renderHybridEconomics(); }
+        else if (state.activeTab === 'tab3') { renderDrills(); renderDrillArcs(0); }
+      }
+
+      function mainLoop(ts) {
+        try {
+          if (!state.lastTs) state.lastTs = ts;
+          var dt = Math.min((ts - state.lastTs) / 1000, 0.05);
+          state.lastTs = ts; state.simTime += dt;
+          if (state.activeTab === 'tab1') renderArchitectureFlow(dt);
+          else if (state.activeTab === 'tab2') renderSharedPoiPpc();
+          else if (state.activeTab === 'tab3') renderDrillArcs(dt);
+        } catch (err) { console.error(err); }
+        requestAnimationFrame(mainLoop);
+      }
+
+      function resetAll() {
+        state.country = 'au'; state.arch = 'dc'; state.ilr = 1.45; state.poiLimMw = 100; state.bessCrate = 0.50; state.cloudVol = 25; state.ambTemp = 46; state.curtPct = 40;
+        state.clipRecOn = true; state.heatDerOn = true; state.poiClampOn = true; state.dcArcIntOn = true; state.dcFltInj = false; state.cloudDipAnim = 0;
+        state.rampLim = 5.0; state.spreadUsd = 210; state.dcdcEff = 98.4; state.pvDegYr = 0.50; state.gridChgPct = 50;
+        state.irpBidOn = true; state.fcasHeadOn = true; state.dualLotoOn = true; state.safeLock3On = true; state.aug10Applied = false; state.dcEmergencyIso = false;
+        syncInputsFromState(); pushLog('CTRL', '전 탭 하이브리드 PV+BESS 파라미터 초기화');
+        requestAnimationFrame(renderActiveTab);
+      }
+
+      // Event Bindings
+      $('btnExportCsv').addEventListener('click', exportCsv);
+      $('t3BtnCsv').addEventListener('click', exportCsv);
+      $('btnCloseToast').addEventListener('click', function () { $('toastBar').classList.remove('show'); });
+      $('btnResetAll').addEventListener('click', resetAll);
+      $('t1BtnNorm').addEventListener('click', resetAll);
+
+      document.querySelectorAll('[data-g-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var p = btn.dataset.gPre; state.country = p; state.ambTemp = COUNTRY_META[p].amb;
+          document.querySelectorAll('[data-g-pre]').forEach(function (b) {
+            b.classList.remove('active-blue', 'active-gold');
+            if (b === btn) b.classList.add(p === 'au' ? 'active-gold' : 'active-blue');
+          });
+          syncInputsFromState(); renderActiveTab();
+          pushLog('GRID', '글로벌 하이브리드 프리셋 적용: ' + COUNTRY_META[p].lbl);
+        });
+      });
+
+      document.querySelectorAll('.tab-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var target = btn.dataset.tab; state.activeTab = target;
+          document.querySelectorAll('.tab-btn').forEach(function (b) {
+            var on = b.dataset.tab === target; b.classList.toggle('active', on); b.setAttribute('aria-selected', String(on));
+          });
+          document.querySelectorAll('.tab-panel').forEach(function (p) { p.classList.toggle('active', p.id === target); });
+          requestAnimationFrame(renderActiveTab);
+        });
+      });
+
+      // Tab 1
+      document.querySelectorAll('[data-arch]').forEach(function (b) {
+        b.addEventListener('click', function () { state.arch = b.dataset.arch; syncInputsFromState(); renderActiveTab(); pushLog('CTRL', '하이브리드 아키텍처 변경 → ' + state.arch.toUpperCase()); });
+      });
+      $('t1SlIlr').addEventListener('input', function () { state.ilr = Number(this.value) / 100; renderActiveTab(); });
+      $('t1SlPoi').addEventListener('input', function () { state.poiLimMw = Number(this.value); renderActiveTab(); });
+      $('t1SlCr').addEventListener('input', function () { state.bessCrate = Number(this.value) / 100; renderActiveTab(); });
+      $('t1SlCloud').addEventListener('input', function () { state.cloudVol = Number(this.value); renderActiveTab(); });
+      $('t1SlAmb').addEventListener('input', function () { state.ambTemp = Number(this.value); renderActiveTab(); });
+      $('t1SlCurt').addEventListener('input', function () { state.curtPct = Number(this.value); renderActiveTab(); });
+
+      $('t1TogClip').addEventListener('click', function () { state.clipRecOn = !state.clipRecOn; syncInputsFromState(); renderActiveTab(); pushLog('CTRL', 'DC-DC 클리핑 회수=' + state.clipRecOn); });
+      $('t1TogDer').addEventListener('click', function () { state.heatDerOn = !state.heatDerOn; syncInputsFromState(); renderActiveTab(); pushLog('SAFE', '45~48°C 동시 열디레이팅=' + state.heatDerOn); });
+      $('t1TogClamp').addEventListener('click', function () { state.poiClampOn = !state.poiClampOn; syncInputsFromState(); renderActiveTab(); pushLog('GRID', '공유 POI 하드 클램핑=' + state.poiClampOn); });
+      $('t1TogArc').addEventListener('click', function () { state.dcArcIntOn = !state.dcArcIntOn; syncInputsFromState(); renderActiveTab(); pushLog('SAFE', '1500V DC 아크/역전류 인터록=' + state.dcArcIntOn); });
+      $('t1TogFlt').addEventListener('click', function () { state.dcFltInj = !state.dcFltInj; syncInputsFromState(); renderActiveTab(); pushLog('SAFE', 'DC-Bus 절연저하 + 마이너스 송전 결함=' + state.dcFltInj); });
+
+      $('t1BtnCloud').addEventListener('click', function () {
+        state.cloudDipAnim = 1.0; state.cloudVol = 80; syncInputsFromState(); renderActiveTab();
+        pushLog('GRID', '☁️ 구름 급변(-70%/3s) 주입 → BESS 스무딩 응답');
+      });
+      $('t1BtnNeg').addEventListener('click', function () {
+        state.curtPct = 85; state.clipRecOn = true; syncInputsFromState(); renderActiveTab();
+        pushLog('GRID', '💸 정오 -$100/MWh 마이너스 가격 회피 전환 (회수 ' + calcAll().clipRecMwh + ' MWh/d)');
+      });
+
+      // Tab 2
+      document.querySelectorAll('[data-t2-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var p = btn.dataset.t2Pre;
+          document.querySelectorAll('[data-t2-pre]').forEach(function (b) { b.classList.toggle('active-blue', b === btn); });
+          state.dcEmergencyIso = false; state.dcFltInj = false;
+          if (p === 'neg100') { state.curtPct = 90; state.clipRecOn = true; state.spreadUsd = 280; }
+          else if (p === 'ilr165') { state.arch = 'dc'; state.ilr = 1.65; state.clipRecOn = true; }
+          else if (p === 'ramp5') { state.cloudVol = 85; state.rampLim = 5.0; }
+          else if (p === 'heat48') { state.ambTemp = 48; state.heatDerOn = true; }
+          else { state.arch = 'dc'; state.dcFltInj = true; state.dcEmergencyIso = true; state.dualLotoOn = true; }
+          syncInputsFromState(); renderActiveTab();
+          pushLog('CTRL', '시나리오: ' + btn.textContent.trim());
+        });
+      });
+
+      $('t2SlRamp').addEventListener('input', function () { state.rampLim = Number(this.value) / 10; renderActiveTab(); });
+      $('t2SlSpr').addEventListener('input', function () { state.spreadUsd = Number(this.value); renderActiveTab(); });
+      $('t2SlEff').addEventListener('input', function () { state.dcdcEff = Number(this.value) / 10; renderActiveTab(); });
+      $('t2SlDeg').addEventListener('input', function () { state.pvDegYr = Number(this.value) / 100; renderActiveTab(); });
+      $('t2SlGrid').addEventListener('input', function () { state.gridChgPct = Number(this.value); renderActiveTab(); });
+
+      $('t2TogIrp').addEventListener('click', function () { state.irpBidOn = !state.irpBidOn; syncInputsFromState(); renderActiveTab(); });
+      $('t2TogFcas').addEventListener('click', function () { state.fcasHeadOn = !state.fcasHeadOn; syncInputsFromState(); renderActiveTab(); });
+      $('t2TogLoto2').addEventListener('click', function () { state.dualLotoOn = !state.dualLotoOn; syncInputsFromState(); renderActiveTab(); });
+      $('t2TogLock3').addEventListener('click', function () { state.safeLock3On = !state.safeLock3On; syncInputsFromState(); renderActiveTab(); });
+
+      $('t2BtnAug').addEventListener('click', function () {
+        state.aug10Applied = !state.aug10Applied; renderActiveTab();
+        pushLog('CTRL', '🔋 10년차 BESS 증설(Augmentation) 반영=' + state.aug10Applied);
+        showToast(state.aug10Applied ? '🔋 10년차 BESS 증설이 20년 수익·LCOE 모델에 반영되었습니다.' : '🔄 10년차 BESS 증설 반영을 해제했습니다.');
+      });
+      $('t2BtnDcTrip').addEventListener('click', function () {
+        state.dcEmergencyIso = !state.dcEmergencyIso; renderActiveTab();
+        pushLog('SAFE', '🛑 DC-Bus 지락 · PV+BESS 동시 LOTO 비상 격리=' + state.dcEmergencyIso);
+        showToast(state.dcEmergencyIso ? '🛑 비상 격리 완료: PV+BESS 1500V DC 단로 및 33kV VCB 개방(0 MW)' : '✅ 비상 격리가 해제되었습니다.');
+      });
+
+      // Tab 3
+      $('t3BtnStart').addEventListener('click', function () {
+        state.drillRemain = 60.0; state.drillRunning = true;
+        $('t3DashTag').textContent = '⏱️ 60초 드릴 진행 중!'; $('t3DashTag').className = 'badge badge-warn mono';
+        pushLog('DRILL', DRILLS[state.drillIdx].tag + ' 60초 타이머 시작');
+      });
+      $('t3BtnReset').addEventListener('click', function () {
+        state.drillRemain = 60.0; state.drillRunning = false; state.drillResults = [null, null, null, null]; shuffleDrillChoices(DRILLS);
+        $('t3DashTag').textContent = '정상 대기'; $('t3DashTag').className = 'badge badge-ok mono';
+        renderDrills(); pushLog('DRILL', '60초 위기 드릴 초기화');
+      });
+
+      $('t3LogSearch').addEventListener('input', function () { state.logQuery = this.value; renderLogTable(); });
+      $('t3CatBtns').querySelectorAll('button').forEach(function (b) {
+        b.addEventListener('click', function () {
+          state.logCatFilter = b.dataset.lcat;
+          $('t3CatBtns').querySelectorAll('button').forEach(function (x) { x.classList.toggle('active-blue', x === b); });
+          renderLogTable();
+        });
+      });
+      $('t3BtnClearLog').addEventListener('click', function () { state.logs = []; renderLogTable(); pushLog('CTRL', '1ms 감사 로그 초기화 완료'); });
+
+      // Tab 4
+      $('t4BtnChkReset').addEventListener('click', function () { state.chk = [false, false, false, false, false, false, false, false]; saveChecklist(state.chk); renderChecklist(); });
+      $('t4BtnQuizReset').addEventListener('click', function () {
+        shuffleQuizOptions(QUIZ_DATA); state.quiz = [null, null, null, null, null]; renderQuiz(); });
+
+      if (typeof ResizeObserver !== 'undefined') {
+        var ro = new ResizeObserver(function () { requestAnimationFrame(renderActiveTab); });
+        document.querySelectorAll('.canvas-wrap').forEach(function (w) { ro.observe(w); });
+      }
+      window.addEventListener('resize', function () { requestAnimationFrame(renderActiveTab); });
+
+      pushLog('SAFE', '[3-HYB-01] 하이브리드 PV+BESS 아키텍처 · 클리핑 회수 · 공유 POI 체험실 가동');
+      renderChecklist(); renderQuiz(); syncInputsFromState();
+      requestAnimationFrame(renderActiveTab);
+      requestAnimationFrame(mainLoop);
+    });
+  </script>
+<!-- <labs-guide:next> -->
+<div class="lg-next" role="navigation" aria-label="다음 학습 안내"><p><b>선수 과목</b> · <a href="pv-bess-hybrid-dc-ac-coupled-curtailment.html">2-고급-01 PV+BESS</a></p><p><b>다음 추천</b> · <a href="hyb-multi-duration-lfp-ldes-syncon-system-strength-247-cfe.html">4-HYB-01 멀티-듀레이션</a> · <a href="ot-ppc-closed-loop-control-dispatch-response-latency.html">3-OT-01 PPC 폐루프·분배</a></p><p>짝 체험실: <a href="pv-bess-hybrid-dc-ac-coupled-curtailment.html" style="color:#fbbf24;font-weight:800;text-decoration:none">2-고급-01 PV+BESS</a> — 이 체험실은 2편(심화) · ILR·공유 POI 제어·통합 입찰·20년 경제성 쪽</p><p>짝 체험실: <a href="pcs-pv-bess-hybrid-ac-dc-coupled-clipping-recovery-dcdc-poi.html" style="color:#fbbf24;font-weight:800;text-decoration:none">3-PCS-03 PV+BESS 연계</a> — 이 체험실은 나란한 짝 · 발전소 POI 제어·시장 입찰 쪽</p><p>짝 체험실: <a href="hyb-wind-bess-ramp-smoothing-cutout-lvrt-reactive-nem.html" style="color:#fbbf24;font-weight:800;text-decoration:none">3-HYB-02 풍력+BESS</a> — 이 체험실은 나란한 짝 · 태양광 클리핑·공유 POI 쪽</p><p><a href="curriculum-roadmap-hub.html">← 전체 코스 허브에서 내 진도·직무 경로 보기</a></p></div>
+<!-- </labs-guide:next> -->
+</body>
+</html>
