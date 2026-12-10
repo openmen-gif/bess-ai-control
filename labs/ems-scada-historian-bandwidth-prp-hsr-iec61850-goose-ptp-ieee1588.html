@@ -1,0 +1,1829 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+<!-- <labs-guide:head> -->
+<style id="labs-guide-style">.lg-bar{display:flex;align-items:center;gap:8px;margin:0;padding:6px 14px;box-sizing:border-box;width:100%;overflow:hidden;white-space:nowrap;font:600 12.5px/1.45 Pretendard,"Malgun Gothic",system-ui,sans-serif;background:#0f172a;color:#cbd5e1;border-bottom:1px solid #1e293b}.lg-bar a{color:#7dd3fc;text-decoration:none;font-weight:800}.lg-bar a:focus-visible,.lg-next a:focus-visible{outline:2px solid #fbbf24;outline-offset:2px}.lg-num{font-family:ui-monospace,Consolas,monospace;color:#e2e8f0;font-weight:800}.lg-dot{color:#475569}.lg-next{margin:24px auto 18px;padding:14px 16px;box-sizing:border-box;max-width:1100px;width:calc(100% - 24px);border-radius:12px;font:500 13.5px/1.6 Pretendard,"Malgun Gothic",system-ui,sans-serif;background:#0f172a;color:#cbd5e1;border:1px solid #334155;text-align:left}.lg-next p{margin:4px 0;padding:0}.lg-next b{color:#e2e8f0}.lg-next a{color:#7dd3fc;text-decoration:none;font-weight:700}.lg-next a:hover{text-decoration:underline}@media (max-width:640px){.lg-bar{position:fixed;left:0;right:0;bottom:0;z-index:2147483000;border-bottom:0;border-top:1px solid #334155;padding:7px 12px calc(7px + env(safe-area-inset-bottom))}.lg-next{margin-bottom:56px}}</style>
+<script id="labs-guide-pause">(function () {
+  var w = window, raf = w.requestAnimationFrame, caf = w.cancelAnimationFrame;
+  if (!raf || raf.labsGuide) return;
+  var held = {}, n = 0;
+  var guarded = function (cb) {
+    if (!document.hidden) return raf.call(w, cb);
+    n += 1; held[-n] = cb; return -n;
+  };
+  guarded.labsGuide = true;
+  w.requestAnimationFrame = guarded;
+  w.cancelAnimationFrame = function (id) { if (id < 0) delete held[id]; else caf.call(w, id); };
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) return;
+    var list = Object.keys(held).map(function (k) { return held[k]; });
+    held = {};
+    list.forEach(function (cb) { raf.call(w, cb); });
+  });
+})();</script>
+<!-- </labs-guide:head> -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>[3-계통-06] 🌐 SCADA Historian 데이터/대역폭 산정 · 이중화 네트워크(PRP/HSR · 광링 · Cat.6 STP) · IEC 61850(GOOSE/MMS)/Modbus TCP 패킷 &amp; 시각동기(PTP IEEE 1588v2) 체험실</title>
+  <style>
+    :root {
+      --bg-page: #0b1120;
+      --bg-card: #111827;
+      --bg-panel: #1e293b;
+      --bg-deep: #060a14;
+      --cyan: #38bdf8;
+      --blue: #3b82f6;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --gold: #eab308;
+      --rose: #f43f5e;
+      --violet: #a78bfa;
+      --border: #1e293b;
+      --border-hi: #334155;
+      --text-main: #f8fafc;
+      --text-sub: #cbd5e1;
+      --text-muted: #94a3b8;
+      --radius-lg: 16px;
+      --radius-md: 12px;
+      --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.42);
+      --shadow-md: 0 12px 30px rgba(0, 0, 0, 0.62);
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; max-width: 100%; overflow-x: hidden;
+      background-color: var(--bg-page); color: var(--text-main);
+      font-family: 'Pretendard', 'Noto Sans KR', 'Inter', 'Malgun Gothic', system-ui, -apple-system, sans-serif;
+      line-height: 1.55; min-height: 100vh;
+    }
+    .mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-variant-numeric: tabular-nums; }
+    .container { max-width: 1360px; width: 100%; margin: 0 auto; padding: 16px; overflow-x: hidden; }
+    .container > *, .hero-header > *, .kpi-5-strip > *, .tab-bar > *, .card > *, .grid-2 > *,
+    .ctrl-grid-6 > *, .ctrl-grid-5 > *, .ctrl-grid-3 > *, .ctrl-grid-2 > *, .drill-4-grid > *,
+    .safety-3-grid > *, .chk-grid > *, .quiz-grid > * { min-width: 0; max-width: 100%; }
+
+    .hero-header {
+      position: sticky; top: 8px; z-index: 40; width: 100%;
+      background: linear-gradient(135deg, rgba(11, 17, 32, 0.97) 0%, rgba(17, 24, 39, 0.96) 52%, rgba(44, 36, 12, 0.95) 100%);
+      backdrop-filter: blur(8px); border: 1.5px solid rgba(234, 179, 8, 0.58);
+      color: #ffffff; border-radius: var(--radius-lg); padding: 14px 18px;
+      box-shadow: var(--shadow-md); display: flex; flex-wrap: wrap;
+      align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px;
+    }
+    .hero-left { display: flex; align-items: flex-start; gap: 12px; flex: 1 1 320px; min-width: 0; }
+    .hero-icon {
+      width: 46px; height: 46px; border-radius: 13px;
+      background: linear-gradient(135deg, #38bdf8, #eab308);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 24px; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45); flex-shrink: 0;
+    }
+    .hero-text { min-width: 0; flex: 1; }
+    .hero-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 5px; }
+    .pill-mod {
+      display: inline-flex; align-items: center; font-size: 0.72rem; font-weight: 800;
+      padding: 3px 10px; border-radius: 999px; background: rgba(56, 189, 248, 0.22);
+      border: 1px solid rgba(125, 211, 252, 0.72); color: #e0f2fe;
+    }
+    .pill-chip {
+      display: inline-flex; align-items: center; gap: 4px; font-size: 0.71rem; font-weight: 800;
+      padding: 3px 10px; border-radius: 999px; background: rgba(16, 185, 129, 0.22);
+      border: 1px solid rgba(52, 211, 153, 0.6); color: #d1fae5;
+    }
+    .pill-chip.gold { background: rgba(234, 179, 8, 0.25); border-color: var(--gold); color: #fef9c3; }
+    .pill-chip.cyan { background: rgba(56, 189, 248, 0.22); border-color: #7dd3fc; color: #e0f2fe; }
+    .pill-chip.rose { background: rgba(244, 63, 94, 0.26); border-color: #fda4af; color: #ffe4e6; }
+    .hero-title { font-size: clamp(0.93rem, 1.75vw, 1.18rem); font-weight: 900; letter-spacing: -0.02em; line-height: 1.3; word-break: keep-all; }
+    .hero-sub { font-size: 0.77rem; color: #cbd5e1; margin-top: 2px; word-break: keep-all; }
+    .hdr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex-shrink: 0; }
+    .util-btn {
+      appearance: none; border: 1.5px solid rgba(255, 255, 255, 0.32); background: rgba(255, 255, 255, 0.10);
+      color: #ffffff; font-family: inherit; font-size: 0.78rem; font-weight: 800;
+      padding: 8px 12px; border-radius: 10px; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px; transition: all 0.15s ease;
+    }
+    .util-btn:hover { background: rgba(255, 255, 255, 0.22); border-color: #ffffff; }
+    .util-btn.btn-csv { background: rgba(16, 185, 129, 0.26); border-color: rgba(52, 211, 153, 0.72); }
+
+    .toast-bar {
+      display: none; width: 100%; margin-bottom: 12px; padding: 10px 14px; border-radius: 12px;
+      background: rgba(6, 78, 59, 0.92); color: #d1fae5; border: 1.5px solid var(--emerald);
+      font-size: 0.81rem; font-weight: 800; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .toast-bar.show { display: flex; }
+
+    .kpi-5-strip { width: 100%; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .kpi-card {
+      width: 100%; background: var(--bg-card); border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-md); padding: 11px 13px; display: flex; flex-direction: column; gap: 3px; box-shadow: var(--shadow-sm);
+    }
+    .kpi-lbl { font-size: 0.69rem; font-weight: 800; color: var(--text-muted); }
+    .kpi-val { font-size: 0.90rem; font-weight: 900; color: #ffffff; }
+    .kpi-sub { font-size: 0.68rem; font-weight: 700; color: var(--text-sub); line-height: 1.36; }
+
+    .tab-bar { width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+    .tab-btn {
+      appearance: none; width: 100%; background: var(--bg-card); border: 1.8px solid var(--border-hi);
+      border-radius: 14px; padding: 12px 10px; font-family: inherit; font-size: 0.82rem; font-weight: 800;
+      color: var(--text-sub); cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 3px; text-align: center; box-shadow: var(--shadow-sm); transition: all 0.15s ease;
+    }
+    .tab-btn:hover { border-color: var(--cyan); color: #ffffff; transform: translateY(-1px); }
+    .tab-btn .tab-sub { font-size: 0.69rem; font-weight: 700; color: var(--text-muted); }
+    .tab-btn.active { background: linear-gradient(135deg, #172554, #0284c7); border-color: var(--cyan); color: #ffffff; }
+    .tab-btn.active .tab-sub { color: #bae6fd; }
+    .tab-panel { display: none; width: 100%; }
+    .tab-panel.active { display: block; }
+
+    .card {
+      width: 100%; background: var(--bg-card); border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-lg); padding: 18px; box-shadow: var(--shadow-sm); margin-bottom: 16px;
+    }
+    .card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+    .card-title { font-size: 1.02rem; font-weight: 900; color: #f8fafc; display: flex; align-items: center; gap: 8px; word-break: keep-all; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px; font-size: 0.74rem; font-weight: 800;
+      padding: 4px 11px; border-radius: 999px; background: rgba(56, 189, 248, 0.16);
+      color: #7dd3fc; border: 1.5px solid rgba(56, 189, 248, 0.55); max-width: 100%;
+    }
+    .badge-ok   { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border-color: rgba(52, 211, 153, 0.6); }
+    .badge-warn { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border-color: rgba(251, 191, 36, 0.6); }
+    .badge-err  { background: rgba(244, 63, 94, 0.20);  color: #fda4af; border-color: rgba(251, 113, 133, 0.65); }
+
+    .warn-alert {
+      display: none; width: 100%; padding: 10px 14px; border-radius: 10px;
+      background: rgba(245, 158, 11, 0.16); border: 1.5px solid var(--amber); color: #fde68a;
+      font-size: 0.79rem; font-weight: 800; margin-bottom: 12px; line-height: 1.5;
+    }
+    .warn-alert.show { display: block; }
+    .warn-alert.crit { background: rgba(244, 63, 94, 0.18); border-color: var(--rose); color: #ffe4e6; }
+
+    .ctrl-bar {
+      width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; padding: 11px 13px; background: var(--bg-panel); border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-md); margin-bottom: 12px;
+    }
+    .ctrl-group { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+    .ctrl-label { font-size: 0.76rem; font-weight: 900; color: var(--text-muted); margin-right: 2px; }
+    .btn-pill {
+      appearance: none; border: 1.5px solid #475569; background: #070b12; color: var(--text-sub);
+      font-family: inherit; font-size: 0.78rem; font-weight: 800; padding: 7px 11px; border-radius: 10px;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px; transition: all 0.14s ease;
+    }
+    .btn-pill:hover { border-color: var(--cyan); color: #ffffff; }
+    .btn-pill.active-blue  { background: var(--blue); border-color: #60a5fa; color: #ffffff; }
+    .btn-pill.active-ok    { background: #059669; border-color: #34d399; color: #ffffff; }
+    .btn-pill.active-gold  { background: linear-gradient(135deg, #b45309, #d97706); border-color: var(--gold); color: #ffffff; box-shadow: 0 0 14px rgba(234, 179, 8, 0.42); }
+    .btn-pill.active-amber { background: #b45309; border-color: var(--amber); color: #ffffff; }
+    .btn-pill.active-rose  { background: #e11d48; border-color: var(--rose); color: #ffffff; }
+
+    .ctrl-grid-6 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .ctrl-grid-5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .ctrl-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .grid-2      { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+    .ctrl-box {
+      width: 100%; background: var(--bg-panel); border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-md); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .ctrl-head { display: flex; justify-content: space-between; align-items: center; font-size: 0.72rem; font-weight: 800; color: var(--text-sub); gap: 6px; }
+    .ctrl-head strong { color: var(--cyan); font-size: 0.81rem; white-space: nowrap; }
+    .ctrl-box input[type="range"] { width: 100%; height: 7px; cursor: pointer; accent-color: var(--cyan); }
+    .ctrl-box select {
+      width: 100%; background: #070b12; color: #f8fafc; border: 1.5px solid #475569;
+      border-radius: 8px; padding: 7px 10px; font-family: inherit; font-size: 0.79rem; font-weight: 700; cursor: pointer;
+    }
+    .ctrl-box select:focus { outline: none; border-color: var(--cyan); }
+    .search-input {
+      background: #070b12; color: #f8fafc; border: 1.5px solid #475569;
+      border-radius: 8px; padding: 5px 10px; font-family: inherit; font-size: 0.74rem; width: 170px;
+    }
+    .search-input:focus { outline: none; border-color: var(--cyan); }
+
+    .canvas-card {
+      width: 100%; background: var(--bg-panel); border: 1.5px solid var(--border-hi);
+      border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px;
+    }
+    .canvas-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.83rem; font-weight: 900; color: #f8fafc; }
+    .canvas-wrap {
+      width: 100%; max-width: 100%; height: 390px; background: var(--bg-deep);
+      border-radius: 11px; overflow: hidden; border: 1.5px solid var(--border-hi); position: relative;
+    }
+    .canvas-wrap.h-290 { height: 290px; }
+    .canvas-wrap canvas { width: 100% !important; max-width: 100% !important; height: 100% !important; display: block; }
+
+    .drill-4-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; margin-bottom: 12px; }
+    .drill-tab {
+      appearance: none; width: 100%; text-align: left; cursor: pointer; background: var(--bg-panel);
+      border: 1.8px solid var(--border-hi); border-radius: 12px; padding: 10px 12px; font-family: inherit;
+      display: flex; flex-direction: column; gap: 4px; transition: all 0.14s ease;
+    }
+    .drill-tab:hover { border-color: var(--cyan); }
+    .drill-tab.active     { background: rgba(59, 130, 246, 0.25); border-color: var(--cyan); }
+    .drill-tab.state-capa { border-color: var(--emerald); }
+    .drill-num  { font-size: 0.69rem; font-weight: 900; color: #fcd34d; }
+    .drill-name { font-size: 0.79rem; font-weight: 900; color: #ffffff; line-height: 1.35; }
+    .drill-live { font-size: 0.68rem; font-weight: 800; color: var(--text-muted); }
+    .drill-stage {
+      width: 100%; background: var(--bg-deep); border: 1.5px solid var(--border-hi);
+      border-radius: 14px; padding: 15px; display: flex; flex-direction: column; gap: 12px;
+    }
+    .drill-quote {
+      font-size: 0.85rem; font-weight: 800; color: #f8fafc; background: rgba(30, 41, 59, 0.94);
+      border-left: 4px solid var(--rose); padding: 10px 13px; border-radius: 8px;
+    }
+    .drill-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .drill-fb {
+      padding: 11px 13px; border-radius: 10px; font-size: 0.80rem; line-height: 1.6;
+      background: rgba(30, 41, 59, 0.75); border: 1.5px solid var(--border-hi); color: var(--text-sub);
+    }
+    .drill-fb.capa { background: rgba(6, 78, 59, 0.50); border-color: var(--emerald); color: #d1fae5; }
+
+    .safety-card {
+      width: 100%; background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(56, 189, 248, 0.14));
+      border: 1.8px solid rgba(52, 211, 153, 0.65); border-radius: 14px; padding: 15px 16px; margin-top: 14px;
+    }
+    .safety-card h4 { font-size: 0.94rem; font-weight: 900; color: #6ee7b7; margin-bottom: 10px; }
+    .safety-3-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; font-size: 0.79rem; color: var(--text-sub); }
+    .safety-sub { background: rgba(6, 10, 20, 0.88); border: 1px solid var(--border-hi); border-radius: 10px; padding: 11px 13px; }
+    .safety-sub strong { color: #ffffff; display: block; margin-bottom: 4px; }
+
+    .soe-card { width: 100%; background: var(--bg-deep); color: #e2e8f0; border: 1.5px solid var(--border-hi); border-radius: 14px; overflow: hidden; margin-top: 14px; }
+    .soe-head {
+      padding: 10px 14px; background: var(--bg-panel); border-bottom: 1px solid var(--border-hi);
+      font-size: 0.82rem; font-weight: 900; color: var(--cyan);
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; border-radius: var(--radius-md); border: 1.5px solid var(--border-hi); margin-bottom: 14px; }
+    .soe-wrap { width: 100%; max-height: 240px; overflow: auto; -webkit-overflow-scrolling: touch; }
+    .soe-table { width: 100%; border-collapse: collapse; min-width: 760px; font-size: 0.74rem; }
+    .soe-table th, .soe-table td { padding: 7px 11px; border-bottom: 1px solid rgba(51, 65, 85, 0.75); text-align: left; }
+    .soe-table th { background: #0f172a; color: #94a3b8; position: sticky; top: 0; font-weight: 800; }
+    .sev-pill { display: inline-block; padding: 2px 7px; border-radius: 6px; font-weight: 900; font-size: 0.67rem; color: #fff; }
+    .sev-INFO { background: #0284c7; }
+    .sev-WARN { background: #d97706; }
+    .sev-TRIP { background: #e11d48; }
+    .sev-PASS { background: #059669; }
+
+    .comp-table { width: 100%; border-collapse: collapse; min-width: 820px; font-size: 0.80rem; }
+    .comp-table th, .comp-table td { padding: 9px 11px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; color: var(--text-sub); }
+    .comp-table th { background: var(--bg-panel); color: #f8fafc; font-weight: 900; }
+    .comp-table tr:nth-child(even) td { background: rgba(30, 41, 59, 0.45); }
+    .comp-table td strong { color: #ffffff; }
+    .comp-table tr:last-child td { border-bottom: none; }
+
+    .prog-track { width: 100%; height: 13px; border-radius: 999px; background: var(--bg-panel); overflow: hidden; margin-bottom: 12px; }
+    .prog-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #38bdf8, #10b981); transition: width 0.25s ease; }
+    .chk-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+    .chk-item {
+      width: 100%; display: flex; align-items: flex-start; gap: 9px; padding: 10px 12px;
+      border-radius: 11px; background: var(--bg-panel); border: 1.5px solid var(--border-hi);
+      font-size: 0.81rem; color: var(--text-sub); cursor: pointer;
+    }
+    .chk-item input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--emerald); flex-shrink: 0; }
+    .chk-item.done { background: rgba(6, 78, 59, 0.45); border-color: var(--emerald); color: #d1fae5; font-weight: 700; }
+
+    .quiz-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .quiz-card {
+      width: 100%; background: var(--bg-panel); border: 1.5px solid var(--border-hi);
+      border-radius: 14px; padding: 15px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+    }
+    .quiz-card.span-2 { grid-column: span 2; }
+    .quiz-q { font-size: 0.9rem; font-weight: 800; color: #ffffff; line-height: 1.48; }
+    .quiz-opts { display: flex; flex-direction: column; gap: 7px; }
+    .quiz-opt {
+      appearance: none; width: 100%; text-align: left; padding: 9px 12px; border-radius: 10px;
+      border: 1.5px solid #475569; background: #070b12; color: var(--text-sub);
+      font-family: inherit; font-size: 0.81rem; font-weight: 700; cursor: pointer; transition: all 0.14s ease;
+    }
+    .quiz-opt:hover:not(:disabled) { border-color: var(--cyan); color: #ffffff; background: #172554; }
+    .quiz-opt.correct { background: rgba(6, 78, 59, 0.65); border-color: var(--emerald); color: #d1fae5; }
+    .quiz-opt.wrong   { background: rgba(153, 27, 27, 0.65); border-color: var(--rose); color: #ffe4e6; }
+    .quiz-fb { display: none; font-size: 0.79rem; font-weight: 700; padding: 9px 12px; border-radius: 10px; }
+    .quiz-fb.show { display: block; }
+    .quiz-fb.ok { background: rgba(6, 78, 59, 0.55); color: #d1fae5; border: 1.5px solid var(--emerald); }
+    .quiz-fb.no { background: rgba(153, 27, 27, 0.55); color: #ffe4e6; border: 1.5px solid var(--rose); }
+    .quiz-footer {
+      width: 100%; margin-top: 14px; padding: 14px 16px; border-radius: 14px;
+      background: var(--bg-deep); border: 1.5px solid var(--border-hi); color: #fde047;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      font-size: 0.92rem; font-weight: 900;
+    }
+
+    @media (max-width: 960px) {
+      .hero-header { position: relative; top: 0; }
+      .kpi-5-strip, .tab-bar, .grid-2, .ctrl-grid-6, .ctrl-grid-5, .ctrl-grid-2,
+      .drill-4-grid, .safety-3-grid, .chk-grid, .quiz-grid { grid-template-columns: 1fr; }
+      .quiz-card.span-2 { grid-column: span 1; }
+      .hdr-actions { width: 100%; }
+      .hdr-actions .util-btn { flex: 1 1 auto; }
+      .card { padding: 14px; }
+      .canvas-wrap { height: 295px; }
+    }
+      /* 공통 모바일 방어 블록 (2026-12-10 편입 시 추가) */
+    svg, canvas { max-width: 100%; }
+    @media (max-width: 640px) {
+      .container { padding: 12px; }
+      .hero-header { padding: 14px; }
+    }
+    @media (max-width: 480px) {
+      .container { padding: 8px; }
+      .canvas-card, .canvas-wrap { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+<!-- <labs-guide:top> -->
+<div class="lg-bar" role="navigation" aria-label="체험실 안내"><a href="curriculum-roadmap-hub.html">← 전체 코스 허브</a><span class="lg-dot">·</span><span class="lg-num">3-계통-06</span><span class="lg-dot">·</span><span>예상 25분</span></div>
+<!-- </labs-guide:top> -->
+  <div class="container">
+    <!-- 상단 스티키 히어로 헤더 -->
+    <header class="hero-header">
+      <div class="hero-left">
+        <div class="hero-icon" aria-hidden="true">🌐</div>
+        <div class="hero-text">
+          <div class="hero-badges">
+            <span class="pill-mod">[3-계통-06] SCADA Historian · PRP/HSR 이중화 · IEC 61850 · PTP IEEE 1588v2</span>
+            <span id="hdrCountryChip" class="pill-chip gold mono">🇦🇺 호주 NEM · AEMO 20ms HSM · AS 2067 · SOCI Act · 45~48°C</span>
+            <span id="hdrSafeChip" class="pill-chip cyan mono">🛡️ 병행 안전: PASS</span>
+          </div>
+          <h1 class="hero-title">[3-계통-06] 🌐 SCADA Historian 데이터/대역폭 산정 · 이중화 네트워크(PRP/HSR · 광링 · Cat.6 STP) · IEC 61850(GOOSE/MMS)/Modbus TCP 패킷 &amp; 시각동기(PTP IEEE 1588v2) 체험실</h1>
+          <p class="hero-sub">PRP/HSR 0ms 절체 · Historian 20년 RAID-10 용량 · IEC 61850 GOOSE(&lt;3ms) · PTP IEEE 1588v2 1ms SOE &amp; 45~48°C SFP+ 열디레이팅</p>
+        </div>
+      </div>
+      <div class="hdr-actions">
+        <button id="btnExportCsv" type="button" class="util-btn btn-csv">📥 1ms 감사 로그 CSV</button>
+        <button id="btnResetAll" type="button" class="util-btn">🔄 초기화</button>
+      </div>
+    </header>
+
+    <!-- 글로벌 5개국 표준 프리셋 바 (호주 NEM 기본 활성 · 골드 강조) -->
+    <div class="ctrl-bar" style="margin-bottom:12px;">
+      <div class="ctrl-group">
+        <span class="ctrl-label">글로벌 5개국 SCADA/네트워크 프리셋:</span>
+        <button type="button" class="btn-pill active-gold" data-g-pre="au">1. 🇦🇺 호주 NEM (33kV NEM · AEMO GPS S5.2.5 · High-Speed Monitoring 20ms/10ms · AS 2067 · SOCI Act · 45~48°C SFP+ 열디레이팅)</button>
+        <button type="button" class="btn-pill" data-g-pre="kr">2. 🇰🇷 한국 (KEPCO/KPX · KEC · SCADA 1s/100ms · OT 망분리)</button>
+        <button type="button" class="btn-pill" data-g-pre="eu">3. 🇪🇺 유럽/영국 (IEC 61850-8-1/9-2 · IEC 62439-3 PRP/HSR · NIS2)</button>
+        <button type="button" class="btn-pill" data-g-pre="us">4. 🇺🇸 미국 (IEEE 1588v2 Power Profile · NERC CIP-005/007 · DNP3)</button>
+        <button type="button" class="btn-pill" data-g-pre="jp">5. 🇯🇵 일본 (OCCTO · JEAC 9701 · SCADA 이중화)</button>
+      </div>
+    </div>
+
+    <!-- 인라인 토스트 -->
+    <div id="toastBar" class="toast-bar" role="status" aria-live="polite">
+      <span id="toastMsg">📥 SCADA·Historian·PTP 1ms 감사 로그 CSV 파일(bess_ems_03_scada_historian_network_ptp_iec61850_log.csv)을 다운로드했습니다.</span>
+      <button id="btnCloseToast" type="button" class="btn-pill" style="padding:4px 10px; font-size:0.74rem;">닫기</button>
+    </div>
+
+    <!-- 상단 실시간 5-KPI 텔레메트리 스트립 -->
+    <div class="kpi-5-strip mono">
+      <div class="kpi-card">
+        <span class="kpi-lbl">1. 총 네트워크 대역폭 &amp; 링크 점유율</span>
+        <span id="kpiBw" class="kpi-val" style="color:var(--cyan);">142.4 Mbps · 14.2 %</span>
+        <span id="kpiBwSub" class="kpi-sub">1Gbps Fiber 기준 · 16 PCS</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">2. Historian 저장 용량 (일일 / 20년)</span>
+        <span id="kpiStor" class="kpi-val" style="color:var(--emerald);">18.4 GB/d · 268.6 TB</span>
+        <span id="kpiStorSub" class="kpi-sub">압축 1:5 · RAID-10 이중화</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">3. 시각동기 정밀도 &amp; SOE 분해능</span>
+        <span id="kpiSync" class="kpi-val" style="color:var(--emerald);">0.42 μs · SOE 정상</span>
+        <span id="kpiSyncSub" class="kpi-sub">PTP IEEE 1588v2 · Holdover 0h</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">4. 이중화 절체 시간 &amp; 패킷 손실</span>
+        <span id="kpiRed" class="kpi-val" style="color:var(--emerald);">PRP 0 ms · 손실 0.00%</span>
+        <span id="kpiRedSub" class="kpi-sub">IEC 62439-3 · SMF 광케이블</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">5. 스위치/SFP+ 온도 &amp; 병행안전</span>
+        <span id="kpiSafe" class="kpi-val" style="color:var(--emerald);">69.0 °C · ✅ PASS</span>
+        <span id="kpiSafeSub" class="kpi-sub">Ta 45°C · 한계 85°C (여유 +16°C)</span>
+      </div>
+    </div>
+
+    <!-- 4-Tab 네비게이션 -->
+    <nav class="tab-bar" role="tablist" aria-label="3-계통-06 SCADA/네트워크/PTP 학습 탭">
+      <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="tab1">
+        <span>🌐 1. 이중화 네트워크(PRP/HSR · 광링) &amp; Historian 대역폭</span>
+        <span class="tab-sub">LAN A/B 단선 절체 · 대역폭/20년 용량</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab2">
+        <span>⏱️ 2. 시각동기(PTP IEEE 1588v2) &amp; IEC 61850 / Modbus 지연</span>
+        <span class="tab-sub">GNSS/SOE 순서 · GOOSE &lt;3ms 오실로</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab3">
+        <span>🎯 3. 실시간 실전 드릴 · 3단 병행안전 원칙 &amp; 1ms 감사 로그</span>
+        <span class="tab-sub">4종 실시간 드릴 · 4-Arc · 1ms CSV</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab4">
+        <span>📚 4. 글로벌 5개국 SCADA 기준표 · 체크리스트 &amp; 5문항 퀴즈</span>
+        <span class="tab-sub">5개국 표준 · 프로토콜/매체 표 · 5퀴즈</span>
+      </button>
+    </nav>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 1] 🌐 이중화 네트워크 토폴로지 & Historian 데이터/대역폭 산정 -->
+    <!-- ================================================================= -->
+    <section id="tab1" class="tab-panel active">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🌐 1. 이중화 네트워크 토폴로지(PRP/HSR · 광링 · Cat.6 STP) &amp; Historian 데이터/대역폭 산정</h2>
+          <span id="t1TopBadge" class="badge badge-ok mono">✅ PRP (0ms) · SMF 광케이블 · 링크 점유 14.2%</span>
+        </div>
+
+        <div id="t1WarnBox" class="warn-alert"></div>
+
+        <!-- Topology & Media Selectors -->
+        <div class="ctrl-grid-2">
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🔗 이중화 토폴로지 (Redundancy)</span><strong id="t1ValTopo" class="mono">PRP (IEC 62439-3, 0ms)</strong></div>
+            <select id="t1SelTopo">
+              <option value="prp" selected>PRP (IEC 62439-3 · LAN A/B 동시전송 · 0ms 절체)</option>
+              <option value="hsr">HSR (High-Availability Seamless Ring · 0ms 절체)</option>
+              <option value="rstp">RSTP Optical Ring (20~50ms 절체 · 순단 발생)</option>
+              <option value="star">Single Star (비이중화 · 🚨 단일고장 통신두절!)</option>
+            </select>
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🔌 전송 매체 (Media / Cable)</span><strong id="t1ValMedia" class="mono">Single-Mode Fiber (SMF)</strong></div>
+            <select id="t1SelMedia">
+              <option value="smf" selected>Single-Mode Fiber (SMF 10km · EMI 완전 면역)</option>
+              <option value="mmf">Multi-Mode Fiber (MMF 550m · EMI 완전 면역)</option>
+              <option value="cat6">Cat.6 STP (100m · 🚨 33kV EMI/GPR 감전 주의)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- 6 Sliders (3 x 2) -->
+        <div class="ctrl-grid-6">
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🔋 BESS 규모 / PCS 대수 (4~40대)</span><strong id="t1ValNpcs" class="mono">16 대 (6,400 Tags)</strong></div>
+            <input id="t1SlNpcs" type="range" min="4" max="40" step="2" value="16" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>⚡ 고속 계측(HSM/SOE) 주기 (10~1000ms)</span><strong id="t1ValHsm" class="mono">20 ms (AEMO)</strong></div>
+            <input id="t1SlHsm" type="range" min="10" max="1000" step="10" value="20" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>📡 일반 SCADA 폴링 주기 (100~5000ms)</span><strong id="t1ValScada" class="mono">500 ms</strong></div>
+            <input id="t1SlScada" type="range" min="100" max="5000" step="100" value="500" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>💾 Historian 보존 기간 (5~20년)</span><strong id="t1ValYr" class="mono">20 년</strong></div>
+            <input id="t1SlYr" type="range" min="5" max="20" step="1" value="20" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🗜️ 데이터 압축률 (Swinging Door 1:1~1:10)</span><strong id="t1ValComp" class="mono">1 : 5</strong></div>
+            <input id="t1SlComp" type="range" min="1" max="10" step="1" value="5" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🌡️ 외기 온도 T_amb (20~50°C · AU 45°C)</span><strong id="t1ValAmb" class="mono">45 °C (🇦🇺)</strong></div>
+            <input id="t1SlAmb" type="range" min="20" max="50" step="1" value="45" />
+          </div>
+        </div>
+
+        <!-- 5 Toggles + 3 Action Buttons -->
+        <div class="ctrl-bar" style="background:var(--bg-deep);">
+          <div class="ctrl-group">
+            <button id="t1TogCut" type="button" class="btn-pill">✂️ 1) LAN A 광케이블 단선 고장 주입: OFF</button>
+            <button id="t1TogEmi" type="button" class="btn-pill">⚡ 2) 33kV 차단기 개폐 EMI 노이즈 주입: OFF</button>
+            <button id="t1TogHsm" type="button" class="btn-pill active-gold">🇦🇺 3) AEMO 고속 장애기록(DFR/HSM 10~20ms): ON</button>
+            <button id="t1TogRaid" type="button" class="btn-pill active-ok">💾 4) 이중화 Historian(RAID-10 미러링): ON</button>
+            <button id="t1TogVlan" type="button" class="btn-pill active-ok">🛡️ 5) VLAN(OT/Control/DMZ) &amp; Storm 제어: ON</button>
+          </div>
+          <div class="ctrl-group">
+            <button id="t1BtnCutTest" type="button" class="btn-pill active-rose">⚡ LAN A 단선 절체 시험</button>
+            <button id="t1BtnStorm" type="button" class="btn-pill active-amber">🌊 Broadcast Storm 부하 주입</button>
+            <button id="t1BtnRec1" type="button" class="btn-pill active-blue">🔄 정상 상태 복구</button>
+          </div>
+        </div>
+
+        <!-- Dual 60fps Canvases -->
+        <div class="grid-2">
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>🌐 Canvas 1: 2D 이중화 네트워크 (LAN A/B · RedBox · IED/PCS/BMS · 단선 절체 · EMI · SFP+ 열, 60fps)</span>
+              <span id="t1NetTag" class="badge badge-ok mono">LAN A/B 정상 · 0ms</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="ems3NetworkTopologyCanvas"></canvas>
+            </div>
+          </div>
+
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>💾 Canvas 2: 좌측 기기별 대역폭(Mbps) 분해 + 우측 20년 Historian 용량(Raw vs 압축 vs RAID-10, 60fps)</span>
+              <span id="t1HistTag" class="badge badge-ok mono">142.4 Mbps · 268.6 TB</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="ems3HistorianBandwidthCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 2] ⏱️ 시각동기(PTP IEEE 1588v2 · NTP · IRIG-B) & IEC 61850/Modbus 지연 -->
+    <!-- ================================================================= -->
+    <section id="tab2" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">⏱️ 2. 시각동기(PTP IEEE 1588v2 · NTP · IRIG-B) &amp; IEC 61850(GOOSE/MMS) / Modbus TCP 지연</h2>
+          <span id="t2TopBadge" class="badge badge-ok mono">✅ PTP Power Profile (0.42μs) · GOOSE 1.8ms (&lt;3ms PASS)</span>
+        </div>
+
+        <div id="t2WarnBox" class="warn-alert"></div>
+
+        <!-- 5 One-Click Engineering Scenarios -->
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <span class="ctrl-label">실전 시나리오 프리셋:</span>
+            <button type="button" class="btn-pill active-blue" data-t2-pre="au_std">1. 🇦🇺 호주 NEM 33kV 표준 (PRP + SMF + PTP + 20ms HSM + 46°C)</button>
+            <button type="button" class="btn-pill" data-t2-pre="soe_rev">2. ⚡ 33kV 지락사고 SOE 역전 (NTP 15ms 드리프트)</button>
+            <button type="button" class="btn-pill" data-t2-pre="gps_hold">3. 📡 GPS 스푸핑/안테나 단선 (Holdover 24h TCXO vs OCXO)</button>
+            <button type="button" class="btn-pill" data-t2-pre="goose_del">4. 🔥 IEC 61850 GOOSE 트립 지연 (VLAN 미분리 + 폭주 &gt;3ms)</button>
+            <button type="button" class="btn-pill" data-t2-pre="sfp_hot">5. 🌡️ 호주 48°C 사막 옥외 캐비닛 SFP+ 열폭주 &amp; 링크 플랩핑</button>
+          </div>
+        </div>
+
+        <!-- Time Sync & Control Protocol Selectors -->
+        <div class="ctrl-grid-2">
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>⏱️ 시각동기 프로토콜 (Time Sync)</span><strong id="t2ValSync" class="mono">PTP IEEE 1588v2 (&lt;1μs)</strong></div>
+            <select id="t2SelSync">
+              <option value="ptp" selected>PTP IEEE 1588v2 (C37.238 Power Profile · &lt;1μs)</option>
+              <option value="irigb">IRIG-B (Optical Fiber · ~10μs)</option>
+              <option value="ntp">NTP / SNTP (1~20ms · 🚨 1ms SOE 역전 위험)</option>
+              <option value="rtc">Unsynced Local RTC (비동기 · 수백 ms 드리프트)</option>
+            </select>
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>📡 제어/보호 프로토콜</span><strong id="t2ValProto" class="mono">IEC 61850 GOOSE (&lt;3ms)</strong></div>
+            <select id="t2SelProto">
+              <option value="goose" selected>IEC 61850 GOOSE (L2 Multicast · &lt;3ms 초고속)</option>
+              <option value="mms">IEC 61850 MMS (TCP/IP · 15~35ms)</option>
+              <option value="modbus">Modbus TCP (Polling · 스캔 주기 지연)</option>
+              <option value="dnp3">DNP3 (Solicited/Unsolicited · 80~150ms)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- 5 Sliders -->
+        <div class="ctrl-grid-5">
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🔀 스위치 홉 수 (1~12 hops)</span><strong id="t2ValHops" class="mono">4 hops</strong></div>
+            <input id="t2SlHops" type="range" min="1" max="12" step="1" value="4" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🌊 배경 트래픽 부하율 (5~95%)</span><strong id="t2ValBg" class="mono">20 %</strong></div>
+            <input id="t2SlBg" type="range" min="5" max="95" step="5" value="20" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🛰️ GPS Holdover 경과 (0~72h)</span><strong id="t2ValHold" class="mono">0 hr</strong></div>
+            <input id="t2SlHold" type="range" min="0" max="72" step="1" value="0" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>⏱️ Modbus 폴링 스캔 (50~2000ms)</span><strong id="t2ValMod" class="mono">250 ms</strong></div>
+            <input id="t2SlMod" type="range" min="50" max="2000" step="50" value="250" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🎯 QoS 802.1p 우선순위 (0~7)</span><strong id="t2ValQos" class="mono">Priority 6</strong></div>
+            <input id="t2SlQos" type="range" min="0" max="7" step="1" value="6" />
+          </div>
+        </div>
+
+        <!-- 4 Toggles + 2 Action Buttons -->
+        <div class="ctrl-bar" style="background:var(--bg-deep);">
+          <div class="ctrl-group">
+            <button id="t2TogBc" type="button" class="btn-pill active-ok">⏱️ 1) PTP BC/TC 하드웨어 타임스탬핑: ON</button>
+            <button id="t2TogOcxo" type="button" class="btn-pill active-ok">🛰️ 2) 이중화 GNSS + OCXO 오실레이터: ON</button>
+            <button id="t2TogBurst" type="button" class="btn-pill active-ok">⚡ 3) GOOSE 재전송 버스트 (T0=2ms): ON</button>
+            <button id="t2TogLoto" type="button" class="btn-pill active-ok">🔒 4) Local/Remote LOTO 제어 차단 인터록: ON</button>
+          </div>
+          <div class="ctrl-group">
+            <button id="t2BtnGooseFire" type="button" class="btn-pill active-rose">⚡ 33kV 보호계전기 GOOSE 트립 발사</button>
+            <button id="t2BtnGpsLoss" type="button" class="btn-pill active-amber">🛰️ GPS 신호 상실(Holdover) 테스트</button>
+          </div>
+        </div>
+
+        <!-- Dual 60fps Canvases -->
+        <div class="grid-2">
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>⏱️ Canvas 3: GNSS → GM → BC → IED/PCS 시각동기 오프셋 &amp; 1ms SOE 시퀀스 타임라인 (60fps)</span>
+              <span id="t2SoeTag" class="badge badge-ok mono">SOE 순서 정상</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="ems3TimeSyncSoeCanvas"></canvas>
+            </div>
+          </div>
+
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>📈 Canvas 4: GOOSE(&lt;3ms) / MMS / Modbus 지연 오실로스코프 &amp; GOOSE 버스트 펄스열 (60fps)</span>
+              <span id="t2LatTag" class="badge badge-ok mono">GOOSE 1.8ms PASS</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="ems3PacketLatencyScopeCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 3] 🎯 실시간 실전 드릴 · 3단 병행안전 원칙 & 1ms 감사 로그(CSV) -->
+    <!-- ================================================================= -->
+    <section id="tab3" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🎯 3. 실시간 실전 드릴 (4종) · 3단 병행안전 원칙 &amp; 1ms 감사 로그</h2>
+          <div class="ctrl-group">
+            <span id="t3StatBadge" class="badge badge-ok mono">실시간 연동 중 · 탭 1/2 실제 상태 자동 판정</span>
+            <button id="t3BtnReeval" type="button" class="btn-pill active-blue">🔄 현재 상태 재평가</button>
+          </div>
+        </div>
+
+        <div class="drill-4-grid" id="t3DrillTabs"></div>
+
+        <div class="grid-2">
+          <div class="drill-stage">
+            <div id="t3DrillQuote" class="drill-quote"></div>
+            <div class="drill-actions">
+              <button id="t3BtnApply" type="button" class="btn-pill active-rose">🚨 시나리오 적용 (결함 투입)</button>
+              <button id="t3BtnCapa" type="button" class="btn-pill active-ok">🛡️ 표준 대응(CAPA) 적용 &amp; 통과</button>
+              <button id="t3BtnRecover" type="button" class="btn-pill active-blue">🔄 정상 상태 복구</button>
+            </div>
+            <div id="t3DrillFb" class="drill-fb"></div>
+          </div>
+
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>📊 Canvas: 60fps 4-Arc 텔레메트리 (네트워크가용률 · 시각동기정밀 · Historian준비 · 병행안전)</span>
+              <span id="t3DashTag" class="badge badge-ok mono">정상 상태 (98%)</span>
+            </div>
+            <div class="canvas-wrap h-290">
+              <canvas id="ems3DrillTelemetryCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3-Card Parallel Safety Principle Banner -->
+        <div class="safety-card">
+          <h4>🛡️ SCADA · 네트워크 · 시각동기의 절대 원칙: 장비 보호와 사람의 안전을 병행하여 보호</h4>
+          <div class="safety-3-grid">
+            <div class="safety-sub">
+              <strong>🛡️ 1) 장비 보호 (Equipment Protection)</strong>
+              <strong>0ms PRP/HSR 무중단 통신, IEC 61850 GOOSE &lt;3ms 고속 차단</strong> 및 광케이블 갈바닉 절연으로 33kV 서지 유입과 보호 지연을 원천 차단합니다.
+            </div>
+            <div class="safety-sub">
+              <strong>🦺 2) 사람의 안전 (Human Safety)</strong>
+              <strong>광케이블로 제어실 감전/전위상승(GPR) 원천 차단</strong>, Local/Remote LOTO 인터록으로 원격 오투입을 방지하고 정확한 1ms SOE로 사고 원인을 규명합니다.
+            </div>
+            <div class="safety-sub">
+              <strong>⚖️ 3) 병행 안전 통합 (Integrated Parallel Safety)</strong>
+              <strong>네트워크 이중화·사이버 망분리(VLAN/Storm)·혹서기 SFP+ 열관리를 단일 체계로 통합</strong>하여 장비 보호와 사람의 안전을 병행하여 보호합니다.
+            </div>
+          </div>
+        </div>
+
+        <!-- 1ms Precision Audit Log Table -->
+        <div class="soe-card mono">
+          <div class="soe-head">
+            <span>📋 1ms SCADA · Historian · PRP/HSR · PTP 시각동기 감사 로그 (YYYY-MM-DD HH:mm:ss.SSS)</span>
+            <div class="ctrl-group">
+              <input id="t3LogSearch" type="text" class="search-input" placeholder="🔍 로그 검색 (예: PRP, GOOSE, PTP)..." />
+              <select id="t3LogSev" style="background:#070b12; color:#f8fafc; border:1.5px solid #475569; border-radius:8px; padding:4px 8px; font-size:0.72rem; font-weight:800;">
+                <option value="ALL">전체 등급 (ALL)</option>
+                <option value="INFO">INFO</option>
+                <option value="WARN">WARN</option>
+                <option value="TRIP">TRIP</option>
+                <option value="PASS">PASS</option>
+              </select>
+              <button id="t3BtnClearLog" type="button" class="btn-pill" style="padding:4px 10px; font-size:0.72rem;">🗑️ 초기화</button>
+              <button id="t3BtnCsv" type="button" class="btn-pill active-ok" style="padding:4px 10px; font-size:0.72rem;">📥 CSV 내보내기 (UTF-8 BOM)</button>
+            </div>
+          </div>
+          <div class="soe-wrap">
+            <table class="soe-table">
+              <thead>
+                <tr><th>Timestamp (1ms)</th><th>Severity</th><th>Category</th><th>Event Message</th></tr>
+              </thead>
+              <tbody id="t3LogBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 4] 📚 글로벌 5개국 기준표 · 체크리스트 & 5문항 퀴즈 -->
+    <!-- ================================================================= -->
+    <section id="tab4" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">📚 4. 글로벌 5개국 SCADA/네트워크 기준표 &amp; 프로토콜/전송매체 비교표</h2>
+          <span class="badge">AEMO GPS S5.2.5 · IEC 61850 · IEC 62439-3 PRP/HSR · IEEE 1588v2 · NERC CIP</span>
+        </div>
+
+        <div class="src-note" style="padding:10px 13px;border-radius:10px;background:rgba(6,182,212,0.12);border:1px solid rgba(6,182,212,0.45);color:#cffafe;font-size:0.78rem;line-height:1.6;margin:0 0 14px;">
+          📌 <strong>출처 확인(2026-12-10):</strong> IEC 62439-3 PRP·HSR 의 무중단 이중화(절체 0 ms), IEEE 1588 전력 프로파일(IEC/IEEE 61850-9-3·IEEE C37.238)의 시각 오차 1 µs 이내, IEC 61850-5 트립 GOOSE 전송 3 ms(성능 등급 P2/P3 — P1 은 10 ms)는 원문과 같아요. 원본 4번 문항의 'Class P1/P2'를 'Class P2/P3'으로 고쳤어요. AEMO 고속 계측 20 ms 는 NEM PMU 사양의 50 Hz 표본(20 ms 간격)과 맞고, 서호주 WEM 동적 기록은 25~100 Hz 예요. GOOSE 첫 재전송 T0 = 2 ms 는 IED 설정값 예시이고, Historian 태그 수·압축비·프로토콜 지연·SFP+ 열디레이팅은 교육용 대표값이에요.
+        </div>
+
+        <div class="table-wrap">
+          <table class="comp-table">
+            <thead>
+              <tr><th>국가 / 시장</th><th>Grid Code / OT 보안</th><th>시각동기 기준</th><th>이중화 요건</th><th>HSM / Historian 보존</th><th>열·EMC 특이사항</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>🇦🇺 호주 NEM</strong></td><td style="color:#eab308;"><strong>AEMO GPS S5.2.5 · SOCI Act · AS 2067</strong></td><td class="mono" style="color:#6ee7b7;"><strong>PTP IEEE 1588v2 (&lt;1μs)</strong></td><td style="color:#6ee7b7;"><strong>PRP/HSR 0ms 이중화</strong></td><td class="mono"><strong>HSM 20ms · 7~20년</strong></td><td><strong>45~48°C 산업용 SFP+ 열디레이팅 · SMF 광절연</strong></td></tr>
+              <tr><td><strong>🇰🇷 한국</strong></td><td>KEPCO/KPX · KEC · OT 망분리</td><td class="mono">GPS/NTP / PTP 확대</td><td>이중화 광링 / PRP</td><td class="mono">100ms~1s · 5~10년</td><td>22.9kV/154kV 변전소 EMI 차폐</td></tr>
+              <tr><td><strong>🇪🇺 유럽/영국</strong></td><td>IEC 61850-8-1/9-2 · NIS2</td><td class="mono">PTPv2 Power Profile</td><td>IEC 62439-3 PRP/HSR</td><td class="mono">10~20ms DFR · 10년+</td><td>IEC 61850-3 EMC Class 4</td></tr>
+              <tr><td><strong>🇺🇸 미국</strong></td><td>NERC CIP-005/007 · IEEE 2800</td><td class="mono">IEEE C37.238 / IRIG-B</td><td>이중화 스위치 / PRP</td><td class="mono">PMU/HSM · 5~10년</td><td>DNP3 Secure Auth · 야외 -40~+85°C</td></tr>
+              <tr><td><strong>🇯🇵 일본</strong></td><td>OCCTO · JEAC 9701 · METI 보안</td><td class="mono">GPS / PTP / NTP</td><td>이중 광링 / 내진</td><td class="mono">100ms~1s · 10년</td><td>내진 광케이블 · 염해(C5) 방청 함체</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="table-wrap" style="margin-bottom:0;">
+          <table class="comp-table">
+            <thead>
+              <tr><th>구분 (프로토콜 / 매체)</th><th>계층 / 거리</th><th>지연 / 특성</th><th>33kV EMI / GPR 안전</th><th>최적 적용처</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>IEC 61850 GOOSE</strong></td><td>Layer 2 Multicast</td><td class="mono" style="color:#6ee7b7;"><strong>&lt; 3 ms (초고속)</strong></td><td>VLAN + 802.1p QoS 필수</td><td>33kV 보호 트립 · 초고속 인터록</td></tr>
+              <tr><td><strong>IEC 61850 MMS</strong></td><td>TCP/IP (L7)</td><td class="mono">15 ~ 35 ms</td><td>TLS 암호화 · 망분리</td><td>SCADA/PPC 계측 및 제어</td></tr>
+              <tr><td><strong>Modbus TCP / DNP3</strong></td><td>TCP/IP Polling</td><td class="mono">50 ~ 400 ms</td><td>평문 주의 (방화벽 필수)</td><td>BMS/보조설비 감시 · 원격 RTU</td></tr>
+              <tr><td><strong>SMF / MMF 광케이블</strong></td><td>10km / 550m</td><td class="mono">0% EMI 에러</td><td style="color:#6ee7b7;"><strong>완전 갈바닉 절연 (감전 차단)</strong></td><td>33kV 변전소·BESS 야드 필수 표준</td></tr>
+              <tr><td><strong>Cat.6 STP 동선</strong></td><td>최대 100 m</td><td class="mono">EMI 패킷 에러</td><td style="color:#fda4af;"><strong>GPR 전위상승·감전 위험!</strong></td><td>제어실 내부 단거리 패치 전용</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 8-Item Persistent Checklist -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🛠️ SCADA · Historian · PRP/HSR &amp; PTP 실무 체크리스트 (8항목 · localStorage 자동 저장)</h2>
+          <div class="ctrl-group">
+            <span id="t4ChkBadge" class="badge badge-ok mono">완료: 0 / 8 (0%)</span>
+            <button id="t4BtnChkReset" type="button" class="btn-pill">🔄 체크 초기화</button>
+          </div>
+        </div>
+        <div class="prog-track"><div id="t4ChkBar" class="prog-fill"></div></div>
+        <div id="t4ChkGrid" class="chk-grid"></div>
+      </div>
+
+      <!-- 5-Question Technical Quiz -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🎯 [3-계통-06] SCADA Historian · PRP/HSR · IEC 61850 &amp; PTP 5문항 퀴즈</h2>
+          <span class="badge">즉시 채점 · 상세 해설</span>
+        </div>
+        <div id="t4QuizGrid" class="quiz-grid"></div>
+        <div class="quiz-footer">
+          <span id="t4QuizScore">📝 5문제를 모두 풀어 보세요! (0 / 5 완료)</span>
+          <button id="t4BtnQuizReset" type="button" class="btn-pill">🔄 퀴즈 다시 풀기</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      'use strict';
+
+      function $(id) { return document.getElementById(id); }
+
+      function prepareCanvas(canvas, fallbackH) {
+        if (!canvas || !canvas.parentElement) return null;
+        var ctx = canvas.getContext('2d');
+        if (!ctx) return null;
+        var wrap = canvas.parentElement;
+        var w = Math.max(260, Math.floor(wrap.clientWidth || 320));
+        var h = Math.max(200, Math.floor(wrap.clientHeight || fallbackH || 290));
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+        if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+          canvas.width = Math.round(w * dpr);
+          canvas.height = Math.round(h * dpr);
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+        return { ctx: ctx, w: w, h: h };
+      }
+
+      var CHK_KEY = 'bess_ems_03_scada_network_checklist_v1';
+
+      var CHK_ITEMS = [
+        '33kV BESS 야드 통신망에 IEC 62439-3 PRP 또는 HSR 0ms 무중단 이중화와 SMF/MMF 광케이블을 적용했다',
+        'AEMO 20ms 고속계측(HSM/DFR)과 일반 SCADA 태그를 합산해 링크 점유율 < 40%를 검증했다',
+        'Swinging Door 압축과 RAID-10 이중화 Historian으로 10~20년 보존 용량(TB)을 산정했다',
+        'PTP IEEE 1588v2(C37.238 Power Profile) 및 스위치 BC/TC 하드웨어 타임스탬핑으로 <1μs 시각동기를 확보했다',
+        '이중화 GNSS(GPS+GLONASS)와 OCXO 오실레이터를 적용해 GPS 상실(Holdover) 시에도 1ms SOE 정밀도를 유지한다',
+        'IEC 61850 GOOSE 트래픽에 VLAN 분리 및 IEEE 802.1p QoS(Priority ≥ 6)를 부여해 전송지연 < 3ms를 달성했다',
+        '🛡️ [장비 보호] 호주 45~48°C 옥외 캐비닛 산업용 스위치/SFP+(85°C 등급) 열여유와 Broadcast Storm 제어를 검증했다',
+        '🦺 [사람 안전] 광케이블 갈바닉 절연으로 제어실 GPR 감전을 차단하고 Local/Remote LOTO 제어 차단 인터록을 검증했다'
+      ];
+
+      var QUIZ_DATA = [
+        {
+          q: 'Q1. 33kV BESS 변전소 야드에서 Cat.6 STP 동선 대신 "광케이블(SMF/MMF)"을 필수 적용하는 두 가지 핵심 이유는?',
+          opts: [
+            '① 33kV 차단기 개폐 시 발생하는 강력한 전자기 간섭(EMI)에 완전히 면역(패킷 에러 0%)이며, 비도전성 광섬유의 갈바닉 절연으로 지락 시 대지전위상승(GPR)이 제어실로 유입되는 감전·설비파손을 원천 차단하기 때문',
+            '② 광케이블은 유리 코어 안의 빛이 전류를 함께 실어 나르므로 접지선 역할을 겸하며, 지락 시 대지전위상승(GPR)을 제어실 접지망으로 빠르게 흘려보내 Cat.6 STP보다 감전 위험을 줄이기 때문',
+            '③ Cat.6 STP는 실드가 있어 EMI에는 오히려 광케이블보다 강하지만 100 m 를 넘으면 대역폭이 10 Mbps 로 떨어지므로, 33kV 야드처럼 거리가 긴 구간에서만 광케이블을 쓰고 GPR 절연과는 관계가 없기 때문',
+            '④ 광케이블은 차단기 개폐 서지를 흡수하는 피뢰기 역할을 하므로 별도 SPD가 필요 없고, 동선과 달리 양단에서 접지 본딩을 해야 지락 시 GPR이 상쇄되어 제어실 장비와 사람을 함께 보호할 수 있기 때문'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 광케이블은 EMI 면역성(장비 보호)과 갈바닉 절연(인명 안전)을 동시에 달성하는 변전소 표준 매체입니다.',
+          no: '❌ 오답입니다. 탭 1에서 전송 매체를 Cat.6 STP로 바꾸고 [⚡ 33kV EMI 노이즈 주입]을 켜서 Canvas 1을 확인해 보세요!'
+        },
+        {
+          q: 'Q2. IEC 62439-3 "PRP(Parallel Redundancy Protocol)"가 일반 RSTP 광링보다 변전소 보호·FCAS 통신에 압도적으로 유리한 이유는?',
+          opts: [
+            '① 송신단이 동일한 프레임을 독립된 LAN A와 LAN B로 동시 전송하고 수신단이 먼저 도착한 프레임을 채택하므로, LAN A 단선 시에도 절체 시간 0 ms · 패킷 손실 0%를 보장하기 때문',
+            '② PRP는 평소 링의 한 포트를 막아 두었다가 단선이 감지되면 그 포트를 여는 방식이라 RSTP보다 재구성이 빨라, 약 50 ms 안에 경로를 복구하고 그동안 잃은 프레임은 송신단이 다시 보내 주기 때문',
+            '③ PRP는 하나의 LAN 안에서 프레임에 순번만 붙여 보내고 수신단이 빠진 순번을 TCP처럼 다시 요청하므로, 케이블 1가닥과 스위치 1대만으로도 단선 시 절체 시간 0 ms · 패킷 손실 0%를 보장하기 때문',
+            '④ 송신단이 평소 LAN A로만 보내다가 응답이 끊길 때만 LAN B로 넘어가는 대기 이중화라서, 평상시 대역폭을 절반만 써 비용이 낮고 절체 시간이 RSTP의 수 초보다 훨씬 짧은 약 20 ms 이기 때문'
+          ],
+          ans: 0,
+          ok: '✅ 정확합니다! PRP와 HSR은 0 ms 무중단 복구로 3 ms 이내 GOOSE 보호 트립과 AEMO Very Fast FCAS에 필수입니다.',
+          no: '❌ 오답입니다. 탭 1에서 [⚡ LAN A 단선 절체 시험]을 PRP vs RSTP로 비교해 보세요!'
+        },
+        {
+          q: 'Q3. 33kV 지락사고 분석에서 NTP(15ms 오차) 대신 "PTP IEEE 1588v2 (Power Profile <1μs) + BC/TC 하드웨어 타임스탬핑"이 필수적인 이유는?',
+          opts: [
+            '① 보호계전기(IED) 트립, 차단기 개방, PCS 블록이 수 밀리초(ms) 간격으로 연쇄 발생하므로, 1ms 미만의 정밀 시각동기가 없으면 SOE(Sequence of Events) 순서가 뒤바뀌어 사고 원인 규명이 불가능해지기 때문',
+            '② PTP를 켜면 Historian이 이벤트 시각을 1 ms 단위로 반올림해 저장 용량이 줄어들 뿐이고, NTP도 스위치 홉마다 오차가 자동 보정되어 15 ms 오차가 SOE 순서에는 영향을 주지 않으므로 둘 중 무엇을 써도 사고 분석 결과는 같기 때문',
+            '③ 보호계전기 트립·차단기 개방·PCS 블록은 항상 수백 ms 간격으로 일어나므로 NTP 15 ms 오차로도 SOE 순서는 맞고, PTP는 AEMO 계량 정산에 쓰는 30분 단위 타임스탬프를 정확히 맞추는 데에만 필요하기 때문',
+            '④ PTP는 BC/TC 스위치 없이 소프트웨어 타임스탬핑만으로도 홉 수와 관계없이 1 μs 가 유지되므로 하드웨어 타임스탬핑은 사실 필요 없고, NTP 대신 PTP를 쓰는 진짜 이유는 GOOSE 암호화 키를 동기화하기 위해서이기 때문'
+          ],
+          ans: 0,
+          ok: '✅ 완벽합니다! 정확한 1ms SOE 타임라인은 사고 원인 규명과 AEMO GPS R2 사후 검증의 핵심입니다.',
+          no: '❌ 오답입니다. 탭 2의 [2. ⚡ 33kV 지락사고 SOE 역전 (NTP 15ms)] 프리셋과 Canvas 3을 확인해 보세요!'
+        },
+        {
+          q: 'Q4. IEC 61850 GOOSE 보호 트립 패킷이 배경 트래픽 폭주(85%) 상황에서도 "< 3 ms (Class P2/P3)" 이내에 도달하기 위한 필수 네트워크 설계는?',
+          opts: [
+            '① Layer 2 멀티캐스트 VLAN 분리, IEEE 802.1p QoS 최상위 우선순위(Priority 6~7) 부여 및 GOOSE 지수적 재전송 버스트(T0=2ms)를 활성화한다',
+            '② GOOSE를 TCP 기반 MMS 보고서로 바꿔 3-Way Handshake로 전달을 확인하고, 수신 확인이 없으면 200 ms 뒤 다시 보내 배경 트래픽 85%에서도 손실 없이 도달시킨다',
+            '③ GOOSE·Modbus TCP·Historian 트래픽을 하나의 VLAN으로 묶고 모두 같은 우선순위(Priority 0)를 주어 큐 대기 시간을 공평하게 나누면 재전송 버스트 없이도 3 ms 안에 도착한다',
+            '④ GOOSE를 IP 라우터를 거치는 유니캐스트로 바꿔 수신 IED마다 따로 보내고 재전송 간격을 1초로 고정해 배경 트래픽을 줄이면, Broadcast Storm 없이도 3 ms 안에 도달한다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! VLAN 분리와 802.1p QoS 우선순위, 그리고 T0=2ms 재전송 버스트가 GOOSE <3ms 신뢰성의 핵심입니다.',
+          no: '❌ 오답입니다. 탭 2의 [4. 🔥 IEC 61850 GOOSE 트립 지연] 프리셋과 Canvas 4 오실로스코프를 확인해 보세요!'
+        },
+        {
+          q: 'Q5. 호주 45~48°C 혹서기 옥외 BESS 제어 캐비닛에서 SCADA 네트워크의 "장비 보호와 사람의 안전을 병행하여 보호"하는 올바른 설계는?',
+          opts: [
+            '① 산업용 광온도 스위치/SFP+(85°C 등급) 열여유 확보·VLAN/Storm 제어·PRP 0ms 이중화(장비 보호)와 광케이블 GPR 절연·Local/Remote LOTO 제어 차단 인터록(사람 안전)을 동시 구축한다',
+            '② 상온(0~40°C) 사무용 스위치를 쓰되 48°C에서는 SFP+ 광모듈을 꺼서 발열을 줄이고, 현장 LOTO 중에도 원격 SCADA가 차단기를 바로 투입할 수 있게 Local/Remote 키스위치를 우회해 운전 연속성을 지킨다',
+            '③ PRP 이중화와 VLAN 분리로 장비는 보호하되, 사람 안전은 작업자가 휴대폰 문자로 원격 운전원에게 작업 사실을 알리는 절차만으로 충분하므로 Local/Remote 인터록과 광케이블 GPR 절연은 생략한다',
+            '④ Historian 이중화(RAID-10)와 20 ms HSM 기록을 45°C 이상에서 자동으로 꺼 발열을 줄이고 캐비닛 문을 열어 자연 환기하며, Cat.6 동선을 양단 접지 본딩해 GPR을 제어실 쪽으로 흘려보낸다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 이로써 [3-계통-06] SCADA Historian · PRP/HSR 이중화 · IEC 61850 & PTP 시각동기 과정을 완벽히 마스터하셨습니다! 🎉',
+          no: '❌ 오답입니다. 탭 3의 [🛡️ 병행 안전 원칙] 3단 카드를 다시 확인해 보세요!'
+        }
+      ];
+
+      function shuffleQuizOptions(items) {
+        // 문항 순서와 보기 순서를 Fisher-Yates 로 섞는다(처음 열 때·다시 풀기마다). 배열을 그 자리에서 바꾸므로 채점(items[i].ans)·해설은 문항을 따라간다.
+        for (var qi = items.length - 1; qi > 0; qi--) {
+          var qj = Math.floor(Math.random() * (qi + 1));
+          var qt = items[qi]; items[qi] = items[qj]; items[qj] = qt;
+        }
+        items.forEach(function (item, pos) {
+          if (typeof item.q === 'string') item.q = item.q.replace(/^Q\d+\.\s*/, function () { return 'Q' + (pos + 1) + '. '; });
+          if (!Array.isArray(item.opts)) return;
+          var order = item.opts.map(function (text, index) {
+            return { text: text.replace(/^[①②③④⑤⑥⑦⑧⑨⑩]\s*/, ''), correct: index === item.ans };
+          });
+          for (var oi = order.length - 1; oi > 0; oi--) {
+            var oj = Math.floor(Math.random() * (oi + 1));
+            var ot = order[oi]; order[oi] = order[oj]; order[oj] = ot;
+          }
+          item.opts = order.map(function (entry, n) { return '①②③④⑤⑥⑦⑧⑨⑩'[n] + ' ' + entry.text; });
+          item.ans = order.findIndex(function (entry) { return entry.correct; });
+        });
+      }
+
+      shuffleQuizOptions(QUIZ_DATA);
+
+      var DRILLS = [
+        {
+          id: 0, tag: '드릴 1 · 🇦🇺 호주 NEM 33kV 무중단 통신 (0ms · 0% 손실)',
+          title: 'PRP 또는 HSR + 광케이블(SMF/MMF) + LAN A 단선 시 절체 0ms & 패킷 손실 0% 달성',
+          quote: '🌐 [LAN A 단선 통신 순단]: "호주 33kV 야드에서 RSTP + Cat.6 STP 구성 중 LAN A 단선과 EMI 노이즈로 42ms 순단 및 패킷 손실이 발생했습니다! PRP/HSR + 광케이블로 LAN A 단선 시에도 0ms · 0% 손실을 달성하세요!"',
+          checkPass: function () {
+            var m1 = calcTab1();
+            return (state.topo === 'prp' || state.topo === 'hsr') && (state.media === 'smf' || state.media === 'mmf') && state.lanACut && m1.failoverMs === 0 && m1.pktLossPct === 0;
+          },
+          applyLoad: function () {
+            state.topo = 'rstp'; state.media = 'cat6'; state.lanACut = true; state.emiNoise = true;
+          },
+          applyCapa: function () {
+            state.topo = 'prp'; state.media = 'smf'; state.lanACut = true; state.emiNoise = false;
+          }
+        },
+        {
+          id: 1, tag: '드릴 2 · AEMO 20년 Historian & 20ms HSM (점유율 < 40%)',
+          title: '20ms 이하 HSM 활성화 + 20년 보존 + RAID-10 이중화 + 링크 점유율 < 40% 달성',
+          quote: '💾 [Historian 용량/대역폭 미비]: "AEMO 20ms HSM이 꺼져 있고 보존기간 5년·비이중화 상태로 감사 기준에 미달합니다! HSM ≤ 20ms, 20년 보존, RAID-10 이중화 및 링크 점유율 < 40%를 달성하세요!"',
+          checkPass: function () {
+            var m1 = calcTab1();
+            return state.hsmOn && state.hsmMs <= 20 && state.retYr >= 20 && state.raid10On && m1.linkUtilPct < 40.0;
+          },
+          applyLoad: function () {
+            state.hsmOn = false; state.hsmMs = 200; state.retYr = 5; state.raid10On = false; state.compRatio = 1; state.nPcs = 36;
+          },
+          applyCapa: function () {
+            state.hsmOn = true; state.hsmMs = 20; state.retYr = 20; state.raid10On = true; state.compRatio = 6; state.nPcs = 16;
+          }
+        },
+        {
+          id: 2, tag: '드릴 3 · 1ms SOE & IEC 61850 GOOSE < 3ms 달성',
+          title: 'PTP IEEE 1588v2 + BC/TC 하드웨어 타임스탬핑 + GOOSE 지연 < 3ms (SOE 순서 정상)',
+          quote: '⏱️ [SOE 역전 & GOOSE >3ms]: "NTP 15ms 드리프트로 33kV 지락 SOE 순서가 뒤바뀌고, QoS 미설정과 배경 폭주로 GOOSE 지연이 5.8ms(>3ms)를 초과했습니다! PTP + BC/TC + QoS로 SOE 정상 및 GOOSE < 3ms를 달성하세요!"',
+          checkPass: function () {
+            var m2 = calcTab2();
+            return state.syncProto === 'ptp' && state.bcTcOn && m2.gooseMs < 3.0 && m2.soeValid;
+          },
+          applyLoad: function () {
+            state.syncProto = 'ntp'; state.bcTcOn = false; state.bgLoadPct = 85; state.qosPrio = 1; state.vlanStormOn = false;
+          },
+          applyCapa: function () {
+            state.syncProto = 'ptp'; state.bcTcOn = true; state.bgLoadPct = 25; state.qosPrio = 6; state.vlanStormOn = true; state.holdoverH = 0;
+          }
+        },
+        {
+          id: 3, tag: '드릴 4 · 🇦🇺 45~48°C 혹서기 병행안전 & LOTO 인터록',
+          title: '외기 ≥ 45°C 환경에서 SFP+ 열여유(≤75°C) 확보 + VLAN/Storm 제어 + Local/Remote LOTO ON',
+          quote: '🔥 [48°C 혹서기 SFP+ 과열 & LOTO OFF]: "호주 48°C 캐비닛에서 배경 트래픽 90% 폭주와 VLAN/Storm·Local/Remote LOTO 해제로 SFP+ 온도가 83°C로 위험합니다! 열여유(≤75°C)와 안전 인터록을 확보하세요!"',
+          checkPass: function () {
+            var m1 = calcTab1();
+            return state.ambTemp >= 45 && m1.sfpTempC <= 75.0 && state.vlanStormOn && state.lotoKeyOn;
+          },
+          applyLoad: function () {
+            state.ambTemp = 48; state.bgLoadPct = 90; state.vlanStormOn = false; state.lotoKeyOn = false; state.stormBurst = true;
+          },
+          applyCapa: function () {
+            state.ambTemp = 46; state.bgLoadPct = 20; state.vlanStormOn = true; state.lotoKeyOn = true; state.stormBurst = false;
+          }
+        }
+      ];
+
+      function loadChecklist() {
+        try {
+          var raw = localStorage.getItem(CHK_KEY);
+          if (raw) {
+            var arr = JSON.parse(raw);
+            if (Array.isArray(arr) && arr.length === 8) return arr;
+          }
+        } catch (e) {}
+        return [false, false, false, false, false, false, false, false];
+      }
+      function saveChecklist(arr) {
+        try { localStorage.setItem(CHK_KEY, JSON.stringify(arr)); } catch (e) {}
+      }
+
+      var state = {
+        activeTab: 'tab1', lastTs: 0, simTime: 0,
+        country: 'au',
+        countryLbl: '🇦🇺 호주 NEM · AEMO 20ms HSM · AS 2067 · SOCI Act · 45~48°C',
+
+        // Tab 1
+        topo: 'prp',          // prp | hsr | rstp | star
+        media: 'smf',         // smf | mmf | cat6
+        nPcs: 16,             // 4..40
+        hsmMs: 20,            // 10..1000 ms
+        scadaMs: 500,         // 100..5000 ms
+        retYr: 20,            // 5..20 yr
+        compRatio: 5,         // 1..10
+        ambTemp: 45,          // 20..50 C
+        lanACut: false,
+        emiNoise: false,
+        hsmOn: true,
+        raid10On: true,
+        vlanStormOn: true,
+        stormBurst: false,
+
+        // Tab 2
+        syncProto: 'ptp',     // ptp | irigb | ntp | rtc
+        ctrlProto: 'goose',   // goose | mms | modbus | dnp3
+        hops: 4,              // 1..12
+        bgLoadPct: 20,        // 5..95 %
+        holdoverH: 0,         // 0..72 h
+        modScanMs: 250,       // 50..2000 ms
+        qosPrio: 6,           // 0..7
+        bcTcOn: true,
+        dualGnssOcxo: true,
+        gooseBurstOn: true,
+        lotoKeyOn: true,
+        gooseFireAnim: 0,
+
+        // Tab 3
+        drillIdx: 0,
+        visArcs: { avail: 99, sync: 99, hist: 96, safe: 98 },
+        logs: [], logSevFilter: 'ALL', logQuery: '',
+
+        // Tab 4
+        chk: loadChecklist(),
+        quiz: [null, null, null, null, null]
+      };
+
+      function formatTs1ms() {
+        var d = new Date();
+        var p2 = function (n) { return String(n).padStart(2, '0'); };
+        var p3 = function (n) { return String(n).padStart(3, '0'); };
+        return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' +
+               p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds()) + '.' + p3(d.getMilliseconds());
+      }
+
+      function renderLogTable() {
+        var tbody = $('t3LogBody');
+        if (!tbody) return;
+        var q = state.logQuery.trim().toLowerCase();
+        var rows = state.logs.filter(function (r) {
+          var sevOk = (state.logSevFilter === 'ALL' || r.sev === state.logSevFilter);
+          var qOk = !q || r.msg.toLowerCase().indexOf(q) !== -1 || r.cat.toLowerCase().indexOf(q) !== -1;
+          return sevOk && qOk;
+        });
+        tbody.innerHTML = rows.map(function (r) {
+          return '<tr><td>' + r.ts + '</td><td><span class="sev-pill sev-' + r.sev + '">' + r.sev + '</span></td><td><strong>' + r.cat + '</strong></td><td>' + r.msg + '</td></tr>';
+        }).join('');
+      }
+
+      function pushLog(sev, cat, msg) {
+        state.logs.unshift({ ts: formatTs1ms(), sev: sev, cat: cat, msg: msg });
+        if (state.logs.length > 100) state.logs.pop();
+        renderLogTable();
+      }
+
+      function showToast(msg) {
+        $('toastMsg').textContent = msg;
+        $('toastBar').classList.add('show');
+      }
+
+      /* ---------------------------------------------------------------
+       * Tab 1 Physics: Bandwidth (Mbps), Historian (GB/d & TB), Failover & SFP+ Temp
+       * --------------------------------------------------------------- */
+      function calcTab1() {
+        var tagsPerPcs = 400; // PCS + BMS + IED + PQ Meter tags per unit
+        var totTags = state.nPcs * tagsPerPcs;
+
+        // Bandwidth calculation (Mbps): tags * 24 bytes/sample * 8 bits * freq * protocol overhead
+        var scadaHz = 1000 / Math.max(100, state.scadaMs);
+        var hsmHz   = state.hsmOn ? (1000 / Math.max(10, state.hsmMs)) : 0;
+
+        var bwPcs   = +(state.nPcs * 120 * 24 * 8 * scadaHz / 1e6).toFixed(1);
+        var bwBms   = +(state.nPcs * 220 * 24 * 8 * scadaHz / 1e6).toFixed(1);
+        var bwPqHsm = state.hsmOn ? +(state.nPcs * 45 * 32 * 8 * hsmHz / 1e6).toFixed(1) : 1.5;
+        var bwGoose = +(state.nPcs * 0.45 + 2.4).toFixed(1);
+        var bwScada = +(totTags * 12 * 8 * (scadaHz * 0.5) / 1e6).toFixed(1);
+        var bwStorm = (state.stormBurst && !state.vlanStormOn) ? 380.0 : (state.stormBurst ? 22.0 : 0.0);
+        var bwOv    = +((bwPcs + bwBms + bwPqHsm + bwGoose + bwScada) * 0.18 + bwStorm).toFixed(1);
+
+        var totBwMbps = +(bwPcs + bwBms + bwPqHsm + bwGoose + bwScada + bwOv).toFixed(1);
+        var linkUtilPct = +Math.min(100, (totBwMbps / 1000) * 100).toFixed(1);
+
+        // Historian Storage: Raw GB/day -> Compressed -> RAID-10 (2x) over retYr
+        var rawBytesPerSec = (totTags * 16 * scadaHz) + (state.hsmOn ? (state.nPcs * 45 * 20 * hsmHz) : 0);
+        var rawGbDay = +(rawBytesPerSec * 86400 / 1e9).toFixed(1);
+        var compGbDay = +(rawGbDay / Math.max(1, state.compRatio)).toFixed(1);
+        var effGbDay = state.raid10On ? +(compGbDay * 2.0).toFixed(1) : compGbDay;
+        var totalTb = +((effGbDay * 365 * state.retYr) / 1000).toFixed(1);
+
+        // Failover time (ms) & Packet Loss (%)
+        var failoverMs = 0;
+        var pktLossPct = 0.0;
+        if (state.lanACut) {
+          if (state.topo === 'prp' || state.topo === 'hsr') { failoverMs = 0; pktLossPct = 0.0; }
+          else if (state.topo === 'rstp') { failoverMs = 35; pktLossPct = 0.45; }
+          else { failoverMs = 9999; pktLossPct = 100.0; }
+        }
+        if (state.emiNoise && state.media === 'cat6') pktLossPct = +(pktLossPct + 4.8).toFixed(2);
+        if (state.stormBurst && !state.vlanStormOn) pktLossPct = +(pktLossPct + 12.5).toFixed(2);
+
+        // Industrial Switch SFP+ Transceiver Temperature (°C, 85°C industrial max)
+        var loadHeat = 18.0 + (linkUtilPct * 0.12) + (state.bgLoadPct * 0.08) + (state.stormBurst && !state.vlanStormOn ? 11.0 : 0);
+        var sfpTempC = +(state.ambTemp + loadHeat).toFixed(1);
+        var sfpMarginC = +(85.0 - sfpTempC).toFixed(1);
+
+        return {
+          totTags: totTags, bwPcs: bwPcs, bwBms: bwBms, bwPqHsm: bwPqHsm, bwGoose: bwGoose, bwScada: bwScada, bwOv: bwOv,
+          totBwMbps: totBwMbps, linkUtilPct: linkUtilPct,
+          rawGbDay: rawGbDay, compGbDay: compGbDay, effGbDay: effGbDay, totalTb: totalTb,
+          failoverMs: failoverMs, pktLossPct: pktLossPct, sfpTempC: sfpTempC, sfpMarginC: sfpMarginC
+        };
+      }
+
+      /* ---------------------------------------------------------------
+       * Tab 2 Physics: PTP/NTP Sync Precision, Holdover Drift & GOOSE/Modbus Latency
+       * --------------------------------------------------------------- */
+      function calcTab2() {
+        // Time Sync Error (in microseconds)
+        var syncErrUs = 0.4;
+        if (state.syncProto === 'ptp') {
+          syncErrUs = state.bcTcOn ? (0.15 + state.hops * 0.07) : (18.0 + state.hops * 14.0 + state.bgLoadPct * 0.8);
+          if (state.holdoverH > 0) {
+            // OCXO drifts ~0.05 us/hr vs TCXO ~35 us/hr
+            syncErrUs += state.holdoverH * (state.dualGnssOcxo ? 0.18 : 42.0);
+          }
+        } else if (state.syncProto === 'irigb') {
+          syncErrUs = 10.0 + (state.holdoverH * (state.dualGnssOcxo ? 0.4 : 45.0));
+        } else if (state.syncProto === 'ntp') {
+          syncErrUs = 4500 + state.hops * 1200 + state.bgLoadPct * 95 + state.holdoverH * 150;
+        } else {
+          syncErrUs = 120000 + state.holdoverH * 2500;
+        }
+        syncErrUs = +syncErrUs.toFixed(2);
+        var soeValid = syncErrUs < 1000.0; // < 1ms required for accurate 1ms SOE
+
+        // Packet Latency (ms) for GOOSE, MMS, Modbus TCP
+        var qosFac = state.qosPrio >= 6 ? 0.35 : (state.qosPrio >= 4 ? 0.75 : 1.55);
+        var queueMs = (state.bgLoadPct / 100) * 2.2 * qosFac * (state.vlanStormOn ? 1.0 : 2.6);
+        var gooseMs = +(0.65 + state.hops * 0.14 + queueMs + (state.lanACut && state.topo === 'rstp' ? 35 : 0)).toFixed(2);
+        var mmsMs   = +(12.0 + state.hops * 1.4 + queueMs * 6.5).toFixed(1);
+        var modbusMs = +(state.modScanMs * 0.55 + state.hops * 1.8 + queueMs * 9.0).toFixed(1);
+        var dnp3Ms  = +(65.0 + state.hops * 2.5 + queueMs * 10.0).toFixed(1);
+
+        var activeLatMs = { goose: gooseMs, mms: mmsMs, modbus: modbusMs, dnp3: dnp3Ms }[state.ctrlProto];
+        var goosePass = gooseMs < 3.0; // IEC 61850-5 Class P2/P3
+
+        return {
+          syncErrUs: syncErrUs, soeValid: soeValid,
+          gooseMs: gooseMs, mmsMs: mmsMs, modbusMs: modbusMs, dnp3Ms: dnp3Ms,
+          activeLatMs: activeLatMs, goosePass: goosePass
+        };
+      }
+
+      function updateAllUI() {
+        var m1 = calcTab1();
+        var m2 = calcTab2();
+
+        // Top 5-KPI
+        $('kpiBw').textContent    = m1.totBwMbps.toFixed(1) + ' Mbps · ' + m1.linkUtilPct.toFixed(1) + ' %';
+        $('kpiBw').style.color    = m1.linkUtilPct < 40 ? 'var(--cyan)' : (m1.linkUtilPct < 70 ? 'var(--amber)' : 'var(--rose)');
+        $('kpiBwSub').textContent = '1Gbps Fiber · ' + state.nPcs + ' PCS (' + m1.totTags.toLocaleString() + ' Tags)';
+
+        $('kpiStor').textContent    = m1.effGbDay.toFixed(1) + ' GB/d · ' + m1.totalTb.toFixed(1) + ' TB';
+        $('kpiStorSub').textContent = '압축 1:' + state.compRatio + ' · ' + state.retYr + '년' + (state.raid10On ? ' RAID-10' : ' 단일');
+
+        var syncStr = m2.syncErrUs < 1000 ? (m2.syncErrUs.toFixed(2) + ' μs') : ((m2.syncErrUs / 1000).toFixed(1) + ' ms');
+        $('kpiSync').textContent    = syncStr + ' · ' + (m2.soeValid ? 'SOE 정상' : '🚨 역전!');
+        $('kpiSync').style.color    = m2.soeValid ? 'var(--emerald)' : 'var(--rose)';
+        $('kpiSyncSub').textContent = state.syncProto.toUpperCase() + ' · Holdover ' + state.holdoverH + 'h';
+
+        $('kpiRed').textContent    = state.topo.toUpperCase() + ' ' + (m1.failoverMs > 9000 ? '단절' : (m1.failoverMs + 'ms')) + ' · 손실 ' + m1.pktLossPct + '%';
+        $('kpiRed').style.color    = (m1.failoverMs === 0 && m1.pktLossPct === 0) ? 'var(--emerald)' : 'var(--rose)';
+        $('kpiRedSub').textContent = state.media.toUpperCase() + (state.lanACut ? ' · LAN A 단선' : ' · 정상');
+
+        var trip = m1.sfpTempC > 80 || m1.pktLossPct >= 5 || !m2.goosePass || !m2.soeValid || !state.lotoKeyOn;
+        var warn = !trip && (m1.sfpTempC > 75 || m1.linkUtilPct >= 40 || !state.vlanStormOn);
+        $('kpiSafe').textContent    = m1.sfpTempC.toFixed(1) + ' °C · ' + (trip ? '🚨 TRIP' : (warn ? '⚠️ WARN' : '✅ PASS'));
+        $('kpiSafe').style.color    = trip ? 'var(--rose)' : (warn ? 'var(--amber)' : 'var(--emerald)');
+        $('kpiSafeSub').textContent = 'Ta ' + state.ambTemp + '°C · 여유 ' + (m1.sfpMarginC >= 0 ? '+' : '') + m1.sfpMarginC + '°C';
+
+        // Tab 1 Readouts & Alerts
+        var tMap = { prp: 'PRP (0ms)', hsr: 'HSR (0ms)', rstp: 'RSTP (35ms)', star: '🚨 Single Star' };
+        var mMap = { smf: 'SMF 광 (10km)', mmf: 'MMF 광 (550m)', cat6: 'Cat.6 STP (EMI 주의)' };
+        $('t1ValTopo').textContent  = tMap[state.topo];
+        $('t1ValMedia').textContent = mMap[state.media];
+        $('t1ValNpcs').textContent  = state.nPcs + ' 대 (' + m1.totTags.toLocaleString() + ' Tags)';
+        $('t1ValHsm').textContent   = state.hsmMs + ' ms' + (state.hsmMs <= 20 ? ' (AEMO OK)' : '');
+        $('t1ValScada').textContent = state.scadaMs + ' ms';
+        $('t1ValYr').textContent    = state.retYr + ' 년';
+        $('t1ValComp').textContent  = '1 : ' + state.compRatio;
+        $('t1ValAmb').textContent   = state.ambTemp + ' °C' + (state.ambTemp >= 45 ? ' (🇦🇺)' : '');
+
+        var w1 = $('t1WarnBox'), w1Arr = [];
+        if (state.lanACut && m1.failoverMs > 0) w1Arr.push('✂️ [LAN A 단선 순단 발생!] ' + state.topo.toUpperCase() + ' 절체시간 ' + (m1.failoverMs > 9000 ? '통신 두절' : m1.failoverMs + 'ms') + ' — PRP 또는 HSR로 전환하세요.');
+        if (state.emiNoise && state.media === 'cat6') w1Arr.push('⚡ [33kV EMI 패킷 에러 & GPR 위험!] Cat.6 STP 동선은 33kV 야드에서 위험합니다. SMF/MMF 광케이블로 교체하세요.');
+        if (m1.sfpTempC > 75) w1Arr.push('🔥 [45~48°C 혹서기 SFP+ 과열 경고!] 현재 ' + m1.sfpTempC + '°C (한계 85°C) — 트래픽/Storm 제어가 필요합니다.');
+        if (w1Arr.length > 0) { w1.innerHTML = w1Arr.join('<br/>'); w1.className = 'warn-alert show crit'; }
+        else { w1.className = 'warn-alert'; }
+
+        $('t1TopBadge').textContent = (w1Arr.length === 0 ? '✅ ' : '🚨 ') + tMap[state.topo] + ' · ' + state.media.toUpperCase() + ' · 점유 ' + m1.linkUtilPct + '%';
+        $('t1TopBadge').className   = 'badge mono ' + (w1Arr.length === 0 ? 'badge-ok' : 'badge-err');
+        $('t1NetTag').textContent   = state.lanACut ? (m1.failoverMs === 0 ? '🛡️ LAN B 0ms 절체' : '🚨 단선 순단!') : 'LAN A/B 정상 · 0ms';
+        $('t1HistTag').textContent  = m1.totBwMbps + ' Mbps · ' + m1.totalTb + ' TB';
+
+        // Tab 2 Readouts & Alerts
+        var sMap = { ptp: 'PTP IEEE 1588v2', irigb: 'IRIG-B Optical', ntp: 'NTP / SNTP', rtc: 'Local RTC' };
+        var pMap = { goose: 'IEC 61850 GOOSE', mms: 'IEC 61850 MMS', modbus: 'Modbus TCP', dnp3: 'DNP3' };
+        $('t2ValSync').textContent  = sMap[state.syncProto];
+        $('t2ValProto').textContent = pMap[state.ctrlProto];
+        $('t2ValHops').textContent  = state.hops + ' hops';
+        $('t2ValBg').textContent    = state.bgLoadPct + ' %';
+        $('t2ValHold').textContent  = state.holdoverH + ' hr';
+        $('t2ValMod').textContent   = state.modScanMs + ' ms';
+        $('t2ValQos').textContent   = 'Priority ' + state.qosPrio;
+
+        var w2 = $('t2WarnBox'), w2Arr = [];
+        if (!m2.soeValid) w2Arr.push('⏱️ [1ms SOE 순서 역전 위험!] 시각동기 오차 ' + syncStr + ' (≥1ms) — PTP IEEE 1588v2 + BC/TC 및 OCXO를 적용하세요.');
+        if (!m2.goosePass) w2Arr.push('🔥 [IEC 61850 GOOSE 지연 초과!] ' + m2.gooseMs + 'ms (≥3.0ms IEC 61850-5 한계) — VLAN 분리 및 QoS Priority ≥ 6 설정이 필요합니다.');
+        if (!state.lotoKeyOn) w2Arr.push('🔒 [Local/Remote LOTO 제어 차단 OFF!] 현장 점검 중 원격 오투입 위험!');
+        if (w2Arr.length > 0) { w2.innerHTML = w2Arr.join('<br/>'); w2.className = 'warn-alert show crit'; }
+        else { w2.className = 'warn-alert'; }
+
+        var t2Cls = (m2.soeValid && m2.goosePass && state.lotoKeyOn) ? 'badge-ok' : 'badge-err';
+        $('t2TopBadge').textContent = (t2Cls === 'badge-ok' ? '✅ ' : '🚨 ') + sMap[state.syncProto] + ' (' + syncStr + ') · GOOSE ' + m2.gooseMs + 'ms';
+        $('t2TopBadge').className   = 'badge mono ' + t2Cls;
+        $('t2SoeTag').textContent   = m2.soeValid ? 'SOE 순서 정상' : '🚨 SOE 역전!';
+        $('t2SoeTag').className     = 'badge mono ' + (m2.soeValid ? 'badge-ok' : 'badge-err');
+        $('t2LatTag').textContent   = 'GOOSE ' + m2.gooseMs + 'ms ' + (m2.goosePass ? 'PASS' : '🚨 초과');
+        $('t2LatTag').className     = 'badge mono ' + (m2.goosePass ? 'badge-ok' : 'badge-err');
+
+        // Header
+        $('hdrCountryChip').textContent = state.countryLbl;
+        $('hdrSafeChip').textContent    = '🛡️ 병행 안전: ' + (trip ? 'TRIP' : (warn ? 'WARN' : 'PASS'));
+        $('hdrSafeChip').className      = 'pill-chip mono ' + (trip ? 'rose' : 'cyan');
+      }
+
+      /* ---------------------------------------------------------------
+       * Tab 1 Canvases (60fps)
+       * --------------------------------------------------------------- */
+      function renderNetworkTopology() {
+        var m1 = calcTab1();
+        var p = prepareCanvas($('ems3NetworkTopologyCanvas'), 390);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var yTop = 58, ySw = 158, yDev = 286;
+        var xA = w * 0.30, xB = w * 0.70, cx = w * 0.50;
+        var pulse = 0.55 + 0.45 * Math.sin(state.simTime * 14);
+
+        // Top: SCADA / Historian / PPC Core Server
+        ctx.fillStyle = '#060a14'; ctx.strokeStyle = '#a78bfa'; ctx.lineWidth = 2.2;
+        ctx.fillRect(cx - 108, yTop - 22, 216, 44); ctx.strokeRect(cx - 108, yTop - 22, 216, 44);
+        ctx.fillStyle = '#ffffff'; ctx.font = '900 7.4px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('SCADA · Historian (RAID-10) · PPC', cx, yTop - 3);
+        ctx.fillStyle = '#c4b5fd'; ctx.font = '800 6.5px monospace';
+        ctx.fillText(m1.totBwMbps + ' Mbps · ' + m1.totalTb + ' TB (' + state.retYr + 'yr)', cx, yTop + 12);
+
+        // LAN A (Cyan) & LAN B (Emerald) Links
+        ctx.strokeStyle = state.lanACut ? '#f43f5e' : '#38bdf8'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(cx - 40, yTop + 22); ctx.lineTo(xA, ySw - 24); ctx.stroke();
+        var hasLanB = state.topo !== 'star';
+        ctx.strokeStyle = hasLanB ? '#10b981' : '#334155'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(cx + 40, yTop + 22); ctx.lineTo(xB, ySw - 24); ctx.stroke();
+
+        // SFP+ Thermal Halo around Switches at 45°C+
+        if (state.ambTemp >= 45) {
+          var thCol = m1.sfpTempC > 78 ? 'rgba(244,63,94,0.38)' : 'rgba(245,158,11,0.25)';
+          ctx.fillStyle = thCol;
+          ctx.beginPath(); ctx.arc(xA, ySw, 42, 0, Math.PI * 2); ctx.fill();
+          if (hasLanB) { ctx.beginPath(); ctx.arc(xB, ySw, 42, 0, Math.PI * 2); ctx.fill(); }
+        }
+
+        // Core Switches (LAN A & LAN B)
+        var drawSw = function (x, lbl, col) {
+          ctx.fillStyle = '#060a14'; ctx.strokeStyle = col; ctx.lineWidth = 2.2;
+          ctx.fillRect(x - 56, ySw - 24, 112, 48); ctx.strokeRect(x - 56, ySw - 24, 112, 48);
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 7px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(lbl, x, ySw - 4);
+          ctx.fillStyle = col; ctx.font = '800 6.4px monospace';
+          ctx.fillText('SFP+ ' + m1.sfpTempC + '°C', x, ySw + 11);
+        };
+        drawSw(xA, 'LAN A Switch', state.lanACut ? '#f43f5e' : '#38bdf8');
+        drawSw(xB, hasLanB ? 'LAN B Switch' : '미설치 (Star)', hasLanB ? '#10b981' : '#475569');
+
+        // Fiber Cut X Marker
+        if (state.lanACut) {
+          var fx = (cx - 40 + xA) / 2, fy = (yTop + 22 + ySw - 24) / 2;
+          ctx.fillStyle = 'rgba(244, 63, 94, ' + pulse.toFixed(2) + ')';
+          ctx.beginPath(); ctx.arc(fx, fy, 13, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 8px sans-serif'; ctx.fillText('✕', fx, fy + 3);
+        }
+
+        // Bottom Field Devices: IED, PCS, BMS, PQ Meter
+        var devs = ['33kV IED', 'PCS (' + state.nPcs + ')', 'BMS Racks', 'PQ Meter'];
+        var padX = 24, stepX = (w - padX * 2) / 4;
+        devs.forEach(function (d, i) {
+          var dx = padX + stepX * (i + 0.5);
+          ctx.strokeStyle = state.lanACut ? '#334155' : '#38bdf8'; ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.moveTo(xA, ySw + 24); ctx.lineTo(dx, yDev - 20); ctx.stroke();
+          if (hasLanB) {
+            ctx.strokeStyle = '#10b981'; ctx.lineWidth = 1.6;
+            ctx.beginPath(); ctx.moveTo(xB, ySw + 24); ctx.lineTo(dx, yDev - 20); ctx.stroke();
+          }
+          // Animated Packets
+          var u = (state.simTime * 1.0 + i * 0.22) % 1;
+          if (!state.lanACut) {
+            ctx.fillStyle = '#38bdf8';
+            ctx.beginPath(); ctx.arc(xA + u * (dx - xA), ySw + 24 + u * (yDev - 20 - ySw - 24), 3.2, 0, Math.PI * 2); ctx.fill();
+          }
+          if (hasLanB) {
+            ctx.fillStyle = '#10b981';
+            ctx.beginPath(); ctx.arc(xB + u * (dx - xB), ySw + 24 + u * (yDev - 20 - ySw - 24), 3.2, 0, Math.PI * 2); ctx.fill();
+          }
+
+          ctx.fillStyle = '#060a14'; ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.8;
+          ctx.fillRect(dx - 38, yDev - 20, 76, 40); ctx.strokeRect(dx - 38, yDev - 20, 76, 40);
+          ctx.fillStyle = '#ffffff'; ctx.font = '800 6.8px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(d, dx, yDev - 2);
+          ctx.fillStyle = '#6ee7b7'; ctx.font = '800 6.2px monospace';
+          ctx.fillText(state.media.toUpperCase(), dx, yDev + 11);
+        });
+
+        // EMI Sparks on Cat.6 STP
+        if (state.emiNoise && state.media === 'cat6') {
+          ctx.fillStyle = 'rgba(244, 63, 94, ' + pulse.toFixed(2) + ')';
+          ctx.fillRect(16, h - 38, w - 32, 24);
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 7.6px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText('⚡ 33kV EMI 간섭! Cat.6 STP 패킷 에러 ' + m1.pktLossPct + '% & GPR 감전 위험!', cx, h - 22);
+        } else {
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '800 7.2px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText('토폴로지: ' + state.topo.toUpperCase() + ' | 절체: ' + (m1.failoverMs > 9000 ? '단절' : m1.failoverMs + 'ms') + ' | 매체: ' + state.media.toUpperCase(), cx, h - 14);
+        }
+      }
+
+      function renderHistorianBandwidth() {
+        var m1 = calcTab1();
+        var p = prepareCanvas($('ems3HistorianBandwidthCanvas'), 390);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var midX = w * 0.48;
+
+        ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(midX, 12); ctx.lineTo(midX, h - 12); ctx.stroke();
+
+        // --- LEFT: Bandwidth Breakdown Horizontal Bars ---
+        var rows = [
+          { l: 'PCS',      v: m1.bwPcs,   c: '#38bdf8' },
+          { l: 'BMS',      v: m1.bwBms,   c: '#10b981' },
+          { l: 'PQ/HSM',   v: m1.bwPqHsm, c: '#eab308' },
+          { l: 'GOOSE',    v: m1.bwGoose, c: '#a78bfa' },
+          { l: 'SCADA/Ov', v: +(m1.bwScada + m1.bwOv).toFixed(1), c: '#f59e0b' }
+        ];
+        var maxB = Math.max(80, Math.max.apply(null, rows.map(function (r) { return r.v; })) * 1.25);
+        var lx = 64, bw = midX - lx - 16, rh = (h - 56) / rows.length;
+        rows.forEach(function (r, i) {
+          var cy = 34 + i * rh + rh / 2;
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '800 6.8px sans-serif'; ctx.textAlign = 'right';
+          ctx.fillText(r.l, lx - 6, cy + 3);
+          ctx.fillStyle = '#0b1120'; ctx.fillRect(lx, cy - 9, bw, 18);
+          ctx.fillStyle = r.c; ctx.fillRect(lx, cy - 9, Math.min(1, r.v / maxB) * bw, 18);
+          ctx.fillStyle = '#ffffff'; ctx.font = '800 6.8px monospace'; ctx.textAlign = 'left';
+          ctx.fillText(r.v + 'M', lx + 5, cy + 3);
+        });
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.2px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('대역폭 분해 (총 ' + m1.totBwMbps + 'Mbps)', 10, 16);
+
+        // --- RIGHT: 20-Year Historian Storage Growth Curve (Raw vs Compressed vs RAID-10) ---
+        var pR = { l: midX + 36, r: 12, t: 30, b: 34 };
+        var rw = w - pR.l - pR.r, rh2 = h - pR.t - pR.b;
+        var xY = function (yr) { return pR.l + (yr / 20) * rw; };
+        var maxTb = Math.max(100, (m1.rawGbDay * 365 * 20 / 1000) * 1.05);
+        var yT = function (tb) { return pR.t + (1 - Math.min(maxTb, tb) / maxTb) * rh2; };
+
+        // Raw Storage (Rose Dashed)
+        ctx.save(); ctx.strokeStyle = 'rgba(244,63,94,0.65)'; ctx.lineWidth = 1.6; ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(xY(0), yT(0)); ctx.lineTo(xY(20), yT(m1.rawGbDay * 365 * 20 / 1000)); ctx.stroke(); ctx.restore();
+
+        // Compressed + RAID-10 Storage (Cyan Solid)
+        ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.6;
+        ctx.beginPath(); ctx.moveTo(xY(0), yT(0)); ctx.lineTo(xY(state.retYr), yT(m1.totalTb)); ctx.stroke();
+
+        ctx.fillStyle = '#10b981';
+        ctx.beginPath(); ctx.arc(xY(state.retYr), yT(m1.totalTb), 5.5, 0, Math.PI * 2); ctx.fill();
+
+        [0, 10, 20].forEach(function (yv) {
+          ctx.fillStyle = '#94a3b8'; ctx.font = '800 7px monospace'; ctx.textAlign = 'center';
+          ctx.fillText(yv + 'y', xY(yv), h - 10);
+        });
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.2px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('Historian 용량 (' + m1.totalTb + ' TB)', pR.l - 10, 16);
+      }
+
+      /* ---------------------------------------------------------------
+       * Tab 2 Canvases (60fps)
+       * --------------------------------------------------------------- */
+      function renderTimeSyncSoe() {
+        var m2 = calcTab2();
+        var p = prepareCanvas($('ems3TimeSyncSoeCanvas'), 390);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var midY = h * 0.44;
+
+        ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(12, midY); ctx.lineTo(w - 12, midY); ctx.stroke();
+
+        // --- TOP: GNSS -> Grandmaster -> Boundary Clock -> IED/PCS ---
+        var yC = midY * 0.54, padX = 18, bw = w - padX * 2;
+        var nodes = [
+          { x: padX + bw * 0.12, l: '🛰️ GNSS',      s: state.holdoverH > 0 ? ('Hold ' + state.holdoverH + 'h') : 'LOCKED', c: state.holdoverH > 0 ? '#f59e0b' : '#10b981' },
+          { x: padX + bw * 0.37, l: 'Grandmaster',  s: state.dualGnssOcxo ? 'OCXO' : 'TCXO', c: '#38bdf8' },
+          { x: padX + bw * 0.63, l: 'Boundary Clk', s: state.bcTcOn ? 'HW Stamp' : 'SW Stamp', c: state.bcTcOn ? '#10b981' : '#f43f5e' },
+          { x: padX + bw * 0.88, l: 'IED / PCS',    s: m2.syncErrUs < 1000 ? (m2.syncErrUs + 'μs') : ((m2.syncErrUs / 1000).toFixed(1) + 'ms'), c: m2.soeValid ? '#10b981' : '#f43f5e' }
+        ];
+        ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.moveTo(nodes[0].x, yC); ctx.lineTo(nodes[3].x, yC); ctx.stroke();
+
+        var u = (state.simTime * 0.9) % 1;
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath(); ctx.arc(nodes[0].x + u * (nodes[3].x - nodes[0].x), yC, 3.6, 0, Math.PI * 2); ctx.fill();
+
+        var nw = Math.min(92, bw * 0.21), nh = 46;
+        nodes.forEach(function (n) {
+          ctx.fillStyle = '#060a14'; ctx.strokeStyle = n.c; ctx.lineWidth = 2;
+          ctx.fillRect(n.x - nw / 2, yC - nh / 2, nw, nh); ctx.strokeRect(n.x - nw / 2, yC - nh / 2, nw, nh);
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 6.8px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(n.l, n.x, yC - 4);
+          ctx.fillStyle = n.c; ctx.font = '800 6.4px monospace';
+          ctx.fillText(n.s, n.x, yC + 10);
+        });
+
+        // --- BOTTOM: Live 1ms SOE Sequence Timeline (Chronological vs Scrambled!) ---
+        var evs = m2.soeValid
+          ? [
+              { t: '00.0 ms', l: '1. 33kV 지락 발생 (Fault)', c: '#f59e0b' },
+              { t: '01.8 ms', l: '2. IED 50/51 GOOSE Trip',  c: '#38bdf8' },
+              { t: '38.2 ms', l: '3. 33kV VCB 차단기 개방',    c: '#10b981' },
+              { t: '40.5 ms', l: '4. PCS 보호 블록 완료',      c: '#a78bfa' }
+            ]
+          : [
+              { t: '00.0 ms', l: '3. 33kV VCB 개방 (역전!)',   c: '#f43f5e' },
+              { t: '04.2 ms', l: '1. 33kV 지락 발생 (지연!)',  c: '#f43f5e' },
+              { t: '11.5 ms', l: '4. PCS 보호 블록 (혼선!)',   c: '#f43f5e' },
+              { t: '14.8 ms', l: '2. IED 50/51 Trip (오류!)', c: '#f43f5e' }
+            ];
+        evs.forEach(function (ev, i) {
+          var ey = midY + 34 + i * 36;
+          ctx.fillStyle = ev.c; ctx.beginPath(); ctx.arc(28, ey, 5.5, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#ffffff'; ctx.font = '800 7.4px monospace'; ctx.textAlign = 'left';
+          ctx.fillText(ev.t + '  ' + ev.l, 42, ey + 3);
+        });
+        ctx.fillStyle = m2.soeValid ? '#6ee7b7' : '#fda4af'; ctx.font = '900 7.4px sans-serif';
+        ctx.fillText(m2.soeValid ? '✅ 1ms SOE 시퀀스 정상 정렬 (원인 규명 가능)' : '🚨 시각동기 오차로 SOE 순서 역전 발생!', 16, midY + 16);
+      }
+
+      function renderPacketLatencyScope(dt) {
+        if (dt > 0 && state.gooseFireAnim > 0) state.gooseFireAnim = Math.max(0, state.gooseFireAnim - dt * 0.55);
+        var m2 = calcTab2();
+        var p = prepareCanvas($('ems3PacketLatencyScopeCanvas'), 390);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var midY = h * 0.54;
+
+        ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(12, midY); ctx.lineTo(w - 12, midY); ctx.stroke();
+
+        // --- TOP: GOOSE vs MMS vs Modbus Latency Bars ---
+        var bars = [
+          { l: 'GOOSE (<3ms)', v: m2.gooseMs,  max: 10,  ok: m2.goosePass, c: '#10b981' },
+          { l: 'MMS (TCP)',    v: m2.mmsMs,    max: 100, ok: true,         c: '#38bdf8' },
+          { l: 'Modbus TCP',   v: m2.modbusMs, max: 600, ok: m2.modbusMs < 200, c: '#f59e0b' }
+        ];
+        var lx = 94, bw = w - lx - 18, rh = (midY - 34) / 3;
+        bars.forEach(function (b, i) {
+          var cy = 28 + i * rh + rh / 2;
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '800 7px sans-serif'; ctx.textAlign = 'right';
+          ctx.fillText(b.l, lx - 6, cy + 3);
+          ctx.fillStyle = '#0b1120'; ctx.fillRect(lx, cy - 9, bw, 18);
+          ctx.fillStyle = b.ok ? b.c : '#f43f5e';
+          ctx.fillRect(lx, cy - 9, Math.min(1, b.v / b.max) * bw, 18);
+          ctx.fillStyle = '#ffffff'; ctx.font = '800 7px monospace'; ctx.textAlign = 'left';
+          ctx.fillText(b.v + ' ms', lx + 6, cy + 3);
+        });
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.2px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('프로토콜별 패킷 지연 비교 (QoS P' + state.qosPrio + ' · ' + state.hops + ' hops)', 12, 16);
+
+        // --- BOTTOM: GOOSE Exponential Retransmission Burst Pulse Train (T0=2ms -> T1 -> Tmax) ---
+        var yBase = h - 28;
+        ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.moveTo(20, yBase); ctx.lineTo(w - 20, yBase); ctx.stroke();
+
+        var pulses = state.gooseBurstOn ? [0.06, 0.10, 0.17, 0.29, 0.48, 0.78] : [0.06, 0.56];
+        pulses.forEach(function (u, idx) {
+          var px = 20 + u * (w - 40);
+          var ph = (state.gooseFireAnim > 0 && idx < 3) ? 88 : 66;
+          ctx.strokeStyle = idx < 3 ? '#38bdf8' : '#10b981'; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.moveTo(px, yBase); ctx.lineTo(px, yBase - ph); ctx.stroke();
+        });
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.2px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('GOOSE 지수 재전송 버스트 (T0=2ms → 4ms → 8ms → Tmax=1000ms)', 16, midY + 18);
+      }
+
+      /* ---------------------------------------------------------------
+       * Tab 3 Drills & 4-Arc Telemetry
+       * --------------------------------------------------------------- */
+      function renderDrills() {
+        $('t3DrillTabs').innerHTML = DRILLS.map(function (d, i) {
+          var passed = d.checkPass();
+          var cls = 'drill-tab' + (i === state.drillIdx ? ' active' : '') + (passed ? ' state-capa' : '');
+          return '<button type="button" class="' + cls + '" data-di="' + i + '">' +
+            '<span class="drill-num">' + d.tag + '</span>' +
+            '<span class="drill-name">' + d.title + '</span>' +
+            '<span class="drill-live" style="color:' + (passed ? '#6ee7b7' : '#fcd34d') + ';">' + (passed ? '✅ PASS' : '⏳ IN-PROGRESS') + '</span>' +
+            '</button>';
+        }).join('');
+        $('t3DrillTabs').querySelectorAll('button').forEach(function (b) {
+          b.addEventListener('click', function () { state.drillIdx = Number(b.dataset.di); renderDrills(); });
+        });
+        var cur = DRILLS[state.drillIdx], passed = cur.checkPass();
+        $('t3DrillQuote').textContent = cur.quote;
+        var fb = $('t3DrillFb');
+        if (passed) {
+          fb.textContent = '✅ [실시간 드릴 통과 PASS!] 현재 탭 1/2 설정이 "' + cur.title + '" 합격 기준을 완벽히 충족했습니다!';
+          fb.className = 'drill-fb capa';
+        } else {
+          fb.textContent = '💡 [🚨 시나리오 적용] 후 탭 1/2에서 직접 수정하거나, [🛡️ 표준 대응(CAPA) 적용] 버튼으로 통과를 검증해 보세요.';
+          fb.className = 'drill-fb';
+        }
+      }
+
+      function renderDrillArcs(dt) {
+        var m1 = calcTab1(), m2 = calcTab2();
+        if (dt > 0) {
+          var k = Math.min(1, dt * 6);
+          state.visArcs.avail += ((m1.failoverMs === 0 && m1.pktLossPct === 0 ? 99 : 35) - state.visArcs.avail) * k;
+          state.visArcs.sync  += ((m2.soeValid && m2.goosePass ? 99 : 30) - state.visArcs.sync) * k;
+          state.visArcs.hist  += ((state.hsmOn && state.raid10On && m1.linkUtilPct < 40 ? 98 : 42) - state.visArcs.hist) * k;
+          state.visArcs.safe  += ((m1.sfpTempC <= 75 && state.vlanStormOn && state.lotoKeyOn && state.media !== 'cat6' ? 99 : 30) - state.visArcs.safe) * k;
+        }
+        var p = prepareCanvas($('ems3DrillTelemetryCanvas'), 290);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var gauges = [
+          { lbl: '네트워크 가용률', v: state.visArcs.avail, col: '#38bdf8', x: w * 0.25, y: h * 0.30 },
+          { lbl: '시각동기 정밀도', v: state.visArcs.sync,  col: '#a78bfa', x: w * 0.75, y: h * 0.30 },
+          { lbl: 'Historian 준비',  v: state.visArcs.hist,  col: '#eab308', x: w * 0.25, y: h * 0.76 },
+          { lbl: '병행 안전 지수',  v: state.visArcs.safe,  col: '#10b981', x: w * 0.75, y: h * 0.76 }
+        ];
+        var R = Math.min(w * 0.14, h * 0.18);
+        gauges.forEach(function (g) {
+          ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 10;
+          ctx.beginPath(); ctx.arc(g.x, g.y, R, Math.PI * 0.75, Math.PI * 2.25); ctx.stroke();
+          ctx.strokeStyle = g.v < 60 ? '#f43f5e' : g.col; ctx.lineWidth = 10;
+          ctx.beginPath(); ctx.arc(g.x, g.y, R, Math.PI * 0.75, Math.PI * 0.75 + (Math.max(2, g.v) / 100) * Math.PI * 1.5); ctx.stroke();
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 13.5px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText(Math.round(g.v) + '%', g.x, g.y + 5);
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '800 8.8px sans-serif';
+          ctx.fillText(g.lbl, g.x, g.y + R + 16);
+        });
+      }
+
+      /* ---------------------------------------------------------------
+       * Tab 4 Checklist, Quiz & CSV Export
+       * --------------------------------------------------------------- */
+      function renderChecklist() {
+        $('t4ChkGrid').innerHTML = CHK_ITEMS.map(function (t, i) {
+          var on = state.chk[i];
+          return '<label class="chk-item ' + (on ? 'done' : '') + '"><input type="checkbox" data-chk="' + i + '"' + (on ? ' checked' : '') + ' /><span>' + t + '</span></label>';
+        }).join('');
+        $('t4ChkGrid').querySelectorAll('input').forEach(function (cb) {
+          cb.addEventListener('change', function () { state.chk[Number(cb.dataset.chk)] = cb.checked; saveChecklist(state.chk); renderChecklist(); });
+        });
+        var done = state.chk.filter(Boolean).length, pct = Math.round((done / CHK_ITEMS.length) * 100);
+        $('t4ChkBadge').textContent = '완료: ' + done + ' / ' + CHK_ITEMS.length + ' (' + pct + '%)';
+        $('t4ChkBar').style.width = pct + '%';
+      }
+
+      function renderQuiz() {
+        $('t4QuizGrid').innerHTML = QUIZ_DATA.map(function (item, qi) {
+          var picked = state.quiz[qi], done = picked !== null, isOk = picked === item.ans;
+          var opts = item.opts.map(function (txt, oi) {
+            var cls = 'quiz-opt';
+            if (done) { if (oi === item.ans) cls += ' correct'; else if (oi === picked) cls += ' wrong'; }
+            return '<button type="button" class="' + cls + '" data-q="' + qi + '" data-o="' + oi + '"' + (done ? ' disabled' : '') + '>' + txt + '</button>';
+          }).join('');
+          return '<div class="quiz-card ' + (qi === 4 ? 'span-2' : '') + '"><div class="quiz-q">' + item.q + '</div><div class="quiz-opts">' + opts + '</div><div class="quiz-fb ' + (done ? (isOk ? 'show ok' : 'show no') : '') + '">' + (done ? (isOk ? item.ok : item.no) : '') + '</div></div>';
+        }).join('');
+        $('t4QuizGrid').querySelectorAll('.quiz-opt').forEach(function (b) {
+          b.addEventListener('click', function () {
+            var qi = Number(b.dataset.q), oi = Number(b.dataset.o);
+            if (state.quiz[qi] !== null) return;
+            state.quiz[qi] = oi;
+            pushLog(oi === QUIZ_DATA[qi].ans ? 'PASS' : 'WARN', 'QUIZ', '퀴즈 Q' + (qi + 1) + (oi === QUIZ_DATA[qi].ans ? ' 정답' : ' 오답'));
+            renderQuiz();
+          });
+        });
+        var doneCnt = state.quiz.filter(function (v) { return v !== null; }).length;
+        var score = state.quiz.reduce(function (a, v, i) { return a + (v === QUIZ_DATA[i].ans ? 1 : 0); }, 0);
+        $('t4QuizScore').textContent = doneCnt < 5
+          ? '📝 5문제를 모두 풀어 보세요! (' + doneCnt + ' / 5 완료 · 현재 ' + score + '점)'
+          : (score === 5 ? '🏆 5 / 5점 만점! [S등급] SCADA · Historian · PRP/HSR & PTP 시각동기 마스터! 🎉' : '🥇 최종 점수: ' + score + ' / 5점! 해설을 보며 복습해 보세요.');
+      }
+
+      function exportCsv() {
+        try {
+          var esc = function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; };
+          var rows = [['Timestamp (1ms)', 'Severity', 'Category', 'Event Message']];
+          state.logs.forEach(function (r) { rows.push([r.ts, r.sev, r.cat, r.msg]); });
+          var csv = '\uFEFF' + rows.map(function (r) { return r.map(esc).join(','); }).join('\r\n');
+          var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement('a');
+          a.href = url; a.download = 'bess_ems_03_scada_historian_network_ptp_iec61850_log.csv';
+          document.body.appendChild(a); a.click(); document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast('📥 SCADA·Historian·PTP 1ms 감사 로그 CSV 파일(bess_ems_03_scada_historian_network_ptp_iec61850_log.csv)을 다운로드했습니다.');
+          pushLog('PASS', 'CSV', '1ms 감사 로그 CSV 내보내기 완료 (UTF-8 BOM)');
+        } catch (err) { console.error(err); }
+      }
+
+      function syncInputsFromState() {
+        $('t1SelTopo').value = state.topo; $('t1SelMedia').value = state.media;
+        $('t1SlNpcs').value = state.nPcs; $('t1SlHsm').value = state.hsmMs;
+        $('t1SlScada').value = state.scadaMs; $('t1SlYr').value = state.retYr;
+        $('t1SlComp').value = state.compRatio; $('t1SlAmb').value = state.ambTemp;
+
+        $('t1TogCut').textContent  = '✂️ 1) LAN A 광케이블 단선 고장 주입: ' + (state.lanACut ? '🚨 ON' : 'OFF');
+        $('t1TogCut').className    = 'btn-pill ' + (state.lanACut ? 'active-rose' : '');
+        $('t1TogEmi').textContent  = '⚡ 2) 33kV 차단기 개폐 EMI 노이즈 주입: ' + (state.emiNoise ? '⚠️ ON' : 'OFF');
+        $('t1TogEmi').className    = 'btn-pill ' + (state.emiNoise ? 'active-amber' : '');
+        $('t1TogHsm').textContent  = '🇦🇺 3) AEMO 고속 장애기록(DFR/HSM 10~20ms): ' + (state.hsmOn ? 'ON' : 'OFF');
+        $('t1TogHsm').className    = 'btn-pill ' + (state.hsmOn ? 'active-gold' : '');
+        $('t1TogRaid').textContent = '💾 4) 이중화 Historian(RAID-10 미러링): ' + (state.raid10On ? 'ON' : '⚠️ OFF');
+        $('t1TogRaid').className   = 'btn-pill ' + (state.raid10On ? 'active-ok' : 'active-amber');
+        $('t1TogVlan').textContent = '🛡️ 5) VLAN(OT/Control/DMZ) & Storm 제어: ' + (state.vlanStormOn ? 'ON' : '🚨 OFF');
+        $('t1TogVlan').className   = 'btn-pill ' + (state.vlanStormOn ? 'active-ok' : 'active-rose');
+
+        $('t2SelSync').value = state.syncProto; $('t2SelProto').value = state.ctrlProto;
+        $('t2SlHops').value = state.hops; $('t2SlBg').value = state.bgLoadPct;
+        $('t2SlHold').value = state.holdoverH; $('t2SlMod').value = state.modScanMs; $('t2SlQos').value = state.qosPrio;
+
+        $('t2TogBc').textContent    = '⏱️ 1) PTP BC/TC 하드웨어 타임스탬핑: ' + (state.bcTcOn ? 'ON' : '🚨 OFF');
+        $('t2TogBc').className      = 'btn-pill ' + (state.bcTcOn ? 'active-ok' : 'active-rose');
+        $('t2TogOcxo').textContent  = '🛰️ 2) 이중화 GNSS + OCXO 오실레이터: ' + (state.dualGnssOcxo ? 'ON' : '⚠️ OFF');
+        $('t2TogOcxo').className    = 'btn-pill ' + (state.dualGnssOcxo ? 'active-ok' : 'active-amber');
+        $('t2TogBurst').textContent = '⚡ 3) GOOSE 재전송 버스트 (T0=2ms): ' + (state.gooseBurstOn ? 'ON' : 'OFF');
+        $('t2TogBurst').className   = 'btn-pill ' + (state.gooseBurstOn ? 'active-ok' : '');
+        $('t2TogLoto').textContent  = '🔒 4) Local/Remote LOTO 제어 차단 인터록: ' + (state.lotoKeyOn ? 'ON' : '🚨 OFF');
+        $('t2TogLoto').className    = 'btn-pill ' + (state.lotoKeyOn ? 'active-ok' : 'active-rose');
+      }
+
+      function renderActiveTab() {
+        updateAllUI();
+        if (state.activeTab === 'tab1') { renderNetworkTopology(); renderHistorianBandwidth(); }
+        else if (state.activeTab === 'tab2') { renderTimeSyncSoe(); renderPacketLatencyScope(0); }
+        else if (state.activeTab === 'tab3') { renderDrills(); renderDrillArcs(0); }
+      }
+
+      function mainLoop(ts) {
+        try {
+          if (!state.lastTs) state.lastTs = ts;
+          var dt = Math.min((ts - state.lastTs) / 1000, 0.05);
+          state.lastTs = ts; state.simTime += dt;
+          if (state.activeTab === 'tab1') renderNetworkTopology();
+          else if (state.activeTab === 'tab2') { renderTimeSyncSoe(); renderPacketLatencyScope(dt); }
+          else if (state.activeTab === 'tab3') renderDrillArcs(dt);
+        } catch (err) { console.error(err); }
+        requestAnimationFrame(mainLoop);
+      }
+
+      function resetAll() {
+        state.country = 'au'; state.countryLbl = '🇦🇺 호주 NEM · AEMO 20ms HSM · AS 2067 · SOCI Act · 45~48°C';
+        state.topo = 'prp'; state.media = 'smf'; state.nPcs = 16; state.hsmMs = 20; state.scadaMs = 500; state.retYr = 20; state.compRatio = 5; state.ambTemp = 45;
+        state.lanACut = false; state.emiNoise = false; state.hsmOn = true; state.raid10On = true; state.vlanStormOn = true; state.stormBurst = false;
+        state.syncProto = 'ptp'; state.ctrlProto = 'goose'; state.hops = 4; state.bgLoadPct = 20; state.holdoverH = 0; state.modScanMs = 250; state.qosPrio = 6;
+        state.bcTcOn = true; state.dualGnssOcxo = true; state.gooseBurstOn = true; state.lotoKeyOn = true;
+        syncInputsFromState(); pushLog('INFO', 'SYSTEM', '전 탭 SCADA·Historian·PTP 파라미터 초기화');
+        requestAnimationFrame(renderActiveTab);
+      }
+
+      // Event Bindings
+      $('btnExportCsv').addEventListener('click', exportCsv);
+      $('t3BtnCsv').addEventListener('click', exportCsv);
+      $('btnCloseToast').addEventListener('click', function () { $('toastBar').classList.remove('show'); });
+      $('btnResetAll').addEventListener('click', resetAll);
+      $('t1BtnRec1').addEventListener('click', resetAll);
+
+      document.querySelectorAll('[data-g-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var p = btn.dataset.gPre; state.country = p;
+          document.querySelectorAll('[data-g-pre]').forEach(function (b) {
+            b.classList.remove('active-blue', 'active-gold');
+            if (b === btn) b.classList.add(p === 'au' ? 'active-gold' : 'active-blue');
+          });
+          if (p === 'au') { state.countryLbl = '🇦🇺 호주 NEM · AEMO 20ms HSM · AS 2067 · SOCI Act · 45~48°C'; state.ambTemp = 45; state.hsmMs = 20; state.topo = 'prp'; state.syncProto = 'ptp'; }
+          else if (p === 'kr') { state.countryLbl = '🇰🇷 한국 · KEPCO/KPX · SCADA 100ms · OT 망분리'; state.ambTemp = 35; state.hsmMs = 100; }
+          else if (p === 'eu') { state.countryLbl = '🇪🇺 유럽/영국 · IEC 61850 · PRP/HSR · NIS2'; state.ambTemp = 30; state.hsmMs = 20; state.topo = 'prp'; }
+          else if (p === 'us') { state.countryLbl = '🇺🇸 미국 · IEEE 1588v2 · NERC CIP-005/007 · DNP3'; state.ambTemp = 38; state.hsmMs = 20; }
+          else { state.countryLbl = '🇯🇵 일본 · OCCTO · JEAC 9701 · SCADA 이중화'; state.ambTemp = 35; state.hsmMs = 100; }
+          syncInputsFromState(); renderActiveTab();
+          pushLog('INFO', 'PRESET', '글로벌 SCADA 프리셋 적용: ' + state.countryLbl);
+        });
+      });
+
+      document.querySelectorAll('.tab-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var target = btn.dataset.tab; state.activeTab = target;
+          document.querySelectorAll('.tab-btn').forEach(function (b) {
+            var on = b.dataset.tab === target; b.classList.toggle('active', on); b.setAttribute('aria-selected', String(on));
+          });
+          document.querySelectorAll('.tab-panel').forEach(function (p) { p.classList.toggle('active', p.id === target); });
+          requestAnimationFrame(renderActiveTab);
+        });
+      });
+
+      // Tab 1
+      $('t1SelTopo').addEventListener('change', function () { state.topo = this.value; renderActiveTab(); });
+      $('t1SelMedia').addEventListener('change', function () { state.media = this.value; renderActiveTab(); });
+      $('t1SlNpcs').addEventListener('input', function () { state.nPcs = Number(this.value); renderActiveTab(); });
+      $('t1SlHsm').addEventListener('input', function () { state.hsmMs = Number(this.value); renderActiveTab(); });
+      $('t1SlScada').addEventListener('input', function () { state.scadaMs = Number(this.value); renderActiveTab(); });
+      $('t1SlYr').addEventListener('input', function () { state.retYr = Number(this.value); renderActiveTab(); });
+      $('t1SlComp').addEventListener('input', function () { state.compRatio = Number(this.value); renderActiveTab(); });
+      $('t1SlAmb').addEventListener('input', function () { state.ambTemp = Number(this.value); renderActiveTab(); });
+
+      $('t1TogCut').addEventListener('click', function () { state.lanACut = !state.lanACut; syncInputsFromState(); renderActiveTab(); });
+      $('t1TogEmi').addEventListener('click', function () { state.emiNoise = !state.emiNoise; syncInputsFromState(); renderActiveTab(); });
+      $('t1TogHsm').addEventListener('click', function () { state.hsmOn = !state.hsmOn; syncInputsFromState(); renderActiveTab(); });
+      $('t1TogRaid').addEventListener('click', function () { state.raid10On = !state.raid10On; syncInputsFromState(); renderActiveTab(); });
+      $('t1TogVlan').addEventListener('click', function () { state.vlanStormOn = !state.vlanStormOn; syncInputsFromState(); renderActiveTab(); });
+
+      $('t1BtnCutTest').addEventListener('click', function () {
+        state.lanACut = true; syncInputsFromState(); renderActiveTab();
+        pushLog(calcTab1().failoverMs === 0 ? 'PASS' : 'TRIP', 'FAILOVER', 'LAN A 단선 절체 시험 (' + state.topo.toUpperCase() + ' ' + calcTab1().failoverMs + 'ms)');
+      });
+      $('t1BtnStorm').addEventListener('click', function () {
+        state.stormBurst = true; renderActiveTab();
+        pushLog(state.vlanStormOn ? 'WARN' : 'TRIP', 'STORM', 'Broadcast Storm 부하 주입 (VLAN/Storm=' + state.vlanStormOn + ')');
+      });
+
+      // Tab 2
+      document.querySelectorAll('[data-t2-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var p = btn.dataset.t2Pre;
+          document.querySelectorAll('[data-t2-pre]').forEach(function (b) { b.classList.toggle('active-blue', b === btn); });
+          state.stormBurst = false;
+          if (p === 'au_std') { state.topo = 'prp'; state.media = 'smf'; state.syncProto = 'ptp'; state.bcTcOn = true; state.hsmMs = 20; state.ambTemp = 46; state.bgLoadPct = 20; state.qosPrio = 6; state.holdoverH = 0; }
+          else if (p === 'soe_rev') { state.syncProto = 'ntp'; state.bcTcOn = false; state.hops = 6; }
+          else if (p === 'gps_hold') { state.syncProto = 'ptp'; state.holdoverH = 24; state.dualGnssOcxo = false; }
+          else if (p === 'goose_del') { state.ctrlProto = 'goose'; state.bgLoadPct = 85; state.qosPrio = 1; state.vlanStormOn = false; }
+          else { state.ambTemp = 48; state.bgLoadPct = 90; state.stormBurst = true; state.vlanStormOn = false; }
+          syncInputsFromState(); renderActiveTab();
+          pushLog('INFO', 'SCENARIO', '시나리오: ' + btn.textContent.trim());
+        });
+      });
+
+      $('t2SelSync').addEventListener('change', function () { state.syncProto = this.value; renderActiveTab(); });
+      $('t2SelProto').addEventListener('change', function () { state.ctrlProto = this.value; renderActiveTab(); });
+      $('t2SlHops').addEventListener('input', function () { state.hops = Number(this.value); renderActiveTab(); });
+      $('t2SlBg').addEventListener('input', function () { state.bgLoadPct = Number(this.value); renderActiveTab(); });
+      $('t2SlHold').addEventListener('input', function () { state.holdoverH = Number(this.value); renderActiveTab(); });
+      $('t2SlMod').addEventListener('input', function () { state.modScanMs = Number(this.value); renderActiveTab(); });
+      $('t2SlQos').addEventListener('input', function () { state.qosPrio = Number(this.value); renderActiveTab(); });
+
+      $('t2TogBc').addEventListener('click', function () { state.bcTcOn = !state.bcTcOn; syncInputsFromState(); renderActiveTab(); });
+      $('t2TogOcxo').addEventListener('click', function () { state.dualGnssOcxo = !state.dualGnssOcxo; syncInputsFromState(); renderActiveTab(); });
+      $('t2TogBurst').addEventListener('click', function () { state.gooseBurstOn = !state.gooseBurstOn; syncInputsFromState(); renderActiveTab(); });
+      $('t2TogLoto').addEventListener('click', function () { state.lotoKeyOn = !state.lotoKeyOn; syncInputsFromState(); renderActiveTab(); });
+
+      $('t2BtnGooseFire').addEventListener('click', function () {
+        state.gooseFireAnim = 1.0; renderActiveTab();
+        pushLog(calcTab2().goosePass ? 'PASS' : 'TRIP', 'GOOSE', '33kV 보호계전기 GOOSE 트립 발사 (' + calcTab2().gooseMs + 'ms)');
+      });
+      $('t2BtnGpsLoss').addEventListener('click', function () {
+        state.holdoverH = 24; syncInputsFromState(); renderActiveTab();
+        pushLog(calcTab2().soeValid ? 'WARN' : 'TRIP', 'GPS_HOLD', 'GPS 신호 상실 24h Holdover 테스트 (' + (state.dualGnssOcxo ? 'OCXO' : 'TCXO') + ')');
+      });
+
+      // Tab 3
+      $('t3BtnReeval').addEventListener('click', function () { renderDrills(); showToast('🔄 현재 탭 1/2 실제 상태 기준으로 4종 드릴을 재평가했습니다.'); });
+      $('t3BtnApply').addEventListener('click', function () {
+        var cur = DRILLS[state.drillIdx]; cur.applyLoad();
+        syncInputsFromState(); updateAllUI(); renderDrills();
+        $('t3DashTag').textContent = '🚨 결함 투입됨!'; $('t3DashTag').className = 'badge badge-err mono';
+        pushLog('TRIP', 'DRILL', cur.tag + ' 시나리오 적용');
+      });
+      $('t3BtnCapa').addEventListener('click', function () {
+        var cur = DRILLS[state.drillIdx]; cur.applyCapa();
+        syncInputsFromState(); updateAllUI(); renderDrills();
+        $('t3DashTag').textContent = '✅ 드릴 통과 (PASS)'; $('t3DashTag').className = 'badge badge-ok mono';
+        pushLog('PASS', 'DRILL', cur.tag + ' CAPA 통과');
+      });
+      $('t3BtnRecover').addEventListener('click', function () {
+        resetAll(); $('t3DashTag').textContent = '정상 상태 (98%)'; $('t3DashTag').className = 'badge badge-ok mono'; renderDrills();
+      });
+
+      $('t3LogSearch').addEventListener('input', function () { state.logQuery = this.value; renderLogTable(); });
+      $('t3LogSev').addEventListener('change', function () { state.logSevFilter = this.value; renderLogTable(); });
+      $('t3BtnClearLog').addEventListener('click', function () { state.logs = []; renderLogTable(); pushLog('INFO', 'SYSTEM', '1ms 감사 로그 초기화 완료'); });
+
+      // Tab 4
+      $('t4BtnChkReset').addEventListener('click', function () { state.chk = [false, false, false, false, false, false, false, false]; saveChecklist(state.chk); renderChecklist(); });
+      $('t4BtnQuizReset').addEventListener('click', function () {
+        shuffleQuizOptions(QUIZ_DATA); state.quiz = [null, null, null, null, null]; renderQuiz(); });
+
+      if (typeof ResizeObserver !== 'undefined') {
+        var ro = new ResizeObserver(function () { requestAnimationFrame(renderActiveTab); });
+        document.querySelectorAll('.canvas-wrap').forEach(function (w) { ro.observe(w); });
+      }
+      window.addEventListener('resize', function () { requestAnimationFrame(renderActiveTab); });
+
+      pushLog('PASS', 'INIT', '[3-계통-06] SCADA Historian · PRP/HSR 이중화 · IEC 61850 & PTP 시각동기 체험실 가동');
+      renderChecklist(); renderQuiz(); syncInputsFromState();
+      requestAnimationFrame(renderActiveTab);
+      requestAnimationFrame(mainLoop);
+    });
+  </script>
+<!-- <labs-guide:next> -->
+<div class="lg-next" role="navigation" aria-label="다음 학습 안내"><p><b>선수 과목</b> · <a href="ot-network-architecture-historian-sizing-bandwidth-hsr-prp.html">2-OT-03 OT 망·데이터 사이징</a> · <a href="ems-ppc-scada-3tier-control-dispatch-fcas-nem-poi.html">2-계통-02 EMS·PPC 제어</a></p><p><b>다음 추천</b> · <a href="iec61850-goose-sv-prp-hsr.html">3-보호-03 IEC 61850</a> · <a href="ems-market-bidding-revenue-stacking-nem-5ms-degradation-cost.html">3-계통-05 시장 입찰·수익</a></p><p><a href="curriculum-roadmap-hub.html">← 전체 코스 허브에서 내 진도·직무 경로 보기</a></p></div>
+<!-- </labs-guide:next> -->
+</body>
+</html>
