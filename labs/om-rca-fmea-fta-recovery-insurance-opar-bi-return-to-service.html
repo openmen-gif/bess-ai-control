@@ -1,0 +1,1817 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+<!-- <labs-guide:head> -->
+<style id="labs-guide-style">.lg-bar{display:flex;align-items:center;gap:8px;margin:0;padding:6px 14px;box-sizing:border-box;width:100%;overflow:hidden;white-space:nowrap;font:600 12.5px/1.45 Pretendard,"Malgun Gothic",system-ui,sans-serif;background:#0f172a;color:#cbd5e1;border-bottom:1px solid #1e293b}.lg-bar a{color:#7dd3fc;text-decoration:none;font-weight:800}.lg-bar a:focus-visible,.lg-next a:focus-visible{outline:2px solid #fbbf24;outline-offset:2px}.lg-num{font-family:ui-monospace,Consolas,monospace;color:#e2e8f0;font-weight:800}.lg-dot{color:#475569}.lg-next{margin:24px auto 18px;padding:14px 16px;box-sizing:border-box;max-width:1100px;width:calc(100% - 24px);border-radius:12px;font:500 13.5px/1.6 Pretendard,"Malgun Gothic",system-ui,sans-serif;background:#0f172a;color:#cbd5e1;border:1px solid #334155;text-align:left}.lg-next p{margin:4px 0;padding:0}.lg-next b{color:#e2e8f0}.lg-next a{color:#7dd3fc;text-decoration:none;font-weight:700}.lg-next a:hover{text-decoration:underline}@media (max-width:640px){.lg-bar{position:fixed;left:0;right:0;bottom:0;z-index:2147483000;border-bottom:0;border-top:1px solid #334155;padding:7px 12px calc(7px + env(safe-area-inset-bottom))}.lg-next{margin-bottom:56px}}</style>
+<script id="labs-guide-pause">(function () {
+  var w = window, raf = w.requestAnimationFrame, caf = w.cancelAnimationFrame;
+  if (!raf || raf.labsGuide) return;
+  var held = {}, n = 0;
+  var guarded = function (cb) {
+    if (!document.hidden) return raf.call(w, cb);
+    n += 1; held[-n] = cb; return -n;
+  };
+  guarded.labsGuide = true;
+  w.requestAnimationFrame = guarded;
+  w.cancelAnimationFrame = function (id) { if (id < 0) delete held[id]; else caf.call(w, id); };
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) return;
+    var list = Object.keys(held).map(function (k) { return held[k]; });
+    held = {};
+    list.forEach(function (cb) { raf.call(w, cb); });
+  });
+})();</script>
+<!-- </labs-guide:head> -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>[3-OM-03] 🔎 BESS 고장원인분석(RCA · FMEA · FTA) · 비상 복구(격리/제염 · 모듈 교체) · 보험 클레임(OPAR/BI) &amp; 호주 33kV NEM 계통 재투입(Return-to-Service) 체험실</title>
+  <style>
+    /* =====================================================================
+     * 1. 다크 인더스트리얼 엔지니어링 디자인 토큰 & 제로-오버플로우 리셋
+     * ===================================================================== */
+    :root {
+      --bg-page: #0b1120;
+      --bg-card: #111827;
+      --bg-panel: #1e293b;
+      --bg-deep: #060a14;
+
+      --cyan: #06b6d4;
+      --cyan-hi: #38bdf8;
+      --blue: #3b82f6;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --gold: #eab308;
+      --rose: #f43f5e;
+      --violet: #8b5cf6;
+
+      --border: #1e293b;
+      --border-hi: #334155;
+      --text-main: #f8fafc;
+      --text-sub: #cbd5e1;
+      --text-muted: #94a3b8;
+
+      --radius-lg: 16px;
+      --radius-md: 12px;
+      --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.42);
+      --shadow-md: 0 12px 30px rgba(0, 0, 0, 0.62);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%; max-width: 100%; overflow-x: hidden;
+      background-color: var(--bg-page); color: var(--text-main);
+      font-family: 'Pretendard', 'Noto Sans KR', 'Inter', 'Malgun Gothic', system-ui, -apple-system, sans-serif;
+      line-height: 1.55; min-height: 100vh;
+    }
+
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #060a14; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+    .mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .container { max-width: 1380px; width: 100%; margin: 0 auto; padding: 16px; overflow-x: hidden; }
+    .container > *, .hero-header > *, .kpi-5-strip > *, .tab-bar > *, .card > *,
+    .split-layout > *, .grid-2 > *, .ctrl-grid-5 > *, .ctrl-grid-2 > *,
+    .drill-4-grid > *, .safety-3-grid > *, .chk-grid > *, .quiz-grid > * { min-width: 0; max-width: 100%; }
+
+    /* =====================================================================
+     * 2. 상단 스티키 히어로 헤더 & 토스트 바
+     * ===================================================================== */
+    .hero-header {
+      position: sticky; top: 8px; z-index: 40; width: 100%;
+      background: linear-gradient(135deg, rgba(11, 17, 32, 0.97) 0%, rgba(17, 24, 39, 0.96) 52%, rgba(52, 34, 12, 0.95) 100%);
+      backdrop-filter: blur(8px); border: 1.5px solid rgba(234, 179, 8, 0.62);
+      color: #ffffff; border-radius: var(--radius-lg); padding: 14px 18px;
+      box-shadow: var(--shadow-md); display: flex; flex-wrap: wrap;
+      align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px;
+    }
+    .hero-left { display: flex; align-items: flex-start; gap: 12px; flex: 1 1 320px; min-width: 0; }
+    .hero-icon {
+      width: 46px; height: 46px; border-radius: 13px;
+      background: linear-gradient(135deg, #06b6d4, #eab308);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 24px; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45); flex-shrink: 0;
+    }
+    .hero-text { min-width: 0; flex: 1; }
+    .hero-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 5px; }
+    .pill-mod {
+      display: inline-flex; align-items: center; font-size: 0.72rem; font-weight: 800;
+      padding: 3px 10px; border-radius: 999px; background: rgba(6, 182, 212, 0.22);
+      border: 1px solid rgba(56, 189, 248, 0.72); color: #e0f2fe;
+    }
+    .pill-chip {
+      display: inline-flex; align-items: center; gap: 4px; font-size: 0.71rem; font-weight: 800;
+      padding: 3px 10px; border-radius: 999px; background: rgba(16, 185, 129, 0.22);
+      border: 1px solid rgba(52, 211, 153, 0.6); color: #d1fae5;
+    }
+    .pill-chip.gold { background: rgba(234, 179, 8, 0.25); border-color: var(--gold); color: #fef3c7; }
+    .pill-chip.cyan { background: rgba(6, 182, 212, 0.22); border-color: #7dd3fc; color: #e0f2fe; }
+    .pill-chip.rose { background: rgba(244, 63, 94, 0.26); border-color: #fda4af; color: #ffe4e6; }
+    .hero-title { font-size: clamp(0.92rem, 1.72vw, 1.15rem); font-weight: 900; letter-spacing: -0.02em; line-height: 1.3; word-break: keep-all; }
+    .hero-sub { font-size: 0.76rem; color: #cbd5e1; margin-top: 2px; word-break: keep-all; }
+    .hdr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex-shrink: 0; }
+    .util-btn {
+      appearance: none; border: 1.5px solid rgba(255, 255, 255, 0.32); background: rgba(255, 255, 255, 0.10);
+      color: #ffffff; font-family: inherit; font-size: 0.78rem; font-weight: 800;
+      padding: 8px 12px; border-radius: 10px; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px; transition: all 0.15s ease;
+    }
+    .util-btn:hover { background: rgba(255, 255, 255, 0.22); border-color: #ffffff; }
+    .util-btn.btn-csv { background: rgba(16, 185, 129, 0.26); border-color: rgba(52, 211, 153, 0.72); }
+
+    .toast-bar {
+      display: none; width: 100%; margin-bottom: 12px; padding: 10px 14px; border-radius: 12px;
+      background: rgba(6, 78, 59, 0.92); color: #d1fae5; border: 1.5px solid var(--emerald);
+      font-size: 0.81rem; font-weight: 800; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .toast-bar.show { display: flex; }
+
+    /* =====================================================================
+     * 3. 5-KPI 텔레메트리 스트립 & 4-Tab 네비게이션
+     * ===================================================================== */
+    .kpi-5-strip { width: 100%; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .kpi-card {
+      width: 100%; background: var(--bg-card); border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-md); padding: 11px 13px; display: flex; flex-direction: column; gap: 3px; box-shadow: var(--shadow-sm);
+    }
+    .kpi-lbl { font-size: 0.69rem; font-weight: 800; color: var(--text-muted); }
+    .kpi-val { font-size: 0.90rem; font-weight: 900; color: #ffffff; }
+    .kpi-sub { font-size: 0.68rem; font-weight: 700; color: var(--text-sub); line-height: 1.36; }
+
+    .tab-bar { width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+    .tab-btn {
+      appearance: none; width: 100%; background: var(--bg-card); border: 1.8px solid var(--border-hi);
+      border-radius: 14px; padding: 12px 10px; font-family: inherit; font-size: 0.82rem; font-weight: 800;
+      color: var(--text-sub); cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 3px; text-align: center; box-shadow: var(--shadow-sm); transition: all 0.15s ease;
+    }
+    .tab-btn:hover { border-color: var(--cyan-hi); color: #ffffff; transform: translateY(-1px); }
+    .tab-btn .tab-sub { font-size: 0.69rem; font-weight: 700; color: var(--text-muted); }
+    .tab-btn.active { background: linear-gradient(135deg, #172554, #0284c7); border-color: var(--cyan-hi); color: #ffffff; }
+    .tab-btn.active .tab-sub { color: #bae6fd; }
+    .tab-panel { display: none; width: 100%; }
+    .tab-panel.active { display: block; }
+
+    /* =====================================================================
+     * 4. 공통 카드, 경고 배너, 컨트롤, 버튼, 배지 & 슬라이더
+     * ===================================================================== */
+    .card {
+      width: 100%; background: var(--bg-card); border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-lg); padding: 18px; box-shadow: var(--shadow-sm); margin-bottom: 16px;
+    }
+    .card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+    .card-title { font-size: 1.02rem; font-weight: 900; color: #f8fafc; display: flex; align-items: center; gap: 8px; word-break: keep-all; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px; font-size: 0.74rem; font-weight: 800;
+      padding: 4px 11px; border-radius: 999px; background: rgba(6, 182, 212, 0.16);
+      color: #67e8f9; border: 1.5px solid rgba(6, 182, 212, 0.55); max-width: 100%;
+    }
+    .badge-ok   { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border-color: rgba(52, 211, 153, 0.6); }
+    .badge-warn { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border-color: rgba(251, 191, 36, 0.6); }
+    .badge-err  { background: rgba(244, 63, 94, 0.20);  color: #fda4af; border-color: rgba(251, 113, 133, 0.65); }
+
+    .warn-alert {
+      display: none; width: 100%; padding: 10px 14px; border-radius: 10px;
+      background: rgba(245, 158, 11, 0.16); border: 1.5px solid var(--amber); color: #fde68a;
+      font-size: 0.79rem; font-weight: 800; margin-bottom: 12px; line-height: 1.5;
+    }
+    .warn-alert.show { display: block; }
+    .warn-alert.crit { background: rgba(244, 63, 94, 0.18); border-color: var(--rose); color: #ffe4e6; }
+
+    .ctrl-bar {
+      width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; padding: 11px 13px; background: var(--bg-panel); border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-md); margin-bottom: 12px;
+    }
+    .ctrl-group { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+    .ctrl-label { font-size: 0.76rem; font-weight: 900; color: var(--text-muted); margin-right: 2px; }
+    .btn-pill {
+      appearance: none; border: 1.5px solid #475569; background: #0b1120; color: var(--text-sub);
+      font-family: inherit; font-size: 0.77rem; font-weight: 800; padding: 7px 10px; border-radius: 10px;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px; transition: all 0.14s ease;
+    }
+    .btn-pill:hover { border-color: var(--cyan-hi); color: #ffffff; }
+    .btn-pill.active-blue  { background: var(--blue); border-color: #60a5fa; color: #ffffff; }
+    .btn-pill.active-ok    { background: #059669; border-color: #34d399; color: #ffffff; }
+    .btn-pill.active-gold  { background: linear-gradient(135deg, #b45309, #d97706); border-color: var(--gold); color: #ffffff; box-shadow: 0 0 14px rgba(234, 179, 8, 0.45); }
+    .btn-pill.active-amber { background: #b45309; border-color: var(--amber); color: #ffffff; }
+    .btn-pill.active-rose  { background: #e11d48; border-color: var(--rose); color: #ffffff; }
+
+    .split-layout { display: grid; grid-template-columns: 385px minmax(0, 1fr); gap: 14px; align-items: start; }
+    .side-col { display: flex; flex-direction: column; gap: 9px; }
+    .ctrl-grid-5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .ctrl-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+    .grid-2      { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+
+    .ctrl-box {
+      width: 100%; background: var(--bg-panel); border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-md); padding: 9px 11px; display: flex; flex-direction: column; gap: 5px;
+    }
+    .ctrl-head { display: flex; justify-content: space-between; align-items: center; font-size: 0.72rem; font-weight: 800; color: var(--text-sub); gap: 6px; }
+    .ctrl-head strong { color: var(--cyan-hi); font-size: 0.80rem; white-space: nowrap; }
+    .ctrl-box input[type="range"] { width: 100%; height: 7px; cursor: pointer; accent-color: var(--cyan); }
+    .ctrl-box select {
+      width: 100%; background: #0b1120; color: #f8fafc; border: 1.5px solid #475569;
+      border-radius: 8px; padding: 7px 10px; font-family: inherit; font-size: 0.78rem; font-weight: 700; cursor: pointer;
+    }
+    .ctrl-box select:focus { outline: none; border-color: var(--cyan-hi); }
+    .search-input {
+      background: #0b1120; color: #f8fafc; border: 1.5px solid #475569;
+      border-radius: 8px; padding: 5px 10px; font-family: inherit; font-size: 0.74rem; width: 170px;
+    }
+    .search-input:focus { outline: none; border-color: var(--cyan-hi); }
+
+    /* =====================================================================
+     * 5. 캔버스
+     * ===================================================================== */
+    .canvas-card {
+      width: 100%; background: var(--bg-panel); border: 1.5px solid var(--border-hi);
+      border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .canvas-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.83rem; font-weight: 900; color: #f8fafc; }
+    .canvas-wrap {
+      width: 100%; max-width: 100%; height: 350px; background: var(--bg-deep);
+      border-radius: 11px; overflow: hidden; border: 1.5px solid var(--border-hi); position: relative;
+    }
+    .canvas-wrap.h-280 { height: 280px; }
+    .canvas-wrap.h-290 { height: 290px; }
+    .canvas-wrap canvas { width: 100% !important; max-width: 100% !important; height: 100% !important; display: block; }
+
+    /* =====================================================================
+     * 6. TAB 3: 실전 드릴, 3단 병행안전 원칙 & 1ms 감사 로그
+     * ===================================================================== */
+    .drill-4-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; margin-bottom: 12px; }
+    .drill-tab {
+      appearance: none; width: 100%; text-align: left; cursor: pointer; background: var(--bg-panel);
+      border: 1.8px solid var(--border-hi); border-radius: 12px; padding: 10px 12px; font-family: inherit;
+      display: flex; flex-direction: column; gap: 4px; transition: all 0.14s ease;
+    }
+    .drill-tab:hover { border-color: var(--cyan-hi); }
+    .drill-tab.active     { background: rgba(59, 130, 246, 0.25); border-color: var(--cyan-hi); }
+    .drill-tab.state-capa { border-color: var(--emerald); }
+    .drill-num  { font-size: 0.69rem; font-weight: 900; color: #fcd34d; }
+    .drill-name { font-size: 0.79rem; font-weight: 900; color: #ffffff; line-height: 1.35; }
+    .drill-live { font-size: 0.68rem; font-weight: 800; color: var(--text-muted); }
+    .drill-stage {
+      width: 100%; background: var(--bg-deep); border: 1.5px solid var(--border-hi);
+      border-radius: 14px; padding: 15px; display: flex; flex-direction: column; gap: 12px;
+    }
+    .drill-quote {
+      font-size: 0.85rem; font-weight: 800; color: #f8fafc; background: rgba(30, 41, 59, 0.94);
+      border-left: 4px solid var(--rose); padding: 10px 13px; border-radius: 8px;
+    }
+    .drill-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .drill-fb {
+      padding: 11px 13px; border-radius: 10px; font-size: 0.80rem; line-height: 1.6;
+      background: rgba(30, 41, 59, 0.75); border: 1.5px solid var(--border-hi); color: var(--text-sub);
+    }
+    .drill-fb.capa { background: rgba(6, 78, 59, 0.50); border-color: var(--emerald); color: #d1fae5; }
+
+    .safety-card {
+      width: 100%; background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(6, 182, 212, 0.14));
+      border: 1.8px solid rgba(52, 211, 153, 0.65); border-radius: 14px; padding: 15px 16px; margin-top: 14px;
+    }
+    .safety-card h4 { font-size: 0.94rem; font-weight: 900; color: #6ee7b7; margin-bottom: 10px; }
+    .safety-3-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; font-size: 0.79rem; color: var(--text-sub); }
+    .safety-sub { background: rgba(6, 10, 20, 0.88); border: 1px solid var(--border-hi); border-radius: 10px; padding: 11px 13px; }
+    .safety-sub strong { color: #ffffff; display: block; margin-bottom: 4px; }
+
+    .soe-card { width: 100%; background: var(--bg-deep); color: #e2e8f0; border: 1.5px solid var(--border-hi); border-radius: 14px; overflow: hidden; margin-top: 14px; }
+    .soe-head {
+      padding: 10px 14px; background: var(--bg-panel); border-bottom: 1px solid var(--border-hi);
+      font-size: 0.82rem; font-weight: 900; color: var(--cyan-hi);
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; border-radius: var(--radius-md); border: 1.5px solid var(--border-hi); margin-bottom: 14px; }
+    .soe-wrap { width: 100%; max-height: 240px; overflow: auto; -webkit-overflow-scrolling: touch; }
+    .soe-table { width: 100%; border-collapse: collapse; min-width: 760px; font-size: 0.74rem; }
+    .soe-table th, .soe-table td { padding: 7px 11px; border-bottom: 1px solid rgba(51, 65, 85, 0.75); text-align: left; }
+    .soe-table th { background: #0f172a; color: #94a3b8; position: sticky; top: 0; font-weight: 800; }
+    .sev-pill { display: inline-block; padding: 2px 7px; border-radius: 6px; font-weight: 900; font-size: 0.67rem; color: #fff; }
+    .sev-INFO  { background: #0284c7; }
+    .sev-WARN  { background: #d97706; }
+    .sev-CRIT  { background: #e11d48; }
+    .sev-DRILL { background: #7c3aed; }
+
+    /* =====================================================================
+     * 7. TAB 4: 마스터 표, 체크리스트 & 5문항 퀴즈
+     * ===================================================================== */
+    .comp-table { width: 100%; border-collapse: collapse; min-width: 820px; font-size: 0.80rem; }
+    .comp-table th, .comp-table td { padding: 9px 11px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; color: var(--text-sub); }
+    .comp-table th { background: var(--bg-panel); color: #f8fafc; font-weight: 900; }
+    .comp-table tr:nth-child(even) td { background: rgba(30, 41, 59, 0.45); }
+    .comp-table td strong { color: #ffffff; }
+    .comp-table tr:last-child td { border-bottom: none; }
+
+    .prog-track { width: 100%; height: 13px; border-radius: 999px; background: var(--bg-panel); overflow: hidden; margin-bottom: 12px; }
+    .prog-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #06b6d4, #10b981); transition: width 0.25s ease; }
+    .chk-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+    .chk-item {
+      width: 100%; display: flex; align-items: flex-start; gap: 9px; padding: 10px 12px;
+      border-radius: 11px; background: var(--bg-panel); border: 1.5px solid var(--border-hi);
+      font-size: 0.81rem; color: var(--text-sub); cursor: pointer;
+    }
+    .chk-item input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--emerald); flex-shrink: 0; }
+    .chk-item.done { background: rgba(6, 78, 59, 0.45); border-color: var(--emerald); color: #d1fae5; font-weight: 700; }
+
+    .quiz-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .quiz-card {
+      width: 100%; background: var(--bg-panel); border: 1.5px solid var(--border-hi);
+      border-radius: 14px; padding: 15px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+    }
+    .quiz-card.span-2 { grid-column: span 2; }
+    .quiz-q { font-size: 0.9rem; font-weight: 800; color: #ffffff; line-height: 1.48; }
+    .quiz-opts { display: flex; flex-direction: column; gap: 7px; }
+    .quiz-opt {
+      appearance: none; width: 100%; text-align: left; padding: 9px 12px; border-radius: 10px;
+      border: 1.5px solid #475569; background: #0b1120; color: var(--text-sub);
+      font-family: inherit; font-size: 0.81rem; font-weight: 700; cursor: pointer; transition: all 0.14s ease;
+    }
+    .quiz-opt:hover:not(:disabled) { border-color: var(--cyan-hi); color: #ffffff; background: #172554; }
+    .quiz-opt.correct { background: rgba(6, 78, 59, 0.65); border-color: var(--emerald); color: #d1fae5; }
+    .quiz-opt.wrong   { background: rgba(153, 27, 27, 0.65); border-color: var(--rose); color: #ffe4e6; }
+    .quiz-fb { display: none; font-size: 0.79rem; font-weight: 700; padding: 9px 12px; border-radius: 10px; }
+    .quiz-fb.show { display: block; }
+    .quiz-fb.ok { background: rgba(6, 78, 59, 0.55); color: #d1fae5; border: 1.5px solid var(--emerald); }
+    .quiz-fb.no { background: rgba(153, 27, 27, 0.55); color: #ffe4e6; border: 1.5px solid var(--rose); }
+    .quiz-footer {
+      width: 100%; margin-top: 14px; padding: 14px 16px; border-radius: 14px;
+      background: var(--bg-deep); border: 1.5px solid var(--border-hi); color: #fde047;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      font-size: 0.92rem; font-weight: 900;
+    }
+
+    @media (max-width: 960px) {
+      .hero-header { position: relative; top: 0; }
+      .kpi-5-strip, .tab-bar, .split-layout, .grid-2, .ctrl-grid-5,
+      .drill-4-grid, .safety-3-grid, .chk-grid, .quiz-grid { grid-template-columns: 1fr; }
+      .quiz-card.span-2 { grid-column: span 1; }
+      .hdr-actions { width: 100%; }
+      .hdr-actions .util-btn { flex: 1 1 auto; }
+      .card { padding: 14px; }
+      .canvas-wrap { height: 290px; }
+    }
+      /* 공통 모바일 방어 블록 (2026-12-10 항목 249 편입 시 추가) */
+    svg, canvas { max-width: 100%; }
+    @media (max-width: 640px) {
+      .container { padding: 12px; }
+      .hero-header { padding: 14px; }
+    }
+    @media (max-width: 480px) {
+      .container { padding: 8px; }
+      .canvas-card, .canvas-wrap { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+<!-- <labs-guide:top> -->
+<div class="lg-bar" role="navigation" aria-label="체험실 안내"><a href="curriculum-roadmap-hub.html">← 전체 코스 허브</a><span class="lg-dot">·</span><span class="lg-num">3-OM-03</span><span class="lg-dot">·</span><span>예상 25분</span></div><div class="lg-pair" role="note" aria-label="짝 체험실" style="margin:0;padding:6px 14px;box-sizing:border-box;width:100%;font:600 12.5px/1.5 Pretendard,'Malgun Gothic',system-ui,sans-serif;background:#13233a;color:#e2e8f0;border-bottom:1px solid #1e293b;overflow-wrap:anywhere">짝 체험실: <a href="epc-roc-alarm-flood-isa18-2-soe-first-out-rca.html" style="color:#fbbf24;font-weight:800;text-decoration:none">3-EPC-01 경보 홍수·RCA</a> — 이 체험실은 나란한 짝 · 현장 고장 분석·복구·보험·계통 재투입 쪽</div>
+<!-- </labs-guide:top> -->
+  <div class="container">
+    <!-- 상단 스티키 히어로 헤더 -->
+    <header class="hero-header">
+      <div class="hero-left">
+        <div class="hero-icon" aria-hidden="true">🔎</div>
+        <div class="hero-text">
+          <div class="hero-badges">
+            <span class="pill-mod">3-OM-03</span>
+            <span id="hdrCountryChip" class="pill-chip gold mono">🇦🇺 호주 NEM · 33kV · AS 2067 · AEMO GPS RTS · WorkSafe/EPA · 46°C</span>
+            <span id="hdrSafeChip" class="pill-chip cyan mono">🛡️ 3단 병행안전: PASS</span>
+          </div>
+          <h1 class="hero-title">[3-OM-03] 🔎 BESS 고장원인분석(RCA · FMEA · FTA) · 비상 복구(격리/제염 · 모듈 교체) · 보험 클레임(OPAR/BI) &amp; 호주 33kV NEM 계통 재투입(Return-to-Service) 체험실</h1>
+          <p class="hero-sub">1ms SOE 타임라인 재구성 · FMEA RPN/CAPA · Hot/Warm/Cold Zone 제염 &amp; 72h 재발화 감시 · OPAR/BI 보험 정산 · AEMO RTS &amp; 3단 병행안전</p>
+        </div>
+      </div>
+      <div class="hdr-actions">
+        <button id="btnExportCsv" type="button" class="util-btn btn-csv">📥 1ms 감사 로그 CSV</button>
+        <button id="btnResetAll" type="button" class="util-btn">🔄 초기화</button>
+      </div>
+    </header>
+
+    <!-- 글로벌 5개국 표준 프리셋 바 (호주 NEM 기본 활성 · 골드 강조) -->
+    <div class="ctrl-bar" style="margin-bottom:12px;">
+      <div class="ctrl-group">
+        <span class="ctrl-label">글로벌 5개국 사고조사·복구·RTS 표준 프리셋:</span>
+        <button type="button" class="btn-pill active-gold" data-g-pre="au">1. 🇦🇺 호주 NEM (33kV NEM · AS 2067 · AS/NZS 5139 · AS/NZS 4836 · AEMO GPS RTS · WorkSafe/EPA · 45~48°C 혹서기 복구 열스트레스)</button>
+        <button type="button" class="btn-pill" data-g-pre="kr">2. 🇰🇷 한국 (22.9kV · KEC · 전기안전관리법 · 중대재해처벌법 · KPX/KEPCO 사고보고)</button>
+        <button type="button" class="btn-pill" data-g-pre="eu">3. 🇪🇺 유럽/영국 (33kV · IEC 62933-5-2 · EN 50110-1 · HSE RIDDOR · ENTSO-E)</button>
+        <button type="button" class="btn-pill" data-g-pre="us">4. 🇺🇸 미국 (34.5kV · NFPA 855 ERP/HMA · UL 9540A · OSHA 1910.269 · NERC EOP)</button>
+        <button type="button" class="btn-pill" data-g-pre="jp">5. 🇯🇵 일본 (22/33kV · 전기사업법 사고보고 · JEAC 9701 · 소방법)</button>
+      </div>
+    </div>
+
+    <!-- 인라인 토스트 -->
+    <div id="toastBar" class="toast-bar" role="status" aria-live="polite">
+      <span id="toastMsg">📥 BESS RCA·복구·OPAR/BI 1ms 감사 로그 CSV 파일(bess_om_04_rca_fmea_incident_recovery_rts_log.csv)을 다운로드했습니다.</span>
+      <button id="btnCloseToast" type="button" class="btn-pill" style="padding:4px 10px; font-size:0.74rem;">닫기</button>
+    </div>
+
+    <!-- 상단 실시간 5-KPI 텔레메트리 스트립 -->
+    <div class="kpi-5-strip mono">
+      <div class="kpi-card">
+        <span class="kpi-lbl">1. RCA 신뢰도 &amp; 최대 RPN</span>
+        <span id="kpiRca" class="kpi-val" style="color:var(--cyan);">96 % · RPN 270</span>
+        <span id="kpiRcaSub" class="kpi-sub">1ms PTP SOE 98% · 증거동결 ON</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">2. 비상 복구 소요시간 &amp; RTS 준비도</span>
+        <span id="kpiMttr" class="kpi-val" style="color:var(--emerald);">28 일 · RTS 94 %</span>
+        <span id="kpiMttrSub" class="kpi-sub">인력/크레인 가용 85% · 72h OK</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">3. 45~48°C 열스트레스 &amp; 3단 병행안전</span>
+        <span id="kpiSafe" class="kpi-val" style="color:var(--emerald);">98 / 100 · SAFE</span>
+        <span id="kpiSafeSub" class="kpi-sub">Ta 46°C · 장비보호+인명안전 병행</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">4. 총 손실액(PD+BI) &amp; 보험 회수율</span>
+        <span id="kpiLoss" class="kpi-val" style="color:var(--gold);">$1,460k · 회수 62%</span>
+        <span id="kpiLossSub" class="kpi-sub">PD $480k + BI $980k (Waiting 14d)</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">5. 계통 재투입(RTS) 게이트 상태</span>
+        <span id="kpiRts" class="kpi-val" style="color:var(--emerald);">✅ APPROVED</span>
+        <span id="kpiRtsSub" class="kpi-sub">AEMO/TNSP 33kV RTS 승인</span>
+      </div>
+    </div>
+
+    <!-- 4-Tab 네비게이션 -->
+    <nav class="tab-bar" role="tablist" aria-label="3-OM-03 RCA·비상복구·보험·RTS 학습 탭">
+      <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="tab1">
+        <span>🔎 1. 고장원인분석(RCA · FMEA RPN · FTA) &amp; 1ms SOE</span>
+        <span class="tab-sub">Fault Tree/SOE · RPN &amp; 오실로 · 6대 FMEA 표</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab2">
+        <span>🚑 2. 비상 복구(격리/제염) · 보험(OPAR/BI) &amp; 33kV RTS</span>
+        <span class="tab-sub">Hot/Warm/Cold Zone &amp; 5단계 RTS · 보험 워터폴</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab3">
+        <span>🚨 3. 실시간 60초 사고대응·RTS 드릴 · 3단 병행안전 &amp; 1ms 로그</span>
+        <span class="tab-sub">4종 60초 드릴 · 4-Arc · 1ms CSV</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab4">
+        <span>🌍 4. 글로벌 5개국 기준표 · 체크리스트(자동저장) &amp; 5문항 퀴즈</span>
+        <span class="tab-sub">5개국 기준표 · 8항목 체크리스트 · 5퀴즈</span>
+      </button>
+    </nav>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 1] 🔎 고장원인분석(RCA · FMEA RPN · FTA) & 1ms SOE 타임라인 재구성 -->
+    <!-- ================================================================= -->
+    <section id="tab1" class="tab-panel active">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🔎 1. 고장원인분석(RCA · FMEA RPN · FTA) &amp; 1ms SOE 타임라인 재구성</h2>
+          <span id="t1TopBadge" class="badge badge-ok mono">✅ 33kV 종단 절연파괴 · RCA 신뢰도 96% · RPN 270</span>
+        </div>
+
+        <div id="t1WarnBox" class="warn-alert"></div>
+
+        <!-- 4 Fault Case Presets -->
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <span class="ctrl-label">고장 사례 프리셋 (4종):</span>
+            <button type="button" class="btn-pill active-blue" data-fcase="term33">1) 33kV 케이블 종단(Termination) 절연파괴 &amp; 지락 트립</button>
+            <button type="button" class="btn-pill" data-fcase="igbt">2) PCS IGBT 단락 &amp; DC 링크 과전압 아크 고장</button>
+            <button type="button" class="btn-pill" data-fcase="mshort">3) 배터리 랙 셀 마이크로쇼트 &amp; 국부 열폭주 징후</button>
+            <button type="button" class="btn-pill" data-fcase="chiller48">4) BTMS 칠러 정지 + 48°C 혹서기 연쇄 과열 트립</button>
+          </div>
+        </div>
+
+        <div class="split-layout">
+          <!-- Left Control Panel -->
+          <div class="side-col">
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>🧠 RCA 분석 기법 선택</span><strong id="t1ValMeth" class="mono">Fault Tree (FTA)</strong></div>
+              <select id="t1SelMeth">
+                <option value="why5">5-Why &amp; Fishbone (특성요인도)</option>
+                <option value="fmea">FMEA (RPN = S × O × D 정량평가)</option>
+                <option value="fta" selected>Fault Tree (FTA · 결함수 분석)</option>
+                <option value="soe">1ms SOE Sequence (초고속 이벤트 재구성)</option>
+              </select>
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>⏱️ 1ms SOE 데이터 보존율 (30~100%)</span><strong id="t1ValSoe" class="mono">98 %</strong></div>
+              <input id="t1SlSoe" type="range" min="30" max="100" step="2" value="98" />
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>🌡️ 현장 외기온도 Ta (20~50°C · AU 46°C)</span><strong id="t1ValAmb" class="mono">46 °C (🇦🇺)</strong></div>
+              <input id="t1SlAmb" type="range" min="20" max="50" step="1" value="46" />
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>🔥 FMEA 심각도 S (1~10)</span><strong id="t1ValS" class="mono">9</strong></div>
+              <input id="t1SlS" type="range" min="1" max="10" step="1" value="9" />
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>📊 FMEA 발생도 O (1~10)</span><strong id="t1ValO" class="mono">5</strong></div>
+              <input id="t1SlO" type="range" min="1" max="10" step="1" value="5" />
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>🔍 FMEA 검출도 D (1~10)</span><strong id="t1ValD" class="mono">6</strong></div>
+              <input id="t1SlD" type="range" min="1" max="10" step="1" value="6" />
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>🏗️ 복구 인력·크레인·예비품 가용률 (30~100%)</span><strong id="t1ValRes" class="mono">85 %</strong></div>
+              <input id="t1SlRes" type="range" min="30" max="100" step="5" value="85" />
+            </div>
+
+            <!-- 5 Toggles -->
+            <div class="ctrl-box" style="background:var(--bg-deep); gap:6px;">
+              <button id="t1TogPtp" type="button" class="btn-pill active-ok" style="width:100%; justify-content:flex-start;">⏱️ 1) 1ms PTP(IEEE 1588v2) 시각동기 SOE 확보: ON</button>
+              <button id="t1TogEvid" type="button" class="btn-pill active-ok" style="width:100%; justify-content:flex-start;">📸 2) 현장 물리 증거 보존(Evidence Freeze): ON</button>
+              <button id="t1TogSafe3" type="button" class="btn-pill active-ok" style="width:100%; justify-content:flex-start;">🛡️ 3) 3단 병행안전 인터록(장비 보호 + 사람 안전): ON</button>
+              <button id="t1TogWbgt" type="button" class="btn-pill active-gold" style="width:100%; justify-content:flex-start;">🇦🇺 4) 45~48°C 혹서기 WBGT 작업시간 제한·교대제: ON</button>
+              <button id="t1TogPrem" type="button" class="btn-pill" style="width:100%; justify-content:flex-start;">🚨 5) [결함 주입] 원인 미규명 성급한 재투입 강행: OFF</button>
+            </div>
+
+            <!-- 3 Action Buttons -->
+            <div class="ctrl-box" style="background:var(--bg-deep); gap:6px;">
+              <button id="t1BtnPlaySoe" type="button" class="btn-pill active-blue" style="width:100%;">▶ 1ms SOE 타임라인 재생</button>
+              <div class="ctrl-grid-2">
+                <button id="t1BtnCapa" type="button" class="btn-pill active-ok">🛠️ CAPA 적용 (RPN↓)</button>
+                <button id="t1BtnRst1" type="button" class="btn-pill">↺ 기본값 초기화</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Visuals -->
+          <div style="display:flex; flex-direction:column; gap:14px;">
+            <div class="canvas-card">
+              <div class="canvas-head">
+                <span>🔎 Canvas 1: Fault Tree(FTA) · 1ms SOE 전파 타임라인 (-120ms → 0ms Trip → +12ms BMS 개방, 60fps)</span>
+                <span id="t1FtaTag" class="badge badge-ok mono">SOE 1ms 동기 OK</span>
+              </div>
+              <div class="canvas-wrap">
+                <canvas id="om4RcaFaultTreeCanvas"></canvas>
+              </div>
+            </div>
+
+            <div class="canvas-card">
+              <div class="canvas-head">
+                <span>📊 Canvas 2: 좌측 FMEA RPN 개선 전/후(임계 120) + 우측 1ms 고속 오실로그래피(33kV/DC/온도, 60fps)</span>
+                <span id="t1RpnTag" class="badge badge-warn mono">RPN 270 → CAPA 대기</span>
+              </div>
+              <div class="canvas-wrap h-280">
+                <canvas id="om4FmeaRpnSoeChartCanvas"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Dynamic 6-Item FMEA & CAPA Matrix Table -->
+        <div style="margin-top:14px;">
+          <div class="card-head" style="margin-bottom:8px;">
+            <h3 class="card-title" style="font-size:0.93rem;">📋 실시간 6대 핵심 고장모드 FMEA &amp; CAPA 매트릭스 (RPN = S × O × D)</h3>
+            <span class="badge mono">임계치 RPN ≥ 120 시 CAPA 필수</span>
+          </div>
+          <div class="table-wrap" style="margin-bottom:0;">
+            <table class="comp-table">
+              <thead>
+                <tr><th>고장모드 (Failure Mode)</th><th>S</th><th>O</th><th>D</th><th>초기 RPN</th><th>CAPA 개선대책</th><th>잔여 RPN</th><th>상태</th></tr>
+              </thead>
+              <tbody id="t1FmeaBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 2] 🚑 비상 복구(격리/제염 · 모듈 교체) · 보험 클레임(OPAR/BI) & 33kV NEM RTS -->
+    <!-- ================================================================= -->
+    <section id="tab2" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🚑 2. 비상 복구(격리/제염 · 모듈 교체) · 보험 클레임(OPAR/BI) &amp; 33kV NEM 재투입(RTS)</h2>
+          <span id="t2TopBadge" class="badge badge-ok mono">✅ RTS 5/5 APPROVED · 보험 회수 $905k (62%)</span>
+        </div>
+
+        <div id="t2WarnBox" class="warn-alert"></div>
+
+        <!-- 5 Real-World Recovery & Insurance Scenarios -->
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <span class="ctrl-label">실전 복구·보험 시나리오:</span>
+            <button type="button" class="btn-pill active-blue" data-t2-pre="mod_swap">1) 단일 배터리 모듈 핫스왑 교체 &amp; 전압 매칭</button>
+            <button type="button" class="btn-pill" data-t2-pre="rmu_arc">2) 33kV RMU/변압기 아크 고장 복구 &amp; 절연/DGA 재검증</button>
+            <button type="button" class="btn-pill" data-t2-pre="tr_decon">3) 열폭주/가스 분출 후 Hot/Warm/Cold Zone 제염 &amp; 72h 감시</button>
+            <button type="button" class="btn-pill" data-t2-pre="night48">4) 48°C 호주 혹서기 야간 크레인 양중 &amp; 컨테이너 교체</button>
+            <button type="button" class="btn-pill" data-t2-pre="bi_disp">5) 장기 정지 BI(영업중단) 보험 클레임 &amp; Waiting Period 분쟁</button>
+          </div>
+        </div>
+
+        <!-- 5 Sliders -->
+        <div class="ctrl-grid-5">
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>💥 물적 손실액 PD ($50k~2500k)</span><strong id="t2ValPd" class="mono">$480 k</strong></div>
+            <input id="t2SlPd" type="range" min="50" max="2500" step="10" value="480" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>📉 일일 매출 손실 BI ($5k~120k/d)</span><strong id="t2ValBi" class="mono">$35 k/day</strong></div>
+            <input id="t2SlBi" type="range" min="5" max="120" step="5" value="35" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>📅 복구 및 RTS 소요일 (3~90일)</span><strong id="t2ValDays" class="mono">28 일</strong></div>
+            <input id="t2SlDays" type="range" min="3" max="90" step="1" value="28" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>⏳ BI 면책기간 Waiting (7~45일)</span><strong id="t2ValWait" class="mono">14 일</strong></div>
+            <input id="t2SlWait" type="range" min="7" max="45" step="1" value="14" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>☠️ 잔류 가스 H₂/CO (0~200ppm)</span><strong id="t2ValGas" class="mono">12 ppm</strong></div>
+            <input id="t2SlGas" type="range" min="0" max="200" step="2" value="12" />
+          </div>
+        </div>
+
+        <!-- 4 Safety & Governance Toggles + 2 Action Buttons -->
+        <div class="ctrl-bar" style="background:var(--bg-deep);">
+          <div class="ctrl-group">
+            <button id="t2Tog72h" type="button" class="btn-pill active-ok">🔥 1) 72시간 열화상(IR)·가스(H₂/CO/HF) 재발화 감시 완료: ON</button>
+            <button id="t2TogLoto2" type="button" class="btn-pill active-ok">🔒 2) LOTO + 0V 검전 + 단락접지 + Arc PPE(≥40cal): ON</button>
+            <button id="t2TogOpar" type="button" class="btn-pill active-ok">💼 3) OPAR/BI 보험 증빙 패키지(1ms SOE·DGA·IR) 완비: ON</button>
+            <button id="t2TogRts" type="button" class="btn-pill active-gold">🇦🇺 4) AEMO/TNSP 33kV 계통 재투입(RTS) Hold Point 승인: ON</button>
+          </div>
+          <div class="ctrl-group">
+            <button id="t2BtnRunRts" type="button" class="btn-pill active-blue">🚀 비상 복구 &amp; RTS 5단계 시퀀스 실행</button>
+            <button id="t2BtnInsRep" type="button" class="btn-pill active-ok">💼 OPAR/BI 보험 정산 리포트 갱신</button>
+          </div>
+        </div>
+
+        <!-- Dual 60fps Canvases -->
+        <div class="grid-2">
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>🚑 Canvas 1: 2D 현장 복구(Hot/Warm/Cold Zone) &amp; 5단계 RTS 게이트 파이프라인 (60fps)</span>
+              <span id="t2RtsTag" class="badge badge-ok mono">RTS Stage 5/5 APPROVED</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="om4IncidentRecoveryRtsCanvas"></canvas>
+            </div>
+          </div>
+
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>💰 Canvas 2: OPAR/BI 보험 정산 워터폴 (PD + BI - Waiting/공제 → 보험금 vs 순부담, 60fps)</span>
+              <span id="t2InsTag" class="badge badge-ok mono">회수율 62% ($905k)</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="om4InsuranceBiLossChartCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 3] 🚨 실시간 60초 사고대응·RCA·RTS 드릴 · 3단 병행안전 원칙 · 1ms 감사 로그 -->
+    <!-- ================================================================= -->
+    <section id="tab3" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🚨 3. 실시간 60초 사고대응·RCA·RTS 드릴 (4종) · 3단 병행안전 원칙 &amp; 1ms 감사 로그</h2>
+          <div class="ctrl-group">
+            <span id="t3StatBadge" class="badge badge-ok mono">남은시간 <span id="t3Timer">60.0</span>s · 통과 <span id="t3Score">0</span>/4</span>
+            <button id="t3BtnReeval" type="button" class="btn-pill active-blue">🔄 현재 상태 재평가</button>
+          </div>
+        </div>
+
+        <div class="drill-4-grid" id="t3DrillTabs"></div>
+
+        <div class="grid-2">
+          <div class="drill-stage">
+            <div id="t3DrillQuote" class="drill-quote"></div>
+            <div class="drill-actions">
+              <button id="t3BtnApply" type="button" class="btn-pill active-rose">🚨 시나리오 적용 (위기 투입)</button>
+              <button id="t3BtnCapa" type="button" class="btn-pill active-ok">🛡️ 표준 대응(CAPA) 적용 &amp; 통과</button>
+              <button id="t3BtnRecover" type="button" class="btn-pill active-blue">🔄 정상 상태 복구</button>
+            </div>
+            <div id="t3DrillFb" class="drill-fb"></div>
+          </div>
+
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>📊 Canvas: 60fps 4-Arc 텔레메트리 (RCA 무결성 · 병행안전 지수 · 복구 속도 · 규정 준수)</span>
+              <span id="t3DashTag" class="badge badge-ok mono">정상 상태 (96%)</span>
+            </div>
+            <div class="canvas-wrap h-290">
+              <canvas id="om4DrillTelemetryCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3-Tier Parallel Safety Principle Cards ("장비 보호와 사람의 안전을 병행하여 보호") -->
+        <div class="safety-card">
+          <h4>🛡️ BESS 사고대응 · RCA · 계통 재투입(RTS)의 절대 원칙: 장비 보호와 사람의 안전을 병행하여 보호</h4>
+          <div class="safety-3-grid">
+            <div class="safety-sub">
+              <strong>🔍 1단계 [예방·증거보전] (Prevention &amp; Evidence)</strong>
+              <strong>1ms PTP SOE 자동 잠금 + 원격 IR/가스 사전 계측</strong>으로 장비 손상 원인 규명과 작업자 선행 노출 차단을 병행합니다.
+            </div>
+            <div class="safety-sub">
+              <strong>🔒 2단계 [하드웨어 인터록·격리] (Isolation &amp; Zoning)</strong>
+              <strong>33kV LOTO/접지 인터록 + DC 랙 격리 + Hot/Warm/Cold Zone 분리</strong>로 2차 아크(장비 파괴)와 감전/유독가스(인명 피해)를 병행 방어합니다.
+            </div>
+            <div class="safety-sub">
+              <strong>🚀 3단계 [비상대응·제염·RTS] (Decon &amp; RTS Gate)</strong>
+              <strong>72h 재발화 감시 + 45~48°C WBGT 교대제 + 단계별 Megger/AEMO RTS Hold Point 검증</strong>으로 설비 건전성과 인명 안전을 동시 확보 후 재투입합니다.
+            </div>
+          </div>
+        </div>
+
+        <!-- 1ms Precision Audit Log Table -->
+        <div class="soe-card mono">
+          <div class="soe-head">
+            <span>📋 1ms BESS RCA · 비상복구 · OPAR/BI · RTS 감사 로그 (YYYY-MM-DD HH:mm:ss.SSS)</span>
+            <div class="ctrl-group">
+              <input id="t3LogSearch" type="text" class="search-input" placeholder="🔍 로그 검색 (예: SOE, RPN, RTS, OPAR)..." />
+              <select id="t3LogSev" style="background:#0b1120; color:#f8fafc; border:1.5px solid #475569; border-radius:8px; padding:4px 8px; font-size:0.72rem; font-weight:800;">
+                <option value="ALL">전체 등급 (ALL)</option>
+                <option value="INFO">INFO</option>
+                <option value="WARN">WARN</option>
+                <option value="CRIT">CRIT</option>
+                <option value="DRILL">DRILL</option>
+              </select>
+              <button id="t3BtnClearLog" type="button" class="btn-pill" style="padding:4px 10px; font-size:0.72rem;">🗑️ 초기화</button>
+              <button id="t3BtnCsv" type="button" class="btn-pill active-ok" style="padding:4px 10px; font-size:0.72rem;">📥 CSV 다운로드 (UTF-8 BOM)</button>
+            </div>
+          </div>
+          <div class="soe-wrap">
+            <table class="soe-table">
+              <thead>
+                <tr><th>Timestamp (1ms)</th><th>Country</th><th>Level</th><th>Category</th><th>Event Message</th></tr>
+              </thead>
+              <tbody id="t3LogBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 4] 🌍 글로벌 5개국 기준표 · 체크리스트(자동저장) · 5문항 실전 퀴즈 -->
+    <!-- ================================================================= -->
+    <section id="tab4" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🌍 4. 글로벌 5개국 BESS 사고보고 · 격리/제염 · RTS 승인 &amp; 보험 증빙 비교표</h2>
+          <span class="badge">AS 2067 / AEMO RTS · KEC · IEC 62933-5-2 · NFPA 855 · JEAC 9701</span>
+        </div>
+
+        <div class="src-note" style="padding:10px 13px;border-radius:10px;background:rgba(6,182,212,0.12);border:1px solid rgba(6,182,212,0.45);color:#cffafe;font-size:0.78rem;line-height:1.6;margin:0 0 14px;">
+          📌 <strong>출처 확인(2026-12-10):</strong> FMEA 의 RPN = S × O × D(검출도는 낮을수록 잘 찾음), 영국 RIDDOR 의 중대 사고 즉시 · 10일 안 보고, 일본 전기사업법 사고 속보 24시간 · 상세 보고 30일은 원문과 같아요. RPN 문턱 120 · 잔류 가스 25 ppm · 72시간 감시 · BI 면책기간 14일은 사업 · 보험 계약마다 다른 교육용 대표값이에요.
+        </div>
+
+        <div class="table-wrap" style="margin-bottom:0;">
+          <table class="comp-table">
+            <thead>
+              <tr><th>국가 / 시장</th><th>적용 법규 / 표준</th><th>사고보고 기한</th><th>재투입(RTS) 승인 주체</th><th>현장 격리 · 재발화 감시</th><th>45~48°C 열스트레스 &amp; 보험 증빙</th></tr>
+            </thead>
+            <tbody>
+              <tr style="background:rgba(234,179,8,0.08);"><td><strong style="color:#fde047;">🇦🇺 호주 NEM</strong></td><td style="color:#fbbf24;"><strong>AS 2067 · AS/NZS 5139 · AS/NZS 4836 · WorkSafe/EPA</strong></td><td class="mono" style="color:#6ee7b7;"><strong>즉시(WorkSafe) / 24h(AEMO)</strong></td><td style="color:#6ee7b7;"><strong>AEMO + TNSP RTS Hold Point</strong></td><td>Hot/Warm/Cold Zone · 72h IR/가스</td><td><strong>45~48°C WBGT 교대 · 1ms SOE/DGA OPAR 증빙</strong></td></tr>
+              <tr><td><strong>🇰🇷 한국</strong></td><td>KEC · 전기안전관리법 · 중대재해처벌법</td><td class="mono">즉시(중대사고) / 24h(KPX)</td><td>KEPCO/KPX · 전기안전공사</td><td>통제선 격리 · 열화상 연속감시</td><td>35~40°C · 제3자 사고조사보고서·보험사 실사</td></tr>
+              <tr><td><strong>🇪🇺 유럽/영국</strong></td><td>IEC 62933-5-2 · EN 50110-1 · HSE RIDDOR</td><td class="mono">즉시 / 10일 내 RIDDOR</td><td>TSO/DNO (ENTSO-E)</td><td>72h 재발화 감시 · EPA/환경 제염</td><td>32~35°C · EN 50110-1 무전압·접지 증빙</td></tr>
+              <tr><td><strong>🇺🇸 미국</strong></td><td>NFPA 855 ERP/HMA · UL 9540A · OSHA 1910.269</td><td class="mono">8h(OSHA) / 1h(NERC EOP)</td><td>AHJ + ISO/RTO + IE</td><td>NFPA 855 HMA · 72h 열/가스 감시</td><td>40°C · OPAR/BI Waiting Period · 1ms SOE</td></tr>
+              <tr><td><strong>🇯🇵 일본</strong></td><td>전기사업법 사고보고 · JEAC 9701 · 소방법</td><td class="mono">24h 속보 / 30일 상보</td><td>METI / 일반송배전사업자</td><td>소방서 입회 격리 · 수조/가스 감시</td><td>36°C · 보험사 손해사정 · 복구계획서 승인</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 8-Item Persistent Field Verification Checklist -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🛠️ BESS 사고조사(RCA) · 비상복구 · OPAR/BI &amp; RTS 실무 체크리스트 (8항목 · localStorage 자동 저장)</h2>
+          <div class="ctrl-group">
+            <span id="t4ChkBadge" class="badge badge-ok mono">완료: 0 / 8 (0%)</span>
+            <button id="t4BtnChkReset" type="button" class="btn-pill">🔄 체크 초기화</button>
+          </div>
+        </div>
+        <div class="prog-track"><div id="t4ChkBar" class="prog-fill"></div></div>
+        <div id="t4ChkGrid" class="chk-grid"></div>
+      </div>
+
+      <!-- 5-Question Multiple-Choice Engineering Quiz -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🎯 [3-OM-03] RCA · FMEA RPN · 72h 재발화 감시 · OPAR/BI &amp; AEMO RTS 5문항 퀴즈</h2>
+          <span class="badge">즉시 채점 · 상세 해설</span>
+        </div>
+        <div id="t4QuizGrid" class="quiz-grid"></div>
+        <div class="quiz-footer">
+          <span id="t4QuizScore">📝 5문제를 모두 풀어 보세요! (0 / 5 완료)</span>
+          <button id="t4BtnQuizReset" type="button" class="btn-pill">🔄 퀴즈 다시 풀기</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      'use strict';
+
+      function $(id) { return document.getElementById(id); }
+
+      function prepareCanvas(canvas, fallbackH) {
+        if (!canvas || !canvas.parentElement) return null;
+        var ctx = canvas.getContext('2d');
+        if (!ctx) return null;
+        var wrap = canvas.parentElement;
+        var w = Math.max(260, Math.floor(wrap.clientWidth || 320));
+        var h = Math.max(200, Math.floor(wrap.clientHeight || fallbackH || 280));
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+        if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+          canvas.width = Math.round(w * dpr);
+          canvas.height = Math.round(h * dpr);
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+        return { ctx: ctx, w: w, h: h };
+      }
+
+      var CHK_KEY = 'bess_om_04_rca_recovery_rts_checklist_v1';
+
+      var COUNTRY_META = {
+        au: { tag: 'AU', lbl: '🇦🇺 호주 NEM · 33kV · AS 2067 · AEMO GPS RTS · WorkSafe/EPA · 46°C', amb: 46 },
+        kr: { tag: 'KR', lbl: '🇰🇷 한국 · 22.9kV · KEC · 중대재해처벌법 · KPX/KEPCO 사고보고 · 35°C', amb: 35 },
+        eu: { tag: 'EU', lbl: '🇪🇺 유럽/영국 · 33kV · IEC 62933-5-2 · EN 50110-1 · HSE RIDDOR · 30°C', amb: 30 },
+        us: { tag: 'US', lbl: '🇺🇸 미국 · 34.5kV · NFPA 855 ERP/HMA · OSHA 1910.269 · NERC EOP · 40°C', amb: 40 },
+        jp: { tag: 'JP', lbl: '🇯🇵 일본 · 22/33kV · 전기사업법 사고보고 · JEAC 9701 · 소방법 · 35°C', amb: 35 }
+      };
+
+      var FAULT_CASES = {
+        term33:   { name: '33kV 케이블 종단 절연파괴', root: '습기침투·시공불량(PD)', mid: '33kV 지락 단락전류', top: '33kV VCB 트립 & 정전', s: 9, o: 5, d: 6 },
+        igbt:     { name: 'PCS IGBT 단락 & DC 아크',  root: '게이트 드라이버 열화',   mid: 'DC 링크 과전압 아크', top: 'PCS 긴급정지 & 퓨즈용단', s: 9, o: 6, d: 5 },
+        mshort:   { name: '배터리 랙 마이크로쇼트',    root: '셀 내부 리튬 석출/결함', mid: '국부 발열·오프가스', top: '열폭주 징후 & BMS 차단', s: 10, o: 4, d: 6 },
+        chiller48:{ name: 'BTMS 칠러 정지 + 48°C 폭염',root: '냉각팬/펌프 고장',       mid: '48°C 셀 과열 연쇄',  top: '전 블록 보호 트립', s: 8, o: 6, d: 4 }
+      };
+
+      var CHK_ITEMS = [
+        '트립 발생 즉시 1ms PTP(IEEE 1588v2) 시각동기 SOE 로그 및 고속 오실로그래피 파형을 영구 잠금(Freeze)했다',
+        '현장 물리 증거(파손 부위 사진·DGA 오일·필터 잔해)를 보존하고 원인 규명 전 성급한 재투입을 차단했다',
+        'FMEA(RPN = S×O×D) 및 Fault Tree(FTA) 분석을 완료하고 RPN ≥ 120 항목에 CAPA 개선대책을 적용했다',
+        '열폭주/가스 분출 시 Hot/Warm/Cold Zone을 분리하고 잔류 가스(H₂/CO ≤ 25ppm) 및 72시간 재발화 감시를 완료했다',
+        '호주 45~48°C 혹서기 긴급 복구 시 작업자 WBGT 교대제와 야간 크레인 양중 안전계획을 준수했다',
+        'OPAR/BI 보험 클레임 증빙 패키지(1ms SOE·DGA·IR·제3자 보고서)를 완비하고 Waiting Period를 산정했다',
+        '🛡️ [장비 보호] 모듈 교체 후 전압 매칭, Megger/Hi-Pot 재시험 및 AEMO/TNSP 33kV RTS Hold Point 승인을 취득했다',
+        '🦺 [사람 안전] 33kV LOTO + 0V 검전 + 단락접지 + Arc Flash PPE(≥40cal/cm²)로 장비와 사람을 병행 보호한다'
+      ];
+
+      var QUIZ_DATA = [
+        {
+          q: 'Q1. 33kV 지락 트립 또는 DC 아크 고장 직후, 1ms SOE 원인 규명 없이 "성급한 재투입(Premature Re-energization)"을 강행할 때 발생하는 가장 치명적인 결과는?',
+          opts: [
+            '① 잔존 단락 결함에 고에너지가 재인가되어 2차 대형 아크 폭발(장비 전소)과 현장 인력 중대 화상·감전 사고를 동시에 초래하며, 물리 증거 훼손으로 보험(OPAR/BI) 면책 사유가 된다',
+            '② 차단기가 한 번 트립한 뒤에는 고장이 저절로 소멸했을 가능성이 높으므로 바로 재투입해도 대부분 정상 운전으로 돌아오며, 보험사는 재투입 시점과 관계없이 손해를 보상한다',
+            '③ 재투입이 실패하면 보호계전기가 다시 트립하므로 피해가 커지지 않고, 증거 보존은 경찰 수사가 필요한 화재 사고에만 해당하므로 일반 전기 고장에서는 고려하지 않아도 된다',
+            '④ 성급한 재투입의 유일한 문제는 PCS 경보 기록이 덮어써지는 것뿐이며, 인명 위험은 원격으로 투입하면 없으므로 현장 상황 확인 없이 원격 재투입을 반복하는 것이 복구 속도에 유리하다 (보호 재트립)'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 원인 미규명 성급한 재투입은 2차 폭발·인명 피해 및 보험 면책을 부르는 최악의 금기 사항입니다.',
+          no: '❌ 오답입니다. 탭 1의 [🚨 5) 원인 미규명 성급한 재투입 강행] 토글을 켜서 경고를 확인해 보세요!'
+        },
+        {
+          q: 'Q2. FMEA(고장모드영향분석)에서 위험우선순위 "RPN = S(심각도) × O(발생도) × D(검출도)"가 임계치(120)를 초과했을 때 CAPA 개선대책의 올바른 적용 방향은?',
+          opts: [
+            '① 온라인 CBM/PD 센서 도입으로 검출도(D)를 낮추고, 설계/시공 표준화로 발생도(O)를 줄여 잔여 RPN을 임계치(120) 미만으로 정량 저감한다',
+            '② 심각도(S)를 낮게 다시 매겨 RPN 을 줄이면 되므로, 설계 변경이나 센서 추가 없이 평가표의 점수만 조정한다 (설계 개선은 비용 낭비)',
+            '③ RPN 이 120 을 넘으면 그 설비를 즉시 폐기하는 것이 원칙이며, CAPA 로 위험을 줄이는 방법은 인정되지 않는다 (평가표 점수 조정만으로 충분)',
+            '④ 검출도(D)는 높을수록 좋은 지표이므로 감시 센서를 줄여 D 를 키우고, 발생도(O)는 고칠 수 없어 그대로 둔다'
+          ],
+          ans: 0,
+          ok: '✅ 정확합니다! FMEA CAPA는 발생도(O)와 검출도(D)를 실질적 공학 대책으로 낮춰 잔여 RPN을 안전 수준으로 떨어뜨립니다.',
+          no: '❌ 오답입니다. 탭 1의 [🛠️ CAPA 적용 (RPN↓)] 버튼과 Canvas 2 좌측(RPN Before vs After)을 확인해 보세요!'
+        },
+        {
+          q: 'Q3. 배터리 랙 열폭주 진압 후 현장에 진입·복구하기 전 "Hot/Warm/Cold Zone 분리 · 잔류 가스(H₂/CO ≤ 25ppm) 측정 · 72시간 재발화 감시"가 필수인 이유는?',
+          opts: [
+            '① 리튬이온 배터리는 진압 후에도 내부 잔열로 수십 시간 뒤 재발화(Re-ignition)할 수 있으며, H₂/CO/HF 유독·가연성 가스가 잔류해 작업자 질식·폭발 위험이 크기 때문',
+            '② 진압이 끝나면 배터리는 더 이상 반응하지 않으므로 바로 진입해 복구해도 되고, 가스 측정은 보험사가 요구할 때만 한다 (리튬이온도 납축전지와 같은 원리로 진압 즉시 안정된다는 오해)',
+            '③ 재발화는 납축전지에만 있는 현상이라 리튬이온은 진압 즉시 안전하며, Zone 분리는 소방서 서류용 절차일 뿐이다 (재발화 사례 없음)',
+            '④ 잔류 가스는 바람이 불면 몇 분 안에 사라지므로 측정 없이 마스크만 쓰고 들어가며, 72시간 감시는 생략해도 된다 (마스크면 충분)'
+          ],
+          ans: 0,
+          ok: '✅ 완벽합니다! 72시간 열화상/가스 감시와 Zone 분리는 배터리 사고 복구 시 인명 안전과 2차 화재 방지의 핵심입니다.',
+          no: '❌ 오답입니다. 탭 2의 Canvas 1(Hot/Warm/Cold Zone)과 [☠️ 잔류 가스 H₂/CO] 슬라이더를 확인해 보세요!'
+        },
+        {
+          q: 'Q4. OPAR(운영기 재산종합보험) 및 BI(영업중단보험) 클레임에서 "Waiting Period(면책기간, 예: 14일)"와 "1ms SOE·증빙 패키지"의 역할은?',
+          opts: [
+            '① 복구 기간 중 Waiting Period(14일) 동안의 매출 손실은 자가부담(미보상)되며 초과 일수만 BI로 보상되므로, 신속 복구와 1ms SOE·DGA·제3자 보고서 증빙 완비가 보험 회수율을 극대화한다',
+            '② Waiting Period 는 보험사가 손해사정에 걸리는 시간으로 그 기간의 매출 손실도 모두 보상되며, 1ms SOE 같은 기술 증빙은 보험 청구와 무관해 제출하지 않아도 회수율에는 차이가 없다',
+            '③ Waiting Period 를 지나면 BI 보상이 끝나므로 복구를 일부러 늦출수록 보상금이 늘어나고, 증빙 패키지는 법원 소송 때만 필요하므로 보험 청구 단계에서는 사고 경위서 한 장이면 충분하다',
+            '④ OPAR 와 BI 는 같은 보험이라 면책기간이 없고 손실 전액이 첫날부터 보상되며, 1ms SOE 를 제출하면 오히려 운영사 과실이 드러나 보상이 줄어들 수 있으므로 기록은 내지 않는 것이 유리하다 (증빙 최소화)'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! Waiting Period 최소화(신속 복구)와 완벽한 동시적 증빙(1ms SOE·DGA·IR)이 보험 회수율의 핵심입니다.',
+          no: '❌ 오답입니다. 탭 2의 Canvas 2(OPAR/BI 보험 정산 워터폴)와 Waiting Period 슬라이더를 조절해 확인해 보세요!'
+        },
+        {
+          q: 'Q5. 호주 33kV NEM 계통 재투입(Return-to-Service)에서 "장비 보호와 사람의 안전을 병행하여 보호"하는 3단 병행안전 체계로 올바른 것은?',
+          opts: [
+            '① 1단 1ms PTP SOE 잠금·원격 IR/가스 계측, 2단 33kV LOTO/접지·DC 격리·Zone 분리, 3단 72h 재발화 감시·45~48°C WBGT 교대·Megger/AEMO RTS Hold Point 검증을 완료 후 재투입한다',
+            '② 1단 SOE 기록은 재투입 후 확인하면 되고, 2단 33 kV 는 원격 차단기 개방만으로 격리를 대신하며, 3단 재발화 감시와 절연저항 시험은 생략하고 AEMO 승인도 사후에 받는 방식으로 계통 재투입 시간을 최대한 줄인다 (재투입 속도 우선)',
+            '③ 1단 현장 작업자가 바로 진입해 손상 모듈을 맨손으로 꺼내고, 2단 DC 격리는 배터리 전압이 낮아 필요 없으며, 3단 혹서기에는 작업 시간을 줄이려고 휴식 없이 연속 작업한 뒤 바로 재투입한다',
+            '④ 1단 원격 계측은 비용이 커서 육안 점검으로 대신하고, 2단 Zone 분리는 소방서가 떠나면 해제하며, 3단 72시간 감시 대신 24시간만 보고 Megger 시험 없이 보험사 승인만 받아 계통에 재투입한다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 이로써 [3-OM-03] BESS 고장원인분석(RCA·FMEA·FTA) · 비상 복구 · 보험 클레임 & 33kV NEM RTS 과정을 완벽히 마스터하셨습니다! 🎉',
+          no: '❌ 오답입니다. 탭 3의 [🛡️ 3단 병행안전 원칙] 카드를 다시 확인해 보세요!'
+        }
+      ];
+
+      function shuffleQuizOptions(items) {
+        // 문항 순서와 보기 순서를 Fisher-Yates 로 섞는다(처음 열 때·다시 풀기마다). 배열을 그 자리에서 바꾸므로 채점(items[i].ans)·해설은 문항을 따라간다.
+        for (var qi = items.length - 1; qi > 0; qi--) {
+          var qj = Math.floor(Math.random() * (qi + 1));
+          var qt = items[qi]; items[qi] = items[qj]; items[qj] = qt;
+        }
+        items.forEach(function (item, pos) {
+          if (typeof item.q === 'string') item.q = item.q.replace(/^Q\d+\.\s*/, function () { return 'Q' + (pos + 1) + '. '; });
+          if (!Array.isArray(item.opts)) return;
+          var order = item.opts.map(function (text, index) {
+            return { text: text.replace(/^[①②③④⑤⑥⑦⑧⑨⑩]\s*/, ''), correct: index === item.ans };
+          });
+          for (var oi = order.length - 1; oi > 0; oi--) {
+            var oj = Math.floor(Math.random() * (oi + 1));
+            var ot = order[oi]; order[oi] = order[oj]; order[oj] = ot;
+          }
+          item.opts = order.map(function (entry, n) { return '①②③④⑤⑥⑦⑧⑨⑩'[n] + ' ' + entry.text; });
+          item.ans = order.findIndex(function (entry) { return entry.correct; });
+        });
+      }
+
+      shuffleQuizOptions(QUIZ_DATA);
+
+      var DRILLS = [
+        {
+          id: 0, tag: '드릴 1 · 33kV 지락 직후 원인 미확인 재투입 압박 차단',
+          title: '성급한 재투입 결함 OFF + 1ms PTP SOE ON + 증거 보존 ON + 3단 병행안전 ON 확보',
+          quote: '🚨 [33kV 원인 미확인 재투입 압박]: "33kV 지락 트립 직후 원인 미규명 성급한 재투입 결함이 주입되고 3단 병행안전과 증거 보존이 꺼져 2차 폭발·감전 위험이 임박했습니다! 즉시 재투입을 차단하고 증거·안전을 확보하세요!"',
+          checkPass: function () {
+            return !state.prematureFlt && state.ptpSoeOn && state.evidFreezeOn && state.par3SafeOn;
+          },
+          applyLoad: function () {
+            state.faultCase = 'term33'; state.prematureFlt = true; state.evidFreezeOn = false; state.par3SafeOn = false;
+          },
+          applyCapa: function () {
+            state.faultCase = 'term33'; state.prematureFlt = false; state.ptpSoeOn = true; state.evidFreezeOn = true; state.par3SafeOn = true;
+          }
+        },
+        {
+          id: 1, tag: '드릴 2 · 열폭주 진압 후 잔류 가스(H₂/CO) & 72h 재발화 감시',
+          title: '잔류 가스 ≤ 25 ppm 제염 완료 + 72시간 IR/가스 감시 ON + LOTO/Arc PPE ON 확보',
+          quote: '☠️ [잔류 가스 110ppm & 재발화 위험]: "배터리 랙 열폭주 진압 후 잔류 H₂/CO 농도가 110 ppm(>25ppm)이고 72시간 재발화 감시와 LOTO/Arc PPE가 꺼져 있습니다! 제염(≤25ppm)·72h 감시·LOTO를 확보하세요!"',
+          checkPass: function () {
+            return state.gasPpm <= 25 && state.watch72hOn && state.lotoArcOn;
+          },
+          applyLoad: function () {
+            state.faultCase = 'mshort'; state.gasPpm = 110; state.watch72hOn = false; state.lotoArcOn = false; state.rtsStage = 1;
+          },
+          applyCapa: function () {
+            state.faultCase = 'mshort'; state.gasPpm = 8; state.watch72hOn = true; state.lotoArcOn = true; state.rtsStage = 5;
+          }
+        },
+        {
+          id: 2, tag: '드릴 3 · 🇦🇺 48°C 호주 혹서기 긴급 교체 — WBGT & 과열 방어',
+          title: '호주 48°C 조건에서 WBGT 교대제 ON + 3단 병행안전 ON + CAPA 적용(잔여 RPN < 120)',
+          quote: '🔥 [48°C 혹서기 긴급 모듈 교체]: "호주 48°C 폭염에서 WBGT 작업시간 제한이 꺼진 채 긴급 복구가 강행되고 RPN이 270(>120)으로 높습니다! WBGT 교대제·병행안전·CAPA로 RPN < 120을 달성하세요!"',
+          checkPass: function () {
+            var m1 = calcTab1();
+            return state.country === 'au' && state.ambTemp >= 48 && state.wbgtShiftOn && state.par3SafeOn && m1.resRpn < 120;
+          },
+          applyLoad: function () {
+            state.country = 'au'; state.ambTemp = 48; state.wbgtShiftOn = false; state.par3SafeOn = false; state.capaApplied = false; state.fS = 9; state.fO = 6; state.fD = 5;
+          },
+          applyCapa: function () {
+            state.country = 'au'; state.ambTemp = 48; state.wbgtShiftOn = true; state.par3SafeOn = true; state.capaApplied = true;
+          }
+        },
+        {
+          id: 3, tag: '드릴 4 · 1ms SOE 보존 및 AEMO RTS · OPAR/BI 증빙 확보',
+          title: 'SOE 보존율 ≥ 95% + OPAR/BI 증빙 패키지 ON + AEMO RTS Hold Point 승인 ON 확보',
+          quote: '💼 [SOE 유실 & 보험/RTS 보류]: "1ms SOE 보존율이 48%로 유실 위기이고 OPAR/BI 보험 증빙 패키지와 AEMO RTS Hold Point 승인이 꺼져 있습니다! SOE ≥ 95%와 증빙·RTS 승인을 확보하세요!"',
+          checkPass: function () {
+            return state.soeKeepPct >= 95 && state.oparPkgOn && state.aemoRtsOn && state.ptpSoeOn;
+          },
+          applyLoad: function () {
+            state.soeKeepPct = 48; state.oparPkgOn = false; state.aemoRtsOn = false; state.ptpSoeOn = false;
+          },
+          applyCapa: function () {
+            state.soeKeepPct = 98; state.oparPkgOn = true; state.aemoRtsOn = true; state.ptpSoeOn = true;
+          }
+        }
+      ];
+
+      function loadChecklist() {
+        try {
+          var raw = localStorage.getItem(CHK_KEY);
+          if (raw) {
+            var arr = JSON.parse(raw);
+            if (Array.isArray(arr) && arr.length === 8) return arr;
+          }
+        } catch (e) {}
+        return [false, false, false, false, false, false, false, false];
+      }
+      function saveChecklist(arr) {
+        try { localStorage.setItem(CHK_KEY, JSON.stringify(arr)); } catch (e) {}
+      }
+
+      var state = {
+        activeTab: 'tab1', lastTs: 0, simTime: 0,
+        country: 'au',
+
+        // Tab 1
+        faultCase: 'term33',  // term33 | igbt | mshort | chiller48
+        rcaMeth: 'fta',       // why5 | fmea | fta | soe
+        soeKeepPct: 98,       // 30..100 %
+        ambTemp: 46,          // 20..50 C (AU default 46C)
+        fS: 9, fO: 5, fD: 6,  // 1..10
+        resAvailPct: 85,      // 30..100 %
+        ptpSoeOn: true,
+        evidFreezeOn: true,
+        par3SafeOn: true,
+        wbgtShiftOn: true,
+        prematureFlt: false,
+        capaApplied: false,
+        soePlayU: 0,
+
+        // Tab 2
+        pdLossK: 480,         // 50..2500 $k
+        biDailyK: 35,         // 5..120 $k/d
+        recovDays: 28,        // 3..90 d
+        waitDays: 14,         // 7..45 d
+        gasPpm: 12,           // 0..200 ppm
+        watch72hOn: true,
+        lotoArcOn: true,
+        oparPkgOn: true,
+        aemoRtsOn: true,
+        rtsStage: 5,          // 1..5
+        rtsRunning: false,
+        rtsTimer: 0,
+
+        // Tab 3
+        drillIdx: 0, drillRemain: 60.0,
+        visArcs: { rca: 96, safe: 98, spd: 88, comp: 95 },
+        logs: [], logSevFilter: 'ALL', logQuery: '',
+
+        // Tab 4
+        chk: loadChecklist(),
+        quiz: [null, null, null, null, null]
+      };
+
+      function formatTs1ms() {
+        var d = new Date();
+        var p2 = function (n) { return String(n).padStart(2, '0'); };
+        var p3 = function (n) { return String(n).padStart(3, '0'); };
+        return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' +
+               p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds()) + '.' + p3(d.getMilliseconds());
+      }
+
+      function renderLogTable() {
+        var tbody = $('t3LogBody');
+        if (!tbody) return;
+        var q = state.logQuery.trim().toLowerCase();
+        var rows = state.logs.filter(function (r) {
+          var sevOk = (state.logSevFilter === 'ALL' || r.sev === state.logSevFilter);
+          var qOk = !q || r.msg.toLowerCase().indexOf(q) !== -1 || r.cat.toLowerCase().indexOf(q) !== -1;
+          return sevOk && qOk;
+        });
+        tbody.innerHTML = rows.map(function (r) {
+          return '<tr><td>' + r.ts + '</td><td><strong>' + r.ctry + '</strong></td><td><span class="sev-pill sev-' + r.sev + '">' + r.sev + '</span></td><td><strong>' + r.cat + '</strong></td><td>' + r.msg + '</td></tr>';
+        }).join('');
+      }
+
+      function pushLog(sev, cat, msg) {
+        state.logs.unshift({ ts: formatTs1ms(), ctry: COUNTRY_META[state.country].tag, sev: sev, cat: cat, msg: msg });
+        if (state.logs.length > 100) state.logs.pop();
+        renderLogTable();
+      }
+
+      function showToast(msg) {
+        $('toastMsg').textContent = msg;
+        $('toastBar').classList.add('show');
+      }
+
+      /* ---------------------------------------------------------------
+       * Tab 1 Physics: RCA Confidence, FMEA RPN & Residual RPN
+       * --------------------------------------------------------------- */
+      function calcTab1() {
+        var initRpn = state.fS * state.fO * state.fD;
+        var resO = state.capaApplied ? Math.max(1, Math.round(state.fO * 0.45)) : state.fO;
+        var resD = state.capaApplied ? Math.max(1, Math.round(state.fD * 0.42)) : state.fD;
+        var resRpn = state.fS * resO * resD;
+
+        var rcaConf = Math.min(99, Math.max(20, Math.round(
+          state.soeKeepPct * 0.65 + (state.ptpSoeOn ? 18 : 0) + (state.evidFreezeOn ? 16 : 0) - (state.prematureFlt ? 35 : 0)
+        )));
+
+        return { initRpn: initRpn, resRpn: resRpn, rcaConf: rcaConf };
+      }
+
+      /* ---------------------------------------------------------------
+       * Tab 2 Physics: Recovery, OPAR/BI Insurance & RTS Gate Status
+       * --------------------------------------------------------------- */
+      function calcTab2() {
+        var totalBiK = state.biDailyK * state.recovDays;
+        var totalLossK = state.pdLossK + totalBiK;
+
+        // Deductible (Self-Insured Retention): PD deductible $50k + BI Waiting Period
+        var pdDedK = Math.min(state.pdLossK, 50);
+        var waitLossK = Math.min(totalBiK, state.waitDays * state.biDailyK);
+        var sirTotalK = pdDedK + waitLossK;
+
+        // Approved Payout depends on Evidence Package & No Premature Re-energization
+        var evidMult = (state.oparPkgOn ? 0.96 : 0.55) * (state.prematureFlt ? 0.45 : 1.0);
+        var payoutK = Math.max(0, Math.round((totalLossK - sirTotalK) * evidMult));
+        var netOopK = Math.max(0, totalLossK - payoutK);
+        var recovPct = totalLossK > 0 ? Math.round((payoutK / totalLossK) * 100) : 0;
+
+        // Safety Score (3-Tier Parallel Safety)
+        var safeScore = 100;
+        if (state.prematureFlt) safeScore -= 48;
+        if (!state.par3SafeOn) safeScore -= 22;
+        if (!state.lotoArcOn) safeScore -= 20;
+        if (state.gasPpm > 25) safeScore -= 22;
+        if (!state.watch72hOn) safeScore -= 15;
+        if (state.ambTemp >= 45 && !state.wbgtShiftOn) safeScore -= 14;
+        safeScore = Math.max(5, safeScore);
+
+        // RTS Gate Status
+        var rtsBlocked = state.prematureFlt || state.gasPpm > 25 || !state.watch72hOn || !state.lotoArcOn || !state.aemoRtsOn;
+        var rtsReadiness = Math.max(15, Math.min(100, Math.round(
+          (state.rtsStage / 5) * 60 + (state.watch72hOn ? 12 : 0) + (state.lotoArcOn ? 12 : 0) + (state.aemoRtsOn ? 16 : 0) - (state.gasPpm > 25 ? 30 : 0) - (state.prematureFlt ? 40 : 0)
+        )));
+        var rtsStat = rtsBlocked ? 'HOLD' : (rtsReadiness >= 90 ? 'APPROVED' : 'CONDITIONAL');
+
+        return {
+          totalBiK: totalBiK, totalLossK: totalLossK, sirTotalK: sirTotalK,
+          payoutK: payoutK, netOopK: netOopK, recovPct: recovPct,
+          safeScore: safeScore, rtsReadiness: rtsReadiness, rtsStat: rtsStat
+        };
+      }
+
+      function renderFmeaTable(m1) {
+        var rows = [
+          { m: '1. 33kV 케이블 종단 절연파괴', s: state.fS, o: state.fO, d: state.fD, capa: 'TEV/AE PD 상시감시 · 시공 토크 검증' },
+          { m: '2. PCS IGBT 단락 & DC 아크',   s: 9, o: 5, d: 5, capa: '게이트 진단 · 1500V 고속퓨즈 · IR창' },
+          { m: '3. 셀 마이크로쇼트 & 열폭주',   s: 10, o: 4, d: 6, capa: '디지털트윈 Z-score · 72h 감시 · FSS' },
+          { m: '4. BTMS 칠러 정지 (48°C 폭염)', s: 8, o: 6, d: 4, capa: '이중화 펌프 · 사막 필터 월간 PM' },
+          { m: '5. 원인 미규명 성급한 재투입',  s: 10, o: state.prematureFlt ? 8 : 2, d: 4, capa: '33kV LOTO 인터록 · 1ms SOE 잠금' },
+          { m: '6. 1ms SOE 시각동기 유실',      s: 7, o: state.ptpSoeOn ? 2 : 7, d: 5, capa: '이중화 GNSS+OCXO · PTP BC/TC' }
+        ];
+        $('t1FmeaBody').innerHTML = rows.map(function (r, idx) {
+          var init = r.s * r.o * r.d;
+          var res = idx === 0 ? m1.resRpn : (state.capaApplied ? Math.max(24, Math.round(init * 0.28)) : init);
+          var ok = res < 120;
+          return '<tr><td><strong>' + r.m + '</strong></td><td class="mono">' + r.s + '</td><td class="mono">' + r.o + '</td><td class="mono">' + r.d + '</td><td class="mono">' + init + '</td><td>' + r.capa + '</td><td class="mono" style="color:' + (ok ? '#6ee7b7' : '#fda4af') + '; font-weight:800;">' + res + '</td><td>' + (ok ? '<span class="badge badge-ok" style="padding:2px 7px; font-size:0.68rem;">✅ 양호</span>' : '<span class="badge badge-err" style="padding:2px 7px; font-size:0.68rem;">🚨 CAPA 필수</span>') + '</td></tr>';
+        }).join('');
+      }
+
+      function updateAllUI() {
+        var m1 = calcTab1(), m2 = calcTab2();
+        var cm = COUNTRY_META[state.country];
+        var fc = FAULT_CASES[state.faultCase];
+
+        // 5-KPI Strip
+        $('kpiRca').textContent    = m1.rcaConf + ' % · RPN ' + m1.resRpn;
+        $('kpiRca').style.color    = (m1.rcaConf >= 85 && m1.resRpn < 120) ? 'var(--emerald)' : (m1.resRpn >= 120 ? 'var(--amber)' : 'var(--rose)');
+        $('kpiRcaSub').textContent = '1ms SOE ' + state.soeKeepPct + '% · 증거동결 ' + (state.evidFreezeOn ? 'ON' : 'OFF');
+
+        $('kpiMttr').textContent    = state.recovDays + ' 일 · RTS ' + m2.rtsReadiness + ' %';
+        $('kpiMttrSub').textContent = '인력/크레인 ' + state.resAvailPct + '% · 72h ' + (state.watch72hOn ? 'OK' : '미완료');
+
+        $('kpiSafe').textContent    = m2.safeScore + ' / 100 · ' + (m2.safeScore >= 85 ? 'SAFE' : (m2.safeScore >= 60 ? 'WARN' : '🚨 CRIT'));
+        $('kpiSafe').style.color    = m2.safeScore >= 85 ? 'var(--emerald)' : (m2.safeScore >= 60 ? 'var(--amber)' : 'var(--rose)');
+        $('kpiSafeSub').textContent = 'Ta ' + state.ambTemp + '°C · 장비보호+인명안전 병행';
+
+        $('kpiLoss').textContent    = '$' + m2.totalLossK.toLocaleString() + 'k · 회수 ' + m2.recovPct + '%';
+        $('kpiLossSub').textContent = 'PD $' + state.pdLossK + 'k + BI $' + m2.totalBiK + 'k';
+
+        $('kpiRts').textContent    = (m2.rtsStat === 'APPROVED' ? '✅ ' : (m2.rtsStat === 'CONDITIONAL' ? '⚠️ ' : '🛑 ')) + m2.rtsStat;
+        $('kpiRts').style.color    = m2.rtsStat === 'APPROVED' ? 'var(--emerald)' : (m2.rtsStat === 'CONDITIONAL' ? 'var(--amber)' : 'var(--rose)');
+
+        // Tab 1 Readouts & Alerts
+        var methMap = { why5: '5-Why & Fishbone', fmea: 'FMEA (RPN)', fta: 'Fault Tree (FTA)', soe: '1ms SOE Sequence' };
+        $('t1ValMeth').textContent = methMap[state.rcaMeth];
+        $('t1ValSoe').textContent  = state.soeKeepPct + ' %';
+        $('t1ValAmb').textContent  = state.ambTemp + ' °C' + (state.ambTemp >= 45 ? ' (🇦🇺)' : '');
+        $('t1ValS').textContent    = String(state.fS);
+        $('t1ValO').textContent    = String(state.fO);
+        $('t1ValD').textContent    = String(state.fD);
+        $('t1ValRes').textContent  = state.resAvailPct + ' %';
+
+        var w1 = $('t1WarnBox'), w1Arr = [];
+        if (state.prematureFlt) w1Arr.push('🚨 [원인 미규명 성급한 재투입 경보!] 2차 대형 아크 폭발(장비 파괴) 및 작업자 화상(인명 피해) 위험 — 즉시 재투입을 차단하세요!');
+        if (m1.resRpn >= 120) w1Arr.push('⚠️ [FMEA RPN 임계치(120) 초과!] 현재 RPN=' + m1.resRpn + ' — [🛠️ CAPA 적용] 버튼으로 개선대책을 수립하세요.');
+        if (!state.ptpSoeOn || state.soeKeepPct < 80) w1Arr.push('⏱️ [1ms SOE 증빙 취약!] PTP 시각동기 및 SOE 보존율(≥95%) 확보가 필요합니다.');
+        if (w1Arr.length > 0) { w1.innerHTML = w1Arr.join('<br/>'); w1.className = 'warn-alert show' + (state.prematureFlt ? ' crit' : ''); }
+        else { w1.className = 'warn-alert'; }
+
+        $('t1TopBadge').textContent = (state.prematureFlt ? '🚨 재투입 위험! · ' : '✅ ') + fc.name + ' · 신뢰도 ' + m1.rcaConf + '% · RPN ' + m1.resRpn;
+        $('t1TopBadge').className   = 'badge mono ' + (state.prematureFlt ? 'badge-err' : (m1.resRpn >= 120 ? 'badge-warn' : 'badge-ok'));
+        $('t1FtaTag').textContent   = state.prematureFlt ? '🚨 2차 아크 폭발 경고!' : 'SOE 1ms 동기 ' + (state.ptpSoeOn ? 'OK' : 'OFF');
+        $('t1RpnTag').textContent   = state.capaApplied ? ('RPN ' + m1.initRpn + ' → ' + m1.resRpn + ' (CAPA 완료)') : ('RPN ' + m1.initRpn + ' (임계 120)');
+
+        // Tab 2 Readouts & Alerts
+        $('t2ValPd').textContent   = '$' + state.pdLossK.toLocaleString() + ' k';
+        $('t2ValBi').textContent   = '$' + state.biDailyK + ' k/day';
+        $('t2ValDays').textContent = state.recovDays + ' 일';
+        $('t2ValWait').textContent = state.waitDays + ' 일';
+        $('t2ValGas').textContent  = state.gasPpm + ' ppm';
+        $('t2ValGas').style.color  = state.gasPpm <= 25 ? 'var(--emerald)' : 'var(--rose)';
+
+        var w2 = $('t2WarnBox'), w2Arr = [];
+        if (state.gasPpm > 25) w2Arr.push('☠️ [잔류 유독/가연성 가스 초과!] H₂/CO ' + state.gasPpm + ' ppm (>25ppm) — 현장 진입 및 RTS 재투입이 자동 차단됩니다!');
+        if (!state.watch72hOn || !state.lotoArcOn || !state.aemoRtsOn) w2Arr.push('🛑 [RTS Hold Point 미충족!] 72h 재발화 감시, LOTO/Arc PPE 및 AEMO RTS 공식 승인이 모두 필요합니다.');
+        if (w2Arr.length > 0) { w2.innerHTML = w2Arr.join('<br/>'); w2.className = 'warn-alert show crit'; }
+        else { w2.className = 'warn-alert'; }
+
+        $('t2TopBadge').textContent = (m2.rtsStat === 'APPROVED' ? '✅ ' : '🛑 ') + 'RTS ' + state.rtsStage + '/5 ' + m2.rtsStat + ' · 보험 회수 $' + m2.payoutK + 'k (' + m2.recovPct + '%)';
+        $('t2TopBadge').className   = 'badge mono ' + (m2.rtsStat === 'APPROVED' ? 'badge-ok' : 'badge-err');
+        $('t2RtsTag').textContent   = 'RTS Stage ' + state.rtsStage + '/5 ' + m2.rtsStat;
+        $('t2InsTag').textContent   = '회수율 ' + m2.recovPct + '% ($' + m2.payoutK + 'k)';
+
+        // Header
+        $('hdrCountryChip').textContent = cm.lbl;
+        $('hdrSafeChip').textContent    = '🛡️ 3단 병행안전: ' + (m2.safeScore >= 85 ? 'PASS' : 'ALERT');
+        $('hdrSafeChip').className      = 'pill-chip mono ' + (m2.safeScore >= 85 ? 'cyan' : 'rose');
+
+        renderFmeaTable(m1);
+      }
+
+      /* ---------------------------------------------------------------
+       * Canvas 1: 60fps Fault Tree (FTA) & 1ms SOE Propagation Diagram
+       * --------------------------------------------------------------- */
+      function renderRcaFaultTree(dt) {
+        if (dt > 0 && state.soePlayU > 0) state.soePlayU = Math.max(0, state.soePlayU - dt * 0.35);
+        var fc = FAULT_CASES[state.faultCase];
+        var p = prepareCanvas($('om4RcaFaultTreeCanvas'), 350);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var yTree = 114, padX = 22, bw = w - padX * 2;
+        var pulse = 0.55 + 0.45 * Math.sin(state.simTime * 14);
+
+        // Premature Re-energization Flash Warning Banner
+        if (state.prematureFlt) {
+          ctx.fillStyle = 'rgba(244, 63, 94, ' + (0.55 + 0.35 * pulse).toFixed(2) + ')';
+          ctx.fillRect(14, 10, w - 28, 28);
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 8px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText('🚨 성급한 재투입 강행 — 2차 아크 폭발 & 작업자 화상 위험!', w / 2, 28);
+        }
+
+        // Fault Tree Nodes: Root Cause -> Intermediate Failure -> Top Event
+        var nodes = [
+          { x: padX + bw * 0.16, l: '근본원인 (Root)',  s: fc.root, c: '#f59e0b' },
+          { x: padX + bw * 0.50, l: '중간고장 (Mid)',   s: fc.mid,  c: '#f43f5e' },
+          { x: padX + bw * 0.84, l: '최종사고 (Top)',   s: fc.top,  c: '#a78bfa' }
+        ];
+        ctx.strokeStyle = '#f43f5e'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(nodes[0].x, yTree); ctx.lineTo(nodes[2].x, yTree); ctx.stroke();
+
+        // Animated Fault Propagation Pulse
+        var u = state.soePlayU > 0 ? (1 - state.soePlayU) : ((state.simTime * 0.65) % 1);
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath(); ctx.arc(nodes[0].x + u * (nodes[2].x - nodes[0].x), yTree, 5, 0, Math.PI * 2); ctx.fill();
+
+        var nw = Math.min(138, bw * 0.29), nh = 58;
+        nodes.forEach(function (n) {
+          ctx.fillStyle = '#060a14'; ctx.strokeStyle = n.c; ctx.lineWidth = 2.2;
+          ctx.fillRect(n.x - nw / 2, yTree - nh / 2, nw, nh); ctx.strokeRect(n.x - nw / 2, yTree - nh / 2, nw, nh);
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 7px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(n.l, n.x, yTree - 6);
+          ctx.fillStyle = n.c; ctx.font = '800 6.4px sans-serif';
+          ctx.fillText(n.s, n.x, yTree + 11);
+        });
+
+        // Bottom Band: 1ms SOE Sequence Timeline Markers
+        var ySoe = h - 78;
+        ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.moveTo(28, ySoe); ctx.lineTo(w - 28, ySoe); ctx.stroke();
+
+        var marks = [
+          { u: 0.05, t: '-120ms', l: 'PD/열 징후', c: '#38bdf8' },
+          { u: 0.28, t: '-15ms',  l: '과전류 상승', c: '#f59e0b' },
+          { u: 0.50, t: '0ms',    l: 'IED 50/51 Trip', c: '#f43f5e' },
+          { u: 0.74, t: '+4ms',   l: 'VCB 개방',   c: '#10b981' },
+          { u: 0.94, t: '+12ms',  l: 'BMS 격리',   c: '#a78bfa' }
+        ];
+        marks.forEach(function (mk) {
+          var mx = 28 + mk.u * (w - 56);
+          ctx.fillStyle = mk.c; ctx.beginPath(); ctx.arc(mx, ySoe, 5.5, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 6.6px monospace'; ctx.textAlign = 'center';
+          ctx.fillText(mk.t, mx, ySoe - 12);
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '700 6.2px sans-serif';
+          ctx.fillText(mk.l, mx, ySoe + 18);
+        });
+
+        ctx.fillStyle = '#94a3b8'; ctx.font = '800 6.8px monospace'; ctx.textAlign = 'center';
+        ctx.fillText('분석기법: ' + state.rcaMeth.toUpperCase() + ' | 1ms PTP SOE: ' + (state.ptpSoeOn ? 'ON' : 'OFF') + ' | 증거동결: ' + (state.evidFreezeOn ? 'ON' : 'OFF'), w / 2, h - 14);
+      }
+
+      /* ---------------------------------------------------------------
+       * Canvas 2: FMEA RPN Before vs After (Left) + 1ms Oscillography (Right)
+       * --------------------------------------------------------------- */
+      function renderFmeaRpnSoeChart() {
+        var m1 = calcTab1();
+        var p = prepareCanvas($('om4FmeaRpnSoeChartCanvas'), 280);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var midX = w * 0.44;
+
+        ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(midX, 12); ctx.lineTo(midX, h - 12); ctx.stroke();
+
+        // --- LEFT: FMEA RPN Before vs After CAPA (Threshold = 120) ---
+        var pL = { l: 36, r: 10, t: 28, b: 30 };
+        var lw = midX - pL.l - pL.r, lh = h - pL.t - pL.b, y0 = h - pL.b;
+        var maxRpn = Math.max(350, m1.initRpn * 1.15);
+        var yR = function (r) { return pL.t + (1 - Math.min(maxRpn, r) / maxRpn) * lh; };
+
+        // Critical Threshold Line (RPN = 120)
+        var y120 = yR(120);
+        ctx.save(); ctx.strokeStyle = '#f43f5e'; ctx.lineWidth = 1.4; ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(pL.l, y120); ctx.lineTo(midX - pL.r, y120); ctx.stroke(); ctx.restore();
+        ctx.fillStyle = '#fda4af'; ctx.font = '800 6.4px monospace'; ctx.textAlign = 'right';
+        ctx.fillText('임계 120', midX - pL.r - 2, y120 - 3);
+
+        var bw = Math.min(38, (lw / 2) * 0.56);
+        [{ l: '초기 RPN', v: m1.initRpn, c: '#f43f5e' }, { l: '잔여 RPN', v: m1.resRpn, c: m1.resRpn < 120 ? '#10b981' : '#f59e0b' }].forEach(function (b, i) {
+          var cx = pL.l + (lw / 2) * (i + 0.5);
+          var bh = (Math.min(maxRpn, b.v) / maxRpn) * lh;
+          ctx.fillStyle = b.c; ctx.fillRect(cx - bw / 2, y0 - bh, bw, bh);
+          ctx.fillStyle = '#ffffff'; ctx.font = '800 7px monospace'; ctx.textAlign = 'center';
+          ctx.fillText(String(b.v), cx, y0 - bh - 4);
+          ctx.fillStyle = '#cbd5e1'; ctx.fillText(b.l, cx, h - 9);
+        });
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.2px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('FMEA RPN (S×O×D)', 10, 15);
+
+        // --- RIGHT: 1ms High-Speed Oscillography (33kV Current + DC Voltage) ---
+        var pR = { l: midX + 24, r: 12, t: 28, b: 30 };
+        var rw = w - pR.l - pR.r, rh = lh, yMid = pR.t + rh * 0.52;
+
+        // 33kV Fault Current Sine Waveform (Cyan -> Rose burst at 0ms -> 0 after trip)
+        ctx.strokeStyle = '#06b6d4'; ctx.lineWidth = 2.0; ctx.beginPath();
+        for (var i = 0; i <= 80; i++) {
+          var u = i / 80;
+          var amp = u < 0.35 ? 14 : (u < 0.55 ? 46 : 2);
+          var y = yMid - Math.sin(u * 28 + state.simTime * 4) * amp;
+          if (i === 0) ctx.moveTo(pR.l + u * rw, y); else ctx.lineTo(pR.l + u * rw, y);
+        }
+        ctx.stroke();
+
+        // Trip Cursor Line
+        var curX = pR.l + ((0.35 + ((state.simTime * 0.25) % 0.65)) * rw);
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.7)'; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(curX, pR.t); ctx.lineTo(curX, h - pR.b); ctx.stroke();
+
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.2px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('1ms 고속 오실로그래피 (33kV 전류 · 0ms 트립)', pR.l - 6, 15);
+      }
+
+      /* ---------------------------------------------------------------
+       * Tab 2 Canvas 1: 60fps Hot/Warm/Cold Zone & 5-Stage RTS Pipeline
+       * --------------------------------------------------------------- */
+      function renderIncidentRecoveryRts(dt) {
+        if (dt > 0 && state.rtsRunning) {
+          state.rtsTimer += dt;
+          if (state.rtsTimer >= 0.65) {
+            state.rtsTimer = 0;
+            state.rtsStage++;
+            pushLog('INFO', 'RTS_SEQ', '🚀 비상 복구 & RTS Stage ' + state.rtsStage + '/5 완료');
+            if (state.rtsStage >= 5) {
+              state.rtsRunning = false;
+              pushLog('INFO', 'RTS_SEQ', '✅ 33kV NEM 계통 재투입(RTS) 5단계 시퀀스 완료!');
+            }
+            updateAllUI();
+          }
+        }
+
+        var m2 = calcTab2();
+        var p = prepareCanvas($('om4IncidentRecoveryRtsCanvas'), 350);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var pulse = 0.55 + 0.45 * Math.sin(state.simTime * 12);
+
+        // --- TOP HALF: Hot / Warm / Cold Zone Site Layout ---
+        var zW = (w - 36) / 3, zH = 128, zY = 30;
+        var zones = [
+          { x: 14,          l: '🔥 HOT ZONE (격리)',  s: 'H₂/CO ' + state.gasPpm + 'ppm · 72h', c: state.gasPpm > 25 ? '#f43f5e' : '#f59e0b' },
+          { x: 18 + zW,     l: '🛡️ WARM ZONE (제염)', s: '제염 · Arc PPE ≥40cal', c: '#eab308' },
+          { x: 22 + zW * 2, l: '❄️ COLD ZONE (복구)', s: '크레인 · 예비 모듈 대기', c: '#10b981' }
+        ];
+        zones.forEach(function (z, idx) {
+          ctx.fillStyle = z.c + '1f'; ctx.strokeStyle = z.c; ctx.lineWidth = 2;
+          ctx.fillRect(z.x, zY, zW, zH); ctx.strokeRect(z.x, zY, zW, zH);
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 7.2px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(z.l, z.x + zW / 2, zY + 24);
+          ctx.fillStyle = z.c; ctx.font = '800 6.6px monospace';
+          ctx.fillText(z.s, z.x + zW / 2, zY + 46);
+          if (idx === 0 && state.gasPpm > 25) {
+            ctx.fillStyle = 'rgba(244, 63, 94, ' + (0.4 + 0.4 * pulse).toFixed(2) + ')';
+            ctx.beginPath(); ctx.arc(z.x + zW / 2, zY + 86, 22, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#ffffff'; ctx.fillText('☠️ 출입차단', z.x + zW / 2, zY + 89);
+          } else {
+            ctx.fillStyle = '#cbd5e1'; ctx.fillText(idx === 0 ? 'BESS 격리 완료' : (idx === 1 ? 'LOTO/0V 검전' : '장비·인력 대기'), z.x + zW / 2, zY + 88);
+          }
+        });
+
+        // --- BOTTOM HALF: 5-Stage RTS Gate Pipeline ---
+        var stages = ['1. 격리/제염', '2. RCA/증빙', '3. 모듈교체', '4. Megger/SAT', '5. AEMO RTS'];
+        var sw = (w - 32) / 5, yG = h - 78;
+        stages.forEach(function (st, i) {
+          var done = (i + 1) <= state.rtsStage;
+          var blocked = (i === 4 && m2.rtsStat === 'HOLD');
+          var sx = 16 + i * sw;
+          ctx.fillStyle = blocked ? 'rgba(244,63,94,0.28)' : (done ? 'rgba(16,185,129,0.26)' : '#0b1120');
+          ctx.strokeStyle = blocked ? '#f43f5e' : (done ? '#10b981' : '#334155'); ctx.lineWidth = 1.8;
+          ctx.fillRect(sx + 2, yG - 22, sw - 4, 44); ctx.strokeRect(sx + 2, yG - 22, sw - 4, 44);
+          ctx.fillStyle = '#ffffff'; ctx.font = '800 6.6px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(st, sx + sw / 2, yG - 3);
+          ctx.fillStyle = blocked ? '#fda4af' : (done ? '#6ee7b7' : '#94a3b8'); ctx.font = '800 6.2px monospace';
+          ctx.fillText(blocked ? '🛑 HOLD' : (done ? '✅ PASS' : '대기'), sx + sw / 2, yG + 12);
+        });
+
+        ctx.fillStyle = '#cbd5e1'; ctx.font = '800 7.2px ui-monospace, monospace'; ctx.textAlign = 'center';
+        ctx.fillText('RTS 상태: ' + m2.rtsStat + ' | 72h 감시: ' + (state.watch72hOn ? 'ON' : '🚨 OFF') + ' | AEMO 승인: ' + (state.aemoRtsOn ? 'ON' : '🚨 OFF'), w / 2, h - 14);
+      }
+
+      /* ---------------------------------------------------------------
+       * Tab 2 Canvas 2: OPAR / BI Insurance Financial Waterfall ($k)
+       * --------------------------------------------------------------- */
+      function renderInsuranceBiWaterfall() {
+        var m2 = calcTab2();
+        var p = prepareCanvas($('om4InsuranceBiLossChartCanvas'), 350);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var pad = { l: 44, r: 16, t: 32, b: 36 };
+        var pw = w - pad.l - pad.r, ph = h - pad.t - pad.b, y0 = h - pad.b;
+
+        var items = [
+          { l: 'PD 손실',   v: state.pdLossK, c: '#f59e0b' },
+          { l: 'BI 손실',   v: m2.totalBiK,   c: '#f43f5e' },
+          { l: '면책/공제', v: m2.sirTotalK,  c: '#8b5cf6' },
+          { l: '보험회수',  v: m2.payoutK,    c: '#10b981' },
+          { l: '순자가부담',v: m2.netOopK,    c: '#06b6d4' }
+        ];
+        var maxV = Math.max(500, m2.totalLossK * 1.1);
+        var bw = Math.min(48, (pw / items.length) * 0.62);
+
+        items.forEach(function (it, i) {
+          var cx = pad.l + (pw / items.length) * (i + 0.5);
+          var bh = Math.max(4, (Math.min(maxV, it.v) / maxV) * ph);
+          ctx.fillStyle = it.c; ctx.fillRect(cx - bw / 2, y0 - bh, bw, bh);
+          ctx.fillStyle = '#ffffff'; ctx.font = '800 6.8px monospace'; ctx.textAlign = 'center';
+          ctx.fillText('$' + it.v.toLocaleString() + 'k', cx, y0 - bh - 5);
+          ctx.fillStyle = '#cbd5e1'; ctx.fillText(it.l, cx, h - 10);
+        });
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.4px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('OPAR/BI 보험 정산 워터폴 (총손실 $' + m2.totalLossK.toLocaleString() + 'k · 회수 ' + m2.recovPct + '%)', pad.l, 16);
+      }
+
+      /* ---------------------------------------------------------------
+       * Tab 3 Drills & 60fps 4-Arc Telemetry
+       * --------------------------------------------------------------- */
+      function renderDrills() {
+        var passCnt = DRILLS.filter(function (d) { return d.checkPass(); }).length;
+        $('t3Score').textContent = String(passCnt);
+        $('t3DrillTabs').innerHTML = DRILLS.map(function (d, i) {
+          var passed = d.checkPass();
+          var cls = 'drill-tab' + (i === state.drillIdx ? ' active' : '') + (passed ? ' state-capa' : '');
+          return '<button type="button" class="' + cls + '" data-di="' + i + '">' +
+            '<span class="drill-num">' + d.tag + '</span>' +
+            '<span class="drill-name">' + d.title + '</span>' +
+            '<span class="drill-live" style="color:' + (passed ? '#6ee7b7' : '#fcd34d') + ';">' + (passed ? '✅ PASS' : '⏳ IN-PROGRESS') + '</span>' +
+            '</button>';
+        }).join('');
+        $('t3DrillTabs').querySelectorAll('button').forEach(function (b) {
+          b.addEventListener('click', function () { state.drillIdx = Number(b.dataset.di); state.drillRemain = 60.0; renderDrills(); });
+        });
+        var cur = DRILLS[state.drillIdx], passed = cur.checkPass();
+        $('t3DrillQuote').textContent = cur.quote;
+        var fb = $('t3DrillFb');
+        if (passed) {
+          fb.textContent = '✅ [실시간 드릴 통과 PASS!] 현재 탭 1/2 설정이 "' + cur.title + '" 합격 기준을 완벽히 충족했습니다!';
+          fb.className = 'drill-fb capa';
+        } else {
+          fb.textContent = '💡 [🚨 시나리오 적용] 후 탭 1/2에서 직접 수정하거나, [🛡️ 표준 대응(CAPA) 적용] 버튼으로 통과를 검증해 보세요.';
+          fb.className = 'drill-fb';
+        }
+      }
+
+      function renderDrillArcs(dt) {
+        var m1 = calcTab1(), m2 = calcTab2();
+        if (dt > 0) {
+          state.drillRemain = Math.max(0, state.drillRemain - dt);
+          $('t3Timer').textContent = state.drillRemain.toFixed(1).padStart(4, '0');
+          var k = Math.min(1, dt * 6);
+          state.visArcs.rca  += (m1.rcaConf - state.visArcs.rca) * k;
+          state.visArcs.safe += (m2.safeScore - state.visArcs.safe) * k;
+          state.visArcs.spd  += (state.resAvailPct - state.visArcs.spd) * k;
+          state.visArcs.comp += (m2.rtsReadiness - state.visArcs.comp) * k;
+        }
+        var p = prepareCanvas($('om4DrillTelemetryCanvas'), 290);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var gauges = [
+          { lbl: 'RCA 무결성',   v: state.visArcs.rca,  col: '#06b6d4', x: w * 0.25, y: h * 0.30 },
+          { lbl: '병행안전 지수',v: state.visArcs.safe, col: '#10b981', x: w * 0.75, y: h * 0.30 },
+          { lbl: '복구 속도',    v: state.visArcs.spd,  col: '#f59e0b', x: w * 0.25, y: h * 0.76 },
+          { lbl: '규정 준수/RTS',v: state.visArcs.comp, col: '#8b5cf6', x: w * 0.75, y: h * 0.76 }
+        ];
+        var R = Math.min(w * 0.14, h * 0.18);
+        gauges.forEach(function (g) {
+          ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 10;
+          ctx.beginPath(); ctx.arc(g.x, g.y, R, Math.PI * 0.75, Math.PI * 2.25); ctx.stroke();
+          ctx.strokeStyle = g.v < 60 ? '#f43f5e' : g.col; ctx.lineWidth = 10;
+          ctx.beginPath(); ctx.arc(g.x, g.y, R, Math.PI * 0.75, Math.PI * 0.75 + (Math.max(2, g.v) / 100) * Math.PI * 1.5); ctx.stroke();
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 13.5px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText(Math.round(g.v) + '%', g.x, g.y + 5);
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '800 8.8px sans-serif';
+          ctx.fillText(g.lbl, g.x, g.y + R + 16);
+        });
+      }
+
+      /* ---------------------------------------------------------------
+       * Tab 4 Checklist, Quiz & CSV Export
+       * --------------------------------------------------------------- */
+      function renderChecklist() {
+        $('t4ChkGrid').innerHTML = CHK_ITEMS.map(function (t, i) {
+          var on = state.chk[i];
+          return '<label class="chk-item ' + (on ? 'done' : '') + '"><input type="checkbox" data-chk="' + i + '"' + (on ? ' checked' : '') + ' /><span>' + t + '</span></label>';
+        }).join('');
+        $('t4ChkGrid').querySelectorAll('input').forEach(function (cb) {
+          cb.addEventListener('change', function () { state.chk[Number(cb.dataset.chk)] = cb.checked; saveChecklist(state.chk); renderChecklist(); });
+        });
+        var done = state.chk.filter(Boolean).length, pct = Math.round((done / CHK_ITEMS.length) * 100);
+        $('t4ChkBadge').textContent = '완료: ' + done + ' / ' + CHK_ITEMS.length + ' (' + pct + '%)';
+        $('t4ChkBar').style.width = pct + '%';
+      }
+
+      function renderQuiz() {
+        $('t4QuizGrid').innerHTML = QUIZ_DATA.map(function (item, qi) {
+          var picked = state.quiz[qi], done = picked !== null, isOk = picked === item.ans;
+          var opts = item.opts.map(function (txt, oi) {
+            var cls = 'quiz-opt';
+            if (done) { if (oi === item.ans) cls += ' correct'; else if (oi === picked) cls += ' wrong'; }
+            return '<button type="button" class="' + cls + '" data-q="' + qi + '" data-o="' + oi + '"' + (done ? ' disabled' : '') + '>' + txt + '</button>';
+          }).join('');
+          return '<div class="quiz-card ' + (qi === 4 ? 'span-2' : '') + '"><div class="quiz-q">' + item.q + '</div><div class="quiz-opts">' + opts + '</div><div class="quiz-fb ' + (done ? (isOk ? 'show ok' : 'show no') : '') + '">' + (done ? (isOk ? item.ok : item.no) : '') + '</div></div>';
+        }).join('');
+        $('t4QuizGrid').querySelectorAll('.quiz-opt').forEach(function (b) {
+          b.addEventListener('click', function () {
+            var qi = Number(b.dataset.q), oi = Number(b.dataset.o);
+            if (state.quiz[qi] !== null) return;
+            state.quiz[qi] = oi;
+            pushLog(oi === QUIZ_DATA[qi].ans ? 'INFO' : 'WARN', 'QUIZ', '퀴즈 Q' + (qi + 1) + (oi === QUIZ_DATA[qi].ans ? ' 정답' : ' 오답'));
+            renderQuiz();
+          });
+        });
+        var doneCnt = state.quiz.filter(function (v) { return v !== null; }).length;
+        var score = state.quiz.reduce(function (a, v, i) { return a + (v === QUIZ_DATA[i].ans ? 1 : 0); }, 0);
+        $('t4QuizScore').textContent = doneCnt < 5
+          ? '📝 5문제를 모두 풀어 보세요! (' + doneCnt + ' / 5 완료 · 현재 ' + score + '점)'
+          : (score === 5 ? '🏆 5 / 5점 만점! [S등급] BESS RCA · 비상복구 · 보험 & 33kV RTS 마스터! 🎉' : '🥇 최종 점수: ' + score + ' / 5점! 해설을 보며 복습해 보세요.');
+      }
+
+      function exportCsv() {
+        try {
+          var esc = function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; };
+          var rows = [['Timestamp (1ms)', 'Country', 'Level', 'Category', 'Event Message']];
+          state.logs.forEach(function (r) { rows.push([r.ts, r.ctry, r.sev, r.cat, r.msg]); });
+          var csv = '\uFEFF' + rows.map(function (r) { return r.map(esc).join(','); }).join('\r\n');
+          var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement('a');
+          a.href = url; a.download = 'bess_om_04_rca_fmea_incident_recovery_rts_log.csv';
+          document.body.appendChild(a); a.click(); document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast('📥 BESS RCA·복구·OPAR/BI 1ms 감사 로그 CSV 파일(bess_om_04_rca_fmea_incident_recovery_rts_log.csv)을 다운로드했습니다.');
+          pushLog('INFO', 'CSV', '1ms 감사 로그 CSV 내보내기 완료 (UTF-8 BOM)');
+        } catch (err) { console.error(err); }
+      }
+
+      function syncInputsFromState() {
+        document.querySelectorAll('[data-fcase]').forEach(function (b) { b.classList.toggle('active-blue', b.dataset.fcase === state.faultCase); });
+        $('t1SelMeth').value = state.rcaMeth;
+        $('t1SlSoe').value = state.soeKeepPct; $('t1SlAmb').value = state.ambTemp;
+        $('t1SlS').value = state.fS; $('t1SlO').value = state.fO; $('t1SlD').value = state.fD;
+        $('t1SlRes').value = state.resAvailPct;
+
+        $('t1TogPtp').textContent   = '⏱️ 1) 1ms PTP(IEEE 1588v2) 시각동기 SOE 확보: ' + (state.ptpSoeOn ? 'ON' : '🚨 OFF');
+        $('t1TogPtp').className     = 'btn-pill ' + (state.ptpSoeOn ? 'active-ok' : 'active-rose');
+        $('t1TogEvid').textContent  = '📸 2) 현장 물리 증거 보존(Evidence Freeze): ' + (state.evidFreezeOn ? 'ON' : '🚨 OFF');
+        $('t1TogEvid').className    = 'btn-pill ' + (state.evidFreezeOn ? 'active-ok' : 'active-rose');
+        $('t1TogSafe3').textContent = '🛡️ 3) 3단 병행안전 인터록(장비 보호 + 사람 안전): ' + (state.par3SafeOn ? 'ON' : '🚨 OFF');
+        $('t1TogSafe3').className   = 'btn-pill ' + (state.par3SafeOn ? 'active-ok' : 'active-rose');
+        $('t1TogWbgt').textContent  = '🇦🇺 4) 45~48°C 혹서기 WBGT 작업시간 제한·교대제: ' + (state.wbgtShiftOn ? 'ON' : '⚠️ OFF');
+        $('t1TogWbgt').className    = 'btn-pill ' + (state.wbgtShiftOn ? 'active-gold' : 'active-amber');
+        $('t1TogPrem').textContent  = '🚨 5) [결함 주입] 원인 미규명 성급한 재투입 강행: ' + (state.prematureFlt ? '🚨 ON' : 'OFF');
+        $('t1TogPrem').className    = 'btn-pill ' + (state.prematureFlt ? 'active-rose' : '');
+
+        $('t2SlPd').value = state.pdLossK; $('t2SlBi').value = state.biDailyK;
+        $('t2SlDays').value = state.recovDays; $('t2SlWait').value = state.waitDays; $('t2SlGas').value = state.gasPpm;
+
+        $('t2Tog72h').textContent   = '🔥 1) 72시간 열화상(IR)·가스(H₂/CO/HF) 재발화 감시 완료: ' + (state.watch72hOn ? 'ON' : '🚨 OFF');
+        $('t2Tog72h').className     = 'btn-pill ' + (state.watch72hOn ? 'active-ok' : 'active-rose');
+        $('t2TogLoto2').textContent = '🔒 2) LOTO + 0V 검전 + 단락접지 + Arc PPE(≥40cal): ' + (state.lotoArcOn ? 'ON' : '🚨 OFF');
+        $('t2TogLoto2').className   = 'btn-pill ' + (state.lotoArcOn ? 'active-ok' : 'active-rose');
+        $('t2TogOpar').textContent  = '💼 3) OPAR/BI 보험 증빙 패키지(1ms SOE·DGA·IR) 완비: ' + (state.oparPkgOn ? 'ON' : '⚠️ OFF');
+        $('t2TogOpar').className    = 'btn-pill ' + (state.oparPkgOn ? 'active-ok' : 'active-amber');
+        $('t2TogRts').textContent   = '🇦🇺 4) AEMO/TNSP 33kV 계통 재투입(RTS) Hold Point 승인: ' + (state.aemoRtsOn ? 'ON' : '🚨 OFF');
+        $('t2TogRts').className     = 'btn-pill ' + (state.aemoRtsOn ? 'active-gold' : 'active-rose');
+      }
+
+      function renderActiveTab() {
+        updateAllUI();
+        if (state.activeTab === 'tab1') { renderRcaFaultTree(0); renderFmeaRpnSoeChart(); }
+        else if (state.activeTab === 'tab2') { renderIncidentRecoveryRts(0); renderInsuranceBiWaterfall(); }
+        else if (state.activeTab === 'tab3') { renderDrills(); renderDrillArcs(0); }
+      }
+
+      function mainLoop(ts) {
+        try {
+          if (!state.lastTs) state.lastTs = ts;
+          var dt = Math.min((ts - state.lastTs) / 1000, 0.05);
+          state.lastTs = ts; state.simTime += dt;
+          if (state.activeTab === 'tab1') { renderRcaFaultTree(dt); renderFmeaRpnSoeChart(); }
+          else if (state.activeTab === 'tab2') renderIncidentRecoveryRts(dt);
+          else if (state.activeTab === 'tab3') renderDrillArcs(dt);
+        } catch (err) { console.error(err); }
+        requestAnimationFrame(mainLoop);
+      }
+
+      function resetAll() {
+        state.country = 'au'; state.faultCase = 'term33'; state.rcaMeth = 'fta'; state.soeKeepPct = 98; state.ambTemp = 46;
+        state.fS = 9; state.fO = 5; state.fD = 6; state.resAvailPct = 85;
+        state.ptpSoeOn = true; state.evidFreezeOn = true; state.par3SafeOn = true; state.wbgtShiftOn = true; state.prematureFlt = false; state.capaApplied = false;
+        state.pdLossK = 480; state.biDailyK = 35; state.recovDays = 28; state.waitDays = 14; state.gasPpm = 12;
+        state.watch72hOn = true; state.lotoArcOn = true; state.oparPkgOn = true; state.aemoRtsOn = true; state.rtsStage = 5; state.rtsRunning = false;
+        syncInputsFromState(); pushLog('INFO', 'SYSTEM', '전 탭 RCA·비상복구·보험·RTS 파라미터 초기화');
+        requestAnimationFrame(renderActiveTab);
+      }
+
+      // Event Bindings
+      $('btnExportCsv').addEventListener('click', exportCsv);
+      $('t3BtnCsv').addEventListener('click', exportCsv);
+      $('btnCloseToast').addEventListener('click', function () { $('toastBar').classList.remove('show'); });
+      $('btnResetAll').addEventListener('click', resetAll);
+      $('t1BtnRst1').addEventListener('click', resetAll);
+
+      document.querySelectorAll('[data-g-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var p = btn.dataset.gPre; state.country = p; state.ambTemp = COUNTRY_META[p].amb;
+          document.querySelectorAll('[data-g-pre]').forEach(function (b) {
+            b.classList.remove('active-blue', 'active-gold');
+            if (b === btn) b.classList.add(p === 'au' ? 'active-gold' : 'active-blue');
+          });
+          syncInputsFromState(); renderActiveTab();
+          pushLog('INFO', 'PRESET', '글로벌 사고조사·RTS 프리셋 적용: ' + COUNTRY_META[p].lbl);
+        });
+      });
+
+      document.querySelectorAll('.tab-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var target = btn.dataset.tab; state.activeTab = target;
+          document.querySelectorAll('.tab-btn').forEach(function (b) {
+            var on = b.dataset.tab === target; b.classList.toggle('active', on); b.setAttribute('aria-selected', String(on));
+          });
+          document.querySelectorAll('.tab-panel').forEach(function (p) { p.classList.toggle('active', p.id === target); });
+          requestAnimationFrame(renderActiveTab);
+        });
+      });
+
+      // Tab 1
+      document.querySelectorAll('[data-fcase]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var k = btn.dataset.fcase; state.faultCase = k;
+          state.fS = FAULT_CASES[k].s; state.fO = FAULT_CASES[k].o; state.fD = FAULT_CASES[k].d; state.capaApplied = false;
+          syncInputsFromState(); renderActiveTab();
+          pushLog('INFO', 'RCA_CASE', '고장 사례 선택: ' + FAULT_CASES[k].name);
+        });
+      });
+      $('t1SelMeth').addEventListener('change', function () { state.rcaMeth = this.value; renderActiveTab(); });
+      $('t1SlSoe').addEventListener('input', function () { state.soeKeepPct = Number(this.value); renderActiveTab(); });
+      $('t1SlAmb').addEventListener('input', function () { state.ambTemp = Number(this.value); renderActiveTab(); });
+      $('t1SlS').addEventListener('input', function () { state.fS = Number(this.value); renderActiveTab(); });
+      $('t1SlO').addEventListener('input', function () { state.fO = Number(this.value); renderActiveTab(); });
+      $('t1SlD').addEventListener('input', function () { state.fD = Number(this.value); renderActiveTab(); });
+      $('t1SlRes').addEventListener('input', function () { state.resAvailPct = Number(this.value); renderActiveTab(); });
+
+      $('t1TogPtp').addEventListener('click', function () { state.ptpSoeOn = !state.ptpSoeOn; syncInputsFromState(); renderActiveTab(); });
+      $('t1TogEvid').addEventListener('click', function () { state.evidFreezeOn = !state.evidFreezeOn; syncInputsFromState(); renderActiveTab(); });
+      $('t1TogSafe3').addEventListener('click', function () { state.par3SafeOn = !state.par3SafeOn; syncInputsFromState(); renderActiveTab(); });
+      $('t1TogWbgt').addEventListener('click', function () { state.wbgtShiftOn = !state.wbgtShiftOn; syncInputsFromState(); renderActiveTab(); });
+      $('t1TogPrem').addEventListener('click', function () {
+        state.prematureFlt = !state.prematureFlt; syncInputsFromState(); renderActiveTab();
+        pushLog(state.prematureFlt ? 'CRIT' : 'INFO', 'SAFETY', '원인 미규명 성급한 재투입=' + state.prematureFlt);
+      });
+
+      $('t1BtnPlaySoe').addEventListener('click', function () {
+        state.soePlayU = 1.0; renderActiveTab();
+        pushLog('INFO', 'SOE_PLAY', '▶ 1ms SOE 타임라인 재생 (-120ms → 0ms Trip → +12ms BMS)');
+      });
+      $('t1BtnCapa').addEventListener('click', function () {
+        state.capaApplied = true; renderActiveTab();
+        pushLog('INFO', 'CAPA', '🛠️ CAPA 개선대책 적용 완료 (잔여 RPN ' + calcTab1().resRpn + ')');
+        showToast('🛠️ CAPA 개선대책을 적용하여 잔여 RPN을 ' + calcTab1().resRpn + '으로 저감했습니다.');
+      });
+
+      // Tab 2
+      document.querySelectorAll('[data-t2-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var p = btn.dataset.t2Pre;
+          document.querySelectorAll('[data-t2-pre]').forEach(function (b) { b.classList.toggle('active-blue', b === btn); });
+          if (p === 'mod_swap') { state.pdLossK = 180; state.recovDays = 7; state.gasPpm = 4; state.watch72hOn = true; }
+          else if (p === 'rmu_arc') { state.pdLossK = 650; state.recovDays = 32; state.gasPpm = 10; }
+          else if (p === 'tr_decon') { state.pdLossK = 1250; state.recovDays = 54; state.gasPpm = 85; state.watch72hOn = false; }
+          else if (p === 'night48') { state.ambTemp = 48; state.wbgtShiftOn = true; state.recovDays = 21; }
+          else { state.pdLossK = 900; state.biDailyK = 65; state.recovDays = 60; state.waitDays = 30; }
+          syncInputsFromState(); renderActiveTab();
+          pushLog('INFO', 'SCENARIO', '시나리오: ' + btn.textContent.trim());
+        });
+      });
+
+      $('t2SlPd').addEventListener('input', function () { state.pdLossK = Number(this.value); renderActiveTab(); });
+      $('t2SlBi').addEventListener('input', function () { state.biDailyK = Number(this.value); renderActiveTab(); });
+      $('t2SlDays').addEventListener('input', function () { state.recovDays = Number(this.value); renderActiveTab(); });
+      $('t2SlWait').addEventListener('input', function () { state.waitDays = Number(this.value); renderActiveTab(); });
+      $('t2SlGas').addEventListener('input', function () { state.gasPpm = Number(this.value); renderActiveTab(); });
+
+      $('t2Tog72h').addEventListener('click', function () { state.watch72hOn = !state.watch72hOn; syncInputsFromState(); renderActiveTab(); });
+      $('t2TogLoto2').addEventListener('click', function () { state.lotoArcOn = !state.lotoArcOn; syncInputsFromState(); renderActiveTab(); });
+      $('t2TogOpar').addEventListener('click', function () { state.oparPkgOn = !state.oparPkgOn; syncInputsFromState(); renderActiveTab(); });
+      $('t2TogRts').addEventListener('click', function () { state.aemoRtsOn = !state.aemoRtsOn; syncInputsFromState(); renderActiveTab(); });
+
+      $('t2BtnRunRts').addEventListener('click', function () {
+        if (state.gasPpm > 25 || !state.watch72hOn || !state.lotoArcOn) {
+          pushLog('CRIT', 'RTS_HOLD', '🛑 RTS 시퀀스 차단: 가스 농도 초과 또는 72h 감시/LOTO 미완료!');
+          showToast('🛑 잔류 가스 ≤25ppm, 72h 감시 및 LOTO/Arc PPE 완료 후 RTS 시퀀스를 실행하세요.');
+          return;
+        }
+        state.rtsStage = 1; state.rtsTimer = 0; state.rtsRunning = true; renderActiveTab();
+        pushLog('INFO', 'RTS_SEQ', '🚀 비상 복구 & 33kV NEM RTS 5단계 시퀀스 개시');
+      });
+      $('t2BtnInsRep').addEventListener('click', function () {
+        var m2 = calcTab2();
+        pushLog('INFO', 'OPAR_BI', '💼 OPAR/BI 보험 정산 리포트 갱신 (총손실 $' + m2.totalLossK + 'k · 회수 $' + m2.payoutK + 'k)');
+        showToast('💼 OPAR/BI 보험 정산 완료: 보험 회수 $' + m2.payoutK.toLocaleString() + 'k (' + m2.recovPct + '%)');
+      });
+
+      // Tab 3
+      $('t3BtnReeval').addEventListener('click', function () { renderDrills(); showToast('🔄 현재 탭 1/2 실제 상태 기준으로 4종 드릴을 재평가했습니다.'); });
+      $('t3BtnApply').addEventListener('click', function () {
+        var cur = DRILLS[state.drillIdx]; cur.applyLoad(); state.drillRemain = 60.0;
+        syncInputsFromState(); updateAllUI(); renderDrills();
+        $('t3DashTag').textContent = '🚨 위기 시나리오 투입됨!'; $('t3DashTag').className = 'badge badge-err mono';
+        pushLog('DRILL', 'DRILL', cur.tag + ' 시나리오 적용');
+      });
+      $('t3BtnCapa').addEventListener('click', function () {
+        var cur = DRILLS[state.drillIdx]; cur.applyCapa();
+        syncInputsFromState(); updateAllUI(); renderDrills();
+        $('t3DashTag').textContent = '✅ 드릴 통과 (PASS)'; $('t3DashTag').className = 'badge badge-ok mono';
+        pushLog('DRILL', 'DRILL', cur.tag + ' CAPA 통과');
+      });
+      $('t3BtnRecover').addEventListener('click', function () {
+        resetAll(); $('t3DashTag').textContent = '정상 상태 (96%)'; $('t3DashTag').className = 'badge badge-ok mono'; renderDrills();
+      });
+
+      $('t3LogSearch').addEventListener('input', function () { state.logQuery = this.value; renderLogTable(); });
+      $('t3LogSev').addEventListener('change', function () { state.logSevFilter = this.value; renderLogTable(); });
+      $('t3BtnClearLog').addEventListener('click', function () { state.logs = []; renderLogTable(); pushLog('INFO', 'SYSTEM', '1ms 감사 로그 초기화 완료'); });
+
+      // Tab 4
+      $('t4BtnChkReset').addEventListener('click', function () { state.chk = [false, false, false, false, false, false, false, false]; saveChecklist(state.chk); renderChecklist(); });
+      $('t4BtnQuizReset').addEventListener('click', function () {
+        shuffleQuizOptions(QUIZ_DATA); state.quiz = [null, null, null, null, null]; renderQuiz(); });
+
+      if (typeof ResizeObserver !== 'undefined') {
+        var ro = new ResizeObserver(function () { requestAnimationFrame(renderActiveTab); });
+        document.querySelectorAll('.canvas-wrap').forEach(function (w) { ro.observe(w); });
+      }
+      window.addEventListener('resize', function () { requestAnimationFrame(renderActiveTab); });
+
+      pushLog('INFO', 'INIT', '[3-OM-03] BESS 고장원인분석(RCA·FMEA·FTA) · 비상 복구 · OPAR/BI & 33kV RTS 체험실 가동');
+      renderChecklist(); renderQuiz(); syncInputsFromState();
+      requestAnimationFrame(renderActiveTab);
+      requestAnimationFrame(mainLoop);
+    });
+  </script>
+<!-- <labs-guide:next> -->
+<div class="lg-next" role="navigation" aria-label="다음 학습 안내"><p><b>선수 과목</b> · <a href="om-pm-cbm-spare-parts-availability-sla-45c-field-operations.html">2-OM-01 O&amp;M 운영·SLA</a></p><p><b>다음 추천</b> · <a href="om-eol-decommissioning-safe-discharge-second-life-passport-restoration.html">3-OM-04 EOL 해체·원상복구</a> · <a href="epc-roc-alarm-flood-isa18-2-soe-first-out-rca.html">3-EPC-01 경보 홍수·RCA</a></p><p>짝 체험실: <a href="epc-roc-alarm-flood-isa18-2-soe-first-out-rca.html" style="color:#fbbf24;font-weight:800;text-decoration:none">3-EPC-01 경보 홍수·RCA</a> — 이 체험실은 나란한 짝 · 현장 고장 분석·복구·보험·계통 재투입 쪽</p><p><a href="curriculum-roadmap-hub.html">← 전체 코스 허브에서 내 진도·직무 경로 보기</a></p></div>
+<!-- </labs-guide:next> -->
+</body>
+</html>

@@ -1,0 +1,1768 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+<!-- <labs-guide:head> -->
+<style id="labs-guide-style">.lg-bar{display:flex;align-items:center;gap:8px;margin:0;padding:6px 14px;box-sizing:border-box;width:100%;overflow:hidden;white-space:nowrap;font:600 12.5px/1.45 Pretendard,"Malgun Gothic",system-ui,sans-serif;background:#0f172a;color:#cbd5e1;border-bottom:1px solid #1e293b}.lg-bar a{color:#7dd3fc;text-decoration:none;font-weight:800}.lg-bar a:focus-visible,.lg-next a:focus-visible{outline:2px solid #fbbf24;outline-offset:2px}.lg-num{font-family:ui-monospace,Consolas,monospace;color:#e2e8f0;font-weight:800}.lg-dot{color:#475569}.lg-next{margin:24px auto 18px;padding:14px 16px;box-sizing:border-box;max-width:1100px;width:calc(100% - 24px);border-radius:12px;font:500 13.5px/1.6 Pretendard,"Malgun Gothic",system-ui,sans-serif;background:#0f172a;color:#cbd5e1;border:1px solid #334155;text-align:left}.lg-next p{margin:4px 0;padding:0}.lg-next b{color:#e2e8f0}.lg-next a{color:#7dd3fc;text-decoration:none;font-weight:700}.lg-next a:hover{text-decoration:underline}@media (max-width:640px){.lg-bar{position:fixed;left:0;right:0;bottom:0;z-index:2147483000;border-bottom:0;border-top:1px solid #334155;padding:7px 12px calc(7px + env(safe-area-inset-bottom))}.lg-next{margin-bottom:56px}}</style>
+<script id="labs-guide-pause">(function () {
+  var w = window, raf = w.requestAnimationFrame, caf = w.cancelAnimationFrame;
+  if (!raf || raf.labsGuide) return;
+  var held = {}, n = 0;
+  var guarded = function (cb) {
+    if (!document.hidden) return raf.call(w, cb);
+    n += 1; held[-n] = cb; return -n;
+  };
+  guarded.labsGuide = true;
+  w.requestAnimationFrame = guarded;
+  w.cancelAnimationFrame = function (id) { if (id < 0) delete held[id]; else caf.call(w, id); };
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) return;
+    var list = Object.keys(held).map(function (k) { return held[k]; });
+    held = {};
+    list.forEach(function (cb) { raf.call(w, cb); });
+  });
+})();</script>
+<!-- </labs-guide:head> -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>[2-OM-01] 🔧 BESS 예방정비(PM) · 상태기반정비(CBM) · 예비품(Spare Parts) 최적화 · 가용성 SLA(98%+) &amp; 호주 45~48°C 혹서기 현장 O&amp;M 운영 체험실</title>
+  <style>
+    /* =====================================================================
+     * 1. 다크 엔지니어링 콕핏 디자인 토큰 & 제로-오버플로우 리셋
+     * ===================================================================== */
+    :root {
+      --bg-page: #0b1120;
+      --bg-card: #111827;
+      --bg-panel: #1e293b;
+      --bg-deep: #060a14;
+
+      --cyan: #38bdf8;
+      --blue: #3b82f6;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --gold: #fbbf24;
+      --red: #ef4444;
+      --violet: #a78bfa;
+
+      --border: #1e293b;
+      --border-hi: #334155;
+      --text-main: #f8fafc;
+      --text-sub: #cbd5e1;
+      --text-muted: #94a3b8;
+
+      --radius-lg: 16px;
+      --radius-md: 12px;
+      --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.42);
+      --shadow-md: 0 12px 30px rgba(0, 0, 0, 0.62);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%; max-width: 100%; overflow-x: hidden;
+      background-color: var(--bg-page); color: var(--text-main);
+      font-family: 'Pretendard', 'Noto Sans KR', 'Inter', 'Malgun Gothic', system-ui, -apple-system, sans-serif;
+      line-height: 1.55; min-height: 100vh;
+    }
+
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #060a14; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+    .mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .container { max-width: 1380px; width: 100%; margin: 0 auto; padding: 16px; overflow-x: hidden; }
+    .container > *, .hero-header > *, .kpi-5-strip > *, .tab-bar > *, .card > *,
+    .split-layout > *, .grid-2 > *, .ctrl-grid-5 > *, .ctrl-grid-2 > *,
+    .drill-4-grid > *, .safety-3-grid > *, .chk-grid > *, .quiz-grid > * { min-width: 0; max-width: 100%; }
+
+    /* =====================================================================
+     * 2. 상단 스티키 히어로 헤더 & 토스트 바
+     * ===================================================================== */
+    .hero-header {
+      position: sticky; top: 8px; z-index: 40; width: 100%;
+      background: linear-gradient(135deg, rgba(11, 17, 32, 0.97) 0%, rgba(17, 24, 39, 0.96) 52%, rgba(52, 36, 12, 0.95) 100%);
+      backdrop-filter: blur(8px); border: 1.5px solid rgba(251, 191, 36, 0.62);
+      color: #ffffff; border-radius: var(--radius-lg); padding: 14px 18px;
+      box-shadow: var(--shadow-md); display: flex; flex-wrap: wrap;
+      align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px;
+    }
+    .hero-left { display: flex; align-items: flex-start; gap: 12px; flex: 1 1 320px; min-width: 0; }
+    .hero-icon {
+      width: 46px; height: 46px; border-radius: 13px;
+      background: linear-gradient(135deg, #38bdf8, #fbbf24);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 24px; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45); flex-shrink: 0;
+    }
+    .hero-text { min-width: 0; flex: 1; }
+    .hero-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 5px; }
+    .pill-mod {
+      display: inline-flex; align-items: center; font-size: 0.72rem; font-weight: 800;
+      padding: 3px 10px; border-radius: 999px; background: rgba(56, 189, 248, 0.22);
+      border: 1px solid rgba(125, 211, 252, 0.72); color: #e0f2fe;
+    }
+    .pill-chip {
+      display: inline-flex; align-items: center; gap: 4px; font-size: 0.71rem; font-weight: 800;
+      padding: 3px 10px; border-radius: 999px; background: rgba(16, 185, 129, 0.22);
+      border: 1px solid rgba(52, 211, 153, 0.6); color: #d1fae5;
+    }
+    .pill-chip.gold { background: rgba(251, 191, 36, 0.25); border-color: var(--gold); color: #fef3c7; }
+    .pill-chip.cyan { background: rgba(56, 189, 248, 0.22); border-color: #7dd3fc; color: #e0f2fe; }
+    .pill-chip.rose { background: rgba(239, 68, 68, 0.26); border-color: #fca5a5; color: #fee2e2; }
+    .hero-title { font-size: clamp(0.92rem, 1.72vw, 1.15rem); font-weight: 900; letter-spacing: -0.02em; line-height: 1.3; word-break: keep-all; }
+    .hero-sub { font-size: 0.76rem; color: #cbd5e1; margin-top: 2px; word-break: keep-all; }
+    .hdr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex-shrink: 0; }
+    .util-btn {
+      appearance: none; border: 1.5px solid rgba(255, 255, 255, 0.32); background: rgba(255, 255, 255, 0.10);
+      color: #ffffff; font-family: inherit; font-size: 0.78rem; font-weight: 800;
+      padding: 8px 12px; border-radius: 10px; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px; transition: all 0.15s ease;
+    }
+    .util-btn:hover { background: rgba(255, 255, 255, 0.22); border-color: #ffffff; }
+    .util-btn.btn-csv { background: rgba(16, 185, 129, 0.26); border-color: rgba(52, 211, 153, 0.72); }
+
+    .toast-bar {
+      display: none; width: 100%; margin-bottom: 12px; padding: 10px 14px; border-radius: 12px;
+      background: rgba(6, 78, 59, 0.92); color: #d1fae5; border: 1.5px solid var(--emerald);
+      font-size: 0.81rem; font-weight: 800; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .toast-bar.show { display: flex; }
+
+    /* =====================================================================
+     * 3. 5-KPI 텔레메트리 스트립 & 4-Tab 네비게이션
+     * ===================================================================== */
+    .kpi-5-strip { width: 100%; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .kpi-card {
+      width: 100%; background: var(--bg-card); border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-md); padding: 11px 13px; display: flex; flex-direction: column; gap: 3px; box-shadow: var(--shadow-sm);
+    }
+    .kpi-lbl { font-size: 0.69rem; font-weight: 800; color: var(--text-muted); }
+    .kpi-val { font-size: 0.90rem; font-weight: 900; color: #ffffff; }
+    .kpi-sub { font-size: 0.68rem; font-weight: 700; color: var(--text-sub); line-height: 1.36; }
+
+    .tab-bar { width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+    .tab-btn {
+      appearance: none; width: 100%; background: var(--bg-card); border: 1.8px solid var(--border-hi);
+      border-radius: 14px; padding: 12px 10px; font-family: inherit; font-size: 0.82rem; font-weight: 800;
+      color: var(--text-sub); cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 3px; text-align: center; box-shadow: var(--shadow-sm); transition: all 0.15s ease;
+    }
+    .tab-btn:hover { border-color: var(--cyan); color: #ffffff; transform: translateY(-1px); }
+    .tab-btn .tab-sub { font-size: 0.69rem; font-weight: 700; color: var(--text-muted); }
+    .tab-btn.active { background: linear-gradient(135deg, #172554, #0284c7); border-color: var(--cyan); color: #ffffff; }
+    .tab-btn.active .tab-sub { color: #bae6fd; }
+    .tab-panel { display: none; width: 100%; }
+    .tab-panel.active { display: block; }
+
+    /* =====================================================================
+     * 4. 공통 카드, 경고 배너, 컨트롤, 버튼, 배지 & 슬라이더
+     * ===================================================================== */
+    .card {
+      width: 100%; background: var(--bg-card); border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-lg); padding: 18px; box-shadow: var(--shadow-sm); margin-bottom: 16px;
+    }
+    .card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+    .card-title { font-size: 1.02rem; font-weight: 900; color: #f8fafc; display: flex; align-items: center; gap: 8px; word-break: keep-all; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px; font-size: 0.74rem; font-weight: 800;
+      padding: 4px 11px; border-radius: 999px; background: rgba(56, 189, 248, 0.16);
+      color: #7dd3fc; border: 1.5px solid rgba(56, 189, 248, 0.55); max-width: 100%;
+    }
+    .badge-ok   { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border-color: rgba(52, 211, 153, 0.6); }
+    .badge-warn { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border-color: rgba(251, 191, 36, 0.6); }
+    .badge-err  { background: rgba(239, 68, 68, 0.20);  color: #fca5a5; border-color: rgba(248, 113, 113, 0.65); }
+
+    .warn-alert {
+      display: none; width: 100%; padding: 10px 14px; border-radius: 10px;
+      background: rgba(245, 158, 11, 0.16); border: 1.5px solid var(--amber); color: #fde68a;
+      font-size: 0.79rem; font-weight: 800; margin-bottom: 12px; line-height: 1.5;
+    }
+    .warn-alert.show { display: block; }
+    .warn-alert.crit { background: rgba(239, 68, 68, 0.18); border-color: var(--red); color: #fee2e2; }
+
+    .ctrl-bar {
+      width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; padding: 11px 13px; background: var(--bg-panel); border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-md); margin-bottom: 12px;
+    }
+    .ctrl-group { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+    .ctrl-label { font-size: 0.76rem; font-weight: 900; color: var(--text-muted); margin-right: 2px; }
+    .btn-pill {
+      appearance: none; border: 1.5px solid #475569; background: #0b1120; color: var(--text-sub);
+      font-family: inherit; font-size: 0.77rem; font-weight: 800; padding: 7px 10px; border-radius: 10px;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px; transition: all 0.14s ease;
+    }
+    .btn-pill:hover { border-color: var(--cyan); color: #ffffff; }
+    .btn-pill.active-blue  { background: var(--blue); border-color: #60a5fa; color: #ffffff; }
+    .btn-pill.active-ok    { background: #059669; border-color: #34d399; color: #ffffff; }
+    .btn-pill.active-gold  { background: linear-gradient(135deg, #b45309, #d97706); border-color: var(--gold); color: #ffffff; box-shadow: 0 0 14px rgba(251, 191, 36, 0.45); }
+    .btn-pill.active-amber { background: #b45309; border-color: var(--amber); color: #ffffff; }
+    .btn-pill.active-rose  { background: #dc2626; border-color: var(--red); color: #ffffff; }
+
+    .split-layout { display: grid; grid-template-columns: 385px minmax(0, 1fr); gap: 14px; align-items: start; }
+    .side-col { display: flex; flex-direction: column; gap: 9px; }
+    .ctrl-grid-5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .ctrl-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+    .grid-2      { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+
+    .ctrl-box {
+      width: 100%; background: var(--bg-panel); border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-md); padding: 9px 11px; display: flex; flex-direction: column; gap: 5px;
+    }
+    .ctrl-head { display: flex; justify-content: space-between; align-items: center; font-size: 0.72rem; font-weight: 800; color: var(--text-sub); gap: 6px; }
+    .ctrl-head strong { color: var(--cyan); font-size: 0.80rem; white-space: nowrap; }
+    .ctrl-box input[type="range"] { width: 100%; height: 7px; cursor: pointer; accent-color: var(--cyan); }
+    .ctrl-box select {
+      width: 100%; background: #0b1120; color: #f8fafc; border: 1.5px solid #475569;
+      border-radius: 8px; padding: 7px 10px; font-family: inherit; font-size: 0.78rem; font-weight: 700; cursor: pointer;
+    }
+    .ctrl-box select:focus { outline: none; border-color: var(--cyan); }
+    .search-input {
+      background: #0b1120; color: #f8fafc; border: 1.5px solid #475569;
+      border-radius: 8px; padding: 5px 10px; font-family: inherit; font-size: 0.74rem; width: 170px;
+    }
+    .search-input:focus { outline: none; border-color: var(--cyan); }
+
+    /* =====================================================================
+     * 5. 캔버스
+     * ===================================================================== */
+    .canvas-card {
+      width: 100%; background: var(--bg-panel); border: 1.5px solid var(--border-hi);
+      border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .canvas-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.83rem; font-weight: 900; color: #f8fafc; }
+    .canvas-wrap {
+      width: 100%; max-width: 100%; height: 350px; background: var(--bg-deep);
+      border-radius: 11px; overflow: hidden; border: 1.5px solid var(--border-hi); position: relative;
+    }
+    .canvas-wrap.h-280 { height: 280px; }
+    .canvas-wrap.h-290 { height: 290px; }
+    .canvas-wrap canvas { width: 100% !important; max-width: 100% !important; height: 100% !important; display: block; }
+
+    /* =====================================================================
+     * 6. TAB 3: 실전 드릴, 3단 병행안전 원칙 & 1ms 감사 로그
+     * ===================================================================== */
+    .drill-4-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; margin-bottom: 12px; }
+    .drill-tab {
+      appearance: none; width: 100%; text-align: left; cursor: pointer; background: var(--bg-panel);
+      border: 1.8px solid var(--border-hi); border-radius: 12px; padding: 10px 12px; font-family: inherit;
+      display: flex; flex-direction: column; gap: 4px; transition: all 0.14s ease;
+    }
+    .drill-tab:hover { border-color: var(--cyan); }
+    .drill-tab.active     { background: rgba(59, 130, 246, 0.25); border-color: var(--cyan); }
+    .drill-tab.state-capa { border-color: var(--emerald); }
+    .drill-num  { font-size: 0.69rem; font-weight: 900; color: #fcd34d; }
+    .drill-name { font-size: 0.79rem; font-weight: 900; color: #ffffff; line-height: 1.35; }
+    .drill-live { font-size: 0.68rem; font-weight: 800; color: var(--text-muted); }
+    .drill-stage {
+      width: 100%; background: var(--bg-deep); border: 1.5px solid var(--border-hi);
+      border-radius: 14px; padding: 15px; display: flex; flex-direction: column; gap: 12px;
+    }
+    .drill-quote {
+      font-size: 0.85rem; font-weight: 800; color: #f8fafc; background: rgba(30, 41, 59, 0.94);
+      border-left: 4px solid var(--red); padding: 10px 13px; border-radius: 8px;
+    }
+    .drill-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .drill-fb {
+      padding: 11px 13px; border-radius: 10px; font-size: 0.80rem; line-height: 1.6;
+      background: rgba(30, 41, 59, 0.75); border: 1.5px solid var(--border-hi); color: var(--text-sub);
+    }
+    .drill-fb.capa { background: rgba(6, 78, 59, 0.50); border-color: var(--emerald); color: #d1fae5; }
+
+    .safety-card {
+      width: 100%; background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(56, 189, 248, 0.14));
+      border: 1.8px solid rgba(52, 211, 153, 0.65); border-radius: 14px; padding: 15px 16px; margin-top: 14px;
+    }
+    .safety-card h4 { font-size: 0.94rem; font-weight: 900; color: #6ee7b7; margin-bottom: 10px; }
+    .safety-3-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; font-size: 0.79rem; color: var(--text-sub); }
+    .safety-sub { background: rgba(6, 10, 20, 0.88); border: 1px solid var(--border-hi); border-radius: 10px; padding: 11px 13px; }
+    .safety-sub strong { color: #ffffff; display: block; margin-bottom: 4px; }
+
+    .soe-card { width: 100%; background: var(--bg-deep); color: #e2e8f0; border: 1.5px solid var(--border-hi); border-radius: 14px; overflow: hidden; margin-top: 14px; }
+    .soe-head {
+      padding: 10px 14px; background: var(--bg-panel); border-bottom: 1px solid var(--border-hi);
+      font-size: 0.82rem; font-weight: 900; color: var(--cyan);
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; border-radius: var(--radius-md); border: 1.5px solid var(--border-hi); margin-bottom: 14px; }
+    .soe-wrap { width: 100%; max-height: 240px; overflow: auto; -webkit-overflow-scrolling: touch; }
+    .soe-table { width: 100%; border-collapse: collapse; min-width: 760px; font-size: 0.74rem; }
+    .soe-table th, .soe-table td { padding: 7px 11px; border-bottom: 1px solid rgba(51, 65, 85, 0.75); text-align: left; }
+    .soe-table th { background: #0f172a; color: #94a3b8; position: sticky; top: 0; font-weight: 800; }
+    .sev-pill { display: inline-block; padding: 2px 7px; border-radius: 6px; font-weight: 900; font-size: 0.67rem; color: #fff; }
+    .sev-INFO   { background: #0284c7; }
+    .sev-WARN   { background: #d97706; }
+    .sev-CRIT   { background: #dc2626; }
+    .sev-SAFETY { background: #059669; }
+
+    /* =====================================================================
+     * 7. TAB 4: 마스터 표, 체크리스트 & 5문항 퀴즈
+     * ===================================================================== */
+    .comp-table { width: 100%; border-collapse: collapse; min-width: 820px; font-size: 0.80rem; }
+    .comp-table th, .comp-table td { padding: 9px 11px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; color: var(--text-sub); }
+    .comp-table th { background: var(--bg-panel); color: #f8fafc; font-weight: 900; }
+    .comp-table tr:nth-child(even) td { background: rgba(30, 41, 59, 0.45); }
+    .comp-table td strong { color: #ffffff; }
+    .comp-table tr:last-child td { border-bottom: none; }
+
+    .prog-track { width: 100%; height: 13px; border-radius: 999px; background: var(--bg-panel); overflow: hidden; margin-bottom: 12px; }
+    .prog-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #38bdf8, #10b981); transition: width 0.25s ease; }
+    .chk-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+    .chk-item {
+      width: 100%; display: flex; align-items: flex-start; gap: 9px; padding: 10px 12px;
+      border-radius: 11px; background: var(--bg-panel); border: 1.5px solid var(--border-hi);
+      font-size: 0.81rem; color: var(--text-sub); cursor: pointer;
+    }
+    .chk-item input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--emerald); flex-shrink: 0; }
+    .chk-item.done { background: rgba(6, 78, 59, 0.45); border-color: var(--emerald); color: #d1fae5; font-weight: 700; }
+
+    .quiz-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .quiz-card {
+      width: 100%; background: var(--bg-panel); border: 1.5px solid var(--border-hi);
+      border-radius: 14px; padding: 15px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+    }
+    .quiz-card.span-2 { grid-column: span 2; }
+    .quiz-q { font-size: 0.9rem; font-weight: 800; color: #ffffff; line-height: 1.48; }
+    .quiz-opts { display: flex; flex-direction: column; gap: 7px; }
+    .quiz-opt {
+      appearance: none; width: 100%; text-align: left; padding: 9px 12px; border-radius: 10px;
+      border: 1.5px solid #475569; background: #0b1120; color: var(--text-sub);
+      font-family: inherit; font-size: 0.81rem; font-weight: 700; cursor: pointer; transition: all 0.14s ease;
+    }
+    .quiz-opt:hover:not(:disabled) { border-color: var(--cyan); color: #ffffff; background: #172554; }
+    .quiz-opt.correct { background: rgba(6, 78, 59, 0.65); border-color: var(--emerald); color: #d1fae5; }
+    .quiz-opt.wrong   { background: rgba(153, 27, 27, 0.65); border-color: var(--red); color: #fee2e2; }
+    .quiz-fb { display: none; font-size: 0.79rem; font-weight: 700; padding: 9px 12px; border-radius: 10px; }
+    .quiz-fb.show { display: block; }
+    .quiz-fb.ok { background: rgba(6, 78, 59, 0.55); color: #d1fae5; border: 1.5px solid var(--emerald); }
+    .quiz-fb.no { background: rgba(153, 27, 27, 0.55); color: #fee2e2; border: 1.5px solid var(--red); }
+    .quiz-footer {
+      width: 100%; margin-top: 14px; padding: 14px 16px; border-radius: 14px;
+      background: var(--bg-deep); border: 1.5px solid var(--border-hi); color: #fde047;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      font-size: 0.92rem; font-weight: 900;
+    }
+
+    @media (max-width: 960px) {
+      .hero-header { position: relative; top: 0; }
+      .kpi-5-strip, .tab-bar, .split-layout, .grid-2, .ctrl-grid-5,
+      .drill-4-grid, .safety-3-grid, .chk-grid, .quiz-grid { grid-template-columns: 1fr; }
+      .quiz-card.span-2 { grid-column: span 1; }
+      .hdr-actions { width: 100%; }
+      .hdr-actions .util-btn { flex: 1 1 auto; }
+      .card { padding: 14px; }
+      .canvas-wrap { height: 290px; }
+    }
+      /* 공통 모바일 방어 블록 (2026-12-10 항목 249 편입 시 추가) */
+    svg, canvas { max-width: 100%; }
+    @media (max-width: 640px) {
+      .container { padding: 12px; }
+      .hero-header { padding: 14px; }
+    }
+    @media (max-width: 480px) {
+      .container { padding: 8px; }
+      .canvas-card, .canvas-wrap { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+<!-- <labs-guide:top> -->
+<div class="lg-bar" role="navigation" aria-label="체험실 안내"><a href="curriculum-roadmap-hub.html">← 전체 코스 허브</a><span class="lg-dot">·</span><span class="lg-num">2-OM-01</span><span class="lg-dot">·</span><span>예상 20분</span></div><div class="lg-pair" role="note" aria-label="짝 체험실" style="margin:0;padding:6px 14px;box-sizing:border-box;width:100%;font:600 12.5px/1.5 Pretendard,'Malgun Gothic',system-ui,sans-serif;background:#13233a;color:#e2e8f0;border-bottom:1px solid #1e293b;overflow-wrap:anywhere">짝 체험실: <a href="cx-preventive-maintenance-fault-tree-spare-parts.html" style="color:#fbbf24;font-weight:800;text-decoration:none">2-CX-06 PM·FTA·예비품</a> — 이 체험실은 나란한 짝 · 현장 운영 계약(일상 순시·알람 대응·가용성 SLA·출동) 쪽</div>
+<!-- </labs-guide:top> -->
+  <div class="container">
+    <!-- 상단 스티키 히어로 헤더 -->
+    <header class="hero-header">
+      <div class="hero-left">
+        <div class="hero-icon" aria-hidden="true">🔧</div>
+        <div class="hero-text">
+          <div class="hero-badges">
+            <span class="pill-mod">2-OM-01 · PM/CBM · Spares · SLA</span>
+            <span id="hdrCountryChip" class="pill-chip gold mono">🇦🇺 호주 NEM · 33kV · AS 2067 · AS/NZS 5139 · 45~48°C</span>
+            <span id="hdrSafeChip" class="pill-chip cyan mono">🛡️ 3단 병행안전: GRADE A</span>
+          </div>
+          <h1 class="hero-title">[2-OM-01] 🔧 BESS 예방정비(PM) · 상태기반정비(CBM) · 예비품(Spare Parts) 최적화 · 가용성 SLA(98%+) &amp; 호주 45~48°C 혹서기 현장 O&amp;M 운영 체험실</h1>
+          <p class="hero-sub">RTF/PM/CBM/RCM · 예비품 U-커브 · Arrhenius 45~48°C 열화 · IEC 62933-2-1 SLA &amp; 장비 보호와 사람의 안전을 병행하여 보호</p>
+        </div>
+      </div>
+      <div class="hdr-actions">
+        <button id="btnExportCsv" type="button" class="util-btn btn-csv">📥 1ms 감사 로그 CSV</button>
+        <button id="btnResetAll" type="button" class="util-btn">🔄 초기화</button>
+      </div>
+    </header>
+
+    <!-- 글로벌 5개국 O&M 표준 프리셋 바 (호주 NEM 기본 활성 · 골드 강조) -->
+    <div class="ctrl-bar" style="margin-bottom:12px;">
+      <div class="ctrl-group">
+        <span class="ctrl-label">글로벌 5개국 BESS O&amp;M 표준 프리셋:</span>
+        <button type="button" class="btn-pill active-gold" data-g-pre="au">1. 🇦🇺 호주 NEM (33kV NEM · AS 2067 · AS/NZS 5139 · AS/NZS 4836 · AEMO GPS · 45~48°C 혹서기 고온 디레이팅 · 사막 원격지 출동 4~8h)</button>
+        <button type="button" class="btn-pill" data-g-pre="kr">2. 🇰🇷 한국 (KEC · 전기안전관리법 · KPX/KEPCO · 반기/연간 정밀점검 · 24/7 원격감시)</button>
+        <button type="button" class="btn-pill" data-g-pre="eu">3. 🇪🇺 유럽/영국 (IEC 62933-2-1 · EN 50110-1 · ENA G99 · 연간 SLA 98.5% · 4h 출동)</button>
+        <button type="button" class="btn-pill" data-g-pre="us">4. 🇺🇸 미국 (NFPA 855 · NFPA 70B 2023 전기설비 정비표준 · NERC CIP · UL 9540A)</button>
+        <button type="button" class="btn-pill" data-g-pre="jp">5. 🇯🇵 일본 (전기사업법 보안규정 · JEAC 9701 · 월차/연차 점검 · 98.0% 가용성)</button>
+      </div>
+    </div>
+
+    <!-- 인라인 토스트 -->
+    <div id="toastBar" class="toast-bar" role="status" aria-live="polite">
+      <span id="toastMsg">📥 BESS O&amp;M 1ms 감사 로그 CSV 파일(bess_om_01_pm_cbm_spares_sla_log.csv)을 다운로드했습니다.</span>
+      <button id="btnCloseToast" type="button" class="btn-pill" style="padding:4px 10px; font-size:0.74rem;">닫기</button>
+    </div>
+
+    <!-- 상단 실시간 5-KPI 텔레메트리 스트립 -->
+    <div class="kpi-5-strip mono">
+      <div class="kpi-card">
+        <span class="kpi-lbl">1. 설비 가용성 &amp; SLA 판정</span>
+        <span id="kpiAvail" class="kpi-val" style="color:var(--emerald);">98.82 % · PASS</span>
+        <span id="kpiAvailSub" class="kpi-sub">목표 98.0% · LD $0</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">2. 평균수리시간 / 출동시간</span>
+        <span id="kpiMttr" class="kpi-val" style="color:var(--cyan);">MTTR 5.4 h · 출동 2.1 h</span>
+        <span id="kpiMttrSub" class="kpi-sub">출동반경 120 km · CBM ON</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">3. 예비품 충족률 &amp; 핵심재고</span>
+        <span id="kpiSpare" class="kpi-val" style="color:var(--emerald);">Fill 96 % · 현장창고 OK</span>
+        <span id="kpiSpareSub" class="kpi-sub">보유율 7.0% · IGBT/퓨즈 완비</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">4. 45~48°C 열부하 &amp; 디레이팅</span>
+        <span id="kpiHeat" class="kpi-val" style="color:var(--amber);">HVAC 88 % · 출력 93.0%</span>
+        <span id="kpiHeatSub" class="kpi-sub">Ta 45°C · Arrhenius 1.85×</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">5. 3단 병행안전 &amp; LOTO 상태</span>
+        <span id="kpiSafe" class="kpi-val" style="color:var(--emerald);">✅ GRADE A · LOTO OK</span>
+        <span id="kpiSafeSub" class="kpi-sub">장비 보호 + 사람 안전 병행</span>
+      </div>
+    </div>
+
+    <!-- 4-Tab 네비게이션 -->
+    <nav class="tab-bar" role="tablist" aria-label="2-OM-01 예방정비·CBM·SLA 학습 탭">
+      <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="tab1">
+        <span>🔧 1. PM vs CBM 정비전략 · 예비품 최적화 &amp; 45~48°C O&amp;M</span>
+        <span class="tab-sub">2D 현장 O&amp;M 맵 · 예비품 U-커브 · 8대 정비표</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab2">
+        <span>📊 2. 가용성 SLA(98%+) · MTBF/MTTR · 출동 &amp; LTSA 페널티</span>
+        <span class="tab-sub">고장→복구 타임라인 · SLA LD/보너스 곡선</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab3">
+        <span>🚨 3. 실시간 60초 O&amp;M 위기 드릴 · 3단 병행안전 &amp; 1ms 로그</span>
+        <span class="tab-sub">4종 60초 드릴 · 4-Arc · 1ms CSV</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab4">
+        <span>🌍 4. 글로벌 5개국 O&amp;M 기준표 · 체크리스트 &amp; 5문항 퀴즈</span>
+        <span class="tab-sub">5개국 기준표 · 8항목 체크리스트 · 5퀴즈</span>
+      </button>
+    </nav>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 1] 🔧 PM vs CBM 정비전략 · 예비품(Spare Parts) 최적화 & 45~48°C O&M -->
+    <!-- ================================================================= -->
+    <section id="tab1" class="tab-panel active">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🔧 1. PM vs CBM 정비전략 · 예비품(Spare Parts) 최적화 &amp; 45~48°C 현장 O&amp;M</h2>
+          <span id="t1TopBadge" class="badge badge-ok mono">✅ CBM/PdM · 가용성 98.82% · 예비품 충족 96%</span>
+        </div>
+
+        <div id="t1WarnBox" class="warn-alert"></div>
+
+        <div class="split-layout">
+          <!-- Left Control Panel -->
+          <div class="side-col">
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>🛠️ 정비 전략 (Maintenance Strategy)</span><strong id="t1ValStrat" class="mono">상태기반정비(CBM/PdM)</strong></div>
+              <select id="t1SelStrat">
+                <option value="rtf">사후정비 (RTF · Run-to-Failure · 고장 후 수리)</option>
+                <option value="pm">정기예방정비 (TBM/PM · 시간기반 주기 교체)</option>
+                <option value="cbm" selected>상태기반정비 (CBM/PdM · IR/초음파/DGA 예지)</option>
+                <option value="rcm">신뢰성중심정비 (RCM+AI · 위험도 기반 최적)</option>
+              </select>
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>🔋 BESS 단지 용량 (50~500 MWh)</span><strong id="t1ValCap" class="mono">200 MWh</strong></div>
+              <input id="t1SlCap" type="range" min="50" max="500" step="25" value="200" />
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>🌡️ 외기온도 Ta (20~50°C · AU 45°C)</span><strong id="t1ValAmb" class="mono">45 °C (🇦🇺)</strong></div>
+              <input id="t1SlAmb" type="range" min="20" max="50" step="1" value="45" />
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>📦 예비품 보유율 (2~15%)</span><strong id="t1ValSpr" class="mono">7.0 %</strong></div>
+              <input id="t1SlSpr" type="range" min="20" max="150" step="5" value="70" />
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>🚚 현장 상주/출동 반경 (0~300 km)</span><strong id="t1ValDist" class="mono">120 km</strong></div>
+              <input id="t1SlDist" type="range" min="0" max="300" step="10" value="120" />
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>🌪️ 먼지/염해 오염도 (1~5등급)</span><strong id="t1ValDust" class="mono">3 등급 (사막)</strong></div>
+              <input id="t1SlDust" type="range" min="1" max="5" step="1" value="3" />
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>👷 정비 인력 숙련도 (60~100%)</span><strong id="t1ValSkill" class="mono">88 %</strong></div>
+              <input id="t1SlSkill" type="range" min="60" max="100" step="2" value="88" />
+            </div>
+
+            <!-- 5 Toggles -->
+            <div class="ctrl-box" style="background:var(--bg-deep); gap:6px;">
+              <button id="t1TogHvac" type="button" class="btn-pill active-gold" style="width:100%; justify-content:flex-start;">🇦🇺 1) 호주 45~48°C HVAC 필터/냉매 강화점검: ON</button>
+              <button id="t1TogCbm" type="button" class="btn-pill active-ok" style="width:100%; justify-content:flex-start;">📡 2) 적외선(IR)·초음파 CBM 센서 상시감시: ON</button>
+              <button id="t1TogWh" type="button" class="btn-pill active-ok" style="width:100%; justify-content:flex-start;">📦 3) 핵심 예비품(IGBT·퓨즈·팬·BMU) 현장 보관: ON</button>
+              <button id="t1TogLoto" type="button" class="btn-pill active-ok" style="width:100%; justify-content:flex-start;">🔒 4) 3단 병행안전 LOTO/검전/접지 인터록: ON</button>
+              <button id="t1TogStorm" type="button" class="btn-pill" style="width:100%; justify-content:flex-start;">⚠️ 5) 사막 모래폭풍·냉각팬 고장 결함 주입: OFF</button>
+            </div>
+
+            <!-- 3 Action Buttons -->
+            <div class="ctrl-box" style="background:var(--bg-deep); gap:6px;">
+              <button id="t1BtnPm" type="button" class="btn-pill active-blue" style="width:100%;">🔧 정기 PM 점검 실행</button>
+              <div class="ctrl-grid-2">
+                <button id="t1BtnSwap" type="button" class="btn-pill active-ok">📦 긴급 예비품 출고</button>
+                <button id="t1BtnChill" type="button" class="btn-pill active-rose">🔥 48°C 냉각기 트립</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Visuals -->
+          <div style="display:flex; flex-direction:column; gap:14px;">
+            <div class="canvas-card">
+              <div class="canvas-head">
+                <span>🗺️ Canvas 1: 2D BESS 현장 O&amp;M 운영 맵 (4 Blocks · PCS · 33kV · 예비품 창고 · 출동차량 · LOTO, 60fps)</span>
+                <span id="t1MapTag" class="badge badge-ok mono">정상 감시 · CBM ON</span>
+              </div>
+              <div class="canvas-wrap">
+                <canvas id="om1PlantOpsMaintenanceCanvas"></canvas>
+              </div>
+            </div>
+
+            <div class="canvas-card">
+              <div class="canvas-head">
+                <span>📈 Canvas 2: 좌측 예비품 투자 vs 정지손실(U-커브) + 우측 45~48°C Arrhenius 고장가속 곡선 (60fps)</span>
+                <span id="t1CurTag" class="badge badge-ok mono">예비품 7.0% · 1.85×</span>
+              </div>
+              <div class="canvas-wrap h-280">
+                <canvas id="om1AvailabilitySparesCurveCanvas"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live 8-Item PM/CBM Maintenance Schedule & Critical Spare Matrix Table -->
+        <div style="margin-top:14px;">
+          <div class="card-head" style="margin-bottom:8px;">
+            <h3 class="card-title" style="font-size:0.93rem;">📋 실시간 8대 핵심설비 PM/CBM 정비주기 &amp; 예비품 매트릭스</h3>
+            <span class="badge mono">실시간 외기·오염도·예비품 연동</span>
+          </div>
+          <div class="table-wrap" style="margin-bottom:0;">
+            <table class="comp-table">
+              <thead>
+                <tr><th>핵심 설비 (Asset)</th><th>정비 주기 (PM)</th><th>CBM 조기경보 트리거</th><th>예비품 재고 상태</th><th>필수 LOTO / 병행안전 요건</th></tr>
+              </thead>
+              <tbody id="t1MatBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 2] 📊 가용성 SLA(98%+) · MTBF/MTTR · 출동 응답 & LTSA 페널티 모델링 -->
+    <!-- ================================================================= -->
+    <section id="tab2" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">📊 2. 가용성 SLA(98%+) · MTBF/MTTR · 출동 응답 &amp; LTSA 페널티 모델링</h2>
+          <span id="t2TopBadge" class="badge badge-ok mono">✅ 에너지 가중 가용성 98.82% (≥98.0% PASS) · LD $0</span>
+        </div>
+
+        <div id="t2WarnBox" class="warn-alert"></div>
+
+        <!-- 5 Real-World Scenario Buttons -->
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <span class="ctrl-label">실전 SLA·출동 시나리오:</span>
+            <button type="button" class="btn-pill active-blue" data-t2-pre="au_ok">1. 정상 상업운전 (호주 33kV NEM · SLA 98.5%)</button>
+            <button type="button" class="btn-pill" data-t2-pre="chill_48">2. 48°C 혹서기 Chiller 연쇄 고장 &amp; 원격지 출동 지연</button>
+            <button type="button" class="btn-pill" data-t2-pre="stockout">3. PCS IGBT 모듈 소손 &amp; 예비품 품절(Stockout 14일)</button>
+            <button type="button" class="btn-pill" data-t2-pre="liveline">4. 야간 무정전(Live-Line) 불법 작업 시도 → 병행안전 차단</button>
+            <button type="button" class="btn-pill" data-t2-pre="rcm_peak">5. RCM+CBM 조기 경보로 피크 가격대($15,000/MWh) 방어</button>
+          </div>
+        </div>
+
+        <!-- 5 Sliders -->
+        <div class="ctrl-grid-5">
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>📊 계약 보증 가용성 (95.0~99.5%)</span><strong id="t2ValSla" class="mono">98.0 %</strong></div>
+            <input id="t2SlSla" type="range" min="950" max="995" step="5" value="980" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>📅 계획정비 제외시간 (24~168h/yr)</span><strong id="t2ValPlan" class="mono">48 h/yr</strong></div>
+            <input id="t2SlPlan" type="range" min="24" max="168" step="6" value="48" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>⏱️ 평균고장간격 MTBF (500~4000h)</span><strong id="t2ValMtbf" class="mono">1,800 h</strong></div>
+            <input id="t2SlMtbf" type="range" min="500" max="4000" step="100" value="1800" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🔧 평균수리시간 MTTR (2~48h)</span><strong id="t2ValMttr" class="mono">6.0 h</strong></div>
+            <input id="t2SlMttr" type="range" min="2" max="48" step="1" value="6" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>💰 연간 LTSA 계약금 ($0.5~5.0M)</span><strong id="t2ValFee" class="mono">$1.80 M</strong></div>
+            <input id="t2SlFee" type="range" min="5" max="50" step="1" value="18" />
+          </div>
+        </div>
+
+        <!-- 4 Toggles + 2 Action Buttons -->
+        <div class="ctrl-bar" style="background:var(--bg-deep);">
+          <div class="ctrl-group">
+            <button id="t2TogEw" type="button" class="btn-pill active-ok">⚡ 1) 에너지 가중 가용성 (IEC 62933-2-1): ON</button>
+            <button id="t2TogExc" type="button" class="btn-pill active-ok">⚖️ 2) 불가항력(FM)·계통정전 제외 조항(Excused): ON</button>
+            <button id="t2TogPeak" type="button" class="btn-pill">💰 3) 고가격대(Peak Price) 가중 페널티 적용: OFF</button>
+            <button id="t2TogPtw" type="button" class="btn-pill active-ok">🦺 4) 안전작업허가(PTW) 준수 시간 면책 적용: ON</button>
+          </div>
+          <div class="ctrl-group">
+            <button id="t2BtnPeakFlt" type="button" class="btn-pill active-rose">⚡ 피크 시간대 PCS 고장 모의</button>
+            <button id="t2BtnReport" type="button" class="btn-pill active-ok">✅ SLA 월간 정산 리포트 갱신</button>
+          </div>
+        </div>
+
+        <!-- Dual 60fps Canvases -->
+        <div class="grid-2">
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>⏱️ Canvas 1: 고장→복구 타임라인 (탐지 → 출동 → 이동 → LOTO/PTW → 교체 → 시험 → 가압, 60fps)</span>
+              <span id="t2TimeTag" class="badge badge-ok mono">총 복구 5.4 h</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="om1SlaDispatchResponseCanvas"></canvas>
+            </div>
+          </div>
+
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>💰 Canvas 2: 좌측 가용성 vs 연간 LD 페널티/보너스 + 우측 12개월 롤링 가용성 차트 (60fps)</span>
+              <span id="t2LdTag" class="badge badge-ok mono">연간 LD $0</span>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="om1LtsaPenaltyCostChartCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 3] 🚨 실시간 60초 O&M 위기 드릴 · 3단 병행안전 원칙 & 1ms 감사 로그 -->
+    <!-- ================================================================= -->
+    <section id="tab3" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🚨 3. 실시간 60초 O&amp;M 위기 드릴 (4종) · 3단 병행안전 원칙 &amp; 1ms 감사 로그</h2>
+          <div class="ctrl-group">
+            <span id="t3StatBadge" class="badge badge-ok mono">남은시간 <span id="t3Timer">60.0</span>s · 통과 <span id="t3Score">0</span>/4</span>
+            <button id="t3BtnReeval" type="button" class="btn-pill active-blue">🔄 현재 상태 재평가</button>
+          </div>
+        </div>
+
+        <div class="drill-4-grid" id="t3DrillTabs"></div>
+
+        <div class="grid-2">
+          <div class="drill-stage">
+            <div id="t3DrillQuote" class="drill-quote"></div>
+            <div class="drill-actions">
+              <button id="t3BtnApply" type="button" class="btn-pill active-rose">🚨 시나리오 적용 (위기 투입)</button>
+              <button id="t3BtnCapa" type="button" class="btn-pill active-ok">🛡️ 표준 대응(CAPA) 적용 &amp; 통과</button>
+              <button id="t3BtnRecover" type="button" class="btn-pill active-blue">🔄 정상 상태 복구</button>
+            </div>
+            <div id="t3DrillFb" class="drill-fb"></div>
+          </div>
+
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>📊 Canvas: 60fps 4-Arc 텔레메트리 (가용성 % · 열마진 °C · 예비품 준비도 % · 안전 준수 %)</span>
+              <span id="t3DashTag" class="badge badge-ok mono">정상 상태 (96%)</span>
+            </div>
+            <div class="canvas-wrap h-290">
+              <canvas id="om1DrillTelemetryCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3-Tier Parallel Safety Principle Cards ("장비 보호와 사람의 안전을 병행하여 보호") -->
+        <div class="safety-card">
+          <h4>🛡️ 유틸리티 BESS 현장 O&amp;M의 절대 원칙: 장비 보호와 사람의 안전을 병행하여 보호</h4>
+          <div class="safety-3-grid">
+            <div class="safety-sub">
+              <strong>🔒 1단계 [예방·격리] (Prevention &amp; Isolation)</strong>
+              <strong>LOTO 7단계 · 1500V DC 능동방전(&lt;60V) · 33kV 검전/접지 · CBM 사전경보</strong>로 설비 소손과 작업자 감전/아크를 동시 예방합니다.
+            </div>
+            <div class="safety-sub">
+              <strong>🌡️ 2단계 [실시간 보호·제어] (Real-Time Protection)</strong>
+              <strong>호주 45~48°C 혹서기 설비 열디레이팅(BTMS/PCS 보호)과 작업자 WBGT 작업-휴식 제한</strong>을 병행 강제하여 열폭주와 열사병을 동시에 차단합니다.
+            </div>
+            <div class="safety-sub">
+              <strong>🚨 3단계 [비상대응·복구] (Emergency Response)</strong>
+              <strong>1ms SOE 감사 로그 기록 · 원격 0MW 안전정지 · 화재/가스 감지 시 설비 격리 및 인원 대피</strong>를 동시 수행하여 장비와 사람을 병행 보호합니다.
+            </div>
+          </div>
+        </div>
+
+        <!-- 1ms Precision Audit Log Panel -->
+        <div class="soe-card mono">
+          <div class="soe-head">
+            <span>📋 1ms BESS O&amp;M · PM/CBM · 예비품 · SLA 감사 로그 (YYYY-MM-DD HH:MM:SS.mmm)</span>
+            <div class="ctrl-group">
+              <input id="t3LogSearch" type="text" class="search-input" placeholder="🔍 로그 검색 (예: Hot-Swap, LOTO, SLA)..." />
+              <select id="t3LogSev" style="background:#0b1120; color:#f8fafc; border:1.5px solid #475569; border-radius:8px; padding:4px 8px; font-size:0.72rem; font-weight:800;">
+                <option value="ALL">전체 등급 (ALL)</option>
+                <option value="INFO">INFO</option>
+                <option value="WARN">WARN</option>
+                <option value="CRIT">CRIT</option>
+                <option value="SAFETY">SAFETY</option>
+              </select>
+              <button id="t3BtnClearLog" type="button" class="btn-pill" style="padding:4px 10px; font-size:0.72rem;">🗑️ 초기화</button>
+              <button id="t3BtnCsv" type="button" class="btn-pill active-ok" style="padding:4px 10px; font-size:0.72rem;">📥 CSV 다운로드 (UTF-8 BOM)</button>
+            </div>
+          </div>
+          <div class="soe-wrap">
+            <table class="soe-table">
+              <thead>
+                <tr><th>Timestamp (1ms)</th><th>Severity</th><th>Category</th><th>Event Message</th></tr>
+              </thead>
+              <tbody id="t3LogBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 4] 🌍 글로벌 5개국 O&M 기준 비교표 · 실무 체크리스트 & 5문항 퀴즈 -->
+    <!-- ================================================================= -->
+    <section id="tab4" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🌍 4. 글로벌 5개국 BESS O&amp;M · 정비표준 · 가용성 SLA &amp; LOTO 비교표</h2>
+          <span class="badge">AS 2067 / AS/NZS 4836 · KEC · IEC 62933-2-1 · NFPA 70B (2023) · JEAC 9701</span>
+        </div>
+
+        <div class="src-note" style="padding:10px 13px;border-radius:10px;background:rgba(6,182,212,0.12);border:1px solid rgba(6,182,212,0.45);color:#cffafe;font-size:0.78rem;line-height:1.6;margin:0 0 14px;">
+          📌 <strong>출처 확인(2026-12-10):</strong> IEC 62933-2-1 은 BESS 성능 시험 방법을 정하고, 에너지 가중 가용성 · 98% SLA · LD/보너스 곡선은 LTSA 계약에서 정하는 값이에요. 호주 AS/NZS 4836(저압 안전 작업) · NFPA 70B(2023, 정비 표준으로 승격) · EN 50110-1(5대 안전 수칙)은 원문과 같아요. 예비품 보유율 6~8% · 출동 시간 · Arrhenius 고장률 배수는 교육용 대표값이에요.
+        </div>
+
+        <div class="table-wrap" style="margin-bottom:0;">
+          <table class="comp-table">
+            <thead>
+              <tr><th>국가 / 시장</th><th>핵심 법규 / 정비 표준</th><th>가용성 SLA 기준</th><th>45~48°C 혹서기 / 환경 대응</th><th>예비품 · 출동 기준</th><th>안전 · LOTO 요건</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>🇦🇺 호주 NEM</strong></td><td style="color:#fbbf24;"><strong>AS 2067 · AS/NZS 5139 · AS/NZS 4836 · AEMO GPS</strong></td><td class="mono" style="color:#6ee7b7;"><strong>≥ 98.0 ~ 98.5%</strong></td><td style="color:#6ee7b7;"><strong>45~48°C 디레이팅 · 사막 모래필터 강화</strong></td><td>원격지 4~8h 출동 · 현장 컨테이너 예비품</td><td><strong>AS/NZS 4836 LOTO · 1500V &lt;60V 방전</strong></td></tr>
+              <tr><td><strong>🇰🇷 한국</strong></td><td>KEC · 전기안전관리법 · KPX/KEPCO</td><td class="mono">≥ 98.0%</td><td>35~40°C 장마철 습기·결로 관리</td><td>반기/연간 정밀점검 · 24/7 원격감시</td><td>산안법/중대재해처벌법 LOTO · 2인1조</td></tr>
+              <tr><td><strong>🇪🇺 유럽/영국</strong></td><td>IEC 62933-2-1 · EN 50110-1 · ENA G99</td><td class="mono">≥ 98.5% (에너지가중)</td><td>32~35°C · 해안 염해 C5 방청</td><td>4h 긴급 출동 · CBM 온라인 진단</td><td>EN 50110-1 5 Golden Rules</td></tr>
+              <tr><td><strong>🇺🇸 미국</strong></td><td>NFPA 855 · NFPA 70B (2023) · NERC CIP</td><td class="mono">≥ 98.0% (Peak 가중)</td><td>40°C · UL 9540A 열폭주 예방</td><td>핵심 예비품 현장 보관 · 4~6h 출동</td><td>NFPA 70E · OSHA 1910.147 LOTO</td></tr>
+              <tr><td><strong>🇯🇵 일본</strong></td><td>전기사업법 보안규정 · JEAC 9701</td><td class="mono">≥ 98.0%</td><td>36°C · 태풍·염해·내진 점검</td><td>월차/연차 점검 · 장기 부품 공급</td><td>전기기기 정전작업 5원칙 준수</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 8-Item Persistent O&M Checklist -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🛠️ BESS 현장 O&amp;M · PM/CBM &amp; SLA 실무 체크리스트 (8항목 · localStorage 자동 저장)</h2>
+          <div class="ctrl-group">
+            <span id="t4ChkBadge" class="badge badge-ok mono">완료: 0 / 8 (0%)</span>
+            <button id="t4BtnChkReset" type="button" class="btn-pill">🔄 체크 초기화</button>
+          </div>
+        </div>
+        <div class="prog-track"><div id="t4ChkBar" class="prog-fill"></div></div>
+        <div id="t4ChkGrid" class="chk-grid"></div>
+      </div>
+
+      <!-- 5-Question Technical Quiz -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🎯 [2-OM-01] PM/CBM · 예비품 최적화 · IEC 62933 SLA &amp; 3단 병행안전 5문항 퀴즈</h2>
+          <span class="badge">즉시 채점 · 상세 해설</span>
+        </div>
+        <div id="t4QuizGrid" class="quiz-grid"></div>
+        <div class="quiz-footer">
+          <span id="t4QuizScore">📝 5문제를 모두 풀어 보세요! (0 / 5 완료)</span>
+          <button id="t4BtnQuizReset" type="button" class="btn-pill">🔄 퀴즈 다시 풀기</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      'use strict';
+
+      function $(id) { return document.getElementById(id); }
+
+      function prepareCanvas(canvas, fallbackH) {
+        if (!canvas || !canvas.parentElement) return null;
+        var ctx = canvas.getContext('2d');
+        if (!ctx) return null;
+        var wrap = canvas.parentElement;
+        var w = Math.max(260, Math.floor(wrap.clientWidth || 320));
+        var h = Math.max(200, Math.floor(wrap.clientHeight || fallbackH || 280));
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+        if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+          canvas.width = Math.round(w * dpr);
+          canvas.height = Math.round(h * dpr);
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+        return { ctx: ctx, w: w, h: h };
+      }
+
+      var CHK_KEY = 'bess_om_01_pm_cbm_spares_checklist_v1';
+
+      var COUNTRY_META = {
+        au: { lbl: '🇦🇺 호주 NEM · 33kV · AS 2067 · AS/NZS 5139 · 45~48°C', amb: 45, dist: 120, sla: 98.0 },
+        kr: { lbl: '🇰🇷 한국 · KEC · 전기안전관리법 · KPX/KEPCO · 35°C', amb: 35, dist: 40, sla: 98.0 },
+        eu: { lbl: '🇪🇺 유럽/영국 · IEC 62933-2-1 · EN 50110-1 · SLA 98.5%', amb: 30, dist: 60, sla: 98.5 },
+        us: { lbl: '🇺🇸 미국 · NFPA 855 · NFPA 70B (2023) · NERC CIP · 40°C', amb: 40, dist: 80, sla: 98.0 },
+        jp: { lbl: '🇯🇵 일본 · 전기사업법 보안규정 · JEAC 9701 · 35°C', amb: 35, dist: 50, sla: 98.0 }
+      };
+
+      var CHK_ITEMS = [
+        'CBM(적외선 열화상 · 초음파 · 변압기 DGA) 상시감시로 PCS/부싱/HVAC 고장을 사전 포착한다',
+        '핵심 예비품(IGBT 모듈 · 1500V 고속퓨즈 · 냉각팬 · BMU)을 현장 컨테이너 창고에 적정 보유율(6~8%)로 유지한다',
+        '호주 45~48°C 혹서기 Arrhenius 고장 가속을 반영해 HVAC 필터·냉매 강화점검 및 출력 열디레이팅을 운영한다',
+        'IEC 62933-2-1 기준 에너지 가중 가용성(≥98.0%)과 계획정비·불가항력 제외 조항(Excused Events)을 정산한다',
+        '고장 탐지(MTTD) → 출동 → 이동 → LOTO/PTW → 교체(Hot-Swap) → 시험 전 과정의 MTTR을 SLA 목표 이내로 관리한다',
+        '1500V DC 퓨즈·IGBT 교체 시 반드시 LOTO 7단계 및 DC-Link 능동방전(<60V) 검전 완료 후 작업한다',
+        '🛡️ [장비 보호] 45~48°C 혹서기 열디레이팅, 예비펌프 자동전환 및 CBM 경보 연동으로 열폭주·소손을 방지한다',
+        '🦺 [사람 안전] 야간 무정전(Live-Line) 작업 금지, 작업자 WBGT 휴식 및 33kV AS 2067 이격거리로 병행 안전을 지킨다'
+      ];
+
+      var QUIZ_DATA = [
+        {
+          q: 'Q1. IEC 62933-2-1에서 "시간 기반 가용성"과 달리 "에너지 가중 가용성(Energy-Weighted Availability)"이 유틸리티 BESS SLA에서 선호되는 이유는?',
+          opts: [
+            '① 전체 4개 블록 중 1개 PCS/랙이 고장 나더라도 나머지 75% 용량이 정상 운전 중이면 실제 가용한 에너지 비율을 정확히 반영하여 공정한 SLA 정산이 가능하기 때문',
+            '② 가동한 시간만 세면 정산이 간단해 분쟁이 없기 때문이며, 블록 일부가 고장 나도 설비가 켜져 있으면 100% 가용으로 보는 것이 공정하다',
+            '③ 에너지 가중 가용성은 예비품 재고 금액을 기준으로 가용률을 계산하는 방식이라, 고장 여부와 관계없이 재고를 많이 둘수록 SLA 가 높아진다 (재고 금액 기준이라 산정이 간단)',
+            '④ 블록 하나라도 고장 나면 사이트 전체를 0% 가용으로 처리하므로, 운영사가 더 엄격하게 관리하게 되어 발주처에게 일방적으로 유리하기 때문'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 에너지 가중 가용성은 부분 운전(Degraded Mode) 상태의 실제 전력 기여도를 합리적으로 평가합니다.',
+          no: '❌ 오답입니다. 탭 2의 [⚡ 1) 에너지 가중 가용성 (IEC 62933-2-1)] 토글을 확인해 보세요!'
+        },
+        {
+          q: 'Q2. 호주 사막 45~48°C 혹서기에서 "Arrhenius 열가속 모델"에 따라 전력전자(IGBT)·커패시터·HVAC 고장률이 급증할 때 가장 효과적인 O&M 대책은?',
+          opts: [
+            '① 45~48°C HVAC 필터/냉매 강화점검, 적외선/초음파 CBM 상시감시, 현장 핵심 예비품 확보 및 혹서기 출력 열디레이팅을 병행하여 고장률과 MTTR을 동시 저감한다',
+            '② 고장률은 온도와 무관하게 사용 연수로만 정해지므로 혹서기 대책은 필요 없고, 고장이 날 때마다 본사에서 부품을 발주해 교체하는 사후정비만으로 충분하다 (온도 영향은 무시해도 되는 수준)',
+            '③ HVAC 를 정격 이상으로 계속 돌리면 냉각이 좋아져 고장률이 0 에 가까워지므로, 필터 점검이나 CBM 감시 없이 냉방 설정만 최저로 낮추면 된다',
+            '④ 혹서기에는 설비를 모두 정지하고 서늘한 계절에만 운전하는 것이 가장 효과적이며, 예비품과 CBM 은 비용만 늘려 가용성에는 도움이 되지 않는다'
+          ],
+          ans: 0,
+          ok: '✅ 정확합니다! 온도가 10°C 오를수록 전자부품 고장률이 크게 증가하므로 CBM과 혹서기 열관리가 필수입니다.',
+          no: '❌ 오답입니다. 탭 1의 Canvas 2 우측(Arrhenius 45~48°C 고장가속 곡선)을 확인해 보세요!'
+        },
+        {
+          q: 'Q3. "예비품 보유율(Spare Parts Investment) vs 비계획 정지손실(Downtime Cost)" U-커브에서 최적 예비품 전략의 핵심은?',
+          opts: [
+            '① 예비품이 너무 적으면 Stockout(품절 14일 대기)으로 막대한 LD/매출손실이 발생하고, 과다하면 재고유지비가 급증하므로 총비용(Total Cost)이 최소가 되는 6~8% 구간에 핵심 품목을 현장 보관한다',
+            '② 예비품은 많을수록 무조건 좋으므로 모든 부품을 2세트씩 현장에 쌓아 두어 Stockout 을 0 으로 만들고, 재고유지비는 보험으로 처리되어 총비용 곡선에는 영향을 주지 않는다 (재고 금액은 총비용에서 제외해도 됨)',
+            '③ 예비품은 고장이 난 뒤에 주문하는 것이 재고비를 0 으로 만들어 총비용이 가장 낮으며, 14일 대기 동안의 매출 손실은 불가항력으로 인정되어 LD 가 면제되는 것이 일반적이다',
+            '④ 최적점은 재고유지비가 0 이 되는 지점이므로 핵심 품목도 본사 창고에만 두고, 현장에는 소모품만 보관하는 것이 U-커브의 바닥에 해당하는 가장 경제적인 전략이다'
+          ],
+          ans: 0,
+          ok: '✅ 완벽합니다! 핵심 장납기/고빈도 부품(IGBT·퓨즈·팬·BMU)을 현장 컨테이너에 적정 보유하는 것이 U-커브 최적점입니다.',
+          no: '❌ 오답입니다. 탭 1의 Canvas 2 좌측(예비품 투자 vs 정지손실 U-커브)을 확인해 보세요!'
+        },
+        {
+          q: 'Q4. 33kV 주 변압기 부싱에서 적외선 열화상(IR) CBM 경보(92°C)가 발령되었을 때, 올바른 상태기반정비(CBM) 대응은?',
+          opts: [
+            '① 부싱 절연파괴 및 대형 정전으로 번지기 전에 비상 부하 전이/감발을 수행하고, AS 2067 33kV 안전이격 및 LOTO·접지 후 접촉부/부싱을 정밀 점검·조치한다',
+            '② 열화상 경보는 측정 오차가 많으므로 다음 연간 정기점검 때까지 기다리면서 온도 추이만 관찰하고, 부하는 그대로 유지한다',
+            '③ 부싱 온도가 높으면 즉시 운전 중인 상태에서 작업자가 접근해 볼트를 다시 조이는 활선 정비로 대응하는 것이 정전 손실을 줄인다',
+            '④ 92°C 는 변압기 오일 온도 기준 안에 있으므로 정상으로 판정하고, 열화상 카메라의 방사율 설정만 낮춰 경보가 다시 뜨지 않게 한다 (방사율을 낮추면 경보가 사라져 정상 처리)'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! CBM 조기경보를 통해 파국적 고장 전에 안전하게 격리·정비하는 것이 핵심입니다.',
+          no: '❌ 오답입니다. 탭 3의 드릴 4(33kV 변압기 부싱 과열 IR 92°C)를 확인해 보세요!'
+        },
+        {
+          q: 'Q5. BESS 현장 O&M에서 "장비 보호와 사람의 안전을 병행하여 보호"하는 3단 병행안전 원칙의 올바른 실천은?',
+          opts: [
+            '① 1단 LOTO 7단계·1500V 능동방전(<60V)·33kV 검전/접지, 2단 45~48°C 설비 열디레이팅 + 작업자 WBGT 휴식 병행, 3단 1ms SOE 기록·원격 0MW 정지·화재 시 격리/대피 동시 수행을 준수한다',
+            '② 1단 원격 0 MW 지령만 보내면 LOTO 와 방전 확인은 생략할 수 있고, 2단 혹서기에는 작업 속도를 높여 노출 시간을 줄이며, 3단 SOE 기록은 사고가 난 뒤에만 켜서 저장 용량을 아낀다',
+            '③ 1단 작업자 보호구만 갖추면 33 kV 검전과 접지는 생략하고, 2단 설비 디레이팅은 매출이 줄어들어 하지 않으며, 3단 화재가 나면 작업자가 직접 소화기로 진압한 뒤 대피하는 것을 원칙으로 한다',
+            '④ 1단 1500 V 회로는 저전압으로 보아 능동방전 확인 없이 작업하고, 2단 WBGT 휴식은 오후에만 적용하며, 3단 원격 정지는 운영센터 판단에 맡겨 현장에서는 별도 조치를 하지 않는 것이 효율적이다 (현장 판단 생략 · 본사 일괄 지시)'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 이로써 [2-OM-01] BESS 예방정비(PM) · CBM · 예비품 최적화 & 가용성 SLA 과정을 완벽히 마스터하셨습니다! 🎉',
+          no: '❌ 오답입니다. 탭 3의 [🛡️ 3단 병행안전 원칙] 카드를 다시 확인해 보세요!'
+        }
+      ];
+
+      function shuffleQuizOptions(items) {
+        // 문항 순서와 보기 순서를 Fisher-Yates 로 섞는다(처음 열 때·다시 풀기마다). 배열을 그 자리에서 바꾸므로 채점(items[i].ans)·해설은 문항을 따라간다.
+        for (var qi = items.length - 1; qi > 0; qi--) {
+          var qj = Math.floor(Math.random() * (qi + 1));
+          var qt = items[qi]; items[qi] = items[qj]; items[qj] = qt;
+        }
+        items.forEach(function (item, pos) {
+          if (typeof item.q === 'string') item.q = item.q.replace(/^Q\d+\.\s*/, function () { return 'Q' + (pos + 1) + '. '; });
+          if (!Array.isArray(item.opts)) return;
+          var order = item.opts.map(function (text, index) {
+            return { text: text.replace(/^[①②③④⑤⑥⑦⑧⑨⑩]\s*/, ''), correct: index === item.ans };
+          });
+          for (var oi = order.length - 1; oi > 0; oi--) {
+            var oj = Math.floor(Math.random() * (oi + 1));
+            var ot = order[oi]; order[oi] = order[oj]; order[oj] = ot;
+          }
+          item.opts = order.map(function (entry, n) { return '①②③④⑤⑥⑦⑧⑨⑩'[n] + ' ' + entry.text; });
+          item.ans = order.findIndex(function (entry) { return entry.correct; });
+        });
+      }
+
+      shuffleQuizOptions(QUIZ_DATA);
+
+      var DRILLS = [
+        {
+          id: 0, tag: '드릴 1 · 48°C 혹서기 Block #2 HVAC 트립 + 셀 44°C 급상승',
+          title: '호주 48°C 조건에서 HVAC 강화점검 ON + CBM 상시감시 ON + LOTO 인터록 ON → 냉각/안전 복구',
+          quote: '🔥 [48°C Block #2 HVAC 트립]: "호주 48°C 폭염에서 모래폭풍·냉각팬 고장으로 셀 온도가 44°C로 급상승했으나 HVAC 강화점검과 CBM 상시감시가 꺼져 있습니다! 냉각/CBM/LOTO를 활성화하고 고장을 해소하세요!"',
+          checkPass: function () {
+            return state.country === 'au' && state.ambTemp >= 48 && state.hvacPmOn && state.cbmOn && state.lotoOn && !state.sandStormFlt;
+          },
+          applyLoad: function () {
+            state.country = 'au'; state.ambTemp = 48; state.sandStormFlt = true; state.hvacPmOn = false; state.cbmOn = false; state.lotoOn = false;
+          },
+          applyCapa: function () {
+            state.country = 'au'; state.ambTemp = 48; state.sandStormFlt = false; state.hvacPmOn = true; state.cbmOn = true; state.lotoOn = true; state.strat = 'cbm';
+          }
+        },
+        {
+          id: 1, tag: '드릴 2 · PCS #3 1500V 고속퓨즈 용단 & Hot-Swap 교체',
+          title: '현장 예비품 보관 ON + LOTO 7단계/능동방전 ON + PTW 면책 ON + MTTR ≤ 6h 달성',
+          quote: '⚡ [PCS #3 1500V 퓨즈 용단]: "PCS #3 DC 1500V 고속퓨즈가 용단되었으나 현장 예비품 보관과 LOTO 인터록이 꺼져 있어 14일 대기 및 감전 위험이 발생했습니다! 현장 예비품·LOTO·PTW로 안전하게 Hot-Swap하세요!"',
+          checkPass: function () {
+            return state.onSiteSpares && state.lotoOn && state.ptwExcused && state.mttrH <= 6;
+          },
+          applyLoad: function () {
+            state.onSiteSpares = false; state.lotoOn = false; state.ptwExcused = false; state.mttrH = 24;
+          },
+          applyCapa: function () {
+            state.onSiteSpares = true; state.lotoOn = true; state.ptwExcused = true; state.mttrH = 4; state.sparePct = 8.0;
+          }
+        },
+        {
+          id: 2, tag: '드릴 3 · 원격지 예비품 품절 위기 & SLA 98% 방어',
+          title: '예비품 보유율 ≥ 6.5% + 현장 보관 ON + 에너지 가중 가용성 ON → 가용성 ≥ SLA 보증치 달성',
+          quote: '📦 [원격지 예비품 품절(Stockout)]: "출동 반경 240km 원격지에서 예비품 보유율이 2.5%로 품절되어 가용성이 96.4%(<98.0% SLA)로 추락했습니다! 예비품 ≥ 6.5% · 현장 보관 · 에너지 가중 가용성으로 SLA를 방어하세요!"',
+          checkPass: function () {
+            var m = calcAll();
+            return state.sparePct >= 6.5 && state.onSiteSpares && state.energyWeighted && m.availPct >= state.slaTarget;
+          },
+          applyLoad: function () {
+            state.distKm = 240; state.sparePct = 2.5; state.onSiteSpares = false; state.energyWeighted = false; state.mttrH = 28;
+          },
+          applyCapa: function () {
+            state.distKm = 120; state.sparePct = 8.0; state.onSiteSpares = true; state.energyWeighted = true; state.mttrH = 5; state.strat = 'rcm';
+          }
+        },
+        {
+          id: 3, tag: '드릴 4 · 33kV 변압기 부싱 과열(IR 92°C) CBM 경보 대응',
+          title: 'RCM+AI 또는 CBM 전략 + IR/초음파 CBM ON + LOTO/AS 2067 ON + 결함 해소 달성',
+          quote: '📡 [33kV 부싱 IR 92°C 경보]: "33kV 주 변압기 부싱에서 적외선 열화상 92°C 경보가 발생했으나 사후정비(RTF) 모드로 방치되어 있습니다! CBM/RCM 전략과 LOTO 인터록으로 안전 점검·조치하세요!"',
+          checkPass: function () {
+            return (state.strat === 'cbm' || state.strat === 'rcm') && state.cbmOn && state.lotoOn && !state.sandStormFlt;
+          },
+          applyLoad: function () {
+            state.strat = 'rtf'; state.cbmOn = false; state.lotoOn = false; state.sandStormFlt = true;
+          },
+          applyCapa: function () {
+            state.strat = 'rcm'; state.cbmOn = true; state.lotoOn = true; state.sandStormFlt = false; state.hvacPmOn = true;
+          }
+        }
+      ];
+
+      function loadChecklist() {
+        try {
+          var raw = localStorage.getItem(CHK_KEY);
+          if (raw) {
+            var arr = JSON.parse(raw);
+            if (Array.isArray(arr) && arr.length === 8) return arr;
+          }
+        } catch (e) {}
+        return [false, false, false, false, false, false, false, false];
+      }
+      function saveChecklist(arr) {
+        try { localStorage.setItem(CHK_KEY, JSON.stringify(arr)); } catch (e) {}
+      }
+
+      var state = {
+        activeTab: 'tab1', lastTs: 0, simTime: 0,
+        country: 'au',
+
+        // Tab 1
+        strat: 'cbm',         // rtf | pm | cbm | rcm
+        capMwh: 200,          // 50..500 MWh
+        ambTemp: 45,          // 20..50 C (AU default 45C)
+        sparePct: 7.0,        // 2..15 %
+        distKm: 120,          // 0..300 km
+        dustLvl: 3,           // 1..5
+        skillPct: 88,         // 60..100 %
+        hvacPmOn: true,
+        cbmOn: true,
+        onSiteSpares: true,
+        lotoOn: true,
+        sandStormFlt: false,
+        truckAnim: 0,
+
+        // Tab 2
+        slaTarget: 98.0,      // 95..99.5 %
+        planMaintH: 48,       // 24..168 h/yr
+        mtbfH: 1800,          // 500..4000 h
+        mttrH: 6,             // 2..48 h
+        ltsaFeeM: 1.8,        // 0.5..5.0 $M
+        energyWeighted: true,
+        excusedFmOn: true,
+        peakPenOn: false,
+        ptwExcused: true,
+        peakFaultAnim: 0,
+
+        // Tab 3
+        drillIdx: 0, drillRemain: 60.0,
+        visArcs: { av: 98, th: 88, sp: 96, sf: 98 },
+        logs: [], logSevFilter: 'ALL', logQuery: '',
+
+        // Tab 4
+        chk: loadChecklist(),
+        quiz: [null, null, null, null, null]
+      };
+
+      function formatTs1ms() {
+        var d = new Date();
+        var p2 = function (n) { return String(n).padStart(2, '0'); };
+        var p3 = function (n) { return String(n).padStart(3, '0'); };
+        return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' +
+               p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds()) + '.' + p3(d.getMilliseconds());
+      }
+
+      function renderLogTable() {
+        var tbody = $('t3LogBody');
+        if (!tbody) return;
+        var q = state.logQuery.trim().toLowerCase();
+        var rows = state.logs.filter(function (r) {
+          var sevOk = (state.logSevFilter === 'ALL' || r.sev === state.logSevFilter);
+          var qOk = !q || r.msg.toLowerCase().indexOf(q) !== -1 || r.cat.toLowerCase().indexOf(q) !== -1;
+          return sevOk && qOk;
+        });
+        tbody.innerHTML = rows.map(function (r) {
+          return '<tr><td>' + r.ts + '</td><td><span class="sev-pill sev-' + r.sev + '">' + r.sev + '</span></td><td><strong>' + r.cat + '</strong></td><td>' + r.msg + '</td></tr>';
+        }).join('');
+      }
+
+      function pushLog(sev, cat, msg) {
+        state.logs.unshift({ ts: formatTs1ms(), sev: sev, cat: cat, msg: msg });
+        if (state.logs.length > 100) state.logs.pop();
+        renderLogTable();
+      }
+
+      function showToast(msg) {
+        $('toastMsg').textContent = msg;
+        $('toastBar').classList.add('show');
+      }
+
+      /* ---------------------------------------------------------------
+       * Core O&M Physics: Arrhenius Acceleration, Spares, MTTR, SLA & LD
+       * --------------------------------------------------------------- */
+      function calcAll() {
+        // Arrhenius Failure Rate Acceleration Factor relative to 25°C
+        var arrhFac = +Math.pow(2, Math.max(0, state.ambTemp - 25) / 14).toFixed(2);
+        var dustPen = 1 + (state.dustLvl - 1) * 0.08 * (state.hvacPmOn ? 0.45 : 1.0);
+        var stratMtbfMult = { rtf: 0.62, pm: 0.92, cbm: 1.25, rcm: 1.45 }[state.strat];
+        var effMtbf = Math.round((state.mtbfH * stratMtbfMult * (state.cbmOn ? 1.15 : 0.85)) / (arrhFac * dustPen * (state.sandStormFlt ? 1.65 : 1.0)));
+
+        // Spare Fill Rate (%)
+        var fillRate = Math.min(99, Math.max(25, Math.round(58 + state.sparePct * 4.5 + (state.onSiteSpares ? 10 : -18))));
+        var stockoutAddH = fillRate < 75 ? ((75 - fillRate) * 0.45) : 0;
+
+        // Response & Travel Time (h)
+        var travelH = +(state.distKm / 65).toFixed(1);
+        var lotoBufH = state.lotoOn ? 0.8 : 0.0;
+        var skillFac = 100 / Math.max(60, state.skillPct);
+        var effMttr = +Math.max(1.5, (state.mttrH * 0.55 * skillFac) + travelH + (state.ptwExcused ? 0 : lotoBufH) + stockoutAddH).toFixed(1);
+
+        // Availability (%)
+        var unplanDownH = (8760 / Math.max(200, effMtbf)) * effMttr;
+        var excCredit = state.excusedFmOn ? 0.72 : 1.0;
+        var ewBonus = state.energyWeighted ? 0.55 : 0.0;
+        var availPct = +Math.max(84.0, Math.min(99.85, 100 - ((unplanDownH * excCredit) / (8760 - state.planMaintH)) * 100 + ewBonus)).toFixed(2);
+        var slaPass = availPct >= state.slaTarget;
+
+        // Annual LD Penalty ($k/yr)
+        var shortfall = Math.max(0, state.slaTarget - availPct);
+        var peakMult = state.peakPenOn ? 1.65 : 1.0;
+        var ldK = Math.min(Math.round(state.ltsaFeeM * 1000 * 0.25), Math.round(shortfall * 280 * peakMult));
+
+        // 45~48°C HVAC Load & Output Derating
+        var hvacLoadPct = Math.min(100, Math.round(42 + Math.max(0, state.ambTemp - 20) * 1.85 + (state.sandStormFlt ? 14 : 0) - (state.hvacPmOn ? 6 : 0)));
+        var outDeratePct = state.ambTemp > 40 ? +Math.max(78.0, 100.0 - (state.ambTemp - 40) * 1.4 - (state.sandStormFlt ? 8 : 0)).toFixed(1) : 100.0;
+        var thMarginC = +Math.max(2.0, 52.0 - state.ambTemp - (state.sandStormFlt ? 6 : 0) + (state.hvacPmOn ? 2.5 : 0)).toFixed(1);
+
+        // Parallel Safety Grade
+        var safeOk = state.lotoOn && !state.sandStormFlt;
+        var safeGrade = safeOk ? 'GRADE A' : (!state.lotoOn ? '🚨 GRADE D' : '⚠️ GRADE B');
+
+        return {
+          arrhFac: arrhFac, effMtbf: effMtbf, fillRate: fillRate, travelH: travelH, lotoBufH: lotoBufH,
+          effMttr: effMttr, availPct: availPct, slaPass: slaPass, ldK: ldK,
+          hvacLoadPct: hvacLoadPct, outDeratePct: outDeratePct, thMarginC: thMarginC,
+          safeOk: safeOk, safeGrade: safeGrade
+        };
+      }
+
+      function renderMaintenanceMatrix(m) {
+        var spOk = m.fillRate >= 85;
+        var rows = [
+          { a: '1. PCS IGBT 모듈 / 냉각팬', pm: '반기 / 연간', cbm: 'Tj > 125°C · 팬 진동', sp: spOk ? '✅ 현장 4세트' : '⚠️ 부족', loto: '1500V DC LOTO + <60V 방전' },
+          { a: '2. BESS 랙 BMU / 고속퓨즈', pm: '분기 / 반기', cbm: 'ΔV > 30mV · DCIR +20%', sp: spOk ? '✅ 현장 12개' : '🚨 품절주의', loto: '1500V DC 퓨즈 격리 + PPE' },
+          { a: '3. HVAC 칠러 / 사막 필터', pm: state.ambTemp >= 45 ? '월간 (강화)' : '분기', cbm: '차압 ΔP · 냉매압력', sp: state.hvacPmOn ? '✅ 필터 20개' : '⚠️ 점검필요', loto: '400V AC LOTO + WBGT 준수' },
+          { a: '4. 33kV RMU / SF₆ 스위치기어', pm: '연간', cbm: 'SF₆ 밀도 · 초음파 PD', sp: '✅ 부싱/코일', loto: 'AS 2067 33kV 검전·접지' },
+          { a: '5. Main TR (절연유 / DGA)', pm: '연간 (DGA 반기)', cbm: 'C₂H₂ > 5ppm · IR 90°C', sp: '✅ 부싱/팬', loto: '33kV LOTO + 중성점 접지' },
+          { a: '6. EMS / SCADA UPS · SFP+', pm: '반기', cbm: 'SFP+ > 75°C · 배터리', sp: '✅ SFP+ 8개', loto: 'Local/Remote 키스위치 격리' },
+          { a: '7. 화재·가스감지(H₂/CO) · FSS', pm: '반기 (법정)', cbm: '센서 드리프트 상시', sp: '✅ 감지기 6개', loto: '소화설비 수동전환 인터록' },
+          { a: '8. 접지망 / 피뢰기(SPD)', pm: '연간', cbm: '접지저항 > 1Ω · 누설', sp: '✅ SPD 카트리지', loto: '강우/낙뢰 시 작업중지' }
+        ];
+        $('t1MatBody').innerHTML = rows.map(function (r) {
+          return '<tr><td><strong>' + r.a + '</strong></td><td class="mono">' + r.pm + '</td><td>' + r.cbm + '</td><td>' + r.sp + '</td><td>' + r.loto + '</td></tr>';
+        }).join('');
+      }
+
+      function updateAllUI() {
+        var m = calcAll();
+        var cm = COUNTRY_META[state.country];
+
+        // Top 5-KPI Strip
+        $('kpiAvail').textContent    = m.availPct.toFixed(2) + ' % · ' + (m.slaPass ? 'PASS' : '🚨 LD 발생');
+        $('kpiAvail').style.color    = m.slaPass ? 'var(--emerald)' : 'var(--red)';
+        $('kpiAvailSub').textContent = '목표 ' + state.slaTarget.toFixed(1) + '% · LD $' + m.ldK + 'k';
+
+        $('kpiMttr').textContent    = 'MTTR ' + m.effMttr + ' h · 출동 ' + m.travelH + ' h';
+        $('kpiMttrSub').textContent = '출동반경 ' + state.distKm + ' km · CBM ' + (state.cbmOn ? 'ON' : 'OFF');
+
+        $('kpiSpare').textContent    = 'Fill ' + m.fillRate + ' % · ' + (state.onSiteSpares ? '현장창고 OK' : '⚠️ 원격조달');
+        $('kpiSpare').style.color    = m.fillRate >= 85 ? 'var(--emerald)' : 'var(--amber)';
+        $('kpiSpareSub').textContent = '보유율 ' + state.sparePct.toFixed(1) + '%';
+
+        $('kpiHeat').textContent    = 'HVAC ' + m.hvacLoadPct + ' % · 출력 ' + m.outDeratePct + '%';
+        $('kpiHeat').style.color    = m.hvacLoadPct >= 92 ? 'var(--red)' : 'var(--amber)';
+        $('kpiHeatSub').textContent = 'Ta ' + state.ambTemp + '°C · Arrhenius ' + m.arrhFac + '×';
+
+        $('kpiSafe').textContent    = (m.safeOk ? '✅ ' : '') + m.safeGrade + ' · LOTO ' + (state.lotoOn ? 'OK' : '🚨 OFF');
+        $('kpiSafe').style.color    = m.safeOk ? 'var(--emerald)' : 'var(--red)';
+
+        // Tab 1 Readouts & Alerts
+        var stMap = { rtf: '사후정비(RTF)', pm: '정기예방(TBM/PM)', cbm: '상태기반(CBM/PdM)', rcm: '신뢰성중심(RCM+AI)' };
+        $('t1ValStrat').textContent = stMap[state.strat];
+        $('t1ValCap').textContent   = state.capMwh + ' MWh';
+        $('t1ValAmb').textContent   = state.ambTemp + ' °C' + (state.ambTemp >= 45 ? ' (🇦🇺)' : '');
+        $('t1ValSpr').textContent   = state.sparePct.toFixed(1) + ' %';
+        $('t1ValDist').textContent  = state.distKm + ' km';
+        $('t1ValDust').textContent  = state.dustLvl + ' 등급';
+        $('t1ValSkill').textContent = state.skillPct + ' %';
+
+        var w1 = $('t1WarnBox'), w1Arr = [];
+        if (state.sandStormFlt) w1Arr.push('🚨 [사막 모래폭풍·냉각팬 고장 결함!] HVAC 부하 ' + m.hvacLoadPct + '% 및 고장률 급증 — 강화점검 및 예비품 출고가 필요합니다.');
+        if (!state.lotoOn) w1Arr.push('🔒 [3단 병행안전 LOTO/검전/접지 인터록 OFF!] 1500V DC / 33kV AC 활선 감전·아크 위험!');
+        if (m.fillRate < 75) w1Arr.push('📦 [예비품 품절(Stockout) 위험!] 충족률 ' + m.fillRate + '% — 현장 컨테이너 보관 및 보유율 상향이 필요합니다.');
+        if (w1Arr.length > 0) { w1.innerHTML = w1Arr.join('<br/>'); w1.className = 'warn-alert show crit'; }
+        else { w1.className = 'warn-alert'; }
+
+        $('t1TopBadge').textContent = (w1Arr.length === 0 ? '✅ ' : '🚨 ') + stMap[state.strat] + ' · 가용성 ' + m.availPct + '% · 충족 ' + m.fillRate + '%';
+        $('t1TopBadge').className   = 'badge mono ' + (w1Arr.length === 0 ? 'badge-ok' : 'badge-err');
+        $('t1MapTag').textContent   = state.sandStormFlt ? '🚨 냉각 결함 경보!' : '정상 감시 · CBM ' + (state.cbmOn ? 'ON' : 'OFF');
+        $('t1CurTag').textContent   = '예비품 ' + state.sparePct.toFixed(1) + '% · ' + m.arrhFac + '×';
+
+        // Tab 2 Readouts & Alerts
+        $('t2ValSla').textContent  = state.slaTarget.toFixed(1) + ' %';
+        $('t2ValPlan').textContent = state.planMaintH + ' h/yr';
+        $('t2ValMtbf').textContent = state.mtbfH.toLocaleString() + ' h';
+        $('t2ValMttr').textContent = state.mttrH.toFixed(1) + ' h';
+        $('t2ValFee').textContent  = '$' + state.ltsaFeeM.toFixed(2) + ' M';
+
+        var w2 = $('t2WarnBox'), w2Arr = [];
+        if (!m.slaPass) w2Arr.push('🚨 [가용성 SLA 미달!] 실측 ' + m.availPct + '% < 보증 ' + state.slaTarget + '% → 예상 연간 LD $' + m.ldK + 'k!');
+        if (w2Arr.length > 0) { w2.innerHTML = w2Arr.join('<br/>'); w2.className = 'warn-alert show crit'; }
+        else { w2.className = 'warn-alert'; }
+
+        $('t2TopBadge').textContent = (m.slaPass ? '✅ ' : '🚨 ') + (state.energyWeighted ? '에너지 가중 ' : '시간 기반 ') + m.availPct + '% · LD $' + m.ldK + 'k';
+        $('t2TopBadge').className   = 'badge mono ' + (m.slaPass ? 'badge-ok' : 'badge-err');
+        $('t2TimeTag').textContent  = '총 복구 ' + m.effMttr + ' h';
+        $('t2LdTag').textContent    = '연간 LD $' + m.ldK + 'k';
+
+        // Header
+        $('hdrCountryChip').textContent = cm.lbl;
+        $('hdrSafeChip').textContent    = '🛡️ 3단 병행안전: ' + m.safeGrade;
+        $('hdrSafeChip').className      = 'pill-chip mono ' + (m.safeOk ? 'cyan' : 'rose');
+
+        renderMaintenanceMatrix(m);
+      }
+
+      /* ---------------------------------------------------------------
+       * Canvas 1: 60fps 2D BESS Site Operations & Maintenance Map
+       * --------------------------------------------------------------- */
+      function renderPlantOpsMap(dt) {
+        if (dt > 0 && state.truckAnim > 0) state.truckAnim = Math.max(0, state.truckAnim - dt * 0.25);
+        var m = calcAll();
+        var p = prepareCanvas($('om1PlantOpsMaintenanceCanvas'), 350);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var pulse = 0.55 + 0.45 * Math.sin(state.simTime * 12);
+
+        // 45°C+ Heatwave Particles
+        if (state.ambTemp >= 45) {
+          ctx.fillStyle = 'rgba(245, 158, 11, 0.12)'; ctx.fillRect(0, 0, w, h);
+          for (var i = 0; i < 8; i++) {
+            var hx = (i * 95 + state.simTime * 28) % w;
+            var hy = 30 + (i % 3) * 80;
+            ctx.fillStyle = 'rgba(251, 191, 36, 0.35)';
+            ctx.beginPath(); ctx.arc(hx, hy, 3, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+
+        // 4 BESS Blocks + PCS Skids on Left/Center
+        var bW = Math.min(92, w * 0.18), bH = 54;
+        for (var b = 0; b < 4; b++) {
+          var col = b % 2, row = Math.floor(b / 2);
+          var bx = 34 + col * (bW + 26);
+          var by = 48 + row * (bH + 46);
+          var isFlt = state.sandStormFlt && b === 1;
+          ctx.fillStyle = '#060a14'; ctx.strokeStyle = isFlt ? '#ef4444' : '#10b981'; ctx.lineWidth = 2.2;
+          ctx.fillRect(bx, by, bW, bH); ctx.strokeRect(bx, by, bW, bH);
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 7px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText('BESS Block #' + (b + 1), bx + bW / 2, by + 20);
+          ctx.fillStyle = isFlt ? '#fca5a5' : '#6ee7b7'; ctx.font = '800 6.4px monospace';
+          ctx.fillText(isFlt ? '🔥 HVAC 트립!' : ('출력 ' + m.outDeratePct + '%'), bx + bW / 2, by + 38);
+
+          // CBM Sensor Pulses
+          if (state.cbmOn) {
+            ctx.strokeStyle = 'rgba(56, 189, 248, ' + (0.35 + 0.45 * pulse).toFixed(2) + ')'; ctx.lineWidth = 1.6;
+            ctx.beginPath(); ctx.arc(bx + bW - 8, by + 8, 6 + pulse * 4, 0, Math.PI * 2); ctx.stroke();
+          }
+        }
+
+        // Right Top: 33kV MV Substation
+        var sx = w - 134, sy = 48;
+        ctx.fillStyle = '#060a14'; ctx.strokeStyle = '#a78bfa'; ctx.lineWidth = 2.2;
+        ctx.fillRect(sx, sy, 108, 60); ctx.strokeRect(sx, sy, 108, 60);
+        ctx.fillStyle = '#ffffff'; ctx.font = '900 7px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('33kV MV 변전소', sx + 54, sy + 24);
+        ctx.fillStyle = '#c4b5fd'; ctx.font = '800 6.4px monospace';
+        ctx.fillText(state.lotoOn ? '🔒 LOTO 경계 OK' : '🚨 LOTO OFF', sx + 54, sy + 44);
+
+        // Right Bottom: O&M Spare Parts Container Warehouse
+        var wy = 148;
+        ctx.fillStyle = '#060a14'; ctx.strokeStyle = state.onSiteSpares ? '#38bdf8' : '#f59e0b'; ctx.lineWidth = 2.2;
+        ctx.fillRect(sx, wy, 108, 60); ctx.strokeRect(sx, wy, 108, 60);
+        ctx.fillStyle = '#ffffff'; ctx.font = '900 7px sans-serif';
+        ctx.fillText('📦 예비품 창고', sx + 54, wy + 24);
+        ctx.fillStyle = state.onSiteSpares ? '#7dd3fc' : '#fcd34d'; ctx.font = '800 6.4px monospace';
+        ctx.fillText('Fill ' + m.fillRate + '%', sx + 54, wy + 44);
+
+        // Bottom Access Road + Animated Service Truck Dispatch
+        var yRoad = h - 46;
+        ctx.strokeStyle = '#475569'; ctx.lineWidth = 16;
+        ctx.beginPath(); ctx.moveTo(20, yRoad); ctx.lineTo(w - 20, yRoad); ctx.stroke();
+        ctx.save(); ctx.strokeStyle = '#eab308'; ctx.lineWidth = 1.6; ctx.setLineDash([8, 6]);
+        ctx.beginPath(); ctx.moveTo(20, yRoad); ctx.lineTo(w - 20, yRoad); ctx.stroke(); ctx.restore();
+
+        var truckU = state.truckAnim > 0 ? (1 - state.truckAnim) : ((state.simTime * 0.22) % 1);
+        var tx = 30 + truckU * (w - 80);
+        ctx.fillStyle = '#fbbf24'; ctx.fillRect(tx, yRoad - 10, 32, 16);
+        ctx.fillStyle = '#0b1120'; ctx.font = '900 6.4px monospace'; ctx.textAlign = 'center';
+        ctx.fillText('O&M', tx + 16, yRoad + 1);
+
+        ctx.fillStyle = '#cbd5e1'; ctx.font = '800 7.2px ui-monospace, monospace'; ctx.textAlign = 'center';
+        ctx.fillText('출동반경 ' + state.distKm + 'km (이동 ' + m.travelH + 'h) | 오염도 ' + state.dustLvl + '등급 | 숙련도 ' + state.skillPct + '%', w / 2, h - 10);
+      }
+
+      /* ---------------------------------------------------------------
+       * Canvas 2: Spare Parts U-Curve (Left) & Arrhenius Curve (Right)
+       * --------------------------------------------------------------- */
+      function renderAvailabilitySparesCurve() {
+        var m = calcAll();
+        var p = prepareCanvas($('om1AvailabilitySparesCurveCanvas'), 280);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var midX = w * 0.52;
+
+        ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(midX, 12); ctx.lineTo(midX, h - 12); ctx.stroke();
+
+        // --- LEFT: Spare Parts % (2..15%) vs Total Cost U-Curve ---
+        var pL = { l: 38, r: 10, t: 28, b: 30 };
+        var lw = midX - pL.l - pL.r, lh = h - pL.t - pL.b;
+        var xS = function (sp) { return pL.l + ((sp - 2) / 13) * lw; };
+        var yC = function (c)  { return pL.t + (1 - Math.min(100, c) / 100) * lh; };
+
+        ctx.strokeStyle = '#10b981'; ctx.lineWidth = 2.5; ctx.beginPath();
+        for (var sp = 2; sp <= 15; sp += 0.5) {
+          var inv = sp * 3.8;
+          var down = 140 / Math.pow(sp, 1.35);
+          var tot = inv + down;
+          if (sp === 2) ctx.moveTo(xS(sp), yC(tot)); else ctx.lineTo(xS(sp), yC(tot));
+        }
+        ctx.stroke();
+
+        var curTot = state.sparePct * 3.8 + 140 / Math.pow(state.sparePct, 1.35);
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath(); ctx.arc(xS(state.sparePct), yC(curTot), 5.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.2px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('예비품 보유율 vs 총비용 U-커브 (최적 6~8%)', 10, 15);
+
+        // --- RIGHT: Arrhenius Temperature Failure Acceleration (20..50°C) ---
+        var pR = { l: midX + 34, r: 12, t: 28, b: 30 };
+        var rw = w - pR.l - pR.r, rh = lh;
+        var xT = function (t) { return pR.l + ((t - 20) / 30) * rw; };
+        var yA = function (a) { return pR.t + (1 - Math.min(4.0, a) / 4.0) * rh; };
+
+        ctx.fillStyle = 'rgba(251, 191, 36, 0.22)';
+        ctx.fillRect(xT(45), pR.t, xT(48) - xT(45), rh);
+
+        ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 2.4; ctx.beginPath();
+        for (var t = 20; t <= 50; t += 2) {
+          var af = Math.pow(2, Math.max(0, t - 25) / 14);
+          if (t === 20) ctx.moveTo(xT(t), yA(af)); else ctx.lineTo(xT(t), yA(af));
+        }
+        ctx.stroke();
+
+        ctx.fillStyle = '#fbbf24';
+        ctx.beginPath(); ctx.arc(xT(state.ambTemp), yA(m.arrhFac), 5.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.2px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('Arrhenius 고장가속 (' + m.arrhFac + '× @' + state.ambTemp + '°C)', pR.l - 10, 15);
+      }
+
+      /* ---------------------------------------------------------------
+       * Tab 2 Canvas 1: 60fps Fault-to-Restore Timeline
+       * --------------------------------------------------------------- */
+      function renderSlaDispatchResponse() {
+        var m = calcAll();
+        var p = prepareCanvas($('om1SlaDispatchResponseCanvas'), 350);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var pad = { l: 24, r: 24, t: 48, b: 48 };
+        var pw = w - pad.l - pad.r;
+
+        var phases = [
+          { l: '탐지',      h: state.cbmOn ? 0.2 : 0.8, c: '#38bdf8' },
+          { l: '출동·이동', h: Math.max(0.4, m.travelH), c: '#a78bfa' },
+          { l: 'LOTO/PTW',  h: state.lotoOn ? 0.8 : 0.1, c: '#10b981' },
+          { l: '부품교체',  h: Math.max(1.0, m.effMttr - m.travelH - 1.2), c: '#f59e0b' },
+          { l: '시험·가압', h: 0.6, c: '#0284c7' }
+        ];
+        var totH = phases.reduce(function (a, ph) { return a + ph.h; }, 0);
+        var curX = pad.l, yBar = h * 0.46;
+
+        phases.forEach(function (ph) {
+          var sw = (ph.h / Math.max(1, totH)) * pw;
+          ctx.fillStyle = ph.c; ctx.fillRect(curX, yBar - 22, Math.max(16, sw - 3), 44);
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 6.8px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(ph.l, curX + sw / 2, yBar - 3);
+          ctx.font = '800 6.4px monospace';
+          ctx.fillText(ph.h.toFixed(1) + 'h', curX + sw / 2, yBar + 12);
+          curX += sw;
+        });
+
+        // Animated Progress Pulse along Timeline
+        var u = (state.simTime * 0.35) % 1;
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath(); ctx.arc(pad.l + u * pw, yBar - 32, 4.5, 0, Math.PI * 2); ctx.fill();
+
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '900 8px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('고장 탐지(MTTD) → 원격 출동 → LOTO/PTW 안전격리 → Hot-Swap → 복구', pad.l, 24);
+        ctx.fillStyle = '#cbd5e1'; ctx.font = '800 7.4px ui-monospace, monospace'; ctx.textAlign = 'center';
+        ctx.fillText('총 MTTR ' + m.effMttr + 'h | PTW 면책: ' + (state.ptwExcused ? 'ON' : 'OFF') + ' | LOTO 7단계: ' + (state.lotoOn ? '준수' : '🚨 생략'), w / 2, h - 18);
+      }
+
+      /* ---------------------------------------------------------------
+       * Tab 2 Canvas 2: LD Penalty/Bonus & 12-Month Rolling Availability
+       * --------------------------------------------------------------- */
+      function renderLtsaPenaltyChart() {
+        var m = calcAll();
+        var p = prepareCanvas($('om1LtsaPenaltyCostChartCanvas'), 350);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var midX = w * 0.48;
+
+        ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(midX, 12); ctx.lineTo(midX, h - 12); ctx.stroke();
+
+        // --- LEFT: Availability (94..100%) vs Annual LD Penalty ($k) ---
+        var pL = { l: 38, r: 10, t: 30, b: 34 };
+        var lw = midX - pL.l - pL.r, lh = h - pL.t - pL.b;
+        var xA = function (av) { return pL.l + ((Math.max(94, Math.min(100, av)) - 94) / 6) * lw; };
+        var maxLd = Math.max(500, state.ltsaFeeM * 250);
+        var yL = function (ld) { return pL.t + (1 - Math.min(maxLd, ld) / maxLd) * lh; };
+
+        ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 2.5; ctx.beginPath();
+        for (var av = 94; av <= 100; av += 0.25) {
+          var gap = Math.max(0, state.slaTarget - av);
+          var ld = Math.min(state.ltsaFeeM * 250, gap * 280 * (state.peakPenOn ? 1.65 : 1.0));
+          if (av === 94) ctx.moveTo(xA(av), yL(ld)); else ctx.lineTo(xA(av), yL(ld));
+        }
+        ctx.stroke();
+
+        ctx.fillStyle = m.slaPass ? '#10b981' : '#ef4444';
+        ctx.beginPath(); ctx.arc(xA(m.availPct), yL(m.ldK), 6, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.2px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('가용성 vs 연간 LD ($' + m.ldK + 'k)', 10, 16);
+
+        // --- RIGHT: 12-Month Rolling Availability Bars ---
+        var pR = { l: midX + 24, r: 12, t: 30, b: 34 };
+        var rw = w - pR.l - pR.r, rh = lh, y0 = h - pR.b;
+        var ySla = pR.t + (1 - (state.slaTarget - 93) / 7) * rh;
+        ctx.save(); ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.4; ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(pR.l, ySla); ctx.lineTo(w - pR.r, ySla); ctx.stroke(); ctx.restore();
+
+        var bw = Math.max(6, (rw / 12) - 4);
+        for (var mo = 0; mo < 12; mo++) {
+          var v = Math.min(99.8, Math.max(93.5, m.availPct + Math.sin(mo * 1.1) * 0.5 - (mo === 0 || mo === 1 ? 0.4 : 0)));
+          var bh = ((v - 93) / 7) * rh;
+          var cx = pR.l + (rw / 12) * (mo + 0.5);
+          ctx.fillStyle = v >= state.slaTarget ? '#10b981' : '#ef4444';
+          ctx.fillRect(cx - bw / 2, y0 - bh, bw, bh);
+        }
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.2px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('12개월 롤링 가용성 (SLA ' + state.slaTarget + '%)', pR.l - 6, 16);
+      }
+
+      /* ---------------------------------------------------------------
+       * Tab 3 Drills & 60fps 4-Arc Telemetry
+       * --------------------------------------------------------------- */
+      function renderDrills() {
+        var passCnt = DRILLS.filter(function (d) { return d.checkPass(); }).length;
+        $('t3Score').textContent = String(passCnt);
+        $('t3DrillTabs').innerHTML = DRILLS.map(function (d, i) {
+          var passed = d.checkPass();
+          var cls = 'drill-tab' + (i === state.drillIdx ? ' active' : '') + (passed ? ' state-capa' : '');
+          return '<button type="button" class="' + cls + '" data-di="' + i + '">' +
+            '<span class="drill-num">' + d.tag + '</span>' +
+            '<span class="drill-name">' + d.title + '</span>' +
+            '<span class="drill-live" style="color:' + (passed ? '#6ee7b7' : '#fcd34d') + ';">' + (passed ? '✅ PASS' : '⏳ IN-PROGRESS') + '</span>' +
+            '</button>';
+        }).join('');
+        $('t3DrillTabs').querySelectorAll('button').forEach(function (b) {
+          b.addEventListener('click', function () { state.drillIdx = Number(b.dataset.di); state.drillRemain = 60.0; renderDrills(); });
+        });
+        var cur = DRILLS[state.drillIdx], passed = cur.checkPass();
+        $('t3DrillQuote').textContent = cur.quote;
+        var fb = $('t3DrillFb');
+        if (passed) {
+          fb.textContent = '✅ [실시간 드릴 통과 PASS!] 현재 탭 1/2 설정이 "' + cur.title + '" 합격 기준을 완벽히 충족했습니다!';
+          fb.className = 'drill-fb capa';
+        } else {
+          fb.textContent = '💡 [🚨 시나리오 적용] 후 탭 1/2에서 직접 수정하거나, [🛡️ 표준 대응(CAPA) 적용] 버튼으로 통과를 검증해 보세요.';
+          fb.className = 'drill-fb';
+        }
+      }
+
+      function renderDrillArcs(dt) {
+        var m = calcAll();
+        if (dt > 0) {
+          state.drillRemain = Math.max(0, state.drillRemain - dt);
+          $('t3Timer').textContent = state.drillRemain.toFixed(1).padStart(4, '0');
+          var k = Math.min(1, dt * 6);
+          state.visArcs.av += (Math.round(m.availPct) - state.visArcs.av) * k;
+          state.visArcs.th += (Math.min(100, Math.round(m.thMarginC * 8)) - state.visArcs.th) * k;
+          state.visArcs.sp += (m.fillRate - state.visArcs.sp) * k;
+          state.visArcs.sf += ((m.safeOk ? 99 : 28) - state.visArcs.sf) * k;
+        }
+        var p = prepareCanvas($('om1DrillTelemetryCanvas'), 290);
+        if (!p) return;
+        var ctx = p.ctx, w = p.w, h = p.h;
+        var gauges = [
+          { lbl: '설비 가용성',   v: state.visArcs.av, txt: m.availPct + '%',    col: '#38bdf8', x: w * 0.25, y: h * 0.30 },
+          { lbl: '열마진(°C)',    v: state.visArcs.th, txt: '+' + m.thMarginC + '°C', col: '#f59e0b', x: w * 0.75, y: h * 0.30 },
+          { lbl: '예비품 준비도', v: state.visArcs.sp, txt: m.fillRate + '%',    col: '#a78bfa', x: w * 0.25, y: h * 0.76 },
+          { lbl: '병행안전 준수', v: state.visArcs.sf, txt: Math.round(state.visArcs.sf) + '%', col: '#10b981', x: w * 0.75, y: h * 0.76 }
+        ];
+        var R = Math.min(w * 0.14, h * 0.18);
+        gauges.forEach(function (g) {
+          ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 10;
+          ctx.beginPath(); ctx.arc(g.x, g.y, R, Math.PI * 0.75, Math.PI * 2.25); ctx.stroke();
+          ctx.strokeStyle = g.v < 60 ? '#ef4444' : g.col; ctx.lineWidth = 10;
+          ctx.beginPath(); ctx.arc(g.x, g.y, R, Math.PI * 0.75, Math.PI * 0.75 + (Math.max(4, g.v) / 100) * Math.PI * 1.5); ctx.stroke();
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 11.5px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText(g.txt, g.x, g.y + 4);
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '800 8.6px sans-serif';
+          ctx.fillText(g.lbl, g.x, g.y + R + 16);
+        });
+      }
+
+      /* ---------------------------------------------------------------
+       * Tab 4 Checklist, Quiz & CSV Export
+       * --------------------------------------------------------------- */
+      function renderChecklist() {
+        $('t4ChkGrid').innerHTML = CHK_ITEMS.map(function (t, i) {
+          var on = state.chk[i];
+          return '<label class="chk-item ' + (on ? 'done' : '') + '"><input type="checkbox" data-chk="' + i + '"' + (on ? ' checked' : '') + ' /><span>' + t + '</span></label>';
+        }).join('');
+        $('t4ChkGrid').querySelectorAll('input').forEach(function (cb) {
+          cb.addEventListener('change', function () { state.chk[Number(cb.dataset.chk)] = cb.checked; saveChecklist(state.chk); renderChecklist(); });
+        });
+        var done = state.chk.filter(Boolean).length, pct = Math.round((done / CHK_ITEMS.length) * 100);
+        $('t4ChkBadge').textContent = '완료: ' + done + ' / ' + CHK_ITEMS.length + ' (' + pct + '%)';
+        $('t4ChkBar').style.width = pct + '%';
+      }
+
+      function renderQuiz() {
+        $('t4QuizGrid').innerHTML = QUIZ_DATA.map(function (item, qi) {
+          var picked = state.quiz[qi], done = picked !== null, isOk = picked === item.ans;
+          var opts = item.opts.map(function (txt, oi) {
+            var cls = 'quiz-opt';
+            if (done) { if (oi === item.ans) cls += ' correct'; else if (oi === picked) cls += ' wrong'; }
+            return '<button type="button" class="' + cls + '" data-q="' + qi + '" data-o="' + oi + '"' + (done ? ' disabled' : '') + '>' + txt + '</button>';
+          }).join('');
+          return '<div class="quiz-card ' + (qi === 4 ? 'span-2' : '') + '"><div class="quiz-q">' + item.q + '</div><div class="quiz-opts">' + opts + '</div><div class="quiz-fb ' + (done ? (isOk ? 'show ok' : 'show no') : '') + '">' + (done ? (isOk ? item.ok : item.no) : '') + '</div></div>';
+        }).join('');
+        $('t4QuizGrid').querySelectorAll('.quiz-opt').forEach(function (b) {
+          b.addEventListener('click', function () {
+            var qi = Number(b.dataset.q), oi = Number(b.dataset.o);
+            if (state.quiz[qi] !== null) return;
+            state.quiz[qi] = oi;
+            pushLog(oi === QUIZ_DATA[qi].ans ? 'SAFETY' : 'WARN', 'QUIZ', '퀴즈 Q' + (qi + 1) + (oi === QUIZ_DATA[qi].ans ? ' 정답' : ' 오답'));
+            renderQuiz();
+          });
+        });
+        var doneCnt = state.quiz.filter(function (v) { return v !== null; }).length;
+        var score = state.quiz.reduce(function (a, v, i) { return a + (v === QUIZ_DATA[i].ans ? 1 : 0); }, 0);
+        $('t4QuizScore').textContent = doneCnt < 5
+          ? '📝 5문제를 모두 풀어 보세요! (' + doneCnt + ' / 5 완료 · 현재 ' + score + '점)'
+          : (score === 5 ? '🏆 5 / 5점 만점! [S등급] BESS O&M · PM/CBM · 예비품 & SLA 마스터! 🎉' : '🥇 최종 점수: ' + score + ' / 5점! 해설을 보며 복습해 보세요.');
+      }
+
+      function exportCsv() {
+        try {
+          var esc = function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; };
+          var rows = [['Timestamp (1ms)', 'Severity', 'Category', 'Event Message']];
+          state.logs.forEach(function (r) { rows.push([r.ts, r.sev, r.cat, r.msg]); });
+          var csv = '\uFEFF' + rows.map(function (r) { return r.map(esc).join(','); }).join('\r\n');
+          var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement('a');
+          a.href = url; a.download = 'bess_om_01_pm_cbm_spares_sla_log.csv';
+          document.body.appendChild(a); a.click(); document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast('📥 BESS O&M 1ms 감사 로그 CSV 파일(bess_om_01_pm_cbm_spares_sla_log.csv)을 다운로드했습니다.');
+          pushLog('SAFETY', 'CSV', '1ms 감사 로그 CSV 내보내기 완료 (UTF-8 BOM)');
+        } catch (err) { console.error(err); }
+      }
+
+      function syncInputsFromState() {
+        $('t1SelStrat').value = state.strat;
+        $('t1SlCap').value = state.capMwh; $('t1SlAmb').value = state.ambTemp;
+        $('t1SlSpr').value = Math.round(state.sparePct * 10); $('t1SlDist').value = state.distKm;
+        $('t1SlDust').value = state.dustLvl; $('t1SlSkill').value = state.skillPct;
+
+        $('t1TogHvac').textContent  = '🇦🇺 1) 호주 45~48°C HVAC 필터/냉매 강화점검: ' + (state.hvacPmOn ? 'ON' : '⚠️ OFF');
+        $('t1TogHvac').className    = 'btn-pill ' + (state.hvacPmOn ? 'active-gold' : 'active-amber');
+        $('t1TogCbm').textContent   = '📡 2) 적외선(IR)·초음파 CBM 센서 상시감시: ' + (state.cbmOn ? 'ON' : '⚠️ OFF');
+        $('t1TogCbm').className     = 'btn-pill ' + (state.cbmOn ? 'active-ok' : 'active-amber');
+        $('t1TogWh').textContent    = '📦 3) 핵심 예비품(IGBT·퓨즈·팬·BMU) 현장 보관: ' + (state.onSiteSpares ? 'ON' : '⚠️ OFF');
+        $('t1TogWh').className      = 'btn-pill ' + (state.onSiteSpares ? 'active-ok' : 'active-amber');
+        $('t1TogLoto').textContent  = '🔒 4) 3단 병행안전 LOTO/검전/접지 인터록: ' + (state.lotoOn ? 'ON' : '🚨 OFF');
+        $('t1TogLoto').className    = 'btn-pill ' + (state.lotoOn ? 'active-ok' : 'active-rose');
+        $('t1TogStorm').textContent = '⚠️ 5) 사막 모래폭풍·냉각팬 고장 결함 주입: ' + (state.sandStormFlt ? '🚨 ON' : 'OFF');
+        $('t1TogStorm').className   = 'btn-pill ' + (state.sandStormFlt ? 'active-rose' : '');
+
+        $('t2SlSla').value = Math.round(state.slaTarget * 10); $('t2SlPlan').value = state.planMaintH;
+        $('t2SlMtbf').value = state.mtbfH; $('t2SlMttr').value = state.mttrH; $('t2SlFee').value = Math.round(state.ltsaFeeM * 10);
+
+        $('t2TogEw').textContent   = '⚡ 1) 에너지 가중 가용성 (IEC 62933-2-1): ' + (state.energyWeighted ? 'ON' : 'OFF');
+        $('t2TogEw').className     = 'btn-pill ' + (state.energyWeighted ? 'active-ok' : '');
+        $('t2TogExc').textContent  = '⚖️ 2) 불가항력(FM)·계통정전 제외 조항(Excused): ' + (state.excusedFmOn ? 'ON' : 'OFF');
+        $('t2TogExc').className    = 'btn-pill ' + (state.excusedFmOn ? 'active-ok' : '');
+        $('t2TogPeak').textContent = '💰 3) 고가격대(Peak Price) 가중 페널티 적용: ' + (state.peakPenOn ? '⚠️ ON' : 'OFF');
+        $('t2TogPeak').className   = 'btn-pill ' + (state.peakPenOn ? 'active-amber' : '');
+        $('t2TogPtw').textContent  = '🦺 4) 안전작업허가(PTW) 준수 시간 면책 적용: ' + (state.ptwExcused ? 'ON' : 'OFF');
+        $('t2TogPtw').className    = 'btn-pill ' + (state.ptwExcused ? 'active-ok' : '');
+      }
+
+      function renderActiveTab() {
+        updateAllUI();
+        if (state.activeTab === 'tab1') { renderPlantOpsMap(0); renderAvailabilitySparesCurve(); }
+        else if (state.activeTab === 'tab2') { renderSlaDispatchResponse(); renderLtsaPenaltyChart(); }
+        else if (state.activeTab === 'tab3') { renderDrills(); renderDrillArcs(0); }
+      }
+
+      function mainLoop(ts) {
+        try {
+          if (!state.lastTs) state.lastTs = ts;
+          var dt = Math.min((ts - state.lastTs) / 1000, 0.05);
+          state.lastTs = ts; state.simTime += dt;
+          if (state.activeTab === 'tab1') renderPlantOpsMap(dt);
+          else if (state.activeTab === 'tab2') renderSlaDispatchResponse();
+          else if (state.activeTab === 'tab3') renderDrillArcs(dt);
+        } catch (err) { console.error(err); }
+        requestAnimationFrame(mainLoop);
+      }
+
+      function resetAll() {
+        state.country = 'au'; state.strat = 'cbm'; state.capMwh = 200; state.ambTemp = 45; state.sparePct = 7.0; state.distKm = 120; state.dustLvl = 3; state.skillPct = 88;
+        state.hvacPmOn = true; state.cbmOn = true; state.onSiteSpares = true; state.lotoOn = true; state.sandStormFlt = false;
+        state.slaTarget = 98.0; state.planMaintH = 48; state.mtbfH = 1800; state.mttrH = 6; state.ltsaFeeM = 1.8;
+        state.energyWeighted = true; state.excusedFmOn = true; state.peakPenOn = false; state.ptwExcused = true;
+        syncInputsFromState(); pushLog('INFO', 'SYSTEM', '전 탭 BESS O&M · PM/CBM · SLA 파라미터 초기화');
+        requestAnimationFrame(renderActiveTab);
+      }
+
+      // Event Bindings
+      $('btnExportCsv').addEventListener('click', exportCsv);
+      $('t3BtnCsv').addEventListener('click', exportCsv);
+      $('btnCloseToast').addEventListener('click', function () { $('toastBar').classList.remove('show'); });
+      $('btnResetAll').addEventListener('click', resetAll);
+
+      document.querySelectorAll('[data-g-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var p = btn.dataset.gPre; state.country = p;
+          state.ambTemp = COUNTRY_META[p].amb; state.distKm = COUNTRY_META[p].dist; state.slaTarget = COUNTRY_META[p].sla;
+          document.querySelectorAll('[data-g-pre]').forEach(function (b) {
+            b.classList.remove('active-blue', 'active-gold');
+            if (b === btn) b.classList.add(p === 'au' ? 'active-gold' : 'active-blue');
+          });
+          syncInputsFromState(); renderActiveTab();
+          pushLog('INFO', 'PRESET', '글로벌 O&M 표준 프리셋 적용: ' + COUNTRY_META[p].lbl);
+        });
+      });
+
+      document.querySelectorAll('.tab-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var target = btn.dataset.tab; state.activeTab = target;
+          document.querySelectorAll('.tab-btn').forEach(function (b) {
+            var on = b.dataset.tab === target; b.classList.toggle('active', on); b.setAttribute('aria-selected', String(on));
+          });
+          document.querySelectorAll('.tab-panel').forEach(function (p) { p.classList.toggle('active', p.id === target); });
+          requestAnimationFrame(renderActiveTab);
+        });
+      });
+
+      // Tab 1
+      $('t1SelStrat').addEventListener('change', function () { state.strat = this.value; renderActiveTab(); pushLog('INFO', 'STRATEGY', '정비 전략 변경 → ' + this.value.toUpperCase()); });
+      $('t1SlCap').addEventListener('input', function () { state.capMwh = Number(this.value); renderActiveTab(); });
+      $('t1SlAmb').addEventListener('input', function () { state.ambTemp = Number(this.value); renderActiveTab(); });
+      $('t1SlSpr').addEventListener('input', function () { state.sparePct = Number(this.value) / 10; renderActiveTab(); });
+      $('t1SlDist').addEventListener('input', function () { state.distKm = Number(this.value); renderActiveTab(); });
+      $('t1SlDust').addEventListener('input', function () { state.dustLvl = Number(this.value); renderActiveTab(); });
+      $('t1SlSkill').addEventListener('input', function () { state.skillPct = Number(this.value); renderActiveTab(); });
+
+      $('t1TogHvac').addEventListener('click', function () { state.hvacPmOn = !state.hvacPmOn; syncInputsFromState(); renderActiveTab(); });
+      $('t1TogCbm').addEventListener('click', function () { state.cbmOn = !state.cbmOn; syncInputsFromState(); renderActiveTab(); });
+      $('t1TogWh').addEventListener('click', function () { state.onSiteSpares = !state.onSiteSpares; syncInputsFromState(); renderActiveTab(); });
+      $('t1TogLoto').addEventListener('click', function () { state.lotoOn = !state.lotoOn; syncInputsFromState(); renderActiveTab(); });
+      $('t1TogStorm').addEventListener('click', function () { state.sandStormFlt = !state.sandStormFlt; syncInputsFromState(); renderActiveTab(); });
+
+      $('t1BtnPm').addEventListener('click', function () {
+        state.sandStormFlt = false; state.hvacPmOn = true; syncInputsFromState(); renderActiveTab();
+        pushLog('SAFETY', 'PM_CHECK', '🔧 정기 PM 점검 실행 완료 (HVAC 필터·토크·절연 정상)');
+      });
+      $('t1BtnSwap').addEventListener('click', function () {
+        state.truckAnim = 1.0; state.sandStormFlt = false; renderActiveTab();
+        pushLog('INFO', 'HOT_SWAP', '📦 긴급 예비품 출고(Hot-Swap) 완료 (Fill ' + calcAll().fillRate + '%)');
+      });
+      $('t1BtnChill').addEventListener('click', function () {
+        state.ambTemp = 48; state.sandStormFlt = true; syncInputsFromState(); renderActiveTab();
+        pushLog('CRIT', 'CHILLER', '🔥 48°C 혹서기 냉각기 트립 주입 (HVAC 부하 ' + calcAll().hvacLoadPct + '%)');
+      });
+
+      // Tab 2
+      document.querySelectorAll('[data-t2-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var p = btn.dataset.t2Pre;
+          document.querySelectorAll('[data-t2-pre]').forEach(function (b) { b.classList.toggle('active-blue', b === btn); });
+          if (p === 'au_ok') { state.ambTemp = 45; state.strat = 'cbm'; state.sandStormFlt = false; state.mttrH = 5; state.sparePct = 8.0; state.onSiteSpares = true; state.lotoOn = true; }
+          else if (p === 'chill_48') { state.ambTemp = 48; state.sandStormFlt = true; state.distKm = 240; state.mttrH = 18; }
+          else if (p === 'stockout') { state.sparePct = 2.0; state.onSiteSpares = false; state.mttrH = 32; }
+          else if (p === 'liveline') { state.lotoOn = false; state.ptwExcused = false; }
+          else { state.strat = 'rcm'; state.cbmOn = true; state.sandStormFlt = false; state.mttrH = 4; state.peakPenOn = true; }
+          syncInputsFromState(); renderActiveTab();
+          pushLog('INFO', 'SCENARIO', '시나리오: ' + btn.textContent.trim());
+        });
+      });
+
+      $('t2SlSla').addEventListener('input', function () { state.slaTarget = Number(this.value) / 10; renderActiveTab(); });
+      $('t2SlPlan').addEventListener('input', function () { state.planMaintH = Number(this.value); renderActiveTab(); });
+      $('t2SlMtbf').addEventListener('input', function () { state.mtbfH = Number(this.value); renderActiveTab(); });
+      $('t2SlMttr').addEventListener('input', function () { state.mttrH = Number(this.value); renderActiveTab(); });
+      $('t2SlFee').addEventListener('input', function () { state.ltsaFeeM = Number(this.value) / 10; renderActiveTab(); });
+
+      $('t2TogEw').addEventListener('click', function () { state.energyWeighted = !state.energyWeighted; syncInputsFromState(); renderActiveTab(); });
+      $('t2TogExc').addEventListener('click', function () { state.excusedFmOn = !state.excusedFmOn; syncInputsFromState(); renderActiveTab(); });
+      $('t2TogPeak').addEventListener('click', function () { state.peakPenOn = !state.peakPenOn; syncInputsFromState(); renderActiveTab(); });
+      $('t2TogPtw').addEventListener('click', function () { state.ptwExcused = !state.ptwExcused; syncInputsFromState(); renderActiveTab(); });
+
+      $('t2BtnPeakFlt').addEventListener('click', function () {
+        state.peakPenOn = true; state.mttrH = 16; syncInputsFromState(); renderActiveTab();
+        pushLog('CRIT', 'PEAK_FLT', '⚡ 피크 시간대 PCS 고장 모의 (가용성 ' + calcAll().availPct + '% · LD $' + calcAll().ldK + 'k)');
+      });
+      $('t2BtnReport').addEventListener('click', function () {
+        var m = calcAll();
+        pushLog('SAFETY', 'SLA_REP', '✅ SLA 월간 정산 리포트 갱신 (가용성 ' + m.availPct + '% · LD $' + m.ldK + 'k)');
+        showToast('✅ SLA 월간 정산 리포트 갱신 완료: 가용성 ' + m.availPct + '% (연간 LD $' + m.ldK + 'k)');
+      });
+
+      // Tab 3
+      $('t3BtnReeval').addEventListener('click', function () { renderDrills(); showToast('🔄 현재 탭 1/2 실제 상태 기준으로 4종 드릴을 재평가했습니다.'); });
+      $('t3BtnApply').addEventListener('click', function () {
+        var cur = DRILLS[state.drillIdx]; cur.applyLoad(); state.drillRemain = 60.0;
+        syncInputsFromState(); updateAllUI(); renderDrills();
+        $('t3DashTag').textContent = '🚨 위기 시나리오 투입됨!'; $('t3DashTag').className = 'badge badge-err mono';
+        pushLog('CRIT', 'DRILL', cur.tag + ' 시나리오 적용');
+      });
+      $('t3BtnCapa').addEventListener('click', function () {
+        var cur = DRILLS[state.drillIdx]; cur.applyCapa();
+        syncInputsFromState(); updateAllUI(); renderDrills();
+        $('t3DashTag').textContent = '✅ 드릴 통과 (PASS)'; $('t3DashTag').className = 'badge badge-ok mono';
+        pushLog('SAFETY', 'DRILL', cur.tag + ' CAPA 통과');
+      });
+      $('t3BtnRecover').addEventListener('click', function () {
+        resetAll(); $('t3DashTag').textContent = '정상 상태 (96%)'; $('t3DashTag').className = 'badge badge-ok mono'; renderDrills();
+      });
+
+      $('t3LogSearch').addEventListener('input', function () { state.logQuery = this.value; renderLogTable(); });
+      $('t3LogSev').addEventListener('change', function () { state.logSevFilter = this.value; renderLogTable(); });
+      $('t3BtnClearLog').addEventListener('click', function () { state.logs = []; renderLogTable(); pushLog('INFO', 'SYSTEM', '1ms 감사 로그 초기화 완료'); });
+
+      // Tab 4
+      $('t4BtnChkReset').addEventListener('click', function () { state.chk = [false, false, false, false, false, false, false, false]; saveChecklist(state.chk); renderChecklist(); });
+      $('t4BtnQuizReset').addEventListener('click', function () {
+        shuffleQuizOptions(QUIZ_DATA); state.quiz = [null, null, null, null, null]; renderQuiz(); });
+
+      if (typeof ResizeObserver !== 'undefined') {
+        var ro = new ResizeObserver(function () { requestAnimationFrame(renderActiveTab); });
+        document.querySelectorAll('.canvas-wrap').forEach(function (w) { ro.observe(w); });
+      }
+      window.addEventListener('resize', function () { requestAnimationFrame(renderActiveTab); });
+
+      pushLog('SAFETY', 'INIT', '[2-OM-01] BESS 예방정비(PM) · CBM · 예비품 최적화 & 가용성 SLA 체험실 가동');
+      renderChecklist(); renderQuiz(); syncInputsFromState();
+      requestAnimationFrame(renderActiveTab);
+      requestAnimationFrame(mainLoop);
+    });
+  </script>
+<!-- <labs-guide:next> -->
+<div class="lg-next" role="navigation" aria-label="다음 학습 안내"><p><b>선수 과목</b> · <a href="om-bd-ltsa-availability-capacity-warranty-ld.html">2-중급-18 LTSA·가동률·LD</a></p><p><b>다음 추천</b> · <a href="om-augmentation-mixed-racks-dcdc-ac-capacity-warranty-rebalancing.html">3-OM-01 리밸런싱·보증 LD</a> · <a href="om-ndt-ir-pd-tev-insulation-pi-dga-coolant-heat-stress.html">3-OM-02 비파괴 정밀진단</a></p><p>짝 체험실: <a href="cx-preventive-maintenance-fault-tree-spare-parts.html" style="color:#fbbf24;font-weight:800;text-decoration:none">2-CX-06 PM·FTA·예비품</a> — 이 체험실은 나란한 짝 · 현장 운영 계약(일상 순시·알람 대응·가용성 SLA·출동) 쪽</p><p><a href="curriculum-roadmap-hub.html">← 전체 코스 허브에서 내 진도·직무 경로 보기</a></p></div>
+<!-- </labs-guide:next> -->
+</body>
+</html>
