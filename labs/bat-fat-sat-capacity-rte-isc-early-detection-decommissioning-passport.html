@@ -2544,6 +2544,57 @@ if (!cs.length) return true;
 var vh = innerHeight, gr = gs.map(docRect);
 return cs.every(function (c) { var a = docRect(c); return gr.some(function (g) { return Math.max(a.b, g.b) - Math.min(a.t, g.t) <= vh; }); });
 }
+var styled = []; // [요소, 속성, 원래 값]
+function setStyle(el, prop, val) { styled.push([el, prop, el.style[prop]]); el.style[prop] = val; }
+function isRowFlex(cs) { return /flex/.test(cs.display) && cs.flexWrap === 'nowrap' && cs.flexDirection.indexOf('row') === 0; }
+function manyCols(cs) { return /grid/.test(cs.display) && cs.gridTemplateColumns.split(' ').length > 1; }
+function scrollsX(el, stop) { for (var a = el; a && a !== stop; a = a.parentElement) { if (/(auto|scroll)/.test(getComputedStyle(a).overflowX)) return true; } return false; }
+function fitRight(right) {
+(CFG.stack || []).forEach(function (sel) {
+$$(sel, right).forEach(function (el) {
+for (var a = el.parentElement; a && a !== right; a = a.parentElement) {
+if (manyCols(getComputedStyle(a))) { setStyle(a, 'gridTemplateColumns', 'minmax(0,1fr)'); break; }
+}
+});
+});
+if (!right.clientWidth) return;
+var over = function (el) { var b = el.getBoundingClientRect(); return b.width > 0 && b.right > right.getBoundingClientRect().right + 2; };
+$$('*', right).forEach(function (el) {
+var graph = /^(CANVAS|svg)$/i.test(el.tagName);
+if (el.closest('svg') && !graph) return;
+if (graph) { if (over(el) && !scrollsX(el.parentElement, right)) setStyle(el, 'maxWidth', '100%'); return; }
+if (!Array.prototype.some.call(el.children, over) || scrollsX(el, right)) return;
+var cs = getComputedStyle(el);
+if (manyCols(cs)) setStyle(el, 'gridTemplateColumns', 'repeat(auto-fit,minmax(min(100%,150px),1fr))');
+else if (isRowFlex(cs)) setStyle(el, 'flexWrap', 'wrap');
+});
+}
+function fitLeft(left) {
+$$('*', left).forEach(function (el) {
+var cs = getComputedStyle(el);
+if (isRowFlex(cs) && el.scrollWidth > el.clientWidth + 2) { setStyle(el, 'flexWrap', 'wrap'); return; }
+if (!manyCols(cs)) return;
+var spill = Array.prototype.some.call(el.children, function (ch) {
+var edge = ch.getBoundingClientRect().right + 2;
+return ch.scrollWidth > ch.clientWidth + 2 || $$('*', ch).some(function (d) { return d.getBoundingClientRect().right > edge; });
+});
+if (spill) setStyle(el, 'gridTemplateColumns', 'minmax(0,1fr)');
+});
+for (var pass = 0; pass < 3; pass += 1) {
+var fixed = 0;
+$$('*', left).forEach(function (el) {
+if (el.closest('svg') || /^(INPUT|SELECT|CANVAS)$/.test(el.tagName) || el.style.overflowWrap === 'anywhere') return;
+var p = el.parentElement, r = el.getBoundingClientRect();
+if (r.width < 30 || r.right <= p.getBoundingClientRect().right + 3) return;
+var cs = getComputedStyle(el), pcs = getComputedStyle(p);
+if (cs.position === 'absolute' || cs.position === 'fixed' || pcs.display === 'inline' || /(auto|scroll)/.test(pcs.overflowX)) return;
+setStyle(el, 'minWidth', '0'); setStyle(el, 'maxWidth', '100%'); setStyle(el, 'overflowWrap', 'anywhere');
+if (cs.whiteSpace === 'nowrap') setStyle(el, 'whiteSpace', 'normal');
+fixed += 1;
+});
+if (!fixed) break;
+}
+}
 var alreadyTogether = false;
 function dbg(x) { if (window.__lsLog) window.__lsLog.push(x); } // 진단 기록(측정·시험이 배열을 만들어 둘 때만)
 function applyTwoCol() {
@@ -2593,12 +2644,14 @@ $$('*', left).forEach(function (el) {
 var cs = getComputedStyle(el);
 if (cs.display === 'grid' || cs.display === 'inline-grid') {
 moved.push([el, null, el.style.gridTemplateColumns]);
-el.style.gridTemplateColumns = 'repeat(auto-fill,minmax(190px,1fr))';
+el.style.gridTemplateColumns = 'repeat(auto-fill,minmax(min(100%,190px),1fr))'; // 칸이 190px 보다 좁으면 그 폭에 맞춘다(항목 283)
 } else if ((cs.display === 'flex' || cs.display === 'inline-flex') && cs.flexWrap === 'nowrap' && el.scrollWidth > left.clientWidth + 4) {
 moved.push([el, null, null, el.style.flexWrap]);
 el.style.flexWrap = 'wrap';
 }
 });
+fitLeft(left);
+fitRight(right);
 for (var a = grid.parentElement; a && a !== document.documentElement; a = a.parentElement) {
 var ac = getComputedStyle(a);
 if (/(hidden|auto|scroll)/.test(ac.overflowX + ac.overflowY)) { moved.push([a, null, null, undefined, a.style.overflow]); a.style.overflow = 'clip'; }
@@ -2621,6 +2674,8 @@ document.documentElement.classList.add('ls-wide');
 setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 30);
 }
 function undoTwoCol() {
+for (var k = styled.length - 1; k >= 0; k -= 1) styled[k][0].style[styled[k][1]] = styled[k][2] || '';
+styled = [];
 if (!moved.length) return;
 for (var i = moved.length - 1; i >= 0; i -= 1) {
 var n = moved[i][0], ph = moved[i][1];
