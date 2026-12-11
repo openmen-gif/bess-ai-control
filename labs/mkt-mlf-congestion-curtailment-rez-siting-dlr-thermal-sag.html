@@ -1,0 +1,2367 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+<!-- <labs-guide:head> -->
+<style id="labs-guide-style">.lg-bar{display:flex;align-items:center;gap:8px;margin:0;padding:6px 14px;box-sizing:border-box;width:100%;overflow:hidden;white-space:nowrap;font:600 12.5px/1.45 Pretendard,"Malgun Gothic",system-ui,sans-serif;background:#0f172a;color:#cbd5e1;border-bottom:1px solid #1e293b}.lg-bar a{color:#7dd3fc;text-decoration:none;font-weight:800}.lg-bar a:focus-visible,.lg-next a:focus-visible{outline:2px solid #fbbf24;outline-offset:2px}.lg-num{font-family:ui-monospace,Consolas,monospace;color:#e2e8f0;font-weight:800}.lg-dot{color:#475569}.lg-next{margin:24px auto 18px;padding:14px 16px;box-sizing:border-box;max-width:1100px;width:calc(100% - 24px);border-radius:12px;font:500 13.5px/1.6 Pretendard,"Malgun Gothic",system-ui,sans-serif;background:#0f172a;color:#cbd5e1;border:1px solid #334155;text-align:left}.lg-next p{margin:4px 0;padding:0}.lg-next b{color:#e2e8f0}.lg-next a{color:#7dd3fc;text-decoration:none;font-weight:700}.lg-next a:hover{text-decoration:underline}@media (max-width:640px){.lg-bar{position:fixed;left:0;right:0;bottom:0;z-index:2147483000;border-bottom:0;border-top:1px solid #334155;padding:7px 12px calc(7px + env(safe-area-inset-bottom))}.lg-next{margin-bottom:56px}}</style>
+<script id="labs-guide-pause">(function () {
+  var w = window, raf = w.requestAnimationFrame, caf = w.cancelAnimationFrame;
+  if (!raf || raf.labsGuide) return;
+  var held = {}, n = 0;
+  var guarded = function (cb) {
+    if (!document.hidden) return raf.call(w, cb);
+    n += 1; held[-n] = cb; return -n;
+  };
+  guarded.labsGuide = true;
+  w.requestAnimationFrame = guarded;
+  w.cancelAnimationFrame = function (id) { if (id < 0) delete held[id]; else caf.call(w, id); };
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) return;
+    var list = Object.keys(held).map(function (k) { return held[k]; });
+    held = {};
+    list.forEach(function (cb) { raf.call(w, cb); });
+  });
+})();</script>
+<!-- </labs-guide:head> -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>[3-MKT-04] 🗺️ BESS 한계손실계수(MLF) · 송전혼잡/출력제어(Curtailment) · REZ 입지선정(Siting) · 45~48°C 혹서기 선로 열제약(DLR) &amp; 호주 33kV NEM 수익방어 체험실</title>
+  <style>
+    /* =====================================================================
+     * 1. 다크 인더스트리얼 SCADA/트레이딩 데스크 디자인 토큰 & 리셋
+     * ===================================================================== */
+    :root {
+      --bg-page: #0b1120;
+      --bg-card: #111827;
+      --bg-panel: #1e293b;
+      --bg-deep: #060a14;
+
+      --cyan: #38bdf8;
+      --blue: #3b82f6;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --gold: #f59e0b;
+      --crimson: #ef4444;
+      --violet: #a78bfa;
+
+      --border: #1e293b;
+      --border-hi: #334155;
+      --text-main: #f8fafc;
+      --text-sub: #cbd5e1;
+      --text-muted: #94a3b8;
+
+      --radius-lg: 16px;
+      --radius-md: 12px;
+      --shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.46);
+      --shadow-md: 0 12px 30px rgba(0, 0, 0, 0.68);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%; max-width: 100%; overflow-x: hidden;
+      background-color: var(--bg-page); color: var(--text-main);
+      font-family: 'Pretendard', 'Noto Sans KR', 'Inter', 'Malgun Gothic', system-ui, -apple-system, sans-serif;
+      line-height: 1.55; min-height: 100vh;
+    }
+
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #060a14; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+    .mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .container { max-width: 1380px; width: 100%; margin: 0 auto; padding: 16px; overflow-x: hidden; }
+    .container > *, .hero-header > *, .kpi-5-strip > *, .tab-bar > *, .card > *,
+    .split-layout > *, .grid-2 > *, .ctrl-grid-5 > *, .ctrl-grid-2 > *,
+    .drill-4-grid > *, .safety-3-grid > *, .chk-grid > *, .quiz-grid > * { min-width: 0; max-width: 100%; }
+
+    /* =====================================================================
+     * 2. 상단 스티키 히어로 헤더 & 토스트 바
+     * ===================================================================== */
+    .hero-header {
+      position: sticky; top: 8px; z-index: 40; width: 100%;
+      background: linear-gradient(135deg, rgba(11, 17, 32, 0.97) 0%, rgba(17, 24, 39, 0.96) 52%, rgba(58, 37, 11, 0.95) 100%);
+      backdrop-filter: blur(8px); border: 1.5px solid rgba(245, 158, 11, 0.72);
+      color: #ffffff; border-radius: var(--radius-lg); padding: 14px 18px;
+      box-shadow: var(--shadow-md); display: flex; flex-wrap: wrap;
+      align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px;
+    }
+    .hero-left { display: flex; align-items: flex-start; gap: 12px; flex: 1 1 320px; min-width: 0; }
+    .hero-icon {
+      width: 46px; height: 46px; border-radius: 13px;
+      background: linear-gradient(135deg, #38bdf8, #f59e0b);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 24px; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45); flex-shrink: 0;
+    }
+    .hero-text { min-width: 0; flex: 1; }
+    .hero-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 5px; }
+    .pill-mod {
+      display: inline-flex; align-items: center; font-size: 0.72rem; font-weight: 800;
+      padding: 3px 10px; border-radius: 999px; background: rgba(56, 189, 248, 0.22);
+      border: 1px solid rgba(125, 211, 252, 0.72); color: #e0f2fe;
+    }
+    .pill-chip {
+      display: inline-flex; align-items: center; gap: 4px; font-size: 0.71rem; font-weight: 800;
+      padding: 3px 10px; border-radius: 999px; background: rgba(16, 185, 129, 0.22);
+      border: 1px solid rgba(52, 211, 153, 0.6); color: #d1fae5;
+    }
+    .pill-chip.gold { background: rgba(245, 158, 11, 0.25); border-color: var(--gold); color: #fef3c7; box-shadow: 0 0 12px rgba(245, 158, 11, 0.48); }
+    .pill-chip.rose { background: rgba(239, 68, 68, 0.26); border-color: #fca5a5; color: #fee2e2; }
+    .hero-title { font-size: clamp(0.92rem, 1.72vw, 1.15rem); font-weight: 900; letter-spacing: -0.02em; line-height: 1.3; word-break: keep-all; }
+    .hero-sub { font-size: 0.76rem; color: #cbd5e1; margin-top: 2px; word-break: keep-all; }
+    .hdr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex-shrink: 0; }
+    .util-btn {
+      appearance: none; border: 1.5px solid rgba(255, 255, 255, 0.32); background: rgba(255, 255, 255, 0.10);
+      color: #ffffff; font-family: inherit; font-size: 0.78rem; font-weight: 800;
+      padding: 8px 12px; border-radius: 10px; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px; transition: all 0.15s ease;
+    }
+    .util-btn:hover { background: rgba(255, 255, 255, 0.22); border-color: #ffffff; }
+    .util-btn.btn-csv { background: rgba(16, 185, 129, 0.26); border-color: rgba(52, 211, 153, 0.72); }
+
+    .toast-bar {
+      display: none; width: 100%; margin-bottom: 12px; padding: 10px 14px; border-radius: 12px;
+      background: rgba(6, 78, 59, 0.92); color: #d1fae5; border: 1.5px solid var(--emerald);
+      font-size: 0.81rem; font-weight: 800; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .toast-bar.show { display: flex; }
+
+    /* =====================================================================
+     * 3. 5-KPI 텔레메트리 스트립 & 4-Tab 네비게이션
+     * ===================================================================== */
+    .kpi-5-strip { width: 100%; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .kpi-card {
+      width: 100%; background: var(--bg-card); border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-md); padding: 11px 13px; display: flex; flex-direction: column; gap: 3px; box-shadow: var(--shadow-sm);
+    }
+    .kpi-lbl { font-size: 0.69rem; font-weight: 800; color: var(--text-muted); }
+    .kpi-val { font-size: 0.90rem; font-weight: 900; color: #ffffff; }
+    .kpi-sub { font-size: 0.68rem; font-weight: 700; color: var(--text-sub); line-height: 1.36; }
+
+    .tab-bar { width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+    .tab-btn {
+      appearance: none; width: 100%; background: var(--bg-card); border: 1.8px solid var(--border-hi);
+      border-radius: 14px; padding: 12px 10px; font-family: inherit; font-size: 0.82rem; font-weight: 800;
+      color: var(--text-sub); cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 3px; text-align: center; box-shadow: var(--shadow-sm); transition: all 0.15s ease;
+    }
+    .tab-btn:hover { border-color: var(--cyan); color: #ffffff; transform: translateY(-1px); }
+    .tab-btn .tab-sub { font-size: 0.69rem; font-weight: 700; color: var(--text-muted); }
+    .tab-btn.active { background: linear-gradient(135deg, #172554, #0284c7); border-color: var(--cyan); color: #ffffff; }
+    .tab-btn.active .tab-sub { color: #bae6fd; }
+    .tab-panel { display: none; width: 100%; }
+    .tab-panel.active { display: block; }
+
+    /* =====================================================================
+     * 4. 공통 카드, 경고 배너, 컨트롤, 버튼, 배지 & 슬라이더
+     * ===================================================================== */
+    .card {
+      width: 100%; background: var(--bg-card); border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-lg); padding: 18px; box-shadow: var(--shadow-sm); margin-bottom: 16px;
+    }
+    .card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+    .card-title { font-size: 1.02rem; font-weight: 900; color: #f8fafc; display: flex; align-items: center; gap: 8px; word-break: keep-all; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px; font-size: 0.74rem; font-weight: 800;
+      padding: 4px 11px; border-radius: 999px; background: rgba(56, 189, 248, 0.16);
+      color: #7dd3fc; border: 1.5px solid rgba(56, 189, 248, 0.55); max-width: 100%;
+    }
+    .badge-ok   { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border-color: rgba(52, 211, 153, 0.6); }
+    .badge-warn { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border-color: rgba(251, 191, 36, 0.6); }
+    .badge-err  { background: rgba(239, 68, 68, 0.20);  color: #fca5a5; border-color: rgba(248, 113, 113, 0.65); }
+
+    .warn-alert {
+      display: none; width: 100%; padding: 10px 14px; border-radius: 10px;
+      background: rgba(245, 158, 11, 0.16); border: 1.5px solid var(--amber); color: #fde68a;
+      font-size: 0.79rem; font-weight: 800; margin-bottom: 12px; line-height: 1.5;
+    }
+    .warn-alert.show { display: block; }
+    .warn-alert.crit { background: rgba(239, 68, 68, 0.18); border-color: var(--crimson); color: #fee2e2; }
+    .warn-alert.ok   { background: rgba(6, 78, 59, 0.45); border-color: var(--emerald); color: #d1fae5; }
+
+    .ctrl-bar {
+      width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; padding: 11px 13px; background: var(--bg-panel); border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-md); margin-bottom: 12px;
+    }
+    .ctrl-group { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+    .ctrl-label { font-size: 0.76rem; font-weight: 900; color: var(--text-muted); margin-right: 2px; }
+    .btn-pill {
+      appearance: none; border: 1.5px solid #475569; background: #0b1120; color: var(--text-sub);
+      font-family: inherit; font-size: 0.77rem; font-weight: 800; padding: 7px 10px; border-radius: 10px;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 5px; transition: all 0.14s ease;
+    }
+    .btn-pill:hover { border-color: var(--cyan); color: #ffffff; }
+    .btn-pill.active-blue  { background: var(--blue); border-color: #60a5fa; color: #ffffff; }
+    .btn-pill.active-ok    { background: #059669; border-color: #34d399; color: #ffffff; }
+    .btn-pill.active-gold  { background: linear-gradient(135deg, #b45309, #d97706); border-color: var(--gold); color: #ffffff; box-shadow: 0 0 14px rgba(245, 158, 11, 0.50); }
+    .btn-pill.active-amber { background: #b45309; border-color: var(--amber); color: #ffffff; }
+    .btn-pill.active-rose  { background: #dc2626; border-color: var(--crimson); color: #ffffff; }
+
+    .split-layout { display: grid; grid-template-columns: 385px minmax(0, 1fr); gap: 14px; align-items: start; }
+    .side-col { display: flex; flex-direction: column; gap: 9px; }
+    .ctrl-grid-5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .ctrl-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+    .grid-2      { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+
+    .ctrl-box {
+      width: 100%; background: var(--bg-panel); border: 1.5px solid var(--border-hi);
+      border-radius: var(--radius-md); padding: 9px 11px; display: flex; flex-direction: column; gap: 5px;
+    }
+    .ctrl-head { display: flex; justify-content: space-between; align-items: center; font-size: 0.72rem; font-weight: 800; color: var(--text-sub); gap: 6px; }
+    .ctrl-head strong { color: var(--cyan); font-size: 0.80rem; white-space: nowrap; }
+    .ctrl-box input[type="range"] { width: 100%; height: 7px; cursor: pointer; accent-color: var(--cyan); }
+    .search-input {
+      background: #0b1120; color: #f8fafc; border: 1.5px solid #475569;
+      border-radius: 8px; padding: 5px 10px; font-family: inherit; font-size: 0.74rem; width: 170px;
+    }
+    .search-input:focus { outline: none; border-color: var(--cyan); }
+
+    /* =====================================================================
+     * 5. 캔버스
+     * ===================================================================== */
+    .canvas-card {
+      width: 100%; background: var(--bg-panel); border: 1.5px solid var(--border-hi);
+      border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .canvas-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.83rem; font-weight: 900; color: #f8fafc; }
+    .canvas-wrap {
+      width: 100%; max-width: 100%; height: 330px; background: var(--bg-deep);
+      border-radius: 11px; overflow: hidden; border: 1.5px solid var(--border-hi); position: relative;
+    }
+    .canvas-wrap.h-280 { height: 280px; }
+    .canvas-wrap.h-310 { height: 310px; }
+    .canvas-wrap canvas { width: 100% !important; max-width: 100% !important; height: 100% !important; display: block; }
+
+    /* =====================================================================
+     * 6. TAB 3: 실전 드릴, 카운트다운 바, 3단 병행안전 & 1ms 감사 로그
+     * ===================================================================== */
+    .drill-4-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; margin-bottom: 12px; }
+    .drill-tab {
+      appearance: none; width: 100%; text-align: left; cursor: pointer; background: var(--bg-panel);
+      border: 1.8px solid var(--border-hi); border-radius: 12px; padding: 10px 12px; font-family: inherit;
+      display: flex; flex-direction: column; gap: 4px; transition: all 0.14s ease;
+    }
+    .drill-tab:hover { border-color: var(--cyan); }
+    .drill-tab.active     { background: rgba(59, 130, 246, 0.25); border-color: var(--cyan); }
+    .drill-tab.state-pass { border-color: var(--emerald); }
+    .drill-num  { font-size: 0.69rem; font-weight: 900; color: #fcd34d; }
+    .drill-name { font-size: 0.79rem; font-weight: 900; color: #ffffff; line-height: 1.35; }
+    .drill-live { font-size: 0.68rem; font-weight: 800; color: var(--text-muted); }
+    .drill-stage {
+      width: 100%; background: var(--bg-deep); border: 1.5px solid var(--border-hi);
+      border-radius: 14px; padding: 15px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .drill-bar-track { width: 100%; height: 8px; border-radius: 999px; background: #1e293b; overflow: hidden; }
+    .drill-bar-fill  { height: 100%; width: 100%; background: linear-gradient(90deg, #10b981, #f59e0b); transition: width 0.1s linear; }
+    .drill-quote {
+      font-size: 0.85rem; font-weight: 800; color: #f8fafc; background: rgba(30, 41, 59, 0.94);
+      border-left: 4px solid var(--crimson); padding: 10px 13px; border-radius: 8px;
+    }
+    .drill-choices { display: flex; flex-direction: column; gap: 7px; }
+    .drill-choice {
+      appearance: none; width: 100%; text-align: left; padding: 9px 12px; border-radius: 10px;
+      border: 1.5px solid #475569; background: #0b1120; color: var(--text-sub);
+      font-family: inherit; font-size: 0.80rem; font-weight: 700; cursor: pointer; transition: all 0.14s ease;
+    }
+    .drill-choice:hover { border-color: var(--cyan); color: #ffffff; background: #172554; }
+    .drill-choice.pass { background: rgba(6, 78, 59, 0.65); border-color: var(--emerald); color: #d1fae5; }
+    .drill-choice.fail { background: rgba(153, 27, 27, 0.65); border-color: var(--crimson); color: #fee2e2; }
+    .drill-fb {
+      padding: 10px 13px; border-radius: 10px; font-size: 0.80rem; line-height: 1.55;
+      background: rgba(30, 41, 59, 0.75); border: 1.5px solid var(--border-hi); color: var(--text-sub);
+    }
+    .drill-fb.pass { background: rgba(6, 78, 59, 0.50); border-color: var(--emerald); color: #d1fae5; }
+    .drill-fb.fail { background: rgba(153, 27, 27, 0.50); border-color: var(--crimson); color: #fee2e2; }
+
+    .safety-card {
+      width: 100%; background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(56, 189, 248, 0.14));
+      border: 1.8px solid rgba(52, 211, 153, 0.65); border-radius: 14px; padding: 15px 16px; margin-top: 14px;
+    }
+    .safety-card h4 { font-size: 0.94rem; font-weight: 900; color: #6ee7b7; margin-bottom: 10px; }
+    .safety-3-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; font-size: 0.79rem; color: var(--text-sub); }
+    .safety-sub { background: rgba(6, 10, 20, 0.88); border: 1px solid var(--border-hi); border-radius: 10px; padding: 11px 13px; }
+    .safety-sub strong { color: #ffffff; display: block; margin-bottom: 4px; }
+
+    .soe-card { width: 100%; background: var(--bg-deep); color: #e2e8f0; border: 1.5px solid var(--border-hi); border-radius: 14px; overflow: hidden; margin-top: 14px; }
+    .soe-head {
+      padding: 10px 14px; background: var(--bg-panel); border-bottom: 1px solid var(--border-hi);
+      font-size: 0.82rem; font-weight: 900; color: var(--cyan);
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .cat-pills { display: flex; flex-wrap: wrap; gap: 5px; }
+    .cat-btn {
+      appearance: none; border: 1px solid #475569; background: #0b1120; color: #cbd5e1;
+      font-family: inherit; font-size: 0.69rem; font-weight: 800; padding: 3px 8px; border-radius: 999px; cursor: pointer;
+    }
+    .cat-btn.active { background: var(--blue); border-color: #60a5fa; color: #fff; }
+    .table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; border-radius: var(--radius-md); border: 1.5px solid var(--border-hi); margin-bottom: 14px; }
+    .soe-wrap { width: 100%; max-height: 240px; overflow: auto; -webkit-overflow-scrolling: touch; }
+    .soe-table { width: 100%; border-collapse: collapse; min-width: 760px; font-size: 0.74rem; }
+    .soe-table th, .soe-table td { padding: 7px 11px; border-bottom: 1px solid rgba(51, 65, 85, 0.75); text-align: left; }
+    .soe-table th { background: #0f172a; color: #94a3b8; position: sticky; top: 0; font-weight: 800; }
+    .sev-pill { display: inline-block; padding: 2px 7px; border-radius: 6px; font-weight: 900; font-size: 0.67rem; color: #fff; }
+    .cat-MLF        { background: #0284c7; }
+    .cat-CONGESTION { background: #7c3aed; }
+    .cat-DLR        { background: #d97706; }
+    .cat-SAFETY     { background: #059669; }
+    .cat-DRILL      { background: #dc2626; }
+
+    /* =====================================================================
+     * 7. TAB 4: 마스터 표, 체크리스트 & 5문항 라디오 퀴즈
+     * ===================================================================== */
+    .comp-table { width: 100%; border-collapse: collapse; min-width: 820px; font-size: 0.80rem; }
+    .comp-table th, .comp-table td { padding: 9px 11px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; color: var(--text-sub); }
+    .comp-table th { background: var(--bg-panel); color: #f8fafc; font-weight: 900; }
+    .comp-table tr:nth-child(even) td { background: rgba(30, 41, 59, 0.45); }
+    .comp-table td strong { color: #ffffff; }
+    .comp-table tr:last-child td { border-bottom: none; }
+    .row-active td { background: rgba(56, 189, 248, 0.14) !important; border-top: 1px solid var(--cyan); border-bottom: 1px solid var(--cyan); }
+
+    .prog-track { width: 100%; height: 13px; border-radius: 999px; background: var(--bg-panel); overflow: hidden; margin-bottom: 12px; }
+    .prog-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #38bdf8, #10b981); transition: width 0.25s ease; }
+    .chk-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+    .chk-item {
+      width: 100%; display: flex; align-items: flex-start; gap: 9px; padding: 10px 12px;
+      border-radius: 11px; background: var(--bg-panel); border: 1.5px solid var(--border-hi);
+      font-size: 0.81rem; color: var(--text-sub); cursor: pointer;
+    }
+    .chk-item input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--emerald); flex-shrink: 0; }
+    .chk-item.done { background: rgba(6, 78, 59, 0.45); border-color: var(--emerald); color: #d1fae5; font-weight: 700; }
+
+    .quiz-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .quiz-card {
+      width: 100%; background: var(--bg-panel); border: 1.5px solid var(--border-hi);
+      border-radius: 14px; padding: 15px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+    }
+    .quiz-card.span-2 { grid-column: span 2; }
+    .quiz-q { font-size: 0.9rem; font-weight: 800; color: #ffffff; line-height: 1.48; }
+    .quiz-opts { display: flex; flex-direction: column; gap: 7px; }
+    .quiz-radio-lbl {
+      display: flex; align-items: flex-start; gap: 8px; padding: 8px 11px; border-radius: 10px;
+      border: 1.5px solid #475569; background: #0b1120; color: var(--text-sub);
+      font-size: 0.81rem; font-weight: 700; cursor: pointer; transition: all 0.14s ease;
+    }
+    .quiz-radio-lbl:hover { border-color: var(--cyan); color: #ffffff; }
+    .quiz-radio-lbl input { margin-top: 3px; accent-color: var(--cyan); flex-shrink: 0; }
+    .quiz-radio-lbl.correct { background: rgba(6, 78, 59, 0.65); border-color: var(--emerald); color: #d1fae5; }
+    .quiz-radio-lbl.wrong   { background: rgba(153, 27, 27, 0.65); border-color: var(--crimson); color: #fee2e2; }
+    .quiz-fb { display: none; font-size: 0.79rem; font-weight: 700; padding: 9px 12px; border-radius: 10px; }
+    .quiz-fb.show { display: block; }
+    .quiz-fb.ok { background: rgba(6, 78, 59, 0.55); color: #d1fae5; border: 1.5px solid var(--emerald); }
+    .quiz-fb.no { background: rgba(153, 27, 27, 0.55); color: #fee2e2; border: 1.5px solid var(--crimson); }
+    .quiz-footer {
+      width: 100%; margin-top: 14px; padding: 14px 16px; border-radius: 14px;
+      background: var(--bg-deep); border: 1.5px solid var(--border-hi); color: #fde047;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      font-size: 0.92rem; font-weight: 900;
+    }
+
+    @media (max-width: 960px) {
+      .hero-header { position: relative; top: 0; }
+      .kpi-5-strip, .tab-bar, .split-layout, .grid-2, .ctrl-grid-5,
+      .drill-4-grid, .safety-3-grid, .chk-grid, .quiz-grid { grid-template-columns: 1fr; }
+      .quiz-card.span-2 { grid-column: span 1; }
+      .hdr-actions { width: 100%; }
+      .hdr-actions .util-btn { flex: 1 1 auto; }
+      .card { padding: 14px; }
+      .canvas-wrap { height: 280px; }
+    }
+      /* 공통 모바일 방어 블록 (2026-12-11 항목 261 편입 시 추가) */
+    svg, canvas { max-width: 100%; }
+    @media (max-width: 640px) {
+      .container { padding: 12px; }
+      .hero-header { padding: 14px; }
+    }
+    @media (max-width: 480px) {
+      .container { padding: 8px; }
+      .canvas-card, .canvas-wrap { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+<!-- <labs-guide:top> -->
+<div class="lg-bar" role="navigation" aria-label="체험실 안내"><a href="curriculum-roadmap-hub.html">← 전체 코스 허브</a><span class="lg-dot">·</span><span class="lg-num">3-MKT-04</span><span class="lg-dot">·</span><span>예상 25분</span></div><div class="lg-pair" role="note" aria-label="짝 체험실" style="margin:0;padding:6px 14px;box-sizing:border-box;width:100%;font:600 12.5px/1.5 Pretendard,'Malgun Gothic',system-ui,sans-serif;background:#13233a;color:#e2e8f0;border-bottom:1px solid #1e293b;overflow-wrap:anywhere">짝 체험실: <a href="bd-site-origination-grid-queue-permitting-screening.html" style="color:#fbbf24;font-weight:800;text-decoration:none">2-BD-01 부지·대기열·인허가</a> — 이 체험실은 2편(심화) · MLF·혼잡·DLR·REZ 수익방어 입지 쪽<br>짝 체험실: <a href="env-eia-epbc-glint-glare-as4282-obtrusive-light-chmp-social-licence.html" style="color:#fbbf24;font-weight:800;text-decoration:none">3-ENV-05 EIA·경관·문화유산</a> — 이 체험실은 나란한 짝 · 입지의 수익(MLF·혼잡) 쪽 쪽</div>
+<!-- </labs-guide:top> -->
+  <div class="container">
+    <!-- 상단 스티키 히어로 헤더 -->
+    <header class="hero-header">
+      <div class="hero-left">
+        <div class="hero-icon" aria-hidden="true">🗺️</div>
+        <div class="hero-text">
+          <div class="hero-badges">
+            <span class="pill-mod">[3-MKT-04] 전력시장 분야 | MLF · Congestion · Curtailment · REZ Siting &amp; DLR Lab</span>
+            <span id="hdrCountryChip" class="pill-chip gold mono">🇦🇺 호주 NEM · 33kV NEM · AEMO MLF(NER 3.6.2) · IESS BDU · REZ 혼잡 · AS/NZS 7000 · 46°C · AUD</span>
+            <span id="hdrSafeChip" class="pill-chip mono">🛡️ 3단 병행안전: PASS</span>
+          </div>
+          <h1 class="hero-title">[3-MKT-04] 🗺️ BESS 한계손실계수(MLF) · 송전혼잡/출력제어(Curtailment) · REZ 입지선정(Siting) · 45~48°C 혹서기 선로 열제약(DLR) &amp; 호주 33kV NEM 수익방어 체험실</h1>
+          <p class="hero-sub">NER 3.6.2 Export/Import MLF · REZ 송전혼잡 &amp; 출력제어 · 45~48°C DLR &amp; AS/NZS 7000 열처짐(Sag) · SRA/CRR 헤지 &amp; 3단 병행안전</p>
+        </div>
+      </div>
+      <div class="hdr-actions">
+        <button id="btnExportCsv" type="button" class="util-btn btn-csv">📥 1ms 감사 로그 CSV</button>
+        <button id="btnResetAll" type="button" class="util-btn">🔄 초기화</button>
+      </div>
+    </header>
+
+    <!-- 글로벌 5개국 계통제약·입지 프리셋 바 (호주 NEM 기본 활성 · 골드 강조) -->
+    <div class="ctrl-bar" style="margin-bottom:12px;">
+      <div class="ctrl-group">
+        <span class="ctrl-label">글로벌 5개국 MLF · 송전혼잡 · 출력제어 프리셋:</span>
+        <button type="button" class="btn-pill active-gold" data-g-pre="au">1) 🇦🇺 호주 NEM (33kV NEM · AEMO MLF(NER 3.6.2) · IESS BDU · REZ 혼잡 · AS 2067 · AS/NZS 5139 · AS/NZS 7000 · 45~48°C 혹서기 선로 DLR · AUD)</button>
+        <button type="button" class="btn-pill" data-g-pre="kr">2) 🇰🇷 한국 KPX (제주·호남 출력제어 · 22.9kV/154kV · 계통포화·공용망 보강 · KRW)</button>
+        <button type="button" class="btn-pill" data-g-pre="eu">3) 🇪🇺 유럽/영국 NESO (UK TNUoS/BSUoS · B6 경계 혼잡 · BM Constraint Payments · GBP)</button>
+        <button type="button" class="btn-pill" data-g-pre="us">4) 🇺🇸 미국 ERCOT/CAISO (노드별 한계가격 LMP · Basis Risk · CRR 헤지 · USD)</button>
+        <button type="button" class="btn-pill" data-g-pre="jp">5) 🇯🇵 일본 OCCTO/JEPX (규슈·도호쿠 출력억제 · 비확정(Non-Firm) 접속 · JPY)</button>
+      </div>
+    </div>
+
+    <!-- 인라인 토스트 -->
+    <div id="toastBar" class="toast-bar" role="status" aria-live="polite">
+      <span id="toastMsg">📥 BESS MLF·송전혼잡·DLR 1ms 감사 로그 CSV 파일(bess_mkt_04_mlf_congestion_curtailment_log.csv)을 다운로드했습니다.</span>
+      <button id="btnCloseToast" type="button" class="btn-pill" style="padding:4px 10px; font-size:0.74rem;">닫기</button>
+    </div>
+
+    <!-- 상단 실시간 5-KPI 텔레메트리 스트립 -->
+    <div class="kpi-5-strip mono">
+      <div class="kpi-card">
+        <span class="kpi-lbl">1. 실효 MLF &amp; 손실 영향 (Export / Import)</span>
+        <span id="kpiMlf" class="kpi-val" style="color:var(--emerald);">Exp 0.98 / Imp 0.96 · -1.2%</span>
+        <span id="kpiMlfSub" class="kpi-sub">NER 3.6.2 · IESS BDU 최적화 ON</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">2. 송전혼잡 &amp; 출력제어율 (Curtailment)</span>
+        <span id="kpiCurt" class="kpi-val" style="color:var(--cyan);">제어 6.4 % · 420 hr/yr</span>
+        <span id="kpiCurtSub" class="kpi-sub">Binding Constraint 여유 양호</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">3. 45~48°C 선로 열정격(DLR) &amp; 도체온도</span>
+        <span id="kpiDlr" class="kpi-val" style="color:var(--amber);">정격 94% · 68°C · 이격 +1.4m</span>
+        <span id="kpiDlrSub" class="kpi-sub">Ta 46°C · AS/NZS 7000 Sag OK</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">4. 연간 조정 순수익 &amp; 입지 등급</span>
+        <span id="kpiRev" class="kpi-val" style="color:var(--emerald);">AUD 24.4M/yr (-7.2%) · Grade A</span>
+        <span id="kpiRevSub" class="kpi-sub">SRA 헤지 + 출력제어 흡수 반영</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-lbl">5. 3단 병행안전 상태 (장비+인명 병행)</span>
+        <span id="kpiSafe" class="kpi-val" style="color:var(--emerald);">SAFE · 98 / 100</span>
+        <span id="kpiSafeSub" class="kpi-sub">장비 보호와 사람의 안전을 병행하여 보호</span>
+      </div>
+    </div>
+
+    <!-- 4-Tab 네비게이션 -->
+    <nav class="tab-bar" role="tablist" aria-label="3-MKT-04 MLF·혼잡·입지선정 학습 탭">
+      <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="tab1">
+        <span>🗺️ 1. MLF(한계손실계수) · 송전혼잡(Constraint) &amp; 45~48°C DLR</span>
+        <span class="tab-sub">2D NEM 계통/열처짐 토폴로지 · DLR/MLF 곡선 · 표</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab2">
+        <span>📍 2. REZ 입지선정(Siting) · 5대 시나리오 · TUOS/DUOS &amp; 수익방어</span>
+        <span class="tab-sub">10년 수익침식 워터폴/히트맵 · 5축 입지 레이더</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab3">
+        <span>🚨 3. 실시간 60초 계통제약·혼잡 위기 드릴 · 3단 병행안전 · 1ms 로그</span>
+        <span class="tab-sub">4종 60초 드릴 · 4-Arc · 1ms CSV</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="tab4">
+        <span>📚 4. 글로벌 5개국 기준표 · 체크리스트 · 5문항 실무 퀴즈</span>
+        <span class="tab-sub">5개국 기준표 · 8항목 체크리스트 · 5퀴즈</span>
+      </button>
+    </nav>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 1] 🗺️ MLF(한계손실계수) · 송전혼잡(Constraint) & 45~48°C 선로 열제약(DLR) -->
+    <!-- ================================================================= -->
+    <section id="tab1" class="tab-panel active">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🗺️ 1. MLF(한계손실계수) · 송전혼잡(Constraint) &amp; 45~48°C 선로 열제약(DLR)</h2>
+          <span id="t1TopBadge" class="badge badge-ok mono">✅ M4: GFM+DLR+선로증설 최적 입지 · Exp MLF 0.98 · Grade A</span>
+        </div>
+
+        <div id="t1WarnBox" class="warn-alert"></div>
+
+        <div class="split-layout">
+          <!-- Left Controls -->
+          <div class="side-col">
+            <div class="ctrl-box">
+              <span class="ctrl-label" style="margin-bottom:3px;">입지 / 접속 모드 (4 Siting/Connection Modes):</span>
+              <div class="ctrl-grid-2">
+                <button type="button" class="btn-pill" data-smode="m1">M1: 원거리 REZ 약계통 33kV 말단</button>
+                <button type="button" class="btn-pill" data-smode="m2">M2: 중거리 PV+BESS 하이브리드 공용</button>
+                <button type="button" class="btn-pill" data-smode="m3">M3: 도심 부하중심지 33kV 직결</button>
+                <button type="button" class="btn-pill active-blue" data-smode="m4">M4: GFM+DLR+선로증설 최적 입지</button>
+              </div>
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>🔌 계통강도 SCR (1.5~10.0)</span><strong id="t1ValScr" class="mono">4.8</strong></div>
+              <input id="t1SlScr" type="range" min="15" max="100" step="1" value="48" />
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>📉 수출 한계손실계수 Export MLF (0.75~1.08)</span><strong id="t1ValMlf" class="mono">0.98</strong></div>
+              <input id="t1SlMlf" type="range" min="75" max="108" step="1" value="98" />
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>🌡️ 외기온도 Ta (20~50°C · AU 46°C)</span><strong id="t1ValAmb" class="mono">46 °C (🇦🇺)</strong></div>
+              <input id="t1SlAmb" type="range" min="20" max="50" step="1" value="46" />
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>☀️ 주변 REZ 발전 밀집도 (0~150%)</span><strong id="t1ValRez" class="mono">65 %</strong></div>
+              <input id="t1SlRez" type="range" min="0" max="150" step="5" value="65" />
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>⚡ 선로 조류율 Loading (40~115%)</span><strong id="t1ValLoad" class="mono">78 %</strong></div>
+              <input id="t1SlLoad" type="range" min="40" max="115" step="1" value="78" />
+            </div>
+
+            <div class="ctrl-box">
+              <div class="ctrl-head"><span>🔋 BESS 저장시간 Duration (2~6 hr)</span><strong id="t1ValDur" class="mono">2.0 hr (200 MWh)</strong></div>
+              <input id="t1SlDur" type="range" min="20" max="60" step="5" value="20" />
+            </div>
+
+            <!-- 5 Toggles -->
+            <div class="ctrl-box" style="background:var(--bg-deep); gap:6px;">
+              <button id="t1TogDlr" type="button" class="btn-pill active-ok" style="width:100%; justify-content:flex-start;">🌡️ 1) 동적 선로정격(DLR) 실시간 적용: ON</button>
+              <button id="t1TogIess" type="button" class="btn-pill active-ok" style="width:100%; justify-content:flex-start;">🔄 2) IESS BDU 양방향 통합입찰 (수입/수출 MLF 최적화): ON</button>
+              <button id="t1TogGfm" type="button" class="btn-pill active-ok" style="width:100%; justify-content:flex-start;">⚡ 3) Grid-Forming(GFM) 계통강도 자가보상: ON</button>
+              <button id="t1TogSafe3" type="button" class="btn-pill active-gold" style="width:100%; justify-content:flex-start;">🛡️ 4) 3단 병행안전 인터록 (선로 과열·열처짐 인명/장비 보호): ON</button>
+              <button id="t1TogFlt" type="button" class="btn-pill" style="width:100%; justify-content:flex-start;">🚨 5) [결함 주입] 48°C 무풍 선로 열처짐(Sag) + N-1 트립 혼잡 폭주: OFF</button>
+            </div>
+
+            <!-- 3 Action Buttons -->
+            <div class="ctrl-box" style="background:var(--bg-deep); gap:6px;">
+              <button id="t1BtnCong" type="button" class="btn-pill active-rose" style="width:100%;">⚡ 48°C 혹서기 선로 혼잡 시뮬레이션</button>
+              <div class="ctrl-grid-2">
+                <button id="t1BtnRezAbs" type="button" class="btn-pill active-amber">🌊 REZ 출력제어·음수가격 흡수</button>
+                <button id="t1BtnNorm" type="button" class="btn-pill active-ok">🔄 정상 계통조건 복귀</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Visuals -->
+          <div style="display:flex; flex-direction:column; gap:14px;">
+            <div class="canvas-card">
+              <div class="canvas-head">
+                <span>🗺️ Canvas 1: 2D NEM 광역 계통 토폴로지 (REZ → 33/132kV → 혼잡선로 열처짐·AS/NZS 7000 지상고 → BESS → RRN 부하중심, 60fps)</span>
+                <span id="t1GridTag" class="badge badge-ok mono">DLR 94% · Sag +1.4m OK</span>
+              </div>
+              <div class="canvas-wrap">
+                <canvas id="mkt4GridTopologyCanvas"></canvas>
+              </div>
+            </div>
+
+            <div class="canvas-card">
+              <div class="canvas-head">
+                <span>📈 Canvas 2: 좌측 외기온도(20~50°C) vs Static/DLR 정격 &amp; 제어율 + 우측 MLF(0.75~1.08) vs 연간 수익배수·비대칭 (60fps)</span>
+                <span id="t1CurTag" class="badge badge-ok mono">Exp 0.98 / Imp 0.96</span>
+              </div>
+              <div class="canvas-wrap h-280">
+                <canvas id="mkt4MlfCurtailmentCurveCanvas"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live 4-Mode Comparison Table -->
+        <div style="margin-top:14px;">
+          <div class="card-head" style="margin-bottom:8px;">
+            <h3 class="card-title" style="font-size:0.93rem;">📋 실시간 4대 REZ 입지/접속 모드 수익·혼잡·열안전 비교표 (현재 선택 강조)</h3>
+            <span class="badge mono">Export/Import MLF · 출력제어율 · 46°C 선로정격 · 연간 조정수익 · 입지 등급</span>
+          </div>
+          <div class="table-wrap" style="margin-bottom:0;">
+            <table class="comp-table">
+              <thead>
+                <tr><th>입지 / 접속 모드</th><th>Export / Import MLF</th><th>출력제어율 (%)</th><th>46°C DLR 정격</th><th>연간 조정 순수익</th><th>입지 등급</th></tr>
+              </thead>
+              <tbody id="t1ModeBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 2] 📍 REZ 입지선정(Siting) · 5대 실전 시나리오 · TUOS/DUOS & 수익방어 감사 -->
+    <!-- ================================================================= -->
+    <section id="tab2" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">📍 2. REZ 입지선정(Siting) · 5대 실전 시나리오 · TUOS/DUOS &amp; 수익방어 감사</h2>
+          <span id="t2TopBadge" class="badge badge-ok mono">✅ 입지 적정성 PASS (94/100) · Net Bankable AUD 24.4M/yr</span>
+        </div>
+
+        <div id="t2VerdictBox" class="warn-alert"></div>
+
+        <!-- 5 Real-World Scenarios -->
+        <div class="ctrl-bar">
+          <div class="ctrl-group">
+            <span class="ctrl-label">실전 MLF · 송전혼잡 · 입지 시나리오:</span>
+            <button type="button" class="btn-pill active-blue" data-t2-pre="s1">S1: NSW/VIC 서부 REZ MLF 0.82 쇼크</button>
+            <button type="button" class="btn-pill" data-t2-pre="s2">S2: 도심 부하중심지 고MLF(1.04) vs 고토지비</button>
+            <button type="button" class="btn-pill" data-t2-pre="s3">S3: 48°C 혹서기 선로 열제약 피크 수익 상실</button>
+            <button type="button" class="btn-pill" data-t2-pre="s4">S4: 제주·호남/규슈 35% 출력제어 BESS 흡수 수익화</button>
+            <button type="button" class="btn-pill" data-t2-pre="s5">S5: N-1 인터커넥터 분리 및 Basis Risk 폭등</button>
+          </div>
+        </div>
+
+        <!-- 5 Sliders -->
+        <div class="ctrl-grid-5">
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>📉 연간 MLF 변동 리스크 (±%)</span><strong id="t2ValMlfVol" class="mono">±3.0 %</strong></div>
+            <input id="t2SlMlfVol" type="range" min="1" max="12" step="1" value="3" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🏗️ 계통접속/증설 CAPEX ($M)</span><strong id="t2ValConn" class="mono">$14.0 M</strong></div>
+            <input id="t2SlConn" type="range" min="4" max="50" step="1" value="14" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🔌 TUOS/DUOS 망이용료 ($/MWh)</span><strong id="t2ValTuos" class="mono">$8.0 /MWh</strong></div>
+            <input id="t2SlTuos" type="range" min="0" max="35" step="1" value="8" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🛡️ SRA/CRR 혼잡헤지 비율 (%)</span><strong id="t2ValSra" class="mono">50 %</strong></div>
+            <input id="t2SlSra" type="range" min="0" max="100" step="5" value="50" />
+          </div>
+          <div class="ctrl-box">
+            <div class="ctrl-head"><span>🌊 출력제어 흡수 효율 (%)</span><strong id="t2ValAbs" class="mono">75 %</strong></div>
+            <input id="t2SlAbs" type="range" min="20" max="100" step="5" value="75" />
+          </div>
+        </div>
+
+        <!-- 4 Governance & Safety Toggles + 2 Verification Buttons -->
+        <div class="ctrl-bar" style="background:var(--bg-deep);">
+          <div class="ctrl-group">
+            <button id="t2TogStress" type="button" class="btn-pill active-ok">📊 1) AEMO 연례 MLF 민감도 스트레스 테스트: ON</button>
+            <button id="t2TogSra" type="button" class="btn-pill active-ok">🛡️ 2) SRA/CRR 혼잡 헤지 계약: ON</button>
+            <button id="t2TogSag" type="button" class="btn-pill active-ok">📏 3) AS/NZS 7000 전선 열처짐 지상 이격거리 감시: ON</button>
+            <button id="t2TogSafe3" type="button" class="btn-pill active-gold">🦺 4) 3단 병행안전(장비 과열·지상 감전 병행 차단): ON</button>
+          </div>
+          <div class="ctrl-group">
+            <button id="t2BtnStress" type="button" class="btn-pill active-blue">📊 10년 MLF·혼잡 스트레스 평가 실행</button>
+            <button id="t2BtnJudge" type="button" class="btn-pill active-ok">🛡️ 입지 적정성 &amp; 은행적격성 종합 판정</button>
+          </div>
+        </div>
+
+        <!-- Dual 60fps Canvases -->
+        <div class="grid-2">
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>💧 Canvas 3: 60fps 10년 수익 침식 워터폴 (Gross → MLF → 제어 → 망이용료 → SRA 회복 → Net) + 노드 혼잡 히트맵</span>
+              <span id="t2WfTag" class="badge badge-ok mono">Net AUD 24.4M/yr</span>
+            </div>
+            <div class="canvas-wrap h-310">
+              <canvas id="mkt4SitingHeatmapCanvas"></canvas>
+            </div>
+          </div>
+
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>🎯 Canvas 4: 60fps 5축 입지·혼잡 내성 레이더 (MLF 안정성 · 송전여유 · SCR · 48°C DLR · 3단 병행안전) + 판정 배너</span>
+              <span id="t2RadTag" class="badge badge-ok mono">PASS · 94 / 100</span>
+            </div>
+            <div class="canvas-wrap h-310">
+              <canvas id="mkt4SitingRadarCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 3] 🚨 실시간 60초 계통제약·혼잡 위기 드릴 · 3단 병행안전 · 1ms 감사 로그 -->
+    <!-- ================================================================= -->
+    <section id="tab3" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🚨 3. 실시간 60초 계통제약·혼잡 위기 드릴 (4종) · 3단 병행안전 · 1ms 감사 로그</h2>
+          <div class="ctrl-group">
+            <span id="t3StatBadge" class="badge badge-ok mono">남은시간 <span id="t3Timer">60.0</span>s · 점수 <span id="t3Score">0</span>/4</span>
+            <button id="t3BtnStart" type="button" class="btn-pill active-rose">▶ 60초 드릴 시작</button>
+            <button id="t3BtnReset" type="button" class="btn-pill active-blue">🔄 드릴 리셋</button>
+          </div>
+        </div>
+
+        <div class="drill-4-grid" id="t3DrillTabs"></div>
+
+        <div class="grid-2">
+          <div class="drill-stage">
+            <div class="drill-bar-track"><div id="t3BarFill" class="drill-bar-fill"></div></div>
+            <div id="t3DrillQuote" class="drill-quote"></div>
+            <div id="t3DrillChoices" class="drill-choices"></div>
+            <div id="t3DrillFb" class="drill-fb"></div>
+          </div>
+
+          <div class="canvas-card" style="margin-bottom:0;">
+            <div class="canvas-head">
+              <span>📊 Canvas 5: 60fps 4-Arc 텔레메트리 (선로 열정격 % · MLF 수익보전 % · 지상 안전이격 % · 3단 병행안전)</span>
+              <span id="t3DashTag" class="badge badge-ok mono">정상 대기</span>
+            </div>
+            <div class="canvas-wrap h-280">
+              <canvas id="mkt4DrillTelemetryCanvas"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3-Tier Parallel Safety Principle Cards ("장비 보호와 사람의 안전을 병행하여 보호") -->
+        <div class="safety-card">
+          <h4>🛡️ BESS 송전혼잡·선로 열제약(DLR)의 절대 원칙: 장비 보호와 사람의 안전을 병행하여 보호</h4>
+          <div class="safety-3-grid">
+            <div class="safety-sub">
+              <strong>🛡️ Tier 1 [장비 보호] (Equipment Protection)</strong>
+              <strong>선로·변압기 열과부하 차단, 약계통 SSO(차동기 진동) 댐핑 및 PCS 출력 자동 감발</strong>로 전력설비 소손과 탈락을 예방합니다.
+            </div>
+            <div class="safety-sub">
+              <strong>🦺 Tier 2 [인명 · 공중 안전] (Human &amp; Public Safety)</strong>
+              <strong>45~48°C 도체 열처짐(Sag) 지상 이격거리(AS/NZS 7000) 실시간 확보</strong>로 수목 접촉 산불 발화와 지상 공중 감전 사고를 원천 차단합니다.
+            </div>
+            <div class="safety-sub">
+              <strong>⚡ Tier 3 [병행 인터록 &amp; 1ms 감사] (Parallel Interlock &amp; Audit)</strong>
+              <strong>장비 열한계와 인명 이격거리 중 어느 하나라도 임계 도달 시 동시 감발/개방 및 1ms 감사 로그 기록</strong>으로 장비 보호와 사람의 안전을 병행하여 보호합니다.
+            </div>
+          </div>
+        </div>
+
+        <!-- 1ms Precision Audit Log Table -->
+        <div class="soe-card mono">
+          <div class="soe-head">
+            <span>📋 1ms MLF · 송전혼잡 · DLR 열처짐 · 병행안전 감사 로그 (YYYY-MM-DD HH:MM:SS.mmm)</span>
+            <div class="ctrl-group">
+              <input id="t3LogSearch" type="text" class="search-input" placeholder="🔍 로그 검색 (예: MLF, DLR, Sag, SCR)..." />
+              <div class="cat-pills" id="t3CatPills">
+                <button type="button" class="cat-btn active" data-cat="ALL">ALL</button>
+                <button type="button" class="cat-btn" data-cat="MLF">MLF</button>
+                <button type="button" class="cat-btn" data-cat="CONGESTION">CONGESTION</button>
+                <button type="button" class="cat-btn" data-cat="DLR">DLR</button>
+                <button type="button" class="cat-btn" data-cat="SAFETY">SAFETY</button>
+                <button type="button" class="cat-btn" data-cat="DRILL">DRILL</button>
+              </div>
+              <button id="t3BtnSample" type="button" class="btn-pill active-blue" style="padding:4px 10px; font-size:0.72rem;">➕ 샘플 로그 생성</button>
+              <button id="t3BtnClearLog" type="button" class="btn-pill" style="padding:4px 10px; font-size:0.72rem;">🗑️ 로그 초기화</button>
+              <button id="t3BtnCsv" type="button" class="btn-pill active-ok" style="padding:4px 10px; font-size:0.72rem;">📥 CSV 다운로드 (UTF-8 BOM)</button>
+            </div>
+          </div>
+          <div class="soe-wrap">
+            <table class="soe-table">
+              <thead>
+                <tr><th>Timestamp (1ms)</th><th>Category</th><th>Module</th><th>Event Message</th></tr>
+              </thead>
+              <tbody id="t3LogBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- [TAB 4] 📚 글로벌 5개국 기준표 · 체크리스트(localStorage) · 5문항 실무 퀴즈 -->
+    <!-- ================================================================= -->
+    <section id="tab4" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">📚 4. 글로벌 5개국 손실계수(MLF) · 송전혼잡 · 출력제어 &amp; 망이용료 기준 비교표</h2>
+          <span class="badge">AEMO MLF(NER 3.6.2) · KPX · UK TNUoS · ERCOT LMP · OCCTO Non-Firm</span>
+        </div>
+
+        <div class="src-note" style="padding:10px 13px;border-radius:10px;background:rgba(6,182,212,0.12);border:1px solid rgba(6,182,212,0.45);color:#cffafe;font-size:0.78rem;line-height:1.6;margin:0 0 14px;">
+          📌 <strong>출처 확인(2026-12-11):</strong> MLF(NER 3.6.2) 정산 곱셈, IESS 양방향 단위(BDU, 2024-06 시행), SRA 지역 간 정산 잔여금 경매, AS/NZS 7000 가공선 지상 이격 원리는 원문과 같아요. 단순화: CRR 은 미국식 혼잡 헤지 상품이고 NEM 의 지역 간 헤지는 SRA 예요. MLF 0.82·도체 88°C 는 교육용 대표값이에요.
+        </div>
+
+        <div class="table-wrap" style="margin-bottom:0;">
+          <table class="comp-table">
+            <thead>
+              <tr><th>국가 / 시장</th><th>손실계수 / 가격체계</th><th>송전혼잡 &amp; 출력제어</th><th>선로 열정격 (DLR) / 안전</th><th>BESS 망이용료 (TUOS/DUOS)</th></tr>
+            </thead>
+            <tbody>
+              <tr style="background:rgba(245,158,11,0.12);"><td><strong style="color:#fde047;">🇦🇺 호주 NEM</strong></td><td style="color:#fbbf24;"><strong>AEMO 연례 MLF (NER 3.6.2 · Export/Import)</strong></td><td>REZ Binding Constraint · SRA 헤지</td><td><strong>45~48°C DLR · AS/NZS 7000 열처짐</strong></td><td>IESS BDU 통합 · 협상형 TUOS</td></tr>
+              <tr><td><strong>🇰🇷 한국 KPX</strong></td><td>단일 SMP (지역별 차등제 도입 추진)</td><td>제주·호남 재생에너지 출력제어</td><td>KEC 가공전선 이격거리 기준</td><td>공용망 보강비 분담 · 송전이용료</td></tr>
+              <tr><td><strong>🇪🇺 유럽/영국</strong></td><td>단일 도매가 + 지역별 TNUoS</td><td>B6 경계 혼잡 · BM Constraint 보상</td><td>UK DLR 실증 · EN 50341 이격</td><td>BESS 이중과금 면제 (BSUoS 개편)</td></tr>
+              <tr><td><strong>🇺🇸 미국 ERCOT</strong></td><td style="color:#6ee7b7;"><strong>노드별 한계가격 (LMP = 에너지+혼잡+손실)</strong></td><td>Basis Risk · CRR(혼잡수익권) 헤지</td><td>FERC Order 881 (AAR/DLR 의무화)</td><td>ERCOT 4CP 송전요금 회피 전략</td></tr>
+              <tr><td><strong>🇯🇵 일본 OCCTO</strong></td><td>구역별 JEPX 스팟가 (9개 에리어)</td><td>규슈·도호쿠 출력억제 · Non-Firm 접속</td><td>JEC/전기설비기술기준 이도(이격)</td><td>탁송요금 (충전 이중과금 완화)</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 8-Item Persistent Checklist -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🛠️ BESS MLF · 송전혼잡 · REZ 입지선정 &amp; DLR 체크리스트 (8항목 · localStorage 자동 저장)</h2>
+          <div class="ctrl-group">
+            <span id="t4ChkBadge" class="badge badge-ok mono">완료: 0 / 8 (0%)</span>
+            <button id="t4BtnChkReset" type="button" class="btn-pill">🔄 체크 초기화</button>
+          </div>
+        </div>
+        <div class="prog-track"><div id="t4ChkBar" class="prog-fill"></div></div>
+        <div id="t4ChkGrid" class="chk-grid"></div>
+      </div>
+
+      <!-- 5-Question Engineering & Market Radio Quiz -->
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🎯 [3-MKT-04] AEMO MLF(NER 3.6.2) · Export/Import 비대칭 · AS/NZS 7000 Sag · IESS/SRA &amp; GFM 5문항 퀴즈</h2>
+          <span class="badge">라디오 선택 → 채점하기</span>
+        </div>
+        <div id="t4QuizGrid" class="quiz-grid"></div>
+        <div class="quiz-footer">
+          <span id="t4QuizScore">📝 5문제를 모두 선택한 뒤 [✅ 채점하기] 버튼을 눌러 주세요!</span>
+          <div class="ctrl-group">
+            <button id="t4BtnQuizGrade" type="button" class="btn-pill active-ok">✅ 채점하기</button>
+            <button id="t4BtnQuizReset" type="button" class="btn-pill">🔄 다시 풀기</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      'use strict';
+
+      function $(id) { return document.getElementById(id); }
+
+      function prepareCanvas(canvas, fallbackH) {
+        if (!canvas || !canvas.parentElement) return null;
+        var ctx = canvas.getContext('2d');
+        if (!ctx) return null;
+        var wrap = canvas.parentElement;
+        var w = Math.max(260, Math.floor(wrap.clientWidth || 320));
+        var h = Math.max(200, Math.floor(wrap.clientHeight || fallbackH || 280));
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+        if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+          canvas.width = Math.round(w * dpr);
+          canvas.height = Math.round(h * dpr);
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+        return { ctx: ctx, w: w, h: h };
+      }
+
+      var CHK_KEY = 'bess_mkt_04_mlf_congestion_checklist_v1';
+
+      var COUNTRY_META = {
+        au: { sym: 'AUD', rate: 1.00, amb: 46, lbl: '🇦🇺 호주 NEM · 33kV NEM · AEMO MLF(NER 3.6.2) · IESS BDU · REZ 혼잡 · AS/NZS 7000 · 46°C · AUD' },
+        kr: { sym: 'KRW', rate: 900,  amb: 35, lbl: '🇰🇷 한국 KPX · 제주·호남 출력제어 · 22.9kV/154kV · 계통포화·공용망 보강 · KRW' },
+        eu: { sym: 'GBP', rate: 0.52, amb: 32, lbl: '🇪🇺 유럽/영국 NESO · UK TNUoS/BSUoS · B6 경계 혼잡 · BM Constraint Payments · GBP' },
+        us: { sym: 'USD', rate: 0.66, amb: 42, lbl: '🇺🇸 미국 ERCOT/CAISO · 노드별 한계가격 LMP · Basis Risk · CRR 헤지 · USD' },
+        jp: { sym: 'JPY', rate: 100,  amb: 38, lbl: '🇯🇵 일본 OCCTO/JEPX · 규슈·도호쿠 출력억제 · 비확정(Non-Firm) 접속 · JPY' }
+      };
+
+      var CHK_ITEMS = [
+        'AEMO 연례 MLF(NER 3.6.2) 발표치 및 향후 10년 주변 REZ 신규 발전소 유입에 따른 MLF 하락 민감도를 스트레스 테스트했다',
+        'IESS BDU 양방향 통합입찰을 적용해 방전 시 Export MLF와 충전 시 Import MLF 비대칭 효과를 최적화했다',
+        '원거리 REZ 약계통(SCR < 2.5) 입지 시 Grid-Forming(GFM) 자가보상 또는 동기조상기(SynCon) 요건을 검토했다',
+        '호주 45~48°C 혹서기 송전선 동적 열정격(DLR)과 AS/NZS 7000 도체 열처짐(Sag) 지상 이격거리 마진을 검증했다',
+        'SRA(정산잔여경매) 또는 CRR(혼잡수익권) 헤지 계약을 통해 인터커넥터 분리 및 Basis Risk를 방어했다',
+        'TUOS/DUOS 망이용료, 계통접속/증설 CAPEX 및 출력제어 흡수 수익을 통합한 10년 순수익 워터폴을 평가했다',
+        '🛡️ [장비 보호] N-1 송전선 트립 및 Binding Constraint 발동 시 선로·변압기 열과부하 전 자동 감발을 확인했다',
+        '🦺 [사람 안전] 48°C 전선 열처짐 지상 이격거리 침해 시 산불 발화 및 공중 감전 차단을 위해 즉각 감발/개방한다'
+      ];
+
+      var QUIZ_DATA = [
+        {
+          q: 'Q1. 호주 NEM(NER 3.6.2)의 "한계손실계수(MLF · Marginal Loss Factor)"가 원거리 서부 REZ 말단에서 0.82로 산정되었을 때의 의미와 BESS 수익 영향은?',
+          opts: [
+            '① 해당 노드에서 RRN(지역기준노드)까지 송전 시 한계손실이 커서, 방전(수출) 정산 시 도매가격(RRP)에 0.82가 곱해져 매출이 18% 삭감되지만, 반대로 충전(수입) 시에는 0.82 이하의 낮은 가격으로 저렴하게 충전할 수 있는 비대칭 효과가 발생한다',
+            '② MLF 0.82 는 원거리 노드가 지역기준노드(RRN)까지의 송전 손실을 줄여 준 대가로 받는 보너스 계수로, 방전 정산 때 도매가격(RRP)에 1/0.82 가 곱해져 매출이 약 22% 늘어나고, 충전 때도 같은 보너스가 적용되어 충전 비용이 22% 할인된다',
+            '③ MLF 는 접속 협약 때 한 번 정해지면 25년 동안 바뀌지 않는 고정 계수이므로, 0.82 로 정해진 프로젝트는 처음 재무 모델에서만 반영하면 되고 이후 계통 변화는 고려할 필요가 없다',
+            '④ BESS 는 발전과 부하를 번갈아 하므로 손실이 서로 상쇄되어 MLF 가 적용되지 않고, 0.82 는 같은 노드의 태양광 발전기에만 곱해지는 계수라 BESS 매출에는 영향이 없다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! Export MLF 하락은 방전 매출을 줄이지만 Import MLF 하락은 충전 비용을 낮추는 양방향 비대칭 특성을 정확히 이해해야 합니다.',
+          no: '❌ 오답입니다. 탭 1의 Canvas 2 우측(MLF vs 연간 수익배수 & Export/Import 비대칭)을 확인해 보세요!'
+        },
+        {
+          q: 'Q2. 호주 45~48°C 혹서기 무풍 상태에서 가공 송전선의 "도체 열처짐(Conductor Thermal Sag)"과 "AS/NZS 7000 지상 이격거리"가 3단 병행안전에서 치명적인 이유는?',
+          opts: [
+            '① 48°C 폭염과 과부하 조류가 겹치면 도체 온도가 85°C 이상으로 올라 전선이 아래로 크게 처지면서(Sag) 수목 접촉 산불 발화 및 지상 통행 차량·인명 감전 사고를 유발하므로, DLR 한계 도달 시 즉각 출력 감발로 장비와 인명을 병행 보호해야 한다',
+            '② 외기가 48°C 로 오르면 알루미늄 도체가 열팽창이 아니라 수축을 일으켜 전선이 팽팽해지므로 지상 이격거리는 오히려 넓어지고, 위험한 것은 겨울철 저온 수축으로 애자가 당겨지는 경우다',
+            '③ 동적 선로정격(DLR)은 바람·일사 측정값으로 도체 온도 한계를 계산하는 대신 늘 정격의 150% 까지 과부하를 허용하는 운전 기술이므로, 48°C 폭염 무풍 조건에서도 출력 감발 없이 운전할 수 있고 지상 이격거리는 설계 여유가 흡수한다',
+            '④ AS/NZS 7000 은 가공선로 설계 표준이지만 지상 이격거리는 준공 시점의 상온 기준으로만 확인하면 되고, 운전 중 고온 처짐은 계통운영자 책임이라 BESS 사업자의 3단 병행안전과는 무관하다'
+          ],
+          ans: 0,
+          ok: '✅ 정확합니다! 45~48°C 혹서기 DLR은 설비 열과부하 방지(장비 보호)와 전선 열처짐 지상 이격거리 준수(인명·산불 안전)를 동시에 지키는 핵심 기술입니다.',
+          no: '❌ 오답입니다. 탭 1의 Canvas 1(전선 열처짐 및 AS/NZS 7000 지상고 표시)과 [🚨 5) 결함 주입: 48°C 무풍 선로 열처짐]을 확인해 보세요!'
+        },
+        {
+          q: 'Q3. 호주 AEMO의 "IESS (Integrating Energy Storage Systems) BDU (Bidirectional Unit)" 제도와 "SRA (Settlement Residue Auction)"의 역할은?',
+          opts: [
+            '① IESS BDU는 BESS의 충전(Load)과 방전(Gen)을 하나의 양방향 단위로 통합 입찰해 효율을 높이고, SRA/CRR은 지역 간 송전혼잡으로 발생하는 가격 차이(Basis Risk)를 금융적으로 헤지한다',
+            '② IESS BDU 는 BESS 의 충전을 금지하고 방전만 하나의 발전 단위로 등록하는 제도이며, SRA 는 지역 간 송전 손실을 줄이기 위해 연계선 용량을 경매로 물리적으로 늘리는 계약이다',
+            '③ SRA 는 지역 사이 가격 차이에서 생기는 정산 잔여금 권리를 경매하는 금융 상품이지만, 체결하면 AEMO 가 그만큼 연계선 물리적 열용량을 두 배로 올려 주어 실제 혼잡도 함께 사라지므로 BESS 출력제어 위험이 없어진다',
+            '④ IESS BDU 는 충전과 방전을 각각 다른 시장 참여자로 등록해 이중 입찰하게 하는 제도로 효율이 떨어지며, 지역 간 가격 차이 위험은 MLF 계수가 자동으로 보전해 주므로 별도 헤지가 필요 없다'
+          ],
+          ans: 0,
+          ok: '✅ 완벽합니다! IESS BDU 통합 입찰과 SRA/CRR 혼잡 헤지가 호주·미국 BESS 수익 방어의 핵심 수단입니다.',
+          no: '❌ 오답입니다. 탭 1의 [🔄 2) IESS BDU 양방향 통합입찰]과 탭 2의 [🛡️ 2) SRA/CRR 혼잡 헤지 계약] 토글을 확인해 보세요!'
+        },
+        {
+          q: 'Q4. 원거리 REZ 약계통(SCR < 2.0)에 BESS를 연계할 때 "Grid-Forming (GFM)" 인버터 기술을 적용하면 입지선정(Siting) 및 수익성에 어떤 이점이 있는가?',
+          opts: [
+            '① GFM은 스스로 전압·주파수 기준을 형성하고 가상관성을 제공해 약계통 전압진동(SSO)을 억제하므로, 계통강도 제약(System Strength Constraint)에 의한 출력제어(Curtailment)를 크게 줄일 수 있다',
+            '② GFM 을 적용하면 SCR 이 0.1 수준으로 떨어져도 인버터가 직접 33 kV 를 만들어 내므로 승압 변압기가 필요 없고, 그만큼 접속 설비 CAPEX 가 줄어 입지 선택 폭이 넓어진다',
+            '③ GFM 은 PLL 로 기존 계통 전압을 정밀하게 추종하는 방식이라 강계통(SCR > 10)에서만 안정적으로 동작하므로, 원거리 약계통 REZ 에서는 오히려 GFL 보다 출력제어 위험이 커지고 입지 가치가 떨어진다',
+            '④ GFM 인버터를 켜면 AEMO 가 계통 기여를 인정해 Export MLF 를 1.20 으로 고정해 주는 제도가 있으므로, 약계통 입지의 손실계수 불이익이 사라지는 것이 가장 큰 이점이다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! GFM 자가보상은 약계통 REZ 입지에서 계통강도 제약에 의한 출력제어를 방어하는 핵심 공학 해법입니다.',
+          no: '❌ 오답입니다. 탭 1의 [⚡ 3) Grid-Forming(GFM) 계통강도 자가보상] 토글과 탭 3 드릴 4를 확인해 보세요!'
+        },
+        {
+          q: 'Q5. 48°C 혹서기 N-1 송전선 트립으로 잔여 선로가 열처짐(Sag) 임계에 도달했을 때 "장비 보호와 사람의 안전을 병행하여 보호"하는 3단 병행안전 대응은?',
+          opts: [
+            '① 장비 열한계(선로/변압기 과부하)와 인명 이격거리(AS/NZS 7000) 중 어느 하나라도 임계 도달 시 즉각 BESS 출력을 0 MW로 동시 감발/개방하고 1ms 감사 로그를 기록한다',
+            '② 피크 가격($12,000/MWh)이 높은 시간에는 계통 공급이 부족하므로, 지상 이격거리 경고를 무시하고 100% 방전을 강행해 계통을 돕는 것이 장비와 사람 모두에 도움이 되는 3단 판단이다',
+            '③ 장비 열한계 보호만 켜 두면 선로 온도도 함께 관리되므로, 열처짐(Sag) 지상 이격거리 감시는 꺼 두어 불필요한 출력 감발을 줄이고 수익을 지킨다',
+            '④ AEMO Binding Constraint 의 0 MW 지시는 시장 운영용 권고라 물리적 의무가 아니므로, 로컬 운전원이 판단해 수동으로 재투입하고 사후에 사유를 보고하면 된다'
+          ],
+          ans: 0,
+          ok: '✅ 정답입니다! 이로써 [3-MKT-04] BESS 한계손실계수(MLF) · 송전혼잡/출력제어 · REZ 입지선정 & 45~48°C DLR 과정을 완벽히 마스터하셨습니다! 🎉',
+          no: '❌ 오답입니다. 탭 3의 [🛡️ 3단 병행안전 원칙] 카드와 드릴 1·2를 다시 확인해 보세요!'
+        }
+      ];
+      function shuffleQuizOptions(items) {
+        // 문항 순서와 보기 순서를 Fisher-Yates 로 섞는다(처음 열 때·다시 풀기마다). 배열을 그 자리에서 바꾸므로 채점(items[i].ans)·해설은 문항을 따라간다.
+        for (var qi = items.length - 1; qi > 0; qi--) {
+          var qj = Math.floor(Math.random() * (qi + 1));
+          var qt = items[qi]; items[qi] = items[qj]; items[qj] = qt;
+        }
+        items.forEach(function (item, pos) {
+          if (typeof item.q === 'string') item.q = item.q.replace(/^Q\d+\.\s*/, function () { return 'Q' + (pos + 1) + '. '; });
+          if (!Array.isArray(item.opts)) return;
+          var order = item.opts.map(function (text, index) {
+            return { text: text.replace(/^[①②③④⑤⑥⑦⑧⑨⑩]\s*/, ''), correct: index === item.ans };
+          });
+          for (var oi = order.length - 1; oi > 0; oi--) {
+            var oj = Math.floor(Math.random() * (oi + 1));
+            var ot = order[oi]; order[oi] = order[oj]; order[oj] = ot;
+          }
+          item.opts = order.map(function (entry, n) { return '①②③④⑤⑥⑦⑧⑨⑩'[n] + ' ' + entry.text; });
+          item.ans = order.findIndex(function (entry) { return entry.correct; });
+        });
+      }
+
+      shuffleQuizOptions(QUIZ_DATA);
+
+
+      var DRILLS = [
+        {
+          id: 0,
+          tag: 'DRILL 1 · 48°C 혹서기 33kV/132kV 연계선로 열처짐(Sag) & 지상 이격거리 침해 경보',
+          title: '즉시 BESS 출력 감발(DLR 한계 준수) + AS/NZS 7000 지상고 회복 + 1ms 로그 기록',
+          quote: '🔥 [48°C 무풍 · 도체온도 88°C · AS/NZS 7000 지상 이격거리 침해 임박!]: "48°C 혹서기 무풍 상태에서 연계 송전선 도체가 88°C로 가열되어 지상 이격거리가 법정 한계(AS/NZS 7000)에 근접했습니다! 최우선 대응은?"',
+          choices: [
+            { txt: '① 3단 병행안전 인터록에 따라 즉시 BESS 출력을 안전 범위로 감발(또는 차단)해 도체 온도와 열처짐(Sag)을 회복시키고, 수목 발화·공중 감전을 원천 차단하며 1ms 로그를 기록한다', ok: true, fb: '✅ 정답(PASS)! 선로 열손상(장비 보호)과 지상 공중 감전·산불 발화(인명 안전)를 동시에 완벽히 방어했습니다.' },
+            { txt: '② 저녁 피크 단가가 하루 수익의 대부분이므로 지상 이격거리 경보를 무시하고 100% 방전을 계속하며, 도체 온도는 해가 진 뒤 자연히 내려가길 기다린다', ok: false, fb: '❌ 실패(FAIL)! 전선 수목 접촉에 의한 대형 산불 및 지상 차량·인명 감전 중대재해로 이어집니다.' },
+            { txt: '③ DLR 온도 센서가 과민하게 반응한 것으로 보고 센서를 끈 뒤, 설계 당시의 정적 정격(Static Rating)으로 강제 운전해 출력을 그대로 유지한다', ok: false, fb: '❌ 실패(FAIL)! 48°C 무풍 조건에서는 정적 정격조차 위험할 수 있어 치명적 오판입니다.' }
+          ]
+        },
+        {
+          id: 1,
+          tag: 'DRILL 2 · N-1 송전선 트립 → AEMO Binding Constraint 발동 & 강제 감발(0MW) 지시',
+          title: 'AEMO 5MS Constraint 0MW 즉각 추종 + 잔여 선로 과부하 방지 + SRA/CRR 헤지 정산',
+          quote: '⚡ [N-1 송전선 트립 · AEMO Binding Constraint 0 MW 강제 감발 지시!]: "인근 132kV 선로 1회선 트립으로 잔여 선로 조류율이 114%로 치솟으며 AEMO가 5MS Binding Constraint(0 MW)를 발동했습니다! 최적 대응은?"',
+          choices: [
+            { txt: '① AEMO 5MS 급전지시(0 MW)를 즉각 추종해 잔여 선로 연쇄 트립(대정전)과 변압기 과부하를 막고, 사전에 체결한 SRA/CRR 혼잡 헤지로 수익 손실을 방어한다', ok: true, fb: '✅ 정답(PASS)! 계통 붕괴를 막는 즉각적 급전 추종과 SRA/CRR 금융 헤지로 설비와 수익을 모두 지켰습니다.' },
+            { txt: '② AEMO 지시를 따르면 수익이 0 이 되므로 지시를 무시하고 로컬 수동 제어로 100 MW 방전을 강행하며, 잔여 선로 과부하는 송전사업자가 처리할 문제로 본다', ok: false, fb: '❌ 실패(FAIL)! 잔여 선로 과부하 트립으로 지역 대정전 및 AEMO 중대 제재를 초래합니다.' },
+            { txt: '③ 출력제어 손실을 만회하기 위해 33 kV 보호계전기를 모두 꺼서 과부하 트립을 막고, 잔여 선로 조류가 114% 여도 방전을 그대로 유지한다', ok: false, fb: '❌ 실패(FAIL)! 보호장치 무력화는 설비 폭발 및 법령 위반입니다.' }
+          ]
+        },
+        {
+          id: 2,
+          tag: 'DRILL 3 · AEMO 연례 MLF 0.96 → 0.83 급락 발표 → 프로젝트 DSCR 하락 대응',
+          title: 'IESS BDU 양방향(Import MLF) 활용 극대화 + 음수가격 충전·FCAS 비중 상향 리밸런싱',
+          quote: '📉 [AEMO 연례 MLF 0.96 → 0.83 (-13.5%) 급락 쇼크!]: "인근 REZ에 대형 태양광이 대거 접속되면서 당사 BESS의 Export MLF가 0.83으로 급락해 연간 매출이 크게 줄어들 위기입니다! 최적 대응은?"',
+          choices: [
+            { txt: '① IESS BDU 양방향 특성을 활용해 낮아진 Import MLF(저렴한 충전)와 음수가격 흡수를 극대화하고, MLF 영향을 덜 받는 1s VFFCAS 비중 상향 및 10년 MLF 민감도 재협상을 추진한다', ok: true, fb: '✅ 정답(PASS)! Export/Import MLF 비대칭 구조와 FCAS 전환 전략으로 MLF 쇼크의 수익 침식을 효과적으로 방어했습니다.' },
+            { txt: '② MLF 0.83 은 1년 뒤 다시 바뀔 수 있으므로 무시하고 기존 0.96 기준으로 재무제표와 대주단 보고를 유지해, 투자자 혼란과 약정 재협상 부담을 피한다', ok: false, fb: '❌ 실패(FAIL)! 대주단 신뢰 상실 및 금융 사기 리스크를 초래합니다.' },
+            { txt: '③ MLF 하락으로 줄어든 매출을 메우기 위해 BMS 안전 한계를 넘는 1.5C 과충방전을 강행해 거래량을 늘리고, 열화는 증설 시점을 앞당겨 보완한다', ok: false, fb: '❌ 실패(FAIL)! 설비 수명 파괴 및 화재 사고로 이어집니다.' }
+          ]
+        },
+        {
+          id: 3,
+          tag: 'DRILL 4 · 약계통(SCR 1.6) 전압진동(SSO) & 계통강도 제약 발동',
+          title: 'Grid-Forming(GFM) 댐핑 모드 활성화 + 계통강도 제약 내 안전 출력 조정',
+          quote: '🌊 [약계통 SCR 1.6 · 차동기 전압진동(SSO) 및 계통강도 제약 발동!]: "원거리 REZ 말단(SCR 1.6)에서 18 Hz 차동기 전압진동(SSO)이 감지되며 계통강도 제약(System Strength Limit)이 발동했습니다! 최적 대응은?"',
+          choices: [
+            { txt: '① Grid-Forming(GFM) 가상관성·능동 댐핑 모드를 활성화해 18 Hz 진동을 억제하고, 안정도 확보 전까지 계통강도 제약 한계 내에서 안전하게 출력을 조정한다', ok: true, fb: '✅ 정답(PASS)! GFM 능동 댐핑과 안전 출력 조정으로 약계통 탈락과 설비 과전압 손상을 완벽히 방어했습니다.' },
+            { txt: '② 진동은 계통 쪽 문제이므로 무시하고 Grid-Following(GFL) 모드로 100% 출력을 그대로 유지하며 계통운영자의 조치를 기다린다', ok: false, fb: '❌ 실패(FAIL)! 전압진동 발산으로 PCS 및 인근 발전소 동시 탈락 사고가 발생합니다.' },
+            { txt: '③ 진동 중 과전압 트립이 나지 않도록 과전압(59) 보호계전기를 해제하고, 계통강도 제약과 관계없이 현재 출력을 유지한다', ok: false, fb: '❌ 실패(FAIL)! 33kV 변압기 및 피뢰기 절연 파괴로 이어집니다.' }
+          ]
+        }
+      ];
+      function shuffleDrillChoices(list) {
+        // 드릴 대응 보기 순서를 섞는다(처음 열 때·드릴 초기화마다) — 정답이 늘 ① 자리에 있지 않게(항목 261).
+        list.forEach(function (d) {
+          var arr = d.choices.map(function (c) { return { txt: c.txt.replace(/^[①②③④]\s*/, ''), ok: c.ok, fb: c.fb }; });
+          for (var i = arr.length - 1; i > 0; i--) {
+            var j = Math.floor(Math.random() * (i + 1));
+            var t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+          }
+          d.choices = arr.map(function (c, n) { return { txt: '①②③④'[n] + ' ' + c.txt, ok: c.ok, fb: c.fb }; });
+        });
+      }
+
+      shuffleDrillChoices(DRILLS);
+
+
+      function loadChecklist() {
+        try {
+          var raw = localStorage.getItem(CHK_KEY);
+          if (raw) {
+            var arr = JSON.parse(raw);
+            if (Array.isArray(arr) && arr.length === 8) return arr;
+          }
+        } catch (e) {}
+        return [false, false, false, false, false, false, false, false];
+      }
+      function saveChecklist(arr) {
+        try { localStorage.setItem(CHK_KEY, JSON.stringify(arr)); } catch (e) {}
+      }
+
+      var state = {
+        activeTab: 'tab1', lastTs: 0, simTime: 0,
+        country: 'au',
+
+        // Tab 1
+        smode: 'm4',          // m1 | m2 | m3 | m4
+        scr: 4.8,             // 1.5..10.0
+        expMlf: 0.98,         // 0.75..1.08
+        ambTemp: 46,          // 20..50 C (AU default 46C)
+        rezDensity: 65,       // 0..150 %
+        lineLoadPct: 78,      // 40..115 %
+        durationHr: 2.0,      // 2.0..6.0 hr
+        dlrOn: true,
+        iessBduOn: true,
+        gfmOn: true,
+        safe3On: true,
+        sagN1Flt: false,
+        congAnim: 0,
+
+        // Tab 2
+        mlfVolPct: 3,         // 1..12 %
+        connCapexM: 14,       // 4..50 $M
+        tuosAud: 8,           // 0..35 $/MWh
+        sraHedgePct: 50,      // 0..100 %
+        absEffPct: 75,        // 20..100 %
+        mlfStressOn: true,
+        sraOn: true,
+        sagMonOn: true,
+        tab2Safe3On: true,
+
+        // Tab 3
+        drillIdx: 0, drillRemain: 60.0, drillRunning: false,
+        drillResults: [null, null, null, null],
+        visArcs: { dlr: 94, mlf: 96, sag: 95, safe: 98 },
+        logs: [], logCatFilter: 'ALL', logQuery: '',
+
+        // Tab 4
+        chk: loadChecklist(),
+        quizSel: [null, null, null, null, null],
+        quizGraded: false
+      };
+
+      function formatTs1ms() {
+        var d = new Date();
+        var p2 = function (n) { return String(n).padStart(2, '0'); };
+        var p3 = function (n) { return String(n).padStart(3, '0'); };
+        return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' +
+               p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds()) + '.' + p3(d.getMilliseconds());
+      }
+
+      function renderLogTable() {
+        var tbody = $('t3LogBody');
+        if (!tbody) return;
+        var q = state.logQuery.trim().toLowerCase();
+        var rows = state.logs.filter(function (r) {
+          var catOk = (state.logCatFilter === 'ALL' || r.cat === state.logCatFilter);
+          var qOk = !q || r.msg.toLowerCase().indexOf(q) !== -1 || r.mod.toLowerCase().indexOf(q) !== -1;
+          return catOk && qOk;
+        });
+        tbody.innerHTML = rows.map(function (r) {
+          return '<tr><td>' + r.ts + '</td><td><span class="sev-pill cat-' + r.cat + '">' + r.cat + '</span></td><td><strong>' + r.mod + '</strong></td><td>' + r.msg + '</td></tr>';
+        }).join('');
+      }
+
+      function pushLog(cat, mod, msg) {
+        state.logs.unshift({ ts: formatTs1ms(), cat: cat, mod: mod, msg: msg });
+        if (state.logs.length > 100) state.logs.pop();
+        renderLogTable();
+      }
+
+      function showToast(msg) {
+        $('toastMsg').textContent = msg;
+        $('toastBar').classList.add('show');
+      }
+
+      /* ---------------------------------------------------------------
+       * Core MLF, Transmission Congestion, 45~48°C DLR & AS/NZS 7000 Sag Engine
+       * --------------------------------------------------------------- */
+      function calcForSiting(modeKey, ovTa) {
+        var ta = ovTa !== undefined ? ovTa : (state.sagN1Flt ? 48 : state.ambTemp);
+        var expMlf = modeKey === 'm1' ? 0.84 : (modeKey === 'm2' ? 0.92 : (modeKey === 'm3' ? 1.03 : state.expMlf));
+        var impMlf = +(Math.max(0.72, expMlf - (state.iessBduOn ? 0.02 : 0.05))).toFixed(2);
+        var effScr = (modeKey === 'm1' ? 1.8 : (modeKey === 'm3' ? 7.5 : state.scr)) + (state.gfmOn ? 1.4 : 0);
+        var effLoad = state.sagN1Flt ? 112 : (modeKey === 'm1' ? Math.min(110, state.lineLoadPct + 16) : state.lineLoadPct);
+
+        // 1. 45~48°C Line Rating (Static vs DLR %) & Conductor Temp / Sag Margin (AS/NZS 7000)
+        var staticRatingPct = Math.max(62, Math.round(100 - Math.max(0, ta - 30) * 1.45));
+        var dlrRatingPct = state.dlrOn && !state.sagN1Flt ? Math.min(108, Math.round(staticRatingPct + 14)) : staticRatingPct;
+        var condTempC = Math.round(ta + Math.pow(effLoad / 100, 1.8) * 32 + (state.sagN1Flt ? 12 : 0));
+        // Ground clearance margin above AS/NZS 7000 minimum (m): positive = safe, negative = violation
+        var sagMarginM = +(2.6 - Math.max(0, condTempC - 50) * 0.068).toFixed(2);
+        var sagViolation = sagMarginM < 0.2;
+
+        // 2. Curtailment (%) & Binding Hours/yr
+        var overloadGap = Math.max(0, effLoad - dlrRatingPct);
+        var scrPen = effScr < 2.5 ? (2.5 - effScr) * 6.5 : 0;
+        var rezCong = Math.max(0, state.rezDensity - 50) * (modeKey === 'm3' ? 0.02 : 0.14);
+        var rawCurtPct = Math.min(48.0, +(overloadGap * 0.65 + scrPen + rezCong + (state.sagN1Flt ? 15.0 : 0)).toFixed(1));
+        var netCurtPct = +Math.max(1.2, rawCurtPct * (1 - (state.absEffPct / 100) * 0.25)).toFixed(1);
+        var bindHours = Math.round(netCurtPct * 68);
+
+        // 3. Revenue Impact & Adjusted Annual Net Revenue ($M AUD base for 100 MW plant)
+        var grossBaseM = 26.3 * (0.85 + (state.durationHr / 2.0) * 0.15);
+        // Export MLF scales discharge revenue, Import MLF scales charging cost (~30% of gross)
+        var mlfNetFactor = (expMlf * 1.0) - (impMlf * 0.30) + 0.30;
+        var mlfImpactPct = +((mlfNetFactor - 1.0) * 100).toFixed(1);
+        var mlfDeltaM = +(grossBaseM * (mlfNetFactor - 1.0)).toFixed(2);
+
+        var curtLossM = +(grossBaseM * (netCurtPct / 100)).toFixed(2);
+        var tuosLossM = +((state.tuosAud * 100 * 365 * 0.8) / 1e6).toFixed(2);
+        var sraRecovM = state.sraOn ? +(curtLossM * (state.sraHedgePct / 100) * 0.62).toFixed(2) : 0.0;
+        var adjRevM = +Math.max(4.0, grossBaseM + mlfDeltaM - curtLossM - tuosLossM + sraRecovM).toFixed(2);
+        var erosionPct = +(((adjRevM - grossBaseM) / grossBaseM) * 100).toFixed(1);
+
+        var grade = (adjRevM >= 22.0 && !sagViolation && netCurtPct <= 10) ? 'Grade A'
+          : ((adjRevM >= 18.0 && !sagViolation) ? 'Grade B' : (adjRevM >= 14.0 ? 'Grade C' : 'Grade D'));
+
+        return {
+          ta: ta, expMlf: expMlf, impMlf: impMlf, effScr: +effScr.toFixed(1), effLoad: effLoad,
+          staticRatingPct: staticRatingPct, dlrRatingPct: dlrRatingPct, condTempC: condTempC,
+          sagMarginM: sagMarginM, sagViolation: sagViolation,
+          netCurtPct: netCurtPct, bindHours: bindHours, mlfImpactPct: mlfImpactPct,
+          grossBaseM: +grossBaseM.toFixed(2), mlfDeltaM: mlfDeltaM, curtLossM: curtLossM,
+          tuosLossM: tuosLossM, sraRecovM: sraRecovM, adjRevM: adjRevM, erosionPct: erosionPct, grade: grade
+        };
+      }
+
+      function calcAll() {
+        var cm = COUNTRY_META[state.country];
+        var m = calcForSiting(state.smode);
+
+        // 3-Tier Parallel Safety Index (0..100)
+        var safeIdx = 100;
+        if (!state.safe3On || !state.tab2Safe3On) safeIdx -= 36;
+        if (m.sagViolation) safeIdx -= 32;
+        if (!state.sagMonOn) safeIdx -= 18;
+        if (state.sagN1Flt) safeIdx -= 20;
+        if (m.effScr < 2.2) safeIdx -= 12;
+        safeIdx = Math.max(6, safeIdx);
+
+        // 5-Axis Siting & Congestion Resilience Radar
+        var radar = [
+          Math.max(20, Math.min(99, Math.round(95 - Math.abs(1.0 - m.expMlf) * 180 - state.mlfVolPct * 2))),
+          Math.max(20, Math.min(99, Math.round(100 - m.netCurtPct * 2.4))),
+          Math.min(99, Math.round((m.effScr / 5.5) * 95)),
+          m.sagViolation ? 25 : Math.min(99, Math.round(70 + m.sagMarginM * 18)),
+          safeIdx
+        ];
+        var siteScore = Math.round((radar[0] + radar[1] + radar[2] + radar[3] + radar[4]) / 5);
+        var verdict = (siteScore >= 82 && !m.sagViolation && safeIdx >= 85) ? 'PASS'
+          : (siteScore >= 65 ? 'CAUTION' : 'FAIL');
+
+        return { cm: cm, m: m, safeIdx: safeIdx, radar: radar, siteScore: siteScore, verdict: verdict };
+      }
+
+      function fmtMoney(audM, cm) {
+        if (cm.sym === 'KRW') return '₩' + Math.round(audM * 9.0) + '억';
+        if (cm.sym === 'JPY') return '¥' + (audM * 1.0).toFixed(1) + '억';
+        return cm.sym + ' ' + (audM * cm.rate).toFixed(1) + 'M';
+      }
+
+      function renderModeTable() {
+        var cm = COUNTRY_META[state.country];
+        var rows = [
+          { k: 'm1', n: 'M1: 원거리 REZ 약계통 33kV 말단' },
+          { k: 'm2', n: 'M2: 중거리 PV+BESS 하이브리드 공용' },
+          { k: 'm3', n: 'M3: 도심 부하중심지 33kV 직결' },
+          { k: 'm4', n: 'M4: GFM+DLR+선로증설 최적 입지' }
+        ];
+        $('t1ModeBody').innerHTML = rows.map(function (r) {
+          var m = calcForSiting(r.k);
+          var cls = r.k === state.smode ? ' class="row-active"' : '';
+          var gCls = m.grade === 'Grade A' ? 'badge-ok' : (m.grade === 'Grade B' ? 'badge' : 'badge-err');
+          return '<tr' + cls + '><td><strong>' + r.n + '</strong></td><td class="mono">' + m.expMlf.toFixed(2) + ' / ' + m.impMlf.toFixed(2) + '</td><td class="mono">' + m.netCurtPct + '%</td><td class="mono">' + m.dlrRatingPct + '%</td><td class="mono">' + fmtMoney(m.adjRevM, cm) + '/yr</td><td><span class="badge ' + gCls + '" style="padding:2px 7px; font-size:0.68rem;">' + m.grade + '</span></td></tr>';
+        }).join('');
+      }
+
+      function updateAllUI() {
+        var all = calcAll(), m = all.m;
+
+        // Top 5-KPI Strip
+        $('kpiMlf').textContent    = 'Exp ' + m.expMlf.toFixed(2) + ' / Imp ' + m.impMlf.toFixed(2) + ' · ' + (m.mlfImpactPct >= 0 ? '+' : '') + m.mlfImpactPct + '%';
+        $('kpiMlf').style.color    = m.expMlf >= 0.92 ? 'var(--emerald)' : 'var(--crimson)';
+        $('kpiMlfSub').textContent = 'NER 3.6.2 · IESS BDU ' + (state.iessBduOn ? '최적화 ON' : 'OFF');
+
+        $('kpiCurt').textContent    = '제어 ' + m.netCurtPct + ' % · ' + m.bindHours + ' hr/yr';
+        $('kpiCurt').style.color    = m.netCurtPct <= 10 ? 'var(--cyan)' : 'var(--crimson)';
+        $('kpiCurtSub').textContent = m.netCurtPct > 12 ? '🚨 Binding Constraint 빈발!' : 'Binding Constraint 여유 양호';
+
+        $('kpiDlr').textContent    = '정격 ' + m.dlrRatingPct + '% · ' + m.condTempC + '°C · 이격 ' + (m.sagMarginM >= 0 ? '+' : '') + m.sagMarginM + 'm';
+        $('kpiDlr').style.color    = m.sagViolation ? 'var(--crimson)' : 'var(--amber)';
+        $('kpiDlrSub').textContent = 'Ta ' + m.ta + '°C · AS/NZS 7000 ' + (m.sagViolation ? '🚨 침해!' : 'Sag OK');
+
+        $('kpiRev').textContent    = fmtMoney(m.adjRevM, all.cm) + '/yr (' + m.erosionPct + '%) · ' + m.grade;
+        $('kpiRev').style.color    = m.grade === 'Grade A' ? 'var(--emerald)' : (m.grade === 'Grade B' ? 'var(--cyan)' : 'var(--crimson)');
+
+        $('kpiSafe').textContent    = (all.safeIdx >= 85 ? 'SAFE' : '🚨 ALERT') + ' · ' + all.safeIdx + ' / 100';
+        $('kpiSafe').style.color    = all.safeIdx >= 85 ? 'var(--emerald)' : 'var(--crimson)';
+
+        // Tab 1 Readouts & Alerts
+        $('t1ValScr').textContent  = m.effScr.toFixed(1);
+        $('t1ValMlf').textContent  = m.expMlf.toFixed(2);
+        $('t1ValAmb').textContent  = m.ta + ' °C' + (m.ta >= 45 ? ' (🇦🇺)' : '');
+        $('t1ValRez').textContent  = state.rezDensity + ' %';
+        $('t1ValLoad').textContent = m.effLoad + ' %';
+        $('t1ValDur').textContent  = state.durationHr.toFixed(1) + ' hr (' + Math.round(state.durationHr * 100) + ' MWh)';
+
+        var w1 = $('t1WarnBox'), w1Arr = [];
+        if (m.sagViolation) w1Arr.push('🚨 [AS/NZS 7000 전선 열처짐(Sag) 지상 이격거리 침해 경보!] 도체온도 ' + m.condTempC + '°C (이격 ' + m.sagMarginM + 'm) — 산불 발화 및 공중 감전 방지를 위해 즉시 출력을 감발하세요!');
+        if (state.sagN1Flt) w1Arr.push('⚡ [N-1 송전선 트립 + 48°C 무풍 혼잡 폭주!] Binding Constraint 출력제어 ' + m.netCurtPct + '% 발생 중!');
+        if (!state.safe3On) w1Arr.push('🛡️ [3단 병행안전 인터록 OFF!] 선로 과열 및 지상 이격거리 병행 보호를 활성화하세요.');
+        if (w1Arr.length > 0) { w1.innerHTML = w1Arr.join('<br/>'); w1.className = 'warn-alert show crit'; }
+        else { w1.className = 'warn-alert'; }
+
+        $('t1TopBadge').textContent = (w1Arr.length === 0 ? '✅ ' : '🚨 ') + state.smode.toUpperCase() + ' · Exp MLF ' + m.expMlf.toFixed(2) + ' · ' + m.grade;
+        $('t1TopBadge').className   = 'badge mono ' + (w1Arr.length === 0 ? 'badge-ok' : 'badge-err');
+        $('t1GridTag').textContent  = 'DLR ' + m.dlrRatingPct + '% · Sag ' + (m.sagMarginM >= 0 ? '+' : '') + m.sagMarginM + 'm';
+        $('t1CurTag').textContent   = 'Exp ' + m.expMlf.toFixed(2) + ' / Imp ' + m.impMlf.toFixed(2);
+
+        // Tab 2 Readouts
+        $('t2ValMlfVol').textContent = '±' + state.mlfVolPct.toFixed(1) + ' %';
+        $('t2ValConn').textContent   = '$' + state.connCapexM.toFixed(1) + ' M';
+        $('t2ValTuos').textContent   = '$' + state.tuosAud.toFixed(1) + ' /MWh';
+        $('t2ValSra').textContent    = state.sraHedgePct + ' %';
+        $('t2ValAbs').textContent    = state.absEffPct + ' %';
+
+        $('t2TopBadge').textContent = (all.verdict === 'PASS' ? '✅ ' : '🚨 ') + '입지 적정성 ' + all.verdict + ' (' + all.siteScore + '/100) · Net ' + fmtMoney(m.adjRevM, all.cm) + '/yr';
+        $('t2WfTag').textContent    = 'Net ' + fmtMoney(m.adjRevM, all.cm) + '/yr';
+        $('t2RadTag').textContent   = all.verdict + ' · ' + all.siteScore + ' / 100';
+
+        // Header
+        $('hdrCountryChip').textContent = all.cm.lbl;
+        $('hdrSafeChip').textContent    = '🛡️ 3단 병행안전: ' + (all.safeIdx >= 85 ? 'PASS' : 'ALERT');
+        $('hdrSafeChip').className      = 'pill-chip mono ' + (all.safeIdx >= 85 ? '' : 'rose');
+
+        renderModeTable();
+      }
+
+      /* ---------------------------------------------------------------
+       * Canvas 1: 60fps 2D NEM Grid Topology & AS/NZS 7000 Conductor Thermal Sag
+       * --------------------------------------------------------------- */
+      function renderGridTopology(dt) {
+        if (dt > 0 && state.congAnim > 0) state.congAnim = Math.max(0, state.congAnim - dt * 0.25);
+        var all = calcAll(), m = all.m;
+        var c = prepareCanvas($('mkt4GridTopologyCanvas'), 330);
+        if (!c) return;
+        var ctx = c.ctx, w = c.w, h = c.h;
+        var yTower = 108, yGnd = h - 46, padX = 18, bw = w - padX * 2;
+        var xRez = padX + bw * 0.09, xSub = padX + bw * 0.30, xBess = padX + bw * 0.66, xRrn = padX + bw * 0.91;
+        var pulse = 0.55 + 0.45 * Math.sin(state.simTime * 14);
+
+        // Ground Surface & AS/NZS 7000 Minimum Clearance Plane (Dashed Green/Red)
+        ctx.fillStyle = '#1e293b'; ctx.fillRect(0, yGnd, w, 46);
+        var yClearMin = yGnd - 44;
+        ctx.save(); ctx.strokeStyle = m.sagViolation ? '#ef4444' : '#10b981'; ctx.lineWidth = 1.4; ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(xSub + 24, yClearMin); ctx.lineTo(xBess - 24, yClearMin); ctx.stroke(); ctx.restore();
+        ctx.fillStyle = m.sagViolation ? '#fca5a5' : '#6ee7b7'; ctx.font = '800 6.4px monospace'; ctx.textAlign = 'center';
+        ctx.fillText('AS/NZS 7000 최소 지상고 (' + (m.sagMarginM >= 0 ? '+' : '') + m.sagMarginM + 'm)', (xSub + xBess) / 2, yClearMin + 14);
+
+        // Straight Feeder Lines (REZ -> Sub, BESS -> RRN)
+        ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.8;
+        ctx.beginPath(); ctx.moveTo(xRez, yTower); ctx.lineTo(xSub, yTower); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(xBess, yTower); ctx.lineTo(xRrn, yTower); ctx.stroke();
+
+        // Congested Transmission Span (Sub -> BESS) with Dynamic Thermal Conductor Sag Curve!
+        var sagPx = Math.min(138, Math.max(18, (m.condTempC - 25) * 1.95));
+        var lineCol = m.sagViolation ? '#ef4444' : (m.condTempC >= 70 ? '#f59e0b' : '#38bdf8');
+        ctx.strokeStyle = lineCol; ctx.lineWidth = m.sagViolation ? 3.8 : 3.0;
+        ctx.beginPath();
+        ctx.moveTo(xSub + 30, yTower);
+        ctx.quadraticCurveTo((xSub + xBess) / 2, yTower + sagPx * 1.4, xBess - 30, yTower);
+        ctx.stroke();
+
+        // Animated Power Flow Particles along Sag Curve
+        var u = (state.simTime * 0.75) % 1;
+        var px = (1 - u) * (1 - u) * (xSub + 30) + 2 * (1 - u) * u * ((xSub + xBess) / 2) + u * u * (xBess - 30);
+        var py = (1 - u) * (1 - u) * yTower + 2 * (1 - u) * u * (yTower + sagPx * 1.4) + u * u * yTower;
+        ctx.fillStyle = '#fbbf24';
+        ctx.beginPath(); ctx.arc(px, py, 4.5, 0, Math.PI * 2); ctx.fill();
+
+        // Conductor Temp & Loading Label at Mid-Span
+        ctx.fillStyle = lineCol; ctx.font = '900 7px monospace'; ctx.textAlign = 'center';
+        ctx.fillText('도체 ' + m.condTempC + '°C · 조류 ' + m.effLoad + '% (DLR ' + m.dlrRatingPct + '%)', (xSub + xBess) / 2, yTower - 14);
+
+        var nw = Math.min(92, bw * 0.185);
+        var box = function (x, y, t, s, col) {
+          ctx.fillStyle = '#060a14'; ctx.strokeStyle = col; ctx.lineWidth = 2.1;
+          ctx.fillRect(x - nw / 2, y - 28, nw, 56); ctx.strokeRect(x - nw / 2, y - 28, nw, 56);
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 6.3px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(t, x, y - 6);
+          ctx.fillStyle = col; ctx.font = '800 5.9px monospace';
+          ctx.fillText(s, x, y + 10);
+        };
+
+        box(xRez,  yTower, '☀️ 원거리 REZ', '밀집 ' + state.rezDensity + '%', '#f59e0b');
+        box(xSub,  yTower, '⚡ 33/132kV', 'SCR ' + m.effScr, '#38bdf8');
+        box(xBess, yTower, '🔋 BESS Node', 'MLF ' + m.expMlf.toFixed(2), m.expMlf >= 0.92 ? '#10b981' : '#ef4444');
+        box(xRrn,  yTower, '🏙️ RRN 부하', 'MLF 1.00', '#a78bfa');
+
+        if (m.sagViolation || state.sagN1Flt) {
+          ctx.fillStyle = 'rgba(239, 68, 68, ' + (0.55 + 0.35 * pulse).toFixed(2) + ')';
+          ctx.fillRect(16, 10, w - 32, 22);
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 7.4px sans-serif';
+          ctx.fillText('🚨 BINDING CONSTRAINT / AS/NZS 7000 열처짐 경보 — 즉각 출력 감발 필요!', w / 2, 24);
+        }
+      }
+
+      /* ---------------------------------------------------------------
+       * Canvas 2: Ta vs Static/DLR & Curtailment (Left) + MLF vs Rev Mult (Right)
+       * --------------------------------------------------------------- */
+      function renderMlfCurtailmentCurve() {
+        var m = calcAll().m;
+        var c = prepareCanvas($('mkt4MlfCurtailmentCurveCanvas'), 280);
+        if (!c) return;
+        var ctx = c.ctx, w = c.w, h = c.h;
+        var midX = w * 0.52;
+
+        ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(midX, 12); ctx.lineTo(midX, h - 12); ctx.stroke();
+
+        // --- LEFT: Ambient Temp (20..50°C) vs Static/DLR Rating (%) ---
+        var pL = { l: 38, r: 10, t: 28, b: 30 };
+        var lw = midX - pL.l - pL.r, lh = h - pL.t - pL.b;
+        var xT = function (t) { return pL.l + ((t - 20) / 30) * lw; };
+        var yP = function (v) { return pL.t + (1 - Math.max(0, Math.min(115, v)) / 115) * lh; };
+
+        ctx.fillStyle = 'rgba(245, 158, 11, 0.16)';
+        ctx.fillRect(xT(45), pL.t, xT(48) - xT(45), lh);
+
+        // Static Rating (Rose Dashed) vs DLR (Cyan Solid)
+        ctx.save(); ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 1.8; ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        for (var t = 20; t <= 50; t += 2) {
+          var st = Math.max(62, 100 - Math.max(0, t - 30) * 1.45);
+          if (t === 20) ctx.moveTo(xT(t), yP(st)); else ctx.lineTo(xT(t), yP(st));
+        }
+        ctx.stroke(); ctx.restore();
+
+        ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.4; ctx.beginPath();
+        for (var t2 = 20; t2 <= 50; t2 += 2) {
+          var dl = Math.min(108, Math.max(62, 100 - Math.max(0, t2 - 30) * 1.45) + 14);
+          if (t2 === 20) ctx.moveTo(xT(t2), yP(dl)); else ctx.lineTo(xT(t2), yP(dl));
+        }
+        ctx.stroke();
+
+        ctx.fillStyle = m.sagViolation ? '#ef4444' : '#10b981';
+        ctx.beginPath(); ctx.arc(xT(m.ta), yP(m.dlrRatingPct), 5.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('파랑:DLR(' + m.dlrRatingPct + '%) | 빨:Static | 45~48°C', 10, 15);
+
+        // --- RIGHT: Export MLF (0.75..1.08) vs Net Revenue Multiplier ---
+        var pR = { l: midX + 34, r: 12, t: 28, b: 30 };
+        var rw = w - pR.l - pR.r, rh = lh;
+        var xM = function (mlf) { return pR.l + ((mlf - 0.75) / 0.33) * rw; };
+        var yR = function (mult){ return pR.t + (1 - Math.max(0, Math.min(0.45, mult - 0.70)) / 0.45) * rh; };
+
+        ctx.strokeStyle = '#10b981'; ctx.lineWidth = 2.4; ctx.beginPath();
+        for (var ml = 0.75; ml <= 1.08; ml += 0.03) {
+          var netM = ml - (ml - 0.02) * 0.30 + 0.30;
+          if (ml === 0.75) ctx.moveTo(xM(ml), yR(netM)); else ctx.lineTo(xM(ml), yR(netM));
+        }
+        ctx.stroke();
+
+        var curMult = m.expMlf - m.impMlf * 0.30 + 0.30;
+        ctx.fillStyle = '#fbbf24';
+        ctx.beginPath(); ctx.arc(xM(m.expMlf), yR(curMult), 5.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('MLF(' + m.expMlf.toFixed(2) + ') → 순수익 배수 ' + curMult.toFixed(2) + 'x', pR.l - 10, 15);
+      }
+
+      /* ---------------------------------------------------------------
+       * Tab 2 Canvas 3: 60fps 10-Yr Revenue Erosion Waterfall + Congestion Strip
+       * --------------------------------------------------------------- */
+      function renderSitingHeatmap() {
+        var all = calcAll(), m = all.m;
+        var c = prepareCanvas($('mkt4SitingHeatmapCanvas'), 310);
+        if (!c) return;
+        var ctx = c.ctx, w = c.w, h = c.h;
+        var pad = { l: 42, r: 16, t: 30, b: 68 };
+        var pw = w - pad.l - pad.r, ph = h - pad.t - pad.b, y0 = h - pad.b;
+
+        var items = [
+          { l: 'Gross',  v: m.grossBaseM, c: '#38bdf8' },
+          { l: 'MLF',    v: Math.abs(m.mlfDeltaM), c: m.mlfDeltaM >= 0 ? '#10b981' : '#ef4444' },
+          { l: 'Curt',   v: m.curtLossM,  c: '#ef4444' },
+          { l: 'TUOS',   v: m.tuosLossM,  c: '#f59e0b' },
+          { l: 'SRA+',   v: m.sraRecovM,  c: '#a78bfa' },
+          { l: 'Net',    v: m.adjRevM,    c: '#10b981' }
+        ];
+        var maxV = Math.max(30, m.grossBaseM * 1.15);
+        var bw = Math.min(42, (pw / 6) * 0.64);
+        items.forEach(function (it, i) {
+          var cx = pad.l + (pw / 6) * (i + 0.5);
+          var bh = Math.max(5, (it.v / maxV) * ph);
+          ctx.fillStyle = it.c; ctx.fillRect(cx - bw / 2, y0 - bh, bw, bh);
+          ctx.fillStyle = '#ffffff'; ctx.font = '800 6.4px monospace'; ctx.textAlign = 'center';
+          ctx.fillText('$' + it.v.toFixed(1) + 'M', cx, y0 - bh - 4);
+          ctx.fillStyle = '#cbd5e1'; ctx.fillText(it.l, cx, y0 + 13);
+        });
+
+        // Bottom: Nodal Congestion Heatmap Strip (12 Months)
+        var hy = h - 32, hw = pw / 12;
+        for (var mo = 0; mo < 12; mo++) {
+          var isSummer = (mo === 0 || mo === 1 || mo === 11);
+          var risk = (m.netCurtPct / 30) * (isSummer ? 1.45 : 0.75);
+          ctx.fillStyle = risk > 0.7 ? '#ef4444' : (risk > 0.35 ? '#f59e0b' : '#10b981');
+          ctx.fillRect(pad.l + mo * hw + 1, hy, hw - 2, 14);
+        }
+        ctx.fillStyle = '#94a3b8'; ctx.font = '800 6.2px monospace'; ctx.textAlign = 'left';
+        ctx.fillText('월별 노드 혼잡 히트맵 (1~12월 · 호주 여름 12~2월 열제약 집중)', pad.l, hy - 4);
+        ctx.fillStyle = '#e2e8f0'; ctx.font = '800 7.2px sans-serif';
+        ctx.fillText('수익 침식 워터폴 (Gross → MLF → 제어 → 망요금 → SRA → Net)', pad.l, 16);
+      }
+
+      /* ---------------------------------------------------------------
+       * Tab 2 Canvas 4: 5-Axis Siting Resilience Radar + Verdict Banner
+       * --------------------------------------------------------------- */
+      function renderSitingRadar() {
+        var all = calcAll();
+        var c = prepareCanvas($('mkt4SitingRadarCanvas'), 310);
+        if (!c) return;
+        var ctx = c.ctx, w = c.w, h = c.h;
+        var cx = w * 0.36, cy = h * 0.54, R = Math.min(w * 0.25, h * 0.34);
+        var labels = ['MLF안정', '송전여유', '계통SCR', '48°CDLR', '3단안전'];
+
+        [0.4, 0.7, 1.0].forEach(function (r) {
+          ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.2; ctx.beginPath();
+          for (var i = 0; i < 5; i++) {
+            var a = -Math.PI / 2 + (i * Math.PI * 2) / 5;
+            var x = cx + Math.cos(a) * R * r, y = cy + Math.sin(a) * R * r;
+            if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          }
+          ctx.closePath(); ctx.stroke();
+        });
+
+        var col = all.verdict === 'PASS' ? '#10b981' : (all.verdict === 'CAUTION' ? '#f59e0b' : '#ef4444');
+        ctx.fillStyle = all.verdict === 'PASS' ? 'rgba(16,185,129,0.28)' : 'rgba(239,68,68,0.28)';
+        ctx.strokeStyle = col; ctx.lineWidth = 2.4; ctx.beginPath();
+        all.radar.forEach(function (v, i) {
+          var a = -Math.PI / 2 + (i * Math.PI * 2) / 5;
+          var x = cx + Math.cos(a) * R * (v / 100), y = cy + Math.sin(a) * R * (v / 100);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+
+        labels.forEach(function (lbl, i) {
+          var a = -Math.PI / 2 + (i * Math.PI * 2) / 5;
+          ctx.fillStyle = '#e2e8f0'; ctx.font = '800 6.4px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(lbl + '(' + all.radar[i] + ')', cx + Math.cos(a) * (R + 18), cy + Math.sin(a) * (R + 14));
+        });
+
+        // Right: Verdict Banner
+        var rx = w * 0.65, rw = w - rx - 14;
+        ctx.fillStyle = '#060a14'; ctx.strokeStyle = col; ctx.lineWidth = 2.2;
+        ctx.fillRect(rx, 58, rw, 168); ctx.strokeRect(rx, 58, rw, 168);
+        ctx.fillStyle = '#fef08a'; ctx.font = '900 7.2px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('입지 적정성 종합 판정', rx + rw / 2, 88);
+        ctx.fillStyle = '#ffffff'; ctx.font = '900 18px monospace';
+        ctx.fillText(all.siteScore + ' / 100', rx + rw / 2, 126);
+        ctx.fillStyle = col; ctx.font = '900 8.5px monospace';
+        ctx.fillText(all.verdict, rx + rw / 2, 162);
+        ctx.fillStyle = '#cbd5e1'; ctx.font = '800 6.4px monospace';
+        ctx.fillText(all.m.grade + ' · MLF ' + all.m.expMlf.toFixed(2), rx + rw / 2, 194);
+      }
+
+      /* ---------------------------------------------------------------
+       * Tab 3 Drills & Canvas 5 (60fps 4-Arc Telemetry)
+       * --------------------------------------------------------------- */
+      function renderDrills() {
+        var passCnt = state.drillResults.filter(function (v) { return v === true; }).length;
+        $('t3Score').textContent = String(passCnt);
+        $('t3DrillTabs').innerHTML = DRILLS.map(function (d, i) {
+          var res = state.drillResults[i];
+          var cls = 'drill-tab' + (i === state.drillIdx ? ' active' : '') + (res === true ? ' state-pass' : '');
+          var st = res === true ? '✅ PASS' : (res === false ? '❌ FAIL' : '⏳ READY');
+          return '<button type="button" class="' + cls + '" data-di="' + i + '">' +
+            '<span class="drill-num">' + d.tag + '</span>' +
+            '<span class="drill-name">' + d.title + '</span>' +
+            '<span class="drill-live" style="color:' + (res === true ? '#6ee7b7' : (res === false ? '#fca5a5' : '#fcd34d')) + ';">' + st + '</span>' +
+            '</button>';
+        }).join('');
+        $('t3DrillTabs').querySelectorAll('button').forEach(function (b) {
+          b.addEventListener('click', function () { state.drillIdx = Number(b.dataset.di); state.drillRemain = 60.0; renderDrills(); });
+        });
+
+        var cur = DRILLS[state.drillIdx];
+        $('t3DrillQuote').textContent = cur.quote;
+        $('t3DrillChoices').innerHTML = cur.choices.map(function (ch, ci) {
+          return '<button type="button" class="drill-choice" data-ci="' + ci + '">' + ch.txt + '</button>';
+        }).join('');
+
+        $('t3DrillChoices').querySelectorAll('button').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            var ch = cur.choices[Number(btn.dataset.ci)];
+            state.drillResults[state.drillIdx] = ch.ok;
+            state.drillRunning = false;
+            btn.classList.add(ch.ok ? 'pass' : 'fail');
+            var fb = $('t3DrillFb');
+            fb.textContent = ch.fb;
+            fb.className = 'drill-fb ' + (ch.ok ? 'pass' : 'fail');
+            $('t3DashTag').textContent = ch.ok ? '✅ 드릴 통과 (PASS)' : '❌ 재시도 필요';
+            $('t3DashTag').className = 'badge mono ' + (ch.ok ? 'badge-ok' : 'badge-err');
+            pushLog('DRILL', 'GRID_DRILL', cur.tag + ' → ' + (ch.ok ? 'PASS' : 'FAIL'));
+            renderDrills();
+          });
+        });
+
+        if (state.drillResults[state.drillIdx] === null) {
+          $('t3DrillFb').textContent = '💡 [▶ 60초 드릴 시작]을 누르거나 위 대응 조치 중 하나를 선택해 즉시 판정을 받아 보세요.';
+          $('t3DrillFb').className = 'drill-fb';
+        }
+      }
+
+      function renderDrillArcs(dt) {
+        var all = calcAll(), m = all.m;
+        if (dt > 0) {
+          if (state.drillRunning) state.drillRemain = Math.max(0, state.drillRemain - dt);
+          $('t3Timer').textContent = state.drillRemain.toFixed(1).padStart(4, '0');
+          $('t3BarFill').style.width = ((state.drillRemain / 60) * 100) + '%';
+          var k = Math.min(1, dt * 6);
+          state.visArcs.dlr  += (Math.min(100, m.dlrRatingPct) - state.visArcs.dlr) * k;
+          state.visArcs.mlf  += (all.radar[0] - state.visArcs.mlf) * k;
+          state.visArcs.sag  += (all.radar[3] - state.visArcs.sag) * k;
+          state.visArcs.safe += (all.safeIdx - state.visArcs.safe) * k;
+        }
+        var c = prepareCanvas($('mkt4DrillTelemetryCanvas'), 280);
+        if (!c) return;
+        var ctx = c.ctx, w = c.w, h = c.h;
+        var gauges = [
+          { lbl: '선로 열정격 %',   v: state.visArcs.dlr,  col: '#f59e0b', x: w * 0.25, y: h * 0.30 },
+          { lbl: 'MLF 수익보전 %',  v: state.visArcs.mlf,  col: '#38bdf8', x: w * 0.75, y: h * 0.30 },
+          { lbl: '지상 안전이격 %', v: state.visArcs.sag,  col: '#a78bfa', x: w * 0.25, y: h * 0.76 },
+          { lbl: '3단 병행안전',    v: state.visArcs.safe, col: '#10b981', x: w * 0.75, y: h * 0.76 }
+        ];
+        var R = Math.min(w * 0.14, h * 0.18);
+        gauges.forEach(function (g) {
+          ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 10;
+          ctx.beginPath(); ctx.arc(g.x, g.y, R, Math.PI * 0.75, Math.PI * 2.25); ctx.stroke();
+          ctx.strokeStyle = g.v < 60 ? '#ef4444' : g.col; ctx.lineWidth = 10;
+          ctx.beginPath(); ctx.arc(g.x, g.y, R, Math.PI * 0.75, Math.PI * 0.75 + (Math.max(2, g.v) / 100) * Math.PI * 1.5); ctx.stroke();
+          ctx.fillStyle = '#ffffff'; ctx.font = '900 13px ui-monospace, monospace'; ctx.textAlign = 'center';
+          ctx.fillText(Math.round(g.v) + '%', g.x, g.y + 5);
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '800 8.6px sans-serif';
+          ctx.fillText(g.lbl, g.x, g.y + R + 16);
+        });
+      }
+
+      /* ---------------------------------------------------------------
+       * Tab 4 Checklist, Radio Quiz & CSV Export
+       * --------------------------------------------------------------- */
+      function renderChecklist() {
+        $('t4ChkGrid').innerHTML = CHK_ITEMS.map(function (t, i) {
+          var on = state.chk[i];
+          return '<label class="chk-item ' + (on ? 'done' : '') + '"><input type="checkbox" data-chk="' + i + '"' + (on ? ' checked' : '') + ' /><span>' + t + '</span></label>';
+        }).join('');
+        $('t4ChkGrid').querySelectorAll('input').forEach(function (cb) {
+          cb.addEventListener('change', function () { state.chk[Number(cb.dataset.chk)] = cb.checked; saveChecklist(state.chk); renderChecklist(); });
+        });
+        var done = state.chk.filter(Boolean).length, pct = Math.round((done / CHK_ITEMS.length) * 100);
+        $('t4ChkBadge').textContent = '완료: ' + done + ' / ' + CHK_ITEMS.length + ' (' + pct + '%)';
+        $('t4ChkBar').style.width = pct + '%';
+      }
+
+      function renderQuiz() {
+        $('t4QuizGrid').innerHTML = QUIZ_DATA.map(function (item, qi) {
+          var sel = state.quizSel[qi];
+          var isOk = state.quizGraded && sel === item.ans;
+          var opts = item.opts.map(function (txt, oi) {
+            var cls = 'quiz-radio-lbl';
+            if (state.quizGraded) {
+              if (oi === item.ans) cls += ' correct';
+              else if (oi === sel) cls += ' wrong';
+            }
+            return '<label class="' + cls + '"><input type="radio" name="mkt4q' + qi + '" value="' + oi + '"' + (sel === oi ? ' checked' : '') + (state.quizGraded ? ' disabled' : '') + ' /><span>' + txt + '</span></label>';
+          }).join('');
+          return '<div class="quiz-card ' + (qi === 4 ? 'span-2' : '') + '"><div class="quiz-q">' + item.q + '</div><div class="quiz-opts">' + opts + '</div><div class="quiz-fb ' + (state.quizGraded ? (isOk ? 'show ok' : 'show no') : '') + '">' + (state.quizGraded ? (isOk ? item.ok : item.no) : '') + '</div></div>';
+        }).join('');
+
+        $('t4QuizGrid').querySelectorAll('input[type="radio"]').forEach(function (r) {
+          r.addEventListener('change', function () {
+            var qi = Number(r.name.replace('mkt4q', ''));
+            state.quizSel[qi] = Number(r.value);
+          });
+        });
+
+        if (state.quizGraded) {
+          var score = state.quizSel.reduce(function (a, v, i) { return a + (v === QUIZ_DATA[i].ans ? 1 : 0); }, 0);
+          $('t4QuizScore').textContent = score === 5
+            ? '🏆 5 / 5점 만점! [S등급] BESS MLF · 송전혼잡 · REZ 입지선정 & DLR 마스터! 🎉'
+            : '🥇 최종 점수: ' + score + ' / 5점! 해설을 보며 복습해 보세요.';
+        } else {
+          $('t4QuizScore').textContent = '📝 5문제를 모두 선택한 뒤 [✅ 채점하기] 버튼을 눌러 주세요!';
+        }
+      }
+
+      function exportCsv() {
+        try {
+          var esc = function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; };
+          var rows = [['Timestamp (1ms)', 'Category', 'Module', 'Event Message']];
+          state.logs.forEach(function (r) { rows.push([r.ts, r.cat, r.mod, r.msg]); });
+          var csv = '\uFEFF' + rows.map(function (r) { return r.map(esc).join(','); }).join('\r\n');
+          var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement('a');
+          a.href = url; a.download = 'bess_mkt_04_mlf_congestion_curtailment_log.csv';
+          document.body.appendChild(a); a.click(); document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          showToast('📥 BESS MLF·송전혼잡·DLR 1ms 감사 로그 CSV 파일(bess_mkt_04_mlf_congestion_curtailment_log.csv)을 다운로드했습니다.');
+          pushLog('SAFETY', 'CSV', '1ms 감사 로그 CSV 내보내기 완료 (UTF-8 BOM)');
+        } catch (err) { console.error(err); }
+      }
+
+      function syncInputsFromState() {
+        document.querySelectorAll('[data-smode]').forEach(function (b) { b.classList.toggle('active-blue', b.dataset.smode === state.smode); });
+        $('t1SlScr').value = Math.round(state.scr * 10); $('t1SlMlf').value = Math.round(state.expMlf * 100);
+        $('t1SlAmb').value = state.ambTemp; $('t1SlRez').value = state.rezDensity;
+        $('t1SlLoad').value = state.lineLoadPct; $('t1SlDur').value = Math.round(state.durationHr * 10);
+
+        $('t1TogDlr').textContent   = '🌡️ 1) 동적 선로정격(DLR) 실시간 적용: ' + (state.dlrOn ? 'ON' : '⚠️ OFF');
+        $('t1TogDlr').className     = 'btn-pill ' + (state.dlrOn ? 'active-ok' : 'active-amber');
+        $('t1TogIess').textContent  = '🔄 2) IESS BDU 양방향 통합입찰 (수입/수출 MLF 최적화): ' + (state.iessBduOn ? 'ON' : 'OFF');
+        $('t1TogIess').className    = 'btn-pill ' + (state.iessBduOn ? 'active-ok' : '');
+        $('t1TogGfm').textContent   = '⚡ 3) Grid-Forming(GFM) 계통강도 자가보상: ' + (state.gfmOn ? 'ON' : 'OFF');
+        $('t1TogGfm').className     = 'btn-pill ' + (state.gfmOn ? 'active-ok' : '');
+        $('t1TogSafe3').textContent = '🛡️ 4) 3단 병행안전 인터록 (선로 과열·열처짐 인명/장비 보호): ' + (state.safe3On ? 'ON' : '🚨 OFF');
+        $('t1TogSafe3').className   = 'btn-pill ' + (state.safe3On ? 'active-gold' : 'active-rose');
+        $('t1TogFlt').textContent   = '🚨 5) [결함 주입] 48°C 무풍 선로 열처짐(Sag) + N-1 트립 혼잡 폭주: ' + (state.sagN1Flt ? '🚨 ON' : 'OFF');
+        $('t1TogFlt').className     = 'btn-pill ' + (state.sagN1Flt ? 'active-rose' : '');
+
+        $('t2SlMlfVol').value = state.mlfVolPct; $('t2SlConn').value = state.connCapexM;
+        $('t2SlTuos').value = state.tuosAud; $('t2SlSra').value = state.sraHedgePct; $('t2SlAbs').value = state.absEffPct;
+
+        $('t2TogStress').textContent = '📊 1) AEMO 연례 MLF 민감도 스트레스 테스트: ' + (state.mlfStressOn ? 'ON' : 'OFF');
+        $('t2TogStress').className   = 'btn-pill ' + (state.mlfStressOn ? 'active-ok' : '');
+        $('t2TogSra').textContent    = '🛡️ 2) SRA/CRR 혼잡 헤지 계약: ' + (state.sraOn ? 'ON' : 'OFF');
+        $('t2TogSra').className      = 'btn-pill ' + (state.sraOn ? 'active-ok' : '');
+        $('t2TogSag').textContent    = '📏 3) AS/NZS 7000 전선 열처짐 지상 이격거리 감시: ' + (state.sagMonOn ? 'ON' : '🚨 OFF');
+        $('t2TogSag').className      = 'btn-pill ' + (state.sagMonOn ? 'active-ok' : 'active-rose');
+        $('t2TogSafe3').textContent  = '🦺 4) 3단 병행안전(장비 과열·지상 감전 병행 차단): ' + (state.tab2Safe3On ? 'ON' : '🚨 OFF');
+        $('t2TogSafe3').className    = 'btn-pill ' + (state.tab2Safe3On ? 'active-gold' : 'active-rose');
+      }
+
+      function renderActiveTab() {
+        updateAllUI();
+        if (state.activeTab === 'tab1') { renderGridTopology(0); renderMlfCurtailmentCurve(); }
+        else if (state.activeTab === 'tab2') { renderSitingHeatmap(); renderSitingRadar(); }
+        else if (state.activeTab === 'tab3') { renderDrills(); renderDrillArcs(0); }
+      }
+
+      function mainLoop(ts) {
+        try {
+          if (!state.lastTs) state.lastTs = ts;
+          var dt = Math.min((ts - state.lastTs) / 1000, 0.05);
+          state.lastTs = ts; state.simTime += dt;
+          if (state.activeTab === 'tab1') renderGridTopology(dt);
+          else if (state.activeTab === 'tab3') renderDrillArcs(dt);
+        } catch (err) { console.error(err); }
+        requestAnimationFrame(mainLoop);
+      }
+
+      function resetAll() {
+        state.country = 'au'; state.smode = 'm4'; state.scr = 4.8; state.expMlf = 0.98; state.ambTemp = 46; state.rezDensity = 65; state.lineLoadPct = 78; state.durationHr = 2.0;
+        state.dlrOn = true; state.iessBduOn = true; state.gfmOn = true; state.safe3On = true; state.sagN1Flt = false; state.congAnim = 0;
+        state.mlfVolPct = 3; state.connCapexM = 14; state.tuosAud = 8; state.sraHedgePct = 50; state.absEffPct = 75;
+        state.mlfStressOn = true; state.sraOn = true; state.sagMonOn = true; state.tab2Safe3On = true;
+        $('t2VerdictBox').className = 'warn-alert';
+        syncInputsFromState(); pushLog('SAFETY', 'SYSTEM', '전 탭 MLF·송전혼잡·DLR 파라미터 초기화');
+        requestAnimationFrame(renderActiveTab);
+      }
+
+      // Event Bindings
+      $('btnExportCsv').addEventListener('click', exportCsv);
+      $('t3BtnCsv').addEventListener('click', exportCsv);
+      $('btnCloseToast').addEventListener('click', function () { $('toastBar').classList.remove('show'); });
+      $('btnResetAll').addEventListener('click', resetAll);
+      $('t1BtnNorm').addEventListener('click', resetAll);
+
+      document.querySelectorAll('[data-g-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var p = btn.dataset.gPre; state.country = p; state.ambTemp = COUNTRY_META[p].amb;
+          document.querySelectorAll('[data-g-pre]').forEach(function (b) {
+            b.classList.remove('active-blue', 'active-gold');
+            if (b === btn) b.classList.add(p === 'au' ? 'active-gold' : 'active-blue');
+          });
+          syncInputsFromState(); renderActiveTab();
+          pushLog('MLF', 'PRESET', '글로벌 계통제약·입지 프리셋 적용: ' + COUNTRY_META[p].lbl);
+        });
+      });
+
+      document.querySelectorAll('.tab-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var target = btn.dataset.tab; state.activeTab = target;
+          document.querySelectorAll('.tab-btn').forEach(function (b) {
+            var on = b.dataset.tab === target; b.classList.toggle('active', on); b.setAttribute('aria-selected', String(on));
+          });
+          document.querySelectorAll('.tab-panel').forEach(function (p) { p.classList.toggle('active', p.id === target); });
+          requestAnimationFrame(renderActiveTab);
+        });
+      });
+
+      // Tab 1
+      document.querySelectorAll('[data-smode]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          state.smode = b.dataset.smode; state.sagN1Flt = false;
+          if (state.smode === 'm1') { state.expMlf = 0.84; state.scr = 1.8; state.rezDensity = 120; }
+          else if (state.smode === 'm2') { state.expMlf = 0.92; state.scr = 3.2; state.rezDensity = 85; }
+          else if (state.smode === 'm3') { state.expMlf = 1.03; state.scr = 7.5; state.rezDensity = 25; }
+          else { state.expMlf = 0.98; state.scr = 4.8; state.rezDensity = 65; }
+          syncInputsFromState(); renderActiveTab();
+          pushLog('MLF', state.smode.toUpperCase(), '입지/접속 모드 변경 → ' + state.smode.toUpperCase());
+        });
+      });
+      $('t1SlScr').addEventListener('input', function () { state.scr = Number(this.value) / 10; renderActiveTab(); });
+      $('t1SlMlf').addEventListener('input', function () { state.expMlf = Number(this.value) / 100; renderActiveTab(); });
+      $('t1SlAmb').addEventListener('input', function () { state.ambTemp = Number(this.value); state.sagN1Flt = false; renderActiveTab(); });
+      $('t1SlRez').addEventListener('input', function () { state.rezDensity = Number(this.value); renderActiveTab(); });
+      $('t1SlLoad').addEventListener('input', function () { state.lineLoadPct = Number(this.value); state.sagN1Flt = false; renderActiveTab(); });
+      $('t1SlDur').addEventListener('input', function () { state.durationHr = Number(this.value) / 10; renderActiveTab(); });
+
+      $('t1TogDlr').addEventListener('click', function () { state.dlrOn = !state.dlrOn; syncInputsFromState(); renderActiveTab(); });
+      $('t1TogIess').addEventListener('click', function () { state.iessBduOn = !state.iessBduOn; syncInputsFromState(); renderActiveTab(); });
+      $('t1TogGfm').addEventListener('click', function () { state.gfmOn = !state.gfmOn; syncInputsFromState(); renderActiveTab(); });
+      $('t1TogSafe3').addEventListener('click', function () { state.safe3On = !state.safe3On; syncInputsFromState(); renderActiveTab(); });
+      $('t1TogFlt').addEventListener('click', function () { state.sagN1Flt = !state.sagN1Flt; syncInputsFromState(); renderActiveTab(); pushLog('DLR', 'SAG_N1_FLT', '48°C 무풍 선로 열처짐 + N-1 트립 결함=' + state.sagN1Flt); });
+
+      $('t1BtnCong').addEventListener('click', function () {
+        state.ambTemp = 48; state.lineLoadPct = 104; state.congAnim = 1.0; syncInputsFromState(); renderActiveTab();
+        pushLog('DLR', 'CONG_48C', '⚡ 48°C 혹서기 선로 혼잡 시뮬레이션 (도체 ' + calcAll().m.condTempC + '°C · 제어 ' + calcAll().m.netCurtPct + '%)');
+      });
+      $('t1BtnRezAbs').addEventListener('click', function () {
+        state.rezDensity = 135; state.absEffPct = 90; state.iessBduOn = true; syncInputsFromState(); renderActiveTab();
+        pushLog('CONGESTION', 'REZ_ABSORB', '🌊 REZ 출력제어·음수가격 흡수 테스트 실행 (흡수효율 90%)');
+      });
+
+      // Tab 2
+      document.querySelectorAll('[data-t2-pre]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var p = btn.dataset.t2Pre;
+          document.querySelectorAll('[data-t2-pre]').forEach(function (b) { b.classList.toggle('active-blue', b === btn); });
+          state.sagN1Flt = false;
+          if (p === 's1') { state.smode = 'm1'; state.expMlf = 0.82; state.mlfVolPct = 8; }
+          else if (p === 's2') { state.smode = 'm3'; state.expMlf = 1.04; state.connCapexM = 36; state.tuosAud = 18; }
+          else if (p === 's3') { state.ambTemp = 48; state.lineLoadPct = 108; state.dlrOn = false; }
+          else if (p === 's4') { state.country = 'kr'; state.rezDensity = 140; state.absEffPct = 85; }
+          else { state.sagN1Flt = true; state.sraHedgePct = 15; }
+          syncInputsFromState(); renderActiveTab();
+          pushLog('CONGESTION', 'SCENARIO', '시나리오: ' + btn.textContent.trim());
+        });
+      });
+
+      $('t2SlMlfVol').addEventListener('input', function () { state.mlfVolPct = Number(this.value); renderActiveTab(); });
+      $('t2SlConn').addEventListener('input', function () { state.connCapexM = Number(this.value); renderActiveTab(); });
+      $('t2SlTuos').addEventListener('input', function () { state.tuosAud = Number(this.value); renderActiveTab(); });
+      $('t2SlSra').addEventListener('input', function () { state.sraHedgePct = Number(this.value); renderActiveTab(); });
+      $('t2SlAbs').addEventListener('input', function () { state.absEffPct = Number(this.value); renderActiveTab(); });
+
+      $('t2TogStress').addEventListener('click', function () { state.mlfStressOn = !state.mlfStressOn; syncInputsFromState(); renderActiveTab(); });
+      $('t2TogSra').addEventListener('click', function () { state.sraOn = !state.sraOn; syncInputsFromState(); renderActiveTab(); });
+      $('t2TogSag').addEventListener('click', function () { state.sagMonOn = !state.sagMonOn; syncInputsFromState(); renderActiveTab(); });
+      $('t2TogSafe3').addEventListener('click', function () { state.tab2Safe3On = !state.tab2Safe3On; syncInputsFromState(); renderActiveTab(); });
+
+      $('t2BtnStress').addEventListener('click', function () {
+        var all = calcAll();
+        pushLog('MLF', 'STRESS_10Y', '📊 10년 MLF·혼잡 스트레스 평가: Net ' + fmtMoney(all.m.adjRevM, all.cm) + '/yr · 제어 ' + all.m.netCurtPct + '%');
+        showToast('📊 10년 MLF·혼잡 스트레스 평가 완료: Net ' + fmtMoney(all.m.adjRevM, all.cm) + '/yr (' + all.m.grade + ')');
+      });
+      $('t2BtnJudge').addEventListener('click', function () {
+        var all = calcAll();
+        var vb = $('t2VerdictBox');
+        if (all.verdict === 'PASS') {
+          vb.innerHTML = '✅ <strong>[입지 적정성 &amp; 은행적격성 종합 판정: PASS (' + all.siteScore + '/100)]</strong> — ' + all.m.grade + ', MLF ' + all.m.expMlf.toFixed(2) + ', AS/NZS 7000 Sag 안전 및 3단 병행안전 완비!';
+          vb.className = 'warn-alert show ok';
+          pushLog('SAFETY', 'SITE_AUDIT', '🛡️ 입지 적정성 & 은행적격성 종합 판정 PASS (' + all.siteScore + '/100)');
+        } else {
+          vb.innerHTML = '🚨 <strong>[입지 적정성 &amp; 은행적격성: ' + all.verdict + ' (' + all.siteScore + '/100)]</strong> — MLF 하락, 출력제어(' + all.m.netCurtPct + '%), AS/NZS 7000 열처짐 또는 SRA 헤지를 보완하세요.';
+          vb.className = 'warn-alert show crit';
+          pushLog('DLR', 'SITE_AUDIT', '🚨 입지 적정성 & 은행적격성 보완 필요 (' + all.verdict + ')');
+        }
+      });
+
+      // Tab 3
+      $('t3BtnStart').addEventListener('click', function () {
+        state.drillRemain = 60.0; state.drillRunning = true;
+        $('t3DashTag').textContent = '⏱️ 60초 드릴 진행 중!'; $('t3DashTag').className = 'badge badge-warn mono';
+        pushLog('DRILL', 'GRID_DRILL', DRILLS[state.drillIdx].tag + ' 60초 타이머 시작');
+      });
+      $('t3BtnReset').addEventListener('click', function () {
+        state.drillRemain = 60.0; state.drillRunning = false; state.drillResults = [null, null, null, null]; shuffleDrillChoices(DRILLS);
+        $('t3DashTag').textContent = '정상 대기'; $('t3DashTag').className = 'badge badge-ok mono';
+        renderDrills(); pushLog('DRILL', 'GRID_DRILL', '60초 위기 드릴 초기화');
+      });
+
+      $('t3LogSearch').addEventListener('input', function () { state.logQuery = this.value; renderLogTable(); });
+      $('t3CatPills').querySelectorAll('button').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          state.logCatFilter = btn.dataset.cat;
+          $('t3CatPills').querySelectorAll('button').forEach(function (b) { b.classList.toggle('active', b === btn); });
+          renderLogTable();
+        });
+      });
+      $('t3BtnSample').addEventListener('click', function () {
+        pushLog('MLF', 'NER_3.6.2', '📉 AEMO MLF 정산 확인 (Export 0.98 / Import 0.96 · IESS BDU 적용)');
+        pushLog('DLR', 'AS_7000', '🌡️ 46°C 선로 DLR 정격 94% · 도체 68°C · 지상고 마진 +1.4m 정상');
+      });
+      $('t3BtnClearLog').addEventListener('click', function () { state.logs = []; renderLogTable(); pushLog('SAFETY', 'SYSTEM', '1ms 감사 로그 초기화 완료'); });
+
+      // Tab 4
+      $('t4BtnChkReset').addEventListener('click', function () { state.chk = [false, false, false, false, false, false, false, false]; saveChecklist(state.chk); renderChecklist(); });
+      $('t4BtnQuizGrade').addEventListener('click', function () {
+        state.quizGraded = true; renderQuiz();
+        var score = state.quizSel.reduce(function (a, v, i) { return a + (v === QUIZ_DATA[i].ans ? 1 : 0); }, 0);
+        pushLog('DRILL', 'QUIZ', '퀴즈 5문항 최종 채점 완료 (' + score + '/5점)');
+      });
+      $('t4BtnQuizReset').addEventListener('click', function () {
+        shuffleQuizOptions(QUIZ_DATA); state.quizSel = [null, null, null, null, null]; state.quizGraded = false; renderQuiz();
+      });
+
+      if (typeof ResizeObserver !== 'undefined') {
+        var ro = new ResizeObserver(function () { requestAnimationFrame(renderActiveTab); });
+        document.querySelectorAll('.canvas-wrap').forEach(function (w) { ro.observe(w); });
+      }
+      window.addEventListener('resize', function () { requestAnimationFrame(renderActiveTab); });
+
+      pushLog('SAFETY', 'INIT', '[3-MKT-04] BESS 한계손실계수(MLF) · 송전혼잡 · REZ 입지선정 & 45~48°C DLR 체험실 가동');
+      renderChecklist(); renderQuiz(); syncInputsFromState();
+      requestAnimationFrame(renderActiveTab);
+      requestAnimationFrame(mainLoop);
+    });
+  </script>
+<!-- <labs-guide:next> -->
+<div class="lg-next" role="navigation" aria-label="다음 학습 안내"><p><b>선수 과목</b> · <a href="bd-site-origination-grid-queue-permitting-screening.html">2-BD-01 부지·대기열·인허가</a></p><p><b>다음 추천</b> · <a href="mkt-system-strength-synthetic-inertia-sips-sras-gfm-monetisation.html">3-MKT-05 계통안정화 수익</a> · <a href="pv-bess-hybrid-dc-ac-coupled-curtailment.html">2-고급-01 PV+BESS</a></p><p>짝 체험실: <a href="bd-site-origination-grid-queue-permitting-screening.html" style="color:#fbbf24;font-weight:800;text-decoration:none">2-BD-01 부지·대기열·인허가</a> — 이 체험실은 2편(심화) · MLF·혼잡·DLR·REZ 수익방어 입지 쪽</p><p>짝 체험실: <a href="env-eia-epbc-glint-glare-as4282-obtrusive-light-chmp-social-licence.html" style="color:#fbbf24;font-weight:800;text-decoration:none">3-ENV-05 EIA·경관·문화유산</a> — 이 체험실은 나란한 짝 · 입지의 수익(MLF·혼잡) 쪽 쪽</p><p><a href="curriculum-roadmap-hub.html">← 전체 코스 허브에서 내 진도·직무 경로 보기</a></p></div>
+<!-- </labs-guide:next> -->
+<!-- <labs-guide:sync> -->
+<style id="labs-sync-style">.ls-flash{animation:lsFlash .8s ease-out;outline:3px solid rgba(251,191,36,0);outline-offset:2px}
+.ls-rings{position:fixed;inset:0;pointer-events:none;z-index:2147482980}
+.ls-ring{position:fixed;box-sizing:border-box;border:3px solid #fbbf24;border-radius:8px;box-shadow:0 0 0 5px rgba(251,191,36,.3);pointer-events:none;animation:lsRing .82s ease-out forwards}
+@keyframes lsRing{0%{opacity:1}65%{opacity:.85}100%{opacity:0}}
+@keyframes lsFlash{0%{outline-color:rgba(251,191,36,1);box-shadow:0 0 0 6px rgba(251,191,36,.35)}70%{outline-color:rgba(251,191,36,.7)}100%{outline-color:rgba(251,191,36,0);box-shadow:0 0 0 0 rgba(251,191,36,0)}}
+@media (prefers-reduced-motion:reduce){.ls-flash{animation:none;outline-color:#fbbf24}.ls-ring{animation:none}}
+.ls-strip{position:fixed;left:50%;transform:translateX(-50%);bottom:10px;z-index:2147482990;display:none;align-items:center;gap:8px;max-width:calc(100% - 32px);
+padding:6px 10px;border-radius:12px;background:rgba(15,23,42,.94);border:1px solid #334155;box-shadow:0 6px 24px rgba(0,0,0,.45);
+font:600 12px/1.3 Pretendard,"Malgun Gothic",system-ui,sans-serif;color:#cbd5e1;overflow-x:auto}
+.ls-strip.ls-show{display:flex}.ls-strip.ls-top{bottom:auto;top:10px}
+.ls-strip-h{color:#fbbf24;white-space:nowrap;font-weight:800}
+.ls-chips{display:flex;gap:6px}
+.ls-chip{display:flex;align-items:center;gap:6px;padding:4px 8px;border-radius:8px;border:1px solid #475569;background:#1e293b;color:#e2e8f0;cursor:pointer;white-space:nowrap;font:inherit}
+.ls-chip:hover{border-color:#7dd3fc}.ls-chip:focus-visible{outline:2px solid #fbbf24}
+.ls-chip .ls-l{color:#94a3b8;font-weight:700}.ls-chip .ls-v{font-family:ui-monospace,Consolas,monospace;font-size:13px;color:#f8fafc}
+.ls-chip.ls-verdict .ls-v{color:#fde68a}
+.ls-mini{width:132px;height:46px;border-radius:4px;background:#0b1220}
+@media (max-width:640px){.ls-strip{display:none!important}}
+/* 2단(넓은 화면) */
+@media (min-width:1280px){
+.ls-grid{display:grid;grid-template-columns:minmax(400px,36%) minmax(0,1fr);gap:16px;align-items:start}
+.ls-left{position:sticky;top:8px;max-height:calc(100vh - 16px);overflow:auto;display:flex;flex-direction:column;gap:12px;padding-right:4px;scrollbar-width:thin}
+.ls-left>*{margin:0!important;max-width:none!important;width:auto!important}
+.ls-right{min-width:0;display:flex;flex-direction:column;gap:14px}
+.ls-right>*{margin-left:0!important;margin-right:0!important;max-width:none!important}
+.ls-right canvas,.ls-right svg{max-height:50vh;object-fit:contain}
+.ls-left-head{font:800 13px/1.4 Pretendard,"Malgun Gothic",system-ui,sans-serif;color:#7dd3fc;margin:0 0 6px}
+.ls-left .ls-moved{display:block}
+}</style>
+<script id="labs-sync">window.LABS_SYNC={"mode":"two-col"};
+(function () {
+'use strict';
+if (window.__labsSync) return;
+window.__labsSync = true;
+var CFG = window.LABS_SYNC || {};
+var MODE = CFG.mode || 'auto';
+if (MODE === 'off') return;
+var WIDE = 1280, STRIP_MIN = 641, WINDOW_MS = 1000;
+var RM = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+var SKIP = '.lg-bar,.lg-next,.ls-strip,.ls-left-head,.ls-rings';
+var QUIZ = '[class*="quiz" i],[id*="quiz" i]';
+var CTRL = 'input[type=range],input[type=number],input[type=checkbox],input[type=radio],select,button';
+var TABSEL = '[role=tab],.tab-btn,.tab-bar button,button[data-tab]';
+var UTIL = /(초기화|리셋|reset|csv|내보내기|다운로드|로그|인쇄|print|복사|↺)/i;
+var VERDICT = /(합격|불합격|PASS|FAIL|판정|위반|부적합|적합|정상|경고|위험|트립|초과|미달|만족|통과|불안정|양호|불량)/i;
+function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+function vis(el) { var r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; }
+function isCtrl(el) { return el.matches && el.matches(CTRL) && !el.matches(TABSEL) && !el.closest(SKIP); }
+function activePanel() {
+var ps = $$('.tab-panel.active,[role=tabpanel]:not([hidden]),.view-panel.active').filter(vis);
+return ps[0] || null;
+}
+function ownText(el) { var t = ''; for (var n = el.firstChild; n; n = n.nextSibling) if (n.nodeType === 3) t += n.nodeValue; return t.trim(); }
+/* ---------- 캔버스 지문(원본 크기 복사 → 정수 해시) ---------- */
+var scratch = document.createElement('canvas');
+var sctx = scratch.getContext('2d', { willReadFrequently: true });
+function chash(c) {
+try {
+var w = c.width, h = c.height; if (!w || !h) return 0;
+if (scratch.width !== w || scratch.height !== h) { scratch.width = w; scratch.height = h; }
+sctx.clearRect(0, 0, w, h); sctx.drawImage(c, 0, 0);
+var d = new Int32Array(sctx.getImageData(0, 0, w, h).data.buffer), x = 0;
+for (var i = 0; i < d.length; i += 3) x = (Math.imul(x, 31) + d[i]) | 0;
+return x;
+} catch (e) { return 0; }
+}
+function graphs() {
+var root = activePanel() || document.body;
+var gs = $$('canvas', root).concat($$('svg', root).filter(function (s) { return !s.parentElement.closest('svg'); }));
+if (root !== document.body) gs = gs.concat($$('canvas', document.body).filter(function (c) { return !c.closest('.tab-panel,[role=tabpanel],.view-panel'); }));
+return gs.filter(function (g) { var r = g.getBoundingClientRect(); return r.width >= 120 && r.height >= 60 && !g.closest(SKIP); });
+}
+function gsig(g) { return g.tagName === 'CANVAS' ? chash(g) : g.innerHTML.length + ':' + (g.innerHTML.charCodeAt(g.innerHTML.length >> 1) || 0) + ':' + g.innerHTML.slice(-60); }
+/* ---------- 결과 학습·변화 감지 ---------- */
+var known = new Map();   // 결과 요소 → {kind, label, chip}
+var lastMut = new WeakMap(); // 요소 → 마지막 변화 시각(조작과 무관한 변화 포함)
+var windowEnd = 0, pre = null, preNoise = null, armedAt = 0, noisyText = new Set();
+function textTarget(node) {
+var el = node.nodeType === 3 ? node.parentElement : node;
+if (!el || el.closest(SKIP) || el.closest('svg')) return null;
+if (isCtrl(el) || el.closest('button,select,label') && el.closest('button,select')) return null;
+return el;
+}
+var lastVal = new WeakMap(); // 요소 → 마지막 값(글자+style) — 같은 값을 다시 써 넣는 것은 변화가 아니다
+function valOf(el) { return ownText(el) + '|' + (el.getAttribute('style') || '').replace(/\s*outline[^;]*;?/g, ''); }
+function seed() { $$('body *').forEach(function (el) { if (!el.closest('svg') && el.firstChild) lastVal.set(el, valOf(el)); }); }
+var mo = new MutationObserver(function (list) {
+var now = performance.now();
+var inWin = now <= windowEnd;
+var seen = new Set();
+list.forEach(function (m) {
+var el = textTarget(m.target);
+if (!el || seen.has(el)) return;
+if (m.type === 'attributes' && m.attributeName !== 'style') return;
+seen.add(el);
+var v = valOf(el);
+if (lastVal.get(el) === v) return;
+lastVal.set(el, v);
+var before = lastMut.get(el) || -1e9;
+lastMut.set(el, now);
+if (!inWin) return;
+if (noisyText.has(el)) return;
+if (before > armedAt - 600 && before < armedAt) { noisyText.add(el); return; } // 조작 직전부터 스스로 바뀌던 요소
+var txt = ownText(el);
+var kind = VERDICT.test(txt) ? 'verdict' : /\d/.test(txt) ? 'num' : (m.type === 'attributes' ? 'bar' : null);
+if (!kind || !vis(el)) return;
+hit(el, kind);
+});
+});
+mo.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['style'] });
+var noisyCur = new Set();
+function arm(e) {
+var t = e.target;
+if (!t || !t.closest || t.closest(SKIP) || t.closest(QUIZ) || t.closest(TABSEL)) return;
+if (!t.closest(CTRL)) return;
+var now = performance.now();
+if (!(pre && now < windowEnd)) { // 새 조작 묶음 시작(드래그 중이면 창만 연장)
+armedAt = now;
+var base = preNoise || snapGraphs();
+pre = snapGraphs();
+noisyCur = new Set(); noisyText = new Set();
+base.forEach(function (v, g) { if (pre.get(g) !== v) noisyCur.add(g); });
+}
+preNoise = null;
+windowEnd = now + WINDOW_MS;
+[120, 300, 600, 900].forEach(function (ms) { setTimeout(function () { checkGraphs(noisyCur); }, ms); });
+setTimeout(function () { (CFG.results || []).forEach(function (sel) { $$(sel).filter(function (el) { return vis(el) && inActive(el); }).forEach(function (el) { hit(el, /^(CANVAS|svg)$/i.test(el.tagName) ? 'graph' : 'num'); }); }); }, 140);
+}
+function snapGraphs() { var m = new Map(); graphs().forEach(function (g) { m.set(g, gsig(g)); }); return m; }
+function checkGraphs(noisy) {
+if (!pre) return;
+graphs().forEach(function (g) {
+if (noisy.has(g)) return;
+var s = gsig(g);
+if (pre.has(g) && pre.get(g) !== s) { pre.set(g, s); hit(g, 'graph'); }
+});
+}
+['pointerdown', 'keydown'].forEach(function (ev) {
+document.addEventListener(ev, function (e) { if (e.target && e.target.closest && e.target.closest(CTRL) && !e.target.closest(SKIP)) preNoise = snapGraphs(); }, true);
+});
+['input', 'change', 'click'].forEach(function (ev) { document.addEventListener(ev, arm, true); });
+var ringLayer = document.createElement('div');
+ringLayer.className = 'ls-rings'; ringLayer.setAttribute('aria-hidden', 'true');
+var rings = new Map(); // 요소 → {box, until}
+var flashing = new WeakMap();
+function flash(el) {
+if (!el) return;
+if (el.closest && el.closest('.ls-strip')) { // 띠 칩은 우리 요소라 클래스로
+clearTimeout(flashing.get(el));
+el.classList.remove('ls-flash'); void el.offsetWidth; el.classList.add('ls-flash');
+flashing.set(el, setTimeout(function () { el.classList.remove('ls-flash'); }, 820));
+return;
+}
+var r = rings.get(el);
+if (r) r.box.remove();
+var box = document.createElement('div'); box.className = 'ls-ring';
+ringLayer.appendChild(box);
+rings.set(el, { box: box, until: performance.now() + 820 });
+placeRings();
+}
+function placeRings() {
+var now = performance.now();
+rings.forEach(function (r, el) {
+if (now > r.until || !el.isConnected) { r.box.remove(); rings.delete(el); return; }
+var b = el.getBoundingClientRect();
+if (!b.width || !b.height) { r.box.style.display = 'none'; return; }
+r.box.style.display = '';
+r.box.style.left = (b.left - 3) + 'px'; r.box.style.top = (b.top - 3) + 'px';
+r.box.style.width = (b.width + 6) + 'px'; r.box.style.height = (b.height + 6) + 'px';
+});
+}
+function labelFor(el, kind) {
+var card = el.closest('section,.card,.panel,.box,[class*="card"]');
+var h = card && card.querySelector('h2,h3,h4,.card-title');
+if (kind === 'graph') return (h ? h.textContent : '그래프').replace(/\s+/g, ' ').replace(/^[^\w가-힣]+/, '').trim().slice(0, 16);
+var own = ownText(el);
+if (/[가-힣A-Za-z]{2,}/.test(own.replace(/(mA|kA|kV|MW|MWh|Hz|ms|M|V|A|W|%|년|원|\$)/g, ''))) return ''; // 값 글자에 이름이 이미 있음
+var p = el.previousElementSibling;
+var lab = (p && p.textContent.trim().length < 30 && p.textContent) || (el.parentElement && el.parentElement !== card ? ownText(el.parentElement) || el.parentElement.getAttribute('title') : '') || el.getAttribute('title') || (h && h.textContent) || '';
+return String(lab).replace(/\s+/g, ' ').trim().slice(0, 14);
+}
+function hit(el, kind) {
+flash(el);
+var k = known.get(el);
+if (!k) { k = { kind: kind, label: labelFor(el, kind), chip: null, t: 0 }; known.set(el, k); }
+k.t = performance.now();
+if (k.chip) flash(k.chip);
+scheduleStrip();
+}
+/* ---------- 핵심 수치 띠 ---------- */
+var strip = document.createElement('div');
+strip.className = 'ls-strip'; strip.setAttribute('role', 'status'); strip.setAttribute('aria-live', 'off');
+function mk(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
+strip.appendChild(mk('span', 'ls-strip-h', '화면 밖 결과'));
+var chipsBox = strip.appendChild(mk('span', 'ls-chips'));
+var stripTimer = 0;
+function scheduleStrip() { if (!stripTimer) stripTimer = requestAnimationFrame(function () { stripTimer = 0; renderStrip(); }); }
+function offRatio(el) {
+var r = el.getBoundingClientRect(), vh = innerHeight;
+if (!r.height) return { off: false };
+var shown = Math.max(0, Math.min(r.bottom, vh) - Math.max(r.top, 0)) / r.height;
+return { off: shown < 0.5, below: r.top >= vh * 0.5 };
+}
+function inActive(el) { var p = el.closest('.tab-panel,[role=tabpanel],.view-panel'); return !p || vis(p); }
+function renderStrip() {
+if (innerWidth < STRIP_MIN || !document.body.contains(strip)) return;
+if (alreadyTogether) { strip.classList.remove('ls-show'); return; } // 이미 한 화면인 탭은 띠도 띄우지 않는다
+var items = [], below = 0, above = 0;
+known.forEach(function (k, el) {
+if (!el.isConnected || !inActive(el) || !vis(el)) { if (k.chip) { k.chip.remove(); k.chip = null; } return; }
+var o = offRatio(el);
+if (!o.off) { if (k.chip) { k.chip.remove(); k.chip = null; } return; }
+if (o.below) below += 1; else above += 1;
+items.push([el, k]);
+});
+items.sort(function (a, b) { var r = { verdict: 0, graph: 1, num: 2, bar: 3 }; return (r[a[1].kind] - r[b[1].kind]) || (b[1].t - a[1].t); });
+var seenTxt = new Set();
+items = items.filter(function (it) { var k = (it[1].label || '') + '|' + (it[0].tagName === 'CANVAS' ? Math.random() : ownText(it[0])); if (seenTxt.has(k)) return false; seenTxt.add(k); return true; });
+items.slice(5).forEach(function (it) { if (it[1].chip) { it[1].chip.remove(); it[1].chip = null; } });
+items = items.slice(0, 5);
+items.forEach(function (it) {
+var el = it[0], k = it[1];
+if (!k.chip) {
+var c = document.createElement('button');
+c.type = 'button'; c.className = 'ls-chip ls-' + k.kind;
+c.appendChild(mk('span', 'ls-l', k.label || (k.kind === 'graph' ? '그래프' : '')));
+if (k.kind === 'graph') { var mc = mk('canvas', 'ls-mini'); mc.width = 132; mc.height = 46; c.appendChild(mc); } else c.appendChild(mk('b', 'ls-v'));
+c.addEventListener('click', function () { el.scrollIntoView({ behavior: RM ? 'auto' : 'smooth', block: 'center' }); flash(el); });
+k.chip = c; chipsBox.appendChild(c); flash(c);
+}
+if (k.kind === 'graph') mirror(el, k.chip.querySelector('canvas'));
+else k.chip.querySelector('.ls-v').textContent = (ownText(el) || el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 22);
+});
+strip.classList.toggle('ls-show', items.length > 0);
+strip.classList.toggle('ls-top', above > below);
+}
+function mirror(src, dst) {
+var x = dst.getContext('2d');
+x.clearRect(0, 0, dst.width, dst.height);
+try {
+if (src.tagName === 'CANVAS') {
+var s = Math.min(dst.width / src.width, dst.height / src.height), w = src.width * s, h = src.height * s;
+x.drawImage(src, (dst.width - w) / 2, (dst.height - h) / 2, w, h);
+} else {
+x.fillStyle = '#94a3b8'; x.font = '11px sans-serif'; x.fillText('그림 변경됨 ↓', 8, 28);
+}
+} catch (e) { /* 무시 */ }
+}
+var lastTick = 0;
+function tick(t) {
+if (rings.size) placeRings();
+if (t - lastTick > 140) { lastTick = t; renderStrip(); }
+requestAnimationFrame(tick);
+}
+/* ---------- 2단 배치 ---------- */
+var moved = []; // [노드, 자리표시]
+var twoColOn = false;
+function hasGraph(el) { return !!el.querySelector('canvas,svg') || (CFG.results || []).some(function (s) { return el.matches(s) || el.querySelector(s); }); }
+function ctrlCount(el) { return $$(CTRL, el).filter(function (c) { return !c.closest(QUIZ) && !c.matches(TABSEL); }).length; }
+function isQuiz(el) { return el.matches(QUIZ) || !!el.querySelector(QUIZ); }
+function blocks(parent, depth) {
+var out = [];
+Array.prototype.forEach.call(parent.children, function (ch) {
+if (/^(SCRIPT|STYLE|TEMPLATE)$/.test(ch.tagName) || ch.classList.contains('ls-grid')) return;
+var cc = ctrlCount(ch), g = hasGraph(ch), q = isQuiz(ch);
+if (cc && g && depth < 3 && ch.children.length > 1) {
+var inner = blocks(ch, depth + 1);
+if (inner.some(hasCtrlBlock)) { out.push({ el: ch, type: 'mixed', inner: inner }); return; }
+}
+var forced = (CFG.controls || []).some(function (s) { return ch.matches(s); });
+var tl = ch.textContent.replace(/\s+/g, ' ').length;
+out.push({ el: ch, type: forced || (cc && !g && !q && (tl < 2500 || tl / cc < 200)) ? 'ctrl' : 'res' });
+});
+return out;
+}
+function hasCtrlBlock(b) { return b.type === 'ctrl' || (b.type === 'mixed' && b.inner.some(hasCtrlBlock)); }
+function park(node, dest) { var ph = document.createComment('ls-place'); node.parentNode.insertBefore(ph, node); dest.appendChild(node); moved.push([node, ph]); }
+function isBar(p) {
+if (!ctrlCount(p) || hasGraph(p) || p.matches(TABSEL) || p.querySelector(TABSEL) || p.closest(SKIP) || isQuiz(p)) return false;
+if (p.matches('header,h1,h2,nav') || p.querySelector('h1,header') || p.matches('.lg-bar')) return false;
+var txt = p.textContent.replace(/\s+/g, ' ').length;
+return txt < 900 && (ctrlCount(p) >= 2 || txt < 200);
+}
+function sharedBars(panel) {
+var res = [];
+var prev = panel;
+while (prev && prev !== document.body) {
+var p = prev.previousElementSibling;
+while (p) {
+if (isBar(p)) res.push(p);
+p = p.previousElementSibling;
+}
+if (res.length) break;
+prev = prev.parentElement;
+}
+return res.reverse();
+}
+function docRect(el) { var r = el.getBoundingClientRect(); return { t: r.top + scrollY, b: r.bottom + scrollY }; }
+function together(root, panel) {
+var gs = graphs().filter(function (g) { return !g.closest(QUIZ); });
+if (!gs.length) return true;
+var pick = function (box, sel) { return $$(sel, box).filter(function (c) { return vis(c) && !c.closest(QUIZ) && !c.closest(SKIP) && !c.matches(TABSEL); }); };
+var boxes = [root];
+var cs = [];
+boxes.forEach(function (bx) { cs = cs.concat(pick(bx, 'input[type=range],input[type=number],select,input[type=checkbox],input[type=radio]'), pick(bx, 'button').filter(function (b) { return !UTIL.test(b.textContent); })); });
+if (!cs.length) return true;
+var vh = innerHeight, gr = gs.map(docRect);
+return cs.every(function (c) { var a = docRect(c); return gr.some(function (g) { return Math.max(a.b, g.b) - Math.min(a.t, g.t) <= vh; }); });
+}
+var alreadyTogether = false;
+function dbg(x) { if (window.__lsLog) window.__lsLog.push(x); } // 진단 기록(측정·시험이 배열을 만들어 둘 때만)
+function applyTwoCol() {
+undoTwoCol();
+var panel = activePanel();
+var root = panel || (CFG.root && document.querySelector(CFG.root));
+alreadyTogether = false;
+if (!root) { dbg('root 없음'); return; }
+var forced = MODE === 'two-col' && (!CFG.maxHeight || innerHeight <= CFG.maxHeight);
+if (MODE === 'two-col' && !forced) { alreadyTogether = true; dbg('maxHeight 위: 원래 배치'); return; }
+if (!forced && together(root, panel)) { alreadyTogether = true; dbg('이미 한 화면: ' + (root.id || root.className)); return; }
+var bl = blocks(root, 0);
+var hasCtrl = function (b) { return b.type === 'ctrl' || (b.type === 'mixed' && b.inner.some(hasCtrl)); };
+if (!bl.some(hasCtrl)) { dbg('조작 덩어리 없음: ' + bl.map(function (b) { return b.type; }).join(',')); return; }
+dbg('2단: ' + (root.id || root.className));
+var grid = document.createElement('div'); grid.className = 'ls-grid';
+var left = document.createElement('div'); left.className = 'ls-left';
+var right = document.createElement('div'); right.className = 'ls-right';
+grid.appendChild(left); grid.appendChild(right);
+root.insertBefore(grid, root.firstChild);
+if (panel) sharedBars(panel).forEach(function (b) { park(b, left); });
+(function place(list) {
+list.forEach(function (b) {
+if (b.type === 'ctrl') { park(b.el, left); return; }
+if (b.type === 'mixed') {
+var box = document.createElement('div'); box.className = (b.el.className || '') + ' ls-moved';
+var h = b.el.querySelector('h2,h3,h4,.card-title');
+if (h) { var hh = document.createElement('div'); hh.className = 'ls-left-head'; hh.textContent = h.textContent.replace(/\s+/g, ' ').trim(); box.appendChild(hh); }
+left.appendChild(box);
+moved.push([box, null]);
+(function pull(list) {
+list.forEach(function (x) {
+if (x.type === 'ctrl') {
+var pa = x.el.parentElement;
+if (pa && /grid/.test(getComputedStyle(pa).display)) { moved.push([pa, null, pa.style.gridTemplateColumns]); pa.style.gridTemplateColumns = 'minmax(0,1fr)'; }
+park(x.el, box);
+} else if (x.type === 'mixed') pull(x.inner);
+});
+})(b.inner);
+park(b.el, right);
+return;
+}
+park(b.el, right);
+});
+})(bl);
+$$('*', left).forEach(function (el) {
+var cs = getComputedStyle(el);
+if (cs.display === 'grid' || cs.display === 'inline-grid') {
+moved.push([el, null, el.style.gridTemplateColumns]);
+el.style.gridTemplateColumns = 'repeat(auto-fill,minmax(190px,1fr))';
+} else if ((cs.display === 'flex' || cs.display === 'inline-flex') && cs.flexWrap === 'nowrap' && el.scrollWidth > left.clientWidth + 4) {
+moved.push([el, null, null, el.style.flexWrap]);
+el.style.flexWrap = 'wrap';
+}
+});
+for (var a = grid.parentElement; a && a !== document.documentElement; a = a.parentElement) {
+var ac = getComputedStyle(a);
+if (/(hidden|auto|scroll)/.test(ac.overflowX + ac.overflowY)) { moved.push([a, null, null, undefined, a.style.overflow]); a.style.overflow = 'clip'; }
+}
+var topPad = 8;
+$$('body *').forEach(function (el) {
+if (el.closest('.ls-grid,.ls-strip,.ls-rings')) return;
+var cs = getComputedStyle(el);
+if ((cs.position === 'sticky' || cs.position === 'fixed') && parseFloat(cs.top) <= 4 && cs.display !== 'none') {
+var b = el.getBoundingClientRect();
+if (b.height > 0 && b.height < innerHeight * 0.3 && b.width > innerWidth * 0.5) topPad = Math.max(topPad, b.height + 8);
+}
+});
+left.style.top = topPad + 'px';
+left.style.maxHeight = 'calc(100vh - ' + (topPad + 8) + 'px)';
+grid.dataset.lsGrid = '1';
+moved.push([grid, null]);
+twoColOn = true;
+document.documentElement.classList.add('ls-wide');
+setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 30);
+}
+function undoTwoCol() {
+if (!moved.length) return;
+for (var i = moved.length - 1; i >= 0; i -= 1) {
+var n = moved[i][0], ph = moved[i][1];
+if (moved[i].length > 4) { n.style.overflow = moved[i][4] || ''; continue; }
+if (moved[i].length > 2) { if (moved[i][2] !== null) n.style.gridTemplateColumns = moved[i][2] || ''; if (moved[i].length > 3) n.style.flexWrap = moved[i][3] || ''; continue; }
+if (ph && ph.parentNode) { ph.parentNode.insertBefore(n, ph); ph.remove(); } else if (!ph && n.parentNode) n.remove();
+}
+moved = []; twoColOn = false;
+document.documentElement.classList.remove('ls-wide');
+}
+function layout() {
+if (MODE === 'keep') { alreadyTogether = true; return; } // 배치·띠 그대로, 변화 강조만
+var want = (MODE === 'auto' || MODE === 'two-col') && innerWidth >= WIDE;
+if (want) applyTwoCol(); else if (twoColOn) { undoTwoCol(); setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 30); }
+}
+var rT = 0, lastSize = innerWidth + 'x' + innerHeight;
+window.addEventListener('resize', function (e) {
+if (!e.isTrusted) return;
+var size = innerWidth + 'x' + innerHeight;
+if (size === lastSize) return;
+lastSize = size; clearTimeout(rT); rT = setTimeout(layout, 150);
+});
+document.addEventListener('click', function (e) {
+if (e.target && e.target.closest && e.target.closest(TABSEL)) setTimeout(layout, 60);
+}, true); // 캡처 단계 — 체험실 탭 처리기가 전파를 막아도 받는다
+function boot() {
+document.body.appendChild(strip);
+document.body.appendChild(ringLayer);
+seed();
+(CFG.keys || []).forEach(function (s) { $$(s).forEach(function (el) { known.set(el, { kind: VERDICT.test(el.textContent) ? 'verdict' : 'num', label: labelFor(el, 'num'), chip: null, t: 0 }); }); });
+if (MODE !== 'strip') layout();
+requestAnimationFrame(tick);
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+})();</script>
+<script id="labs-expand">(function () {
+'use strict';
+if (window.__labsExpand) return;
+window.__labsExpand = true;
+var GROUP = '.st-lane-btn,[data-lg-group],summary';
+var GAP = 8;
+var RM = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+function keyOf(el) {
+if (el.tagName === 'SUMMARY') return { details: el.parentElement };
+if (el.getAttribute('data-trk')) return { sel: '.st-lane-btn[data-trk="' + el.getAttribute('data-trk') + '"]' };
+if (el.getAttribute('data-lg-group')) return { sel: '[data-lg-group="' + el.getAttribute('data-lg-group') + '"]' };
+return { el: el };
+}
+function find(k) { return k.details ? k.details.querySelector('summary') : k.sel ? document.querySelector(k.sel) : k.el; }
+function isOpen(el) {
+if (!el || !el.isConnected) return false;
+if (el.tagName === 'SUMMARY') return !!(el.parentElement && el.parentElement.open);
+return el.getAttribute('aria-expanded') === 'true';
+}
+function stickyBottom() {
+var p = 0, all = document.querySelectorAll('body *');
+for (var i = 0; i < all.length; i += 1) {
+var el = all[i], cs = getComputedStyle(el);
+if ((cs.position !== 'sticky' && cs.position !== 'fixed') || cs.display === 'none') continue;
+var r = el.getBoundingClientRect();
+if (r.top <= 4 && r.bottom > 0 && r.height > 0 && r.height < innerHeight * 0.3 && r.width > innerWidth * 0.5) p = Math.max(p, r.bottom);
+}
+return p;
+}
+function scrollers(el) {
+var out = [];
+for (var a = el.parentElement; a && a !== document.body && a !== document.documentElement; a = a.parentElement) {
+var cs = getComputedStyle(a);
+if (/(auto|scroll)/.test(cs.overflowY) && a.scrollHeight > a.clientHeight + 2) out.push(a);
+}
+return out;
+}
+function bring(el, smooth) {
+var sb = stickyBottom();
+var chain = scrollers(el);
+var target = el;
+var behavior = smooth && !RM ? 'smooth' : 'auto';
+chain.forEach(function (sc) {
+var sr = sc.getBoundingClientRect();
+var pad = Math.max(GAP, sb - sr.top + GAP);
+var d = target.getBoundingClientRect().top - sr.top - pad;
+if (Math.abs(d) > 2) sc.scrollTo({ top: Math.max(0, sc.scrollTop + d), behavior: behavior });
+target = sc;
+});
+var y = target.getBoundingClientRect().top + window.scrollY - sb - GAP;
+if (Math.abs(y - window.scrollY) > 2) window.scrollTo({ top: Math.max(0, y), behavior: behavior });
+}
+function after(fn) { requestAnimationFrame(function () { requestAnimationFrame(fn); }); }
+function watch(head) {
+var k = keyOf(head);
+if (isOpen(head)) return; // 접는 쪽은 움직이지 않는다
+after(function () {
+var el = find(k);
+if (!isOpen(el)) return;
+bring(el, true);
+setTimeout(function () {
+var e2 = find(k);
+if (!isOpen(e2)) return;
+var top = e2.getBoundingClientRect().top, want = stickyBottom() + GAP;
+if (Math.abs(top - want) > 16 && !scrollers(e2).length) bring(e2, false);
+else if (top < 0 || top > innerHeight * 0.5) bring(e2, false);
+}, 650);
+});
+}
+document.addEventListener('click', function (e) {
+var h = e.target && e.target.closest ? e.target.closest(GROUP) : null;
+if (h) watch(h);
+}, true);
+document.addEventListener('keydown', function (e) {
+if (e.key !== 'Enter' && e.key !== ' ') return;
+var h = e.target && e.target.closest ? e.target.closest(GROUP) : null;
+if (h) watch(h);
+}, true);
+})();</script>
+<!-- </labs-guide:sync> -->
+</body>
+</html>
